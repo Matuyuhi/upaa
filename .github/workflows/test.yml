@@ -372,12 +372,59 @@ jobs:
           defaults delete local.upaa 2>/dev/null || true
           [ -z "$failed" ]
 
+      # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
+      # window's place on the screen with screencapture -v, so anything over the window would show too.
+      # screenshots-comment turns them into GIFs on the pull request. A clip that could not be made does not fail here.
+      - name: Motion clips
+        env:
+          UPAA_NO_UPDATE_CHECK: "1"
+        run: |
+          dir=build/screenshots
+          defaults delete local.upaa 2>/dev/null || true
+          XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
+          pid=$!
+          swift "$dir/window.swift" "$pid" wait > /dev/null
+          sleep 1
+          read -r x y w h < <(swift "$dir/frames.swift" "$pid" | head -n 1)
+          # Records the given seconds while the given AppleScript lines run, starting a second in, as screencapture
+          # takes about that long to start.
+          clip() {
+            name="$1" seconds="$2"
+            shift 2
+            screencapture -x -v -V "$seconds" -R "$x,$y,$w,$h" "$dir/$name.mov" &
+            rec=$!
+            sleep 1
+            osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+              "$@" || echo "could not press the keys ($name)"
+            wait "$rec" || echo "could not record $name"
+            ls -l "$dir/$name.mov" || true
+          }
+          se='tell application "System Events" to keystroke'
+          # Tabs added to the list on the left and closed again.
+          clip tabs 6 -e "$se \"t\" using command down" -e 'delay 1' -e "$se \"t\" using command down" -e 'delay 1' \
+            -e "$se \"w\" using command down" -e 'delay 1' -e "$se \"w\" using command down"
+          # The list hidden (Cmd-B), so the tabs go along the top, a tab added and closed there, and the list shown again.
+          clip tabs-top 7 -e "$se \"b\" using command down" -e 'delay 1' -e "$se \"t\" using command down" -e 'delay 1' \
+            -e "$se \"w\" using command down" -e 'delay 1' -e "$se \"b\" using command down"
+          # The changes panel (Cmd-J) and the links panel (Shift-Cmd-J), each shown and hidden.
+          clip panels 7 -e "$se \"j\" using command down" -e 'delay 1' -e "$se \"j\" using command down" -e 'delay 1' \
+            -e "$se \"j\" using {command down, shift down}" -e 'delay 1' -e "$se \"j\" using {command down, shift down}"
+          # The find bar (Cmd-F) shown, a word typed, and closed with Escape.
+          clip find 5 -e "$se \"f\" using command down" -e 'delay 1' -e "$se \"upaa\"" -e 'delay 1' \
+            -e 'tell application "System Events" to key code 53'
+          # 40 seconds with nothing happening, then a key, for the mascot to rest after 30 seconds and wake again.
+          clip idle 40 -e 'delay 35' -e "$se \"a\""
+          kill "$pid"
+          wait "$pid" || true
+
       - name: Keep the launch screenshots
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: launch-screenshots
-          path: build/screenshots/*.png
+          path: |
+            build/screenshots/*.png
+            build/screenshots/*.mov
           if-no-files-found: ignore
 
       - name: Keep the exported screens
@@ -424,11 +471,27 @@ jobs:
           main="$(printf '%s\n' "$runs" | awk -v base="$BASE" '$1 == base { print; exit }')"
           [ -n "$main" ] || main="$(printf '%s\n' "$runs" | awk 'NR == 1')"
           [ -z "$main" ] || gh run download "${main#* }" --name launch-screenshots --dir main || main=
-          command -v compare > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null; }
+          command -v compare > /dev/null && command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick ffmpeg > /dev/null; }
           out="pr-$PR/$SHA"
           mkdir -p "$out"
           cp shots/*.png "$out/"
           url="https://raw.githubusercontent.com/$GH_REPO/ci-screenshots/$out"
+          # The motion clips, as GIFs that play in the comment, at the window's size and 25 frames a second, with the video
+          # linked for going through it frame by frame. The idle clip plays 4 times as fast, so its 40 seconds take 10.
+          clips=
+          while IFS='|' read -r name speed label; do
+            [ -f "shots/$name.mov" ] || continue
+            ffmpeg -loglevel error -i "shots/$name.mov" -an -c:v copy -movflags +faststart "$out/$name.mp4" || continue
+            ffmpeg -loglevel error -i "shots/$name.mov" -filter_complex \
+              "setpts=PTS/$speed,fps=25,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" "$out/$name.gif" || continue
+            clips="$clips$label ([video]($url/$name.mp4)):"$'\n\n'"![$name]($url/$name.gif)"$'\n\n'
+          done <<'CLIPS'
+          tabs|1|Two tabs added and closed (Cmd-T, Cmd-W)
+          tabs-top|1|The list hidden, a tab added and closed along the top, and the list shown again (Cmd-B)
+          panels|1|The changes panel and the links panel shown and hidden (Cmd-J, Shift-Cmd-J)
+          find|1|The find bar shown and closed (Cmd-F, Escape)
+          idle|4|40 seconds with nothing happening, then a key, at 4x speed
+          CLIPS
           # A pixel counts as changed when its color moves by more than 20%, which leaves out anti-aliasing,
           # and a screen when over 0.05% of its pixels changed, which leaves out the mascot's gills swaying between poses.
           changed= unchanged= all=
@@ -497,18 +560,24 @@ jobs:
               [ -z "$unchanged" ] || printf '%s\n\n' "Unchanged: $unchanged."
               printf '<details><summary>%s</summary>\n\n%s</details>\n' 'All screenshots of this pull request' "$all"
             fi
+            [ -z "$clips" ] || printf '<details open><summary>%s</summary>\n\n%s</details>\n' 'Motion clips of this pull request' "$clips"
           } > comment.md
           git init -q store
           cd store
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GH_REPO.git"
+          # The pictures of pull requests closed over 14 days ago are dropped, so the branch does not grow with every one.
+          # Their comments then show broken pictures.
+          keep="$(gh api "repos/$GH_REPO/pulls?state=all&per_page=100" --paginate \
+            --jq '.[] | select(.state == "open" or (.closed_at | fromdateiso8601) > now - 14 * 86400) | "pr-\(.number)"')"
           # Pull requests push here at the same time, so the push is made again on the latest commit if another one won.
           for attempt in 1 2 3; do
             last=
             if git fetch -q --depth 1 origin ci-screenshots; then git checkout -q -f FETCH_HEAD; last="$(git rev-parse HEAD)"; fi
             # A new commit with no parent each time, so old pictures do not pile up in the history.
             git checkout -q --orphan "next-$attempt"
+            for kept in pr-*; do printf '%s\n' "$keep" | grep -qx "$kept" || rm -rf "$kept"; done
             rm -rf "pr-$PR"
             mkdir -p "pr-$PR"
             cp -R "../$out" "pr-$PR/"
