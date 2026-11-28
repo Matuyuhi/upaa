@@ -1,0 +1,160 @@
+name: motion-probe
+on:
+  push:
+    branches: [claude/project-thread-1m5fd6]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # libghostty-vt and Zig. Do not fetch again unless a fetch script (which pins the version) changes.
+      - name: Fetched dependencies cache
+        id: vendor
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            vendor/ghostty-vt
+            vendor/zig
+          key: vendor-${{ hashFiles('scripts/fetch-ghostty-vt.sh', 'scripts/fetch-zig.sh') }}
+
+      # Intermediate outputs of Zig and SwiftPM. Rebuilt only for the parts whose sources changed.
+      - name: Build cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.cache/zig
+            .zig-cache
+            .build
+          # fetch-zig.sh pins the Zig version, so a new Zig starts a cache of its own and never restores another Zig's.
+          key: build-${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('build.zig', 'build.zig.zon', 'Package.swift', 'core/**', 'Sources/**') }}
+          restore-keys: build-${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-
+
+      # SwiftPM rebuilds every file whose modification time changed, and checkout gives each file a new one.
+      # Take the time from the file's contents instead, so the restored .build is reused for the files that did not change.
+      - name: Give Swift sources times from their contents
+        run: git ls-files -s Sources Package.swift | while read -r _ blob _ path; do touch -t "$(date -r $((0x${blob:0:7})) +%Y%m%d%H%M.%S)" "$path"; done
+
+      - name: Install Metal Toolchain
+        run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+
+      - name: Fetch libghostty-vt and Zig
+        if: steps.vendor.outputs.cache-hit != 'true'
+        run: |
+          brew install minisign
+          sh scripts/fetch-ghostty-vt.sh
+          sh scripts/fetch-zig.sh
+
+      - name: Put Zig on the PATH
+        run: echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: |
+          CONFIG=release sh scripts/build-app.sh
+
+      - name: Probe recording
+        env:
+          UPAA_NO_UPDATE_CHECK: "1"
+        run: |
+          set -x
+          dir=build/clips
+          mkdir -p "$dir/default/upaa"
+          which ffmpeg ffprobe magick convert gifski || true
+          sw_vers
+          cat > "$dir/window.swift" <<'SWIFT'
+          import CoreGraphics
+          import Foundation
+          let pid = Int(CommandLine.arguments[1])!
+          for _ in 0..<150 {
+              let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+              if let w = windows.first(where: { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 }) {
+                  let b = w["kCGWindowBounds"] as! [String: Double]
+                  print(w["kCGWindowNumber"]!, Int(b["X"]!), Int(b["Y"]!), Int(b["Width"]!), Int(b["Height"]!))
+                  exit(0)
+              }
+              usleep(100_000)
+          }
+          exit(1)
+          SWIFT
+          cat > "$dir/record.swift" <<'SWIFT'
+          import AVFoundation
+          import Foundation
+          import ScreenCaptureKit
+          let pid = pid_t(CommandLine.arguments[1])!
+          let seconds = Double(CommandLine.arguments[2])!
+          let out = URL(fileURLWithPath: CommandLine.arguments[3])
+          let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+          guard let window = content.windows.first(where: { $0.owningApplication?.processID == pid && $0.windowLayer == 0 }) else {
+              FileHandle.standardError.write("no window\n".data(using: .utf8)!); exit(1)
+          }
+          let filter = SCContentFilter(desktopIndependentWindow: window)
+          let config = SCStreamConfiguration()
+          config.width = Int(window.frame.width * 2)
+          config.height = Int(window.frame.height * 2)
+          config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+          config.showsCursor = false
+          let stream = SCStream(filter: filter, configuration: config, delegate: nil)
+          let rc = SCRecordingOutputConfiguration()
+          rc.outputURL = out
+          rc.outputFileType = .mp4
+          let recording = SCRecordingOutput(configuration: rc, delegate: nil)
+          try stream.addRecordingOutput(recording)
+          try await stream.startCapture()
+          print("recording"); fflush(stdout)
+          try await Task.sleep(nanoseconds: UInt64(seconds * 1e9))
+          try await stream.stopCapture()
+          print("done", recording.recordedDuration.seconds)
+          SWIFT
+          defaults delete local.upaa 2>/dev/null || true
+          XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
+          pid=$!
+          read -r id x y w h < <(swift "$dir/window.swift" "$pid")
+          echo "window $id $x $y $w $h"
+          sleep 1
+          drive() {
+            osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+              -e 'delay 0.5' \
+              -e 'tell application "System Events" to keystroke "t" using command down' -e 'delay 1' \
+              -e 'tell application "System Events" to keystroke "t" using command down' -e 'delay 1' \
+              -e 'tell application "System Events" to keystroke "w" using command down' -e 'delay 1' \
+              -e 'tell application "System Events" to keystroke "j" using command down' -e 'delay 1' \
+              -e 'tell application "System Events" to keystroke "j" using command down' -e 'delay 1' || echo "drive failed"
+          }
+          # A: ScreenCaptureKit
+          time swift "$dir/record.swift" "$pid" 7 "$dir/sck.mp4" &
+          rec=$!
+          sleep 3
+          drive
+          wait "$rec" || echo "sck failed"
+          ls -la "$dir"
+          # B: screencapture -v
+          ( time screencapture -x -v -V 6 -R "$x,$y,$w,$h" "$dir/sc.mov" ) &
+          rec=$!
+          sleep 1
+          drive
+          wait "$rec" || echo "screencapture failed"
+          ls -la "$dir"
+          # C: frame loop
+          start=$(date +%s)
+          i=0
+          ( while [ $(( $(date +%s) - start )) -lt 6 ]; do screencapture -x -o -l "$id" "$dir/f$(printf %04d $i).png"; i=$((i+1)); done; echo "frames $i" ) &
+          rec=$!
+          drive
+          wait "$rec"
+          ls "$dir" | grep -c '^f' || true
+          kill "$pid"; wait "$pid" || true
+          rm -f "$dir"/f0*.png
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: probe
+          path: |
+            build/clips/*.mp4
+            build/clips/*.mov
+          if-no-files-found: ignore
