@@ -495,7 +495,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             ?? .monospacedSystemFont(ofSize: size, weight: .regular)
         guard let colors = config.colors(dark: window?.effectiveAppearance.isDark ?? false) else { return }
         preview.textColor = NSColor(rgb: colors.foreground)
-        previewBox.color = NSColor(rgb: colors.background, alpha: config.backgroundOpacity)
+        previewBox.color = NSColor(rgb: colors.background)
     }
 
     private func addFallbackRow(_ family: String) {
