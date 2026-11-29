@@ -67,6 +67,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let changes = ChangesPanel()
     private let links = LinksPanel()
     private var panel: NSSplitViewItem!
+    /// Whether the right panel was collapsed at the last resize, to tell when dragging its divider opens it.
+    private var panelWasCollapsed = true
     /// The focused pane's branch, from the last read of the changes.
     private var branch: String?
 
@@ -392,6 +394,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// again, they fade out and go back.
     @objc private func placeTabs(_ notification: Notification) {
         showPanelSwitch()
+        // While the panel was collapsed only the branch was read, so a panel that opens reads what it shows.
+        if panelWasCollapsed, !panel.isCollapsed { readPanels() }
+        panelWasCollapsed = panel.isCollapsed
         guard let toolbar = window.toolbar else { return }
         let top = columns.splitViewItems[0].isCollapsed
         let shown = toolbar.items.contains { $0.itemIdentifier == Self.tabsItem }
