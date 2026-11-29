@@ -1,0 +1,105 @@
+import CUpaaCore
+import Metal
+
+/// What every pane drawing with one font at one scale shares (#133): the font and its glyph atlas (in Zig), the atlas's
+/// texture and the Metal pipelines. Each glyph is drawn and kept once, however many panes there are. A Renderer keeps
+/// only its own pane's cells.
+final class RenderCache {
+    enum SetupError: Error {
+        case font
+        case metal(String)
+    }
+
+    let device: MTLDevice
+    /// The screen scale factor the font is drawn at (2 on Retina).
+    let scale: Double
+    let handle: OpaquePointer
+    let backgroundPipeline: MTLRenderPipelineState
+    let glyphPipeline: MTLRenderPipelineState
+    let atlasTexture: MTLTexture
+    private var atlasGeneration: UInt64 = 0
+    /// Size of one cell (pixels).
+    private(set) var cellSize: (width: Int, height: Int)
+    /// From the top of the cell to the underline, and its thickness (pixels).
+    private(set) var underline: SIMD2<Float>
+
+    /// fontName is the font, then its fallbacks, one per line. fontSize is in points.
+    init(device: MTLDevice, fontName: String, fontSize: Double, scale: Double) throws {
+        guard let handle = upaa_font_new(fontName, fontSize * scale) else { throw SetupError.font }
+        self.handle = handle
+        self.device = device
+        self.scale = scale
+        let metrics = Self.metrics(handle)
+        cellSize = metrics.cell
+        underline = metrics.underline
+
+        let library: MTLLibrary
+        do {
+            library = try device.makeDefaultLibrary(bundle: .main)
+        } catch {
+            upaa_font_free(handle)
+            throw SetupError.metal("failed to read default.metallib: \(error)")
+        }
+
+        func pipeline(_ name: String, blending: Bool) throws -> MTLRenderPipelineState {
+            let descriptor = MTLRenderPipelineDescriptor()
+            descriptor.vertexFunction = library.makeFunction(name: "\(name)_vertex")
+            descriptor.fragmentFunction = library.makeFunction(name: "\(name)_fragment")
+            let attachment = descriptor.colorAttachments[0]!
+            attachment.pixelFormat = Renderer.pixelFormat
+            if blending {
+                attachment.isBlendingEnabled = true
+                attachment.sourceRGBBlendFactor = .sourceAlpha
+                attachment.destinationRGBBlendFactor = .oneMinusSourceAlpha
+                attachment.sourceAlphaBlendFactor = .one
+                attachment.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            }
+            return try device.makeRenderPipelineState(descriptor: descriptor)
+        }
+
+        let atlasSize = Int(upaa_font_atlas_size())
+        let atlasDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .r8Unorm, width: atlasSize, height: atlasSize, mipmapped: false)
+        do {
+            backgroundPipeline = try pipeline("background", blending: false)
+            glyphPipeline = try pipeline("glyph", blending: true)
+            guard let texture = device.makeTexture(descriptor: atlasDescriptor) else {
+                throw SetupError.metal("failed to create atlas texture")
+            }
+            atlasTexture = texture
+        } catch {
+            upaa_font_free(handle)
+            throw error
+        }
+    }
+
+    deinit {
+        upaa_font_free(handle)
+    }
+
+    /// Changes the font for every pane drawing with it (names and size as for init). Returns false, keeping the old
+    /// font, if it cannot be found.
+    func setFont(name: String, size: Double) -> Bool {
+        guard upaa_font_set(handle, name, size * scale) else { return false }
+        (cellSize, underline) = Self.metrics(handle)
+        return true
+    }
+
+    /// Copies the atlas into the texture if a frame added to it since the last copy.
+    func uploadAtlas(generation: UInt64) {
+        guard generation != atlasGeneration else { return }
+        atlasGeneration = generation
+        let size = atlasTexture.width
+        atlasTexture.replace(
+            region: MTLRegionMake2D(0, 0, size, size),
+            mipmapLevel: 0,
+            withBytes: upaa_font_atlas_pixels(handle),
+            bytesPerRow: size)
+    }
+
+    private static func metrics(_ handle: OpaquePointer) -> (cell: (width: Int, height: Int), underline: SIMD2<Float>) {
+        let metrics = upaa_font_metrics(handle)
+        return ((Int(metrics.cell_width), Int(metrics.cell_height)),
+                SIMD2(Float(metrics.underline_offset), Float(metrics.underline_thickness)))
+    }
+}

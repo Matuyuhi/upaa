@@ -2,6 +2,7 @@
 
 /* Menus */
 "About upaa" = "upaaについて";
+"Licenses" = "ライセンス";
 "Settings…" = "設定…";
 "Services" = "サービス";
 "Hide upaa" = "upaaを非表示";
@@ -93,6 +94,13 @@
 "Problem" = "問題";
 "Changes take effect right away · %@" = "変更はすぐに反映されます · %@";
 "Open Config File" = "設定ファイルを開く";
+"Open in Browser" = "ブラウザで開く";
+"Download Source" = "ソースをダウンロード";
+"Restore Defaults…" = "初期値に戻す…";
+"Restore the %@ settings to their defaults?" = "「%@」の設定を初期値に戻しますか？";
+"Restore All does this for every page. Their lines are taken out of the config file, and a copy of the file as it was is kept in %@." = "「すべて戻す」はすべてのページを戻します。設定の行は設定ファイルから消え、元のファイルの写しが %@ に残ります。";
+"Restore This Page" = "このページを戻す";
+"Restore All" = "すべて戻す";
 "Mascot" = "マスコット";
 "Show the axolotl behind the text" = "文字の後ろにウーパールーパーを表示";
 "It stops while nothing happens." = "何もしていない間は止まります。";
@@ -164,3 +172,11 @@
 "Remote control is off. Add “remote-control = true” to %@." = "リモート操作が無効です。%@ に「remote-control = true」を書いてください。";
 "upaa did not answer." = "upaa から返事がありませんでした。";
 "The answer from upaa was cut off." = "upaa からの返事が途中で切れました。";
+"Recent Tabs" = "最近閉じたタブ";
+"No Closed Tabs" = "閉じたタブはありません";
+"Clear Recent Tabs" = "最近閉じたタブを消去";
+"Restored from %@" = "%@ に閉じたときの画面";
+"Closed Tabs" = "閉じたタブ";
+"Keep closed tabs for" = "閉じたタブを残す期間";
+"Until upaa Quits" = "upaa を終了するまで";
+"File > Recent Tabs lists them, and opening one again shows its screen and scrollback above a new shell. The screens are saved in your Caches folder, readable only by you; Until upaa Quits saves nothing." = "ファイル > 最近閉じたタブ に並び、開き直すと新しいシェルの上にそのときの画面とスクロールバックが出ます。画面はあなただけが読めるキャッシュフォルダーに保存されます。「upaa を終了するまで」では何も保存しません。";

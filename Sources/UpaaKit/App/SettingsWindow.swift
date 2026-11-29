@@ -2,9 +2,9 @@ import AppKit
 import UniformTypeIdentifiers
 
 /// The Settings window (Cmd-,), option A of #119: a sidebar with the pages (General, Font, Colors, Window), the chosen
-/// page, and along the bottom where the settings are saved and a button that opens the file. As in other Mac apps'
-/// settings, a change takes effect as soon as it is made: it is written to the config file, whose change reaches the
-/// windows and comes back here (show).
+/// page, and along the bottom where the settings are saved and buttons that restore the defaults and open the file. As
+/// in other Mac apps' settings, a change takes effect as soon as it is made: it is written to the config file, whose
+/// change reaches the windows and comes back here (show).
 final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
     /// A page: its name and symbol in the sidebar, and the config keys it sets, whose unreadable lines show at its top.
     private enum Page: Int, CaseIterable {
@@ -30,7 +30,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
         var keys: Set<String> {
             switch self {
-            case .general: return ["mascot", "auto-update"]
+            case .general: return ["mascot", "auto-update", "closed-tab-retention"]
             case .font: return ["font-family", "font-size"]
             case .colors: return ["foreground", "background", "palette", "background-opacity"]
             case .window: return ["window-width", "window-height"]
@@ -57,6 +57,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
     private let mascotSwitch = NSSwitch()
     private let updateSwitch = NSSwitch()
+    /// How many days closed tabs are kept, each item's tag; 0 until upaa quits.
+    private let retentionButton = NSPopUpButton()
 
     private let preview = NSTextField(wrappingLabelWithString: "")
     private let previewBox = Fill(.clear, cornerRadius: SettingsWindow.boxRadius)
@@ -82,21 +84,21 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private let heightStepper = NSStepper()
 
     /// The window's size and parts (A3-style mockup of #119): the sidebar, the page's heading, its margins, the
-    /// bottom bar, and the space between groups, between a group's parts and inside a row.
-    private static let size = NSSize(width: 720, height: 540)
-    private static let sidebarWidth: CGFloat = 196
-    private static let sidebarRowHeight: CGFloat = 30
+    /// bottom bar, and the space between groups, between a group's parts and inside a row. Licenses is laid out with them too.
+    static let size = NSSize(width: 720, height: 540)
+    static let sidebarWidth: CGFloat = 196
+    static let sidebarRowHeight: CGFloat = 30
     private static let sidebarSymbolSize: CGFloat = 14
-    private static let headingSize: CGFloat = 15
-    private static let headingHeight: CGFloat = 52
-    private static let margin: CGFloat = 20
-    private static let footerHeight: CGFloat = 44
+    static let headingSize: CGFloat = 15
+    static let headingHeight: CGFloat = 52
+    static let margin: CGFloat = 20
+    static let footerHeight: CGFloat = 44
     private static let groupSpacing: CGFloat = 14
     private static let groupPartSpacing: CGFloat = 6
     private static let groupLabelInset: CGFloat = 4
     private static let rowPadding = NSEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
     private static let rowMinHeight: CGFloat = 40
-    private static let spacing: CGFloat = 8
+    static let spacing: CGFloat = 8
     private static let boxRadius: CGFloat = 10
     /// A group's box, faint on the window's background (the mockup's --group).
     private static let groupFill = NSColor(name: nil) {
@@ -115,8 +117,12 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private static let paletteWellSize = NSSize(width: 32, height: 22)
     /// Font sizes are shown to a tenth of a point.
     private static let sizeFractionDigits = 1
+    /// The days the retention menu offers; 0 keeps closed tabs until upaa quits. Another value in the file is added.
+    private static let retentionChoices = [0, 1, 7, 30]
     /// NSFontManager's weight for a regular face, from its scale of 0 to 15.
     private static let regularWeight = 5
+    /// The key that cancels a dialog.
+    private static let escape = "\u{1b}"
 
     /// save writes a change to the config file.
     init(config: Config, problems: [(key: String, text: String)],
@@ -156,7 +162,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         fatalError("init(coder:) is not used")
     }
 
-    private static func controller(_ view: NSView) -> NSViewController {
+    static func controller(_ view: NSView) -> NSViewController {
         let controller = NSViewController()
         controller.view = view
         return controller
@@ -176,6 +182,14 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
         mascotSwitch.state = config.mascot ? .on : .off
         updateSwitch.state = config.autoUpdate ? .on : .off
+        retentionButton.removeAllItems()
+        for days in Set(Self.retentionChoices + [config.closedTabDays]).sorted() {
+            retentionButton.addItem(withTitle: days == 0
+                ? String(localized: "Until upaa Quits")
+                : Self.dayFormatter.string(from: DateComponents(day: days)) ?? "\(days)")
+            retentionButton.lastItem?.tag = days
+        }
+        retentionButton.selectItem(withTag: config.closedTabDays)
 
         Self.select(config.fontFamilies.first, in: fontButton)
         sizeField.doubleValue = config.fontSize
@@ -260,7 +274,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     }
 
     /// The heading, the page under it, and the bottom bar: that changes take effect at once and where they are saved,
-    /// and a button that opens the file.
+    /// and buttons that restore the defaults and open the file.
     private func makeDetail() -> NSView {
         heading.font = .systemFont(ofSize: Self.headingSize, weight: .semibold)
         pageScroll.drawsBackground = false
@@ -272,7 +286,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                                 color: .secondaryLabelColor)
         let open = NSButton(title: String(localized: "Open Config File"), target: self, action: #selector(openFile(_:)))
         open.controlSize = .small
-        let footer = NSStackView(views: [note, NSView(), open])
+        let restore = NSButton(title: String(localized: "Restore Defaults…"), target: self, action: #selector(restoreDefaults(_:)))
+        restore.controlSize = .small
+        let footer = NSStackView(views: [note, NSView(), restore, open])
         footer.edgeInsets = NSEdgeInsets(top: 0, left: Self.margin, bottom: 0, right: Self.margin)
         let line = NSBox()
         line.boxType = .separator
@@ -378,6 +394,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         mascotSwitch.action = #selector(mascotChanged(_:))
         updateSwitch.target = self
         updateSwitch.action = #selector(updateChanged(_:))
+        retentionButton.target = self
+        retentionButton.action = #selector(retentionChanged(_:))
         return makePage(.general, [
             Self.group(String(localized: "Mascot"), [
                 Self.row(String(localized: "Show the axolotl behind the text"),
@@ -387,8 +405,22 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                 Self.row(String(localized: "Check for a new version once a day"),
                          detail: String(localized: "When there is one, upaa tells you; it does not update by itself."), [updateSwitch]),
             ]),
+            Self.group(String(localized: "Closed Tabs"), [
+                Self.row(String(localized: "Keep closed tabs for"), [retentionButton]),
+            ], note: String(localized: """
+                File > Recent Tabs lists them, and opening one again shows its screen and scrollback above a new shell. \
+                The screens are saved in your Caches folder, readable only by you; Until upaa Quits saves nothing.
+                """)),
         ])
     }
+
+    /// "7 days", in the user's language.
+    private static let dayFormatter: DateComponentsFormatter = {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.day]
+        formatter.unitsStyle = .full
+        return formatter
+    }()
 
     @objc private func mascotChanged(_ sender: NSSwitch) {
         save("mascot", ["\(sender.state == .on)"], nil)
@@ -396,6 +428,11 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
     @objc private func updateChanged(_ sender: NSSwitch) {
         save("auto-update", [sender.state == .on ? "check" : "off"], nil)
+    }
+
+    @objc private func retentionChanged(_ sender: NSPopUpButton) {
+        let days = sender.selectedTag()
+        save("closed-tab-retention", [days == 0 ? "none" : "\(days)d"], nil)
     }
 
     // MARK: Font
@@ -629,6 +666,34 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     }
 
     // MARK: The file
+
+    /// Restore Defaults…: asks whether to restore the page shown or every page, then takes the lines of those pages'
+    /// settings out of the config file, after keeping a copy of it (Config.restore), so that each is the default again.
+    /// The file's change reaches the windows and comes back here, as when it is changed by hand.
+    @objc private func restoreDefaults(_ sender: Any?) {
+        guard let window else { return }
+        let folder = (Config.fileURL.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Restore the \(page.name) settings to their defaults?")
+        alert.informativeText = String(localized: """
+            Restore All does this for every page. Their lines are taken out of the config file, and a copy of the file \
+            as it was is kept in \(folder).
+            """)
+        alert.addButton(withTitle: String(localized: "Restore This Page"))
+        alert.addButton(withTitle: String(localized: "Restore All"))
+        // NSAlert gives Escape only to a button titled Cancel in English.
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = Self.escape
+        let page = page
+        alert.beginSheetModal(for: window) { response in
+            guard response != .alertThirdButtonReturn else { return }
+            let pages = response == .alertSecondButtonReturn ? Page.allCases : [page]
+            do {
+                try Config.restore(Set(pages.flatMap(\.keys)))
+            } catch {
+                NSAlert(error: error).beginSheetModal(for: window)
+            }
+        }
+    }
 
     /// Opens the config file in the Mac's editor for plain text, making it first if there is none.
     @objc private func openFile(_ sender: Any?) {

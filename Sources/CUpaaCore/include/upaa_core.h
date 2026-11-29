@@ -46,6 +46,8 @@ typedef struct {
     bool auto_update;
     // Whether the file names a foreground or a background, instead of following light and dark mode.
     bool custom_colors;
+    // How many days a closed tab's screen is kept on disk (closed-tab-retention); 0 keeps none on disk.
+    uint16_t closed_tab_days;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.
@@ -83,10 +85,11 @@ typedef struct {
 // If command is NULL, starts the login shell; otherwise starts /bin/sh -c command. cwd NULL starts in the home
 // directory (login shell) or the current one (command). integration_dir is the directory with upaa's startup files for
 // zsh and fish (Resources/shell-integration), used when the login shell is one of them; NULL starts it as it is.
-// Returns NULL on failure.
+// screen is output shown before the shell's, as VT sequences (upaa_session_history's, for a closed tab opened again),
+// screen_len bytes; NULL for none. Returns NULL on failure.
 // The colors are libghostty-vt's until upaa_session_set_colors.
 UpaaSession *upaa_session_new(uint16_t cols, uint16_t rows, const char *command, const char *cwd, const char *integration_dir,
-                              const UpaaSessionCallbacks *callbacks);
+                              const uint8_t *screen, size_t screen_len, const UpaaSessionCallbacks *callbacks);
 // Sets the default colors for light or dark mode: config's, and design A3's where it names none (config NULL: all A3's).
 // config can be freed afterwards.
 void upaa_session_set_colors(UpaaSession *session, const UpaaConfig *config, bool dark);
@@ -192,9 +195,14 @@ ptrdiff_t upaa_session_plain_text(UpaaSession *session, uint8_t *out, size_t cap
 // links panel. On the alternate screen, that screen alone. Returns how many bytes it wrote; if more than cap, the start is
 // left out.
 size_t upaa_session_new_text(UpaaSession *session, uint8_t *out, size_t cap);
+// The screen and the scrollback above it (on the alternate screen, that screen alone), as VT sequences with styles and
+// hyperlinks and wrapped lines joined, to show again with upaa_session_new's screen. At most a few thousand rows from the
+// bottom, and of those the whole lines from the end that fit in cap. Returns how many bytes it wrote.
+size_t upaa_session_history(UpaaSession *session, uint8_t *out, size_t cap);
 
 // Drawing (font, glyph atlas, cell data assembly)
 
+typedef struct UpaaFont UpaaFont;
 typedef struct UpaaRenderer UpaaRenderer;
 
 typedef struct {
@@ -245,14 +253,23 @@ typedef struct {
     uint32_t mascot_next_ms;
 } UpaaFrame;
 
+// A font and its glyph atlas, shared by the renderers of every pane that draws with it.
 // font_name is the font, then its fallbacks, one per line; fallbacks that are not installed are skipped.
-// font_size_px is the pixel count after multiplying by the scale factor (2 on Retina). NULL on failure.
-// If mascot is true, the axolotl is drawn faintly behind the text, in cells nothing else uses.
-UpaaRenderer *upaa_renderer_new(const char *font_name, double font_size_px, bool mascot);
-// Changes the font (names and size as for upaa_renderer_new). Returns false, keeping the old font, if it cannot be found.
-bool upaa_renderer_set_font(UpaaRenderer *renderer, const char *font_name, double font_size_px);
+// font_size_px is the pixel count after multiplying by the scale factor (2 on Retina). NULL if the font cannot be found.
+UpaaFont *upaa_font_new(const char *font_name, double font_size_px);
+// Changes the font (names and size as for upaa_font_new) for every renderer drawing with it. Returns false, keeping
+// the old font, if it cannot be found.
+bool upaa_font_set(UpaaFont *font, const char *font_name, double font_size_px);
+void upaa_font_free(UpaaFont *font);
+UpaaMetrics upaa_font_metrics(UpaaFont *font);
+// Atlas image. 1 byte per pixel; each side is upaa_font_atlas_size pixels.
+const uint8_t *upaa_font_atlas_pixels(UpaaFont *font);
+uint32_t upaa_font_atlas_size(void);
+
+// font must outlive the renderer. If mascot is true, the axolotl is drawn faintly behind the text, in cells nothing
+// else uses. NULL on failure.
+UpaaRenderer *upaa_renderer_new(UpaaFont *font, bool mascot);
 void upaa_renderer_free(UpaaRenderer *renderer);
-UpaaMetrics upaa_renderer_metrics(UpaaRenderer *renderer);
 // Turns the mascot on (with its greeting) or off.
 void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);
 // Something happened in the pane (output, a key, a click), so the mascot's idle loop goes on for a while longer.
@@ -260,9 +277,6 @@ void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);
 void upaa_renderer_wake_mascot(UpaaRenderer *renderer);
 // Plays the mascot's greeting again if the cell (col, row) is on it. Returns whether it was.
 bool upaa_renderer_poke_mascot(UpaaRenderer *renderer, int32_t col, int32_t row);
-// Atlas image. 1 byte per pixel; each side is upaa_renderer_atlas_size pixels.
-const uint8_t *upaa_renderer_atlas_pixels(UpaaRenderer *renderer);
-uint32_t upaa_renderer_atlas_size(void);
 // Writes the session's current screen into cells. cells may point directly at the contents of the Metal buffer.
 // preedit is the text being composed with IME (UTF-8). NULL if none. Overlaid with an underline starting at the cursor position.
 UpaaFrame upaa_renderer_frame(UpaaRenderer *renderer, UpaaSession *session, const uint8_t *preedit, size_t preedit_len, UpaaCell *cells, size_t cap);

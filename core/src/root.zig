@@ -62,14 +62,16 @@ export fn upaa_config_values(config: *const Config) Config.Values {
 // Terminal session
 
 /// If command is null, starts the login shell; otherwise starts /bin/sh -c command. cwd null starts in the default directory.
-/// integration_dir is the directory with upaa's startup files for the login shell, as for Pty.spawn.
+/// integration_dir is the directory with upaa's startup files for the login shell, as for Pty.spawn. screen is output to
+/// show before the shell's (VT sequences, such as upaa_session_history's), screen_len bytes of it.
 /// The colors are libghostty-vt's until upaa_session_set_colors.
-export fn upaa_session_new(cols: u16, rows: u16, command: ?[*:0]const u8, cwd: ?[*:0]const u8, integration_dir: ?[*:0]const u8, callbacks: ?*const Session.Callbacks) ?*Session {
+export fn upaa_session_new(cols: u16, rows: u16, command: ?[*:0]const u8, cwd: ?[*:0]const u8, integration_dir: ?[*:0]const u8, screen: ?[*]const u8, screen_len: usize, callbacks: ?*const Session.Callbacks) ?*Session {
     return Session.create(.{
         .size = .{ .cols = cols, .rows = rows },
         .command = command,
         .cwd = cwd,
         .integration_dir = integration_dir,
+        .screen = if (screen) |s| s[0..screen_len] else "",
         .callbacks = if (callbacks) |cb| cb.* else .{},
     }) catch null;
 }
@@ -191,17 +193,45 @@ export fn upaa_session_new_text(session: *Session, out: [*]u8, cap: usize) usize
     return session.newText(out[0..cap]);
 }
 
-// Rendering
-
-/// If mascot is true, the axolotl is drawn behind the text.
-export fn upaa_renderer_new(font_name: [*:0]const u8, font_size_px: f64, mascot: bool) ?*Renderer {
-    return Renderer.create(font_name, font_size_px, mascot) catch null;
+/// The end of the screen and the scrollback as VT sequences, for a closed tab opened again (Session.history). Returns how
+/// many bytes it wrote, whole lines from the end that fit in cap.
+export fn upaa_session_history(session: *Session, out: [*]u8, cap: usize) usize {
+    return session.history(out[0..cap]);
 }
 
-/// Changes the font. Returns false, keeping the old font, if the new one cannot be found.
-export fn upaa_renderer_set_font(renderer: *Renderer, font_name: [*:0]const u8, font_size_px: f64) bool {
-    renderer.setFont(font_name, font_size_px) catch return false;
+// Rendering
+
+/// A font and its glyph atlas, for every renderer that draws with it. null if the font cannot be found.
+export fn upaa_font_new(font_name: [*:0]const u8, font_size_px: f64) ?*Renderer.Font {
+    return Renderer.Font.create(font_name, font_size_px) catch null;
+}
+
+/// Changes the font for every renderer drawing with it. Returns false, keeping the old font, if the new one cannot be found.
+export fn upaa_font_set(font: *Renderer.Font, font_name: [*:0]const u8, font_size_px: f64) bool {
+    font.set(font_name, font_size_px) catch return false;
     return true;
+}
+
+export fn upaa_font_free(font: *Renderer.Font) void {
+    font.destroy();
+}
+
+export fn upaa_font_metrics(font: *Renderer.Font) Face.Metrics {
+    return font.face.metrics;
+}
+
+/// Atlas image (1 byte per pixel, side upaa_font_atlas_size pixels).
+export fn upaa_font_atlas_pixels(font: *Renderer.Font) [*]const u8 {
+    return font.atlas.pixels.ptr;
+}
+
+export fn upaa_font_atlas_size() u32 {
+    return Atlas.size;
+}
+
+/// font must outlive the renderer. If mascot is true, the axolotl is drawn behind the text.
+export fn upaa_renderer_new(font: *Renderer.Font, mascot: bool) ?*Renderer {
+    return Renderer.create(font, mascot) catch null;
 }
 
 export fn upaa_renderer_free(renderer: *Renderer) void {
@@ -221,19 +251,6 @@ export fn upaa_renderer_wake_mascot(renderer: *Renderer) void {
 /// Plays the mascot's greeting again if the cell (col, row) is on it. Returns whether it was.
 export fn upaa_renderer_poke_mascot(renderer: *Renderer, col: i32, row: i32) bool {
     return renderer.pokeMascot(col, row);
-}
-
-export fn upaa_renderer_metrics(renderer: *Renderer) Face.Metrics {
-    return renderer.face.metrics;
-}
-
-/// Atlas image (1 byte per pixel, side upaa_renderer_atlas_size pixels).
-export fn upaa_renderer_atlas_pixels(renderer: *Renderer) [*]const u8 {
-    return renderer.atlas.pixels.ptr;
-}
-
-export fn upaa_renderer_atlas_size() u32 {
-    return Atlas.size;
 }
 
 /// Writes the session's current screen to cells. cells may point directly into the Metal buffer's contents.

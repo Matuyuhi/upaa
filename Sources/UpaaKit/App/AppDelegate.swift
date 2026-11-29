@@ -1,5 +1,6 @@
 import AppKit
 import Metal
+import CoreText
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var config = Config.load()
@@ -14,11 +15,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windows: [TabbedWindow] = []
     /// Every open terminal, for a change of font.
     private let terminals = NSHashTable<TerminalView>.weakObjects()
+    /// The font, glyph atlas and Metal pipelines, one for each screen scale, shared by every pane (#133).
+    private var caches: [Double: RenderCache] = [:]
     private var settings: SettingsWindow?
+    private var licenses: LicensesWindow?
     private var watchers: [DispatchSourceFileSystemObject] = []
     /// The socket the upaa command reaches the app through from a pane, open while the config turns it on. Made with
     /// the delegate, so that the panes' shells get its path from the first one on.
     private let remote = RemoteControl()
+    /// Tabs closed in any window, for Cmd-Shift-T and File > Recent Tabs, whose menu it fills.
+    private(set) lazy var closedTabs = ClosedTabs(days: config.closedTabDays)
     /// Points Cmd-+ and Cmd-− added to the config's size.
     private var zoom = 0.0
     /// A newer version's tag (UpdateCheck), its notice shown in every window's toolbar until Later is pressed.
@@ -48,6 +54,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.makeKeyAndOrderFront(nil)
         }
         watchConfig()
+        // A font installed or removed while upaa runs can change the fallbacks, so the glyphs are drawn again.
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name(kCTFontManagerRegisteredFontsChangedNotification as String), object: nil,
+            queue: .main) { [weak self] _ in self?.reloadFont() }
         remote.windows = { [weak self] in self?.windows ?? [] }
         remote.enabled = config.remoteControl
         if config.autoUpdate { checkForUpdate(opening: true) }
@@ -148,6 +158,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.showWindow(nil)
     }
 
+    /// Licenses, in the app menu.
+    @objc func showLicenses(_ sender: Any?) {
+        let licenses = licenses ?? LicensesWindow()
+        self.licenses = licenses
+        licenses.showWindow(nil)
+    }
+
     /// Cmd-+, Cmd-− and Cmd-0. They change the size in every window until upaa quits, without touching the config file.
     @objc func biggerFont(_ sender: Any?) { zoom(by: 1) }
     @objc func smallerFont(_ sender: Any?) { zoom(by: -1) }
@@ -201,8 +218,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         config = new
         if checkNow { checkForUpdate(opening: false) }
         if !config.autoUpdate { update = nil }
-        fontFamily = config.fontFamily
         remote.enabled = config.remoteControl
+        closedTabs.days = config.closedTabDays
         for terminal in terminals.allObjects {
             terminal.session.config = config
             terminal.setMascot(config.mascot)
@@ -217,17 +234,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 views += view.subviews
             }
         }
+        reloadFont()
+        settings?.show(config: config, problems: problems)
+    }
+
+    /// Finds the config's font again (it may be installed by now) and puts it in every terminal.
+    private func reloadFont() {
+        fontFamily = config.fontFamily
         fontMissing = false
         applyFont()
         for window in windows { window.problems = problems.map(\.text) }
-        settings?.show(config: config, problems: problems)
     }
 
     /// Puts the font in every open terminal, and steps every window's size by the new cell.
     private func applyFont() {
-        for terminal in terminals.allObjects where !terminal.setFont(name: fontFamily, size: fontSize) {
+        for cache in caches.values where !cache.setFont(name: fontFamily, size: fontSize) {
             fontMissing = true
         }
+        for terminal in terminals.allObjects { terminal.fontChanged() }
         guard let cell = terminals.anyObject?.renderer.cellSize else { return }
         for window in NSApp.windows where window.delegate is TabbedWindow {
             window.contentResizeIncrements = NSSize(width: Double(cell.width) / scale, height: Double(cell.height) / scale)
@@ -257,8 +281,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let config = self?.config ?? Config()
             return NSColor(rgb: config.background(dark: $0.isDark), alpha: config.backgroundOpacity)
         }
-        let tabs = TabbedWindow(window: window, first: terminal, background: background) { [weak self] cwd in
-            self?.makeTerminal(cwd: cwd)
+        let tabs = TabbedWindow(window: window, first: terminal, background: background, closed: closedTabs) {
+            [weak self] cwd, screen in self?.makeTerminal(cwd: cwd, screen: screen)
         }
         tabs.onClose = { [weak self, weak tabs] in self?.windows.removeAll { $0 === tabs } }
         tabs.problems = problems.map(\.text)
@@ -267,22 +291,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return window
     }
 
-    /// A terminal view with its own shell, started in cwd (nil for the home directory).
-    private func makeTerminal(cwd: String? = nil) -> TerminalView? {
+    /// A terminal view with its own shell, started in cwd (nil for the home directory) below screen (VT sequences).
+    private func makeTerminal(cwd: String? = nil, screen: [UInt8] = []) -> TerminalView? {
         let scale = scale
-        func makeRenderer(device: MTLDevice) -> Renderer? {
-            // The window's card behind the terminal has its default background, so the terminal draws none.
-            try? Renderer(device: device, fontName: fontFamily, fontSize: fontSize, scale: scale, mascot: config.mascot,
-                         backgroundOpacity: 0)
+        func makeCache(device: MTLDevice) -> RenderCache? {
+            try? RenderCache(device: device, fontName: fontFamily, fontSize: fontSize, scale: scale)
         }
         guard let device = MTLCreateSystemDefaultDevice(),
-              let renderer = makeRenderer(device: device) ?? {
+              let cache = caches[scale] ?? makeCache(device: device) ?? {
                   fontMissing = true
                   fontFamily = Config().fontFamily
-                  return makeRenderer(device: device)
+                  return makeCache(device: device)
               }(),
-              let session = TerminalSession(cols: UInt16(config.cols), rows: UInt16(config.rows), cwd: cwd, config: config)
+              // The window's card behind the terminal has its default background, so the terminal draws none.
+              let renderer = Renderer(cache: cache, mascot: config.mascot, backgroundOpacity: 0),
+              let session = TerminalSession(
+                  cols: UInt16(config.cols), rows: UInt16(config.rows), cwd: cwd, screen: screen, config: config)
         else { return nil }
+        caches[scale] = cache
         let view = TerminalView(session: session, renderer: renderer)
         terminals.add(view)
         return view
