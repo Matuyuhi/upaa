@@ -35,6 +35,8 @@ typedef struct {
     // Cells.
     uint16_t window_width;
     uint16_t window_height;
+    // Whether the axolotl is drawn behind the text.
+    bool mascot;
     // The lines that could not be read, as many as fit. Valid while the config lives.
     const UpaaConfigProblem *problems;
     size_t problem_count;
@@ -63,10 +65,11 @@ typedef struct {
 } UpaaSessionCallbacks;
 
 // If command is NULL, starts the login shell; otherwise starts /bin/sh -c command. cwd NULL starts in the home
-// directory (login shell) or the current one (command). zsh_dir is the directory with upaa's zsh startup files
-// (Resources/shell-integration/zsh), used when the login shell is zsh; NULL starts zsh as it is. Returns NULL on failure.
+// directory (login shell) or the current one (command). integration_dir is the directory with upaa's startup files for
+// zsh and fish (Resources/shell-integration), used when the login shell is one of them; NULL starts it as it is.
+// Returns NULL on failure.
 // The colors are libghostty-vt's until upaa_session_set_colors.
-UpaaSession *upaa_session_new(uint16_t cols, uint16_t rows, const char *command, const char *cwd, const char *zsh_dir,
+UpaaSession *upaa_session_new(uint16_t cols, uint16_t rows, const char *command, const char *cwd, const char *integration_dir,
                               const UpaaSessionCallbacks *callbacks);
 // Sets the default colors for light or dark mode: config's, and design A3's where it names none (config NULL: all A3's).
 // config can be freed afterwards.
@@ -159,10 +162,18 @@ size_t upaa_session_cwd(UpaaSession *session, uint8_t *out, size_t cap);
 // The program in the terminal's foreground when it is not the shell. Returns its name's length (0 if the name cannot be
 // read), -1 while the shell has the terminal.
 ptrdiff_t upaa_session_running(UpaaSession *session, uint8_t *out, size_t cap);
+// The programs on the terminal other than the shell, in the foreground, background or stopped (as Terminal counts them
+// before closing): each name followed by '\n', empty if it cannot be read. Returns the length written; names beyond cap
+// are left out.
+size_t upaa_session_programs(UpaaSession *session, uint8_t *out, size_t cap);
 // The title the program set (UTF-8). Returns the full length (0 if none); anything beyond cap is truncated.
 size_t upaa_session_title(UpaaSession *session, uint8_t *out, size_t cap);
 // Plain text of the screen. The return value is the original length; anything beyond cap is truncated. -1 on failure.
 ptrdiff_t upaa_session_plain_text(UpaaSession *session, uint8_t *out, size_t cap);
+// The text printed since the last call (all of it on the first), as VT sequences with wrapped lines joined, for the
+// links panel. On the alternate screen, that screen alone. Returns how many bytes it wrote; if more than cap, the start is
+// left out.
+size_t upaa_session_new_text(UpaaSession *session, uint8_t *out, size_t cap);
 
 // Drawing (font, glyph atlas, cell data assembly)
 
@@ -212,7 +223,7 @@ typedef struct {
     bool cursor_visible;
     // The find bar's search has more of the scrollback to go through: draw again soon.
     bool searching;
-    // Milliseconds until the mascot changes, when the screen should be drawn again. 0 if nothing is waiting.
+    // Milliseconds until the mascot changes, when the screen should be drawn again. 0 if nothing is waiting (it rests).
     uint32_t mascot_next_ms;
 } UpaaFrame;
 
@@ -226,6 +237,11 @@ void upaa_renderer_free(UpaaRenderer *renderer);
 UpaaMetrics upaa_renderer_metrics(UpaaRenderer *renderer);
 // Notice drawn above the mascot (e.g. an update is available). ASCII.
 void upaa_renderer_set_note(UpaaRenderer *renderer, const char *text);
+// Turns the mascot on (with its greeting) or off.
+void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);
+// Something happened in the pane (output, a key, a click), so the mascot's idle loop goes on for a while longer.
+// After a while with nothing, it rests and mascot_next_ms is 0.
+void upaa_renderer_wake_mascot(UpaaRenderer *renderer);
 // Plays the mascot's greeting again if the cell (col, row) is on it. Returns whether it was.
 bool upaa_renderer_poke_mascot(UpaaRenderer *renderer, int32_t col, int32_t row);
 // Atlas image. 1 byte per pixel; each side is upaa_renderer_atlas_size pixels.

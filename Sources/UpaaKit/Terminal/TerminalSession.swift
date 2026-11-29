@@ -7,6 +7,8 @@ final class TerminalSession {
     private let events: Events
     /// Gives setColors the colors it names.
     var config: Config?
+    /// The web addresses the session has printed, oldest first (readLinks).
+    private(set) var links: [Link] = []
 
     /// The screen changed. Called on the main thread.
     var onWakeup: (() -> Void)? {
@@ -45,10 +47,10 @@ final class TerminalSession {
                 DispatchQueue.main.async { events.onTitle?() }
             }
         )
-        // A zsh login shell reads upaa's startup files first, which mark the prompt so a resize can clear it (#59).
-        // nil outside the .app, where the files are not, so zsh starts as usual.
-        let zshDir = Bundle.main.path(forResource: "zsh", ofType: nil, inDirectory: "shell-integration")
-        guard let handle = upaa_session_new(cols, rows, command, cwd, zshDir, &callbacks) else { return nil }
+        // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
+        // it (#59, #69). nil outside the .app, where the files are not, so the shell starts as usual.
+        let integrationDir = Bundle.main.path(forResource: "shell-integration", ofType: nil)
+        guard let handle = upaa_session_new(cols, rows, command, cwd, integrationDir, &callbacks) else { return nil }
         self.handle = handle
         self.events = events
         self.config = config
@@ -151,9 +153,20 @@ final class TerminalSession {
         upaa_session_resize(handle, cols, rows, UInt32(cellWidth), UInt32(cellHeight))
     }
 
+    /// Room for what each read below copies out of the session; more than fits is cut short.
+    private enum Room {
+        static let path = Int(PATH_MAX)
+        static let name = 256
+        /// A title, or the names of the programs.
+        static let text = 1024
+        static let screen = 64 * 1024
+        /// The text printed between two reads of the links (every few seconds), of which the newest part is kept.
+        static let printed = 1 << 20
+    }
+
     /// The shell's current directory, or nil if unknown. Programs it started (such as Claude Code) may be elsewhere.
     var cwd: String? {
-        var out = [UInt8](repeating: 0, count: 1024)
+        var out = [UInt8](repeating: 0, count: Room.path)
         let n = upaa_session_cwd(handle, &out, out.count)
         return n > 0 ? String(decoding: out.prefix(n), as: UTF8.self) : nil
     }
@@ -161,23 +174,41 @@ final class TerminalSession {
     /// The program the shell is running in the foreground (such as vim or claude), "" if its name cannot be read, or nil
     /// while the shell itself waits for input.
     var running: String? {
-        var out = [UInt8](repeating: 0, count: 256)
+        var out = [UInt8](repeating: 0, count: Room.name)
         let n = upaa_session_running(handle, &out, out.count)
         return n < 0 ? nil : String(decoding: out.prefix(n), as: UTF8.self)
     }
 
+    /// The programs on the terminal other than the shell: the one in the foreground, and jobs in the background or
+    /// stopped, which closing also ends. A name is "" if it cannot be read. Empty while only the shell is there.
+    var programs: [String] {
+        var out = [UInt8](repeating: 0, count: Room.text)
+        let n = upaa_session_programs(handle, &out, out.count)
+        return String(decoding: out.prefix(n), as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
+            .dropLast().map(String.init)
+    }
+
     /// The title the program set (OSC 0 or 2), or nil if it set none.
     var title: String? {
-        var out = [UInt8](repeating: 0, count: 1024)
+        var out = [UInt8](repeating: 0, count: Room.text)
         let n = upaa_session_title(handle, &out, out.count)
         return n > 0 ? String(decoding: out.prefix(n), as: UTF8.self) : nil
     }
 
     /// Plain text of the screen.
     func plainText() -> String {
-        var out = [UInt8](repeating: 0, count: 64 * 1024)
+        var out = [UInt8](repeating: 0, count: Room.screen)
         let n = upaa_session_plain_text(handle, &out, out.count)
         return n >= 0 ? String(decoding: out.prefix(min(n, out.count)), as: UTF8.self) : ""
+    }
+
+    /// Adds the web addresses printed since the previous call to links.
+    func readLinks() {
+        // The text since the previous call, as VT sequences so that hyperlinks come with it. Of more than fits, the
+        // newest part.
+        var out = [UInt8](repeating: 0, count: Room.printed)
+        let n = upaa_session_new_text(handle, &out, out.count)
+        Links.add(Links.find(in: String(decoding: out.prefix(n), as: UTF8.self)), to: &links, now: Date())
     }
 
     /// true if the screen has changed since the previous call.

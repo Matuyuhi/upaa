@@ -18,6 +18,7 @@ Be strict. Most pull requests here are written by Claude and merged by Claude wh
   - References in `tests/snapshots/` replaced without a drawing change that explains them.
   - UI text not written through `String(localized:)`, or an English string without its Japanese entry in `Resources/ja.lproj/Localizable.strings` in the same change. Text shown in the UI that comes from Zig counts too.
   - Remaining work written as a TODO in code or in a file instead of a GitHub Issue.
+  - A bare number outside tests where the "Implementation approach" rule in `CLAUDE.md` asks for a name, or a value written again where a named constant for it exists. Lines added to name numbers are not a finding.
 - Design. The approved screen design is issue #22 (`gh issue view 22`); where the M5 design was chosen over it, the pull request or its issue says so. Report a size, color, radius, spacing, font, or wording that differs from it without a reason in the description. Liquid Glass goes on the control layer only (buttons, tab panel, toolbars, bars floating over the terminal); glass inside glass is a finding.
 - macOS behavior. Compare with what Terminal.app, Xcode, and other standard Mac apps do: keyboard shortcuts, menu items (and whether they are disabled when they do nothing), close and quit confirmations, drag and drop, focus, Escape and Return. Report a difference the description does not explain.
 - Animation. Something that appears, disappears, moves, or is reordered on screen (tabs, panels, bars, sheets) should animate the way macOS does. A missing animation is a finding.
@@ -27,6 +28,7 @@ Be strict. Most pull requests here are written by Claude and merged by Claude wh
 - The pull request itself:
   - The title is Japanese, and the description is short, plain English.
   - Claims in the description that the diff does not back: something said to work that was not run, wrong line counts, or a missing `Closes #N` (or `Part of #N` when the issue stays open on purpose).
+  - A change users can see with no milestone on the pull request or its issue (see "Version and release" in `CLAUDE.md`).
   - `README.md` is in English and does not list languages the app supports. Pictures in it show the app, not the Settings window.
 
 Skip style, naming taste, and formatting.

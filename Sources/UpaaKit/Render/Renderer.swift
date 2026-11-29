@@ -27,6 +27,8 @@ final class Renderer {
     /// Margin around the grid (points). The left, right, and bottom margins keep the text from being clipped by the window's rounded corners.
     /// The top margin is smaller because the title bar keeps the text away from the rounded corners.
     static let paddingPoints = (top: 2.0, bottom: 16.0, horizontal: 8.0)
+    /// Each cell is drawn as one rectangle: a triangle strip of its four corners.
+    private static let cellCorners = 4
 
     private let handle: OpaquePointer
     private let backgroundPipeline: MTLRenderPipelineState
@@ -40,6 +42,10 @@ final class Renderer {
 
     /// How much of the default background color covers what is behind the view (0 to 1).
     let backgroundOpacity: Double
+    /// Whether the axolotl is drawn behind the text. Turning it on plays its greeting.
+    var mascot: Bool {
+        didSet { upaa_renderer_set_mascot(handle, mascot) }
+    }
 
     /// fontName is the font, then its fallbacks, one per line. fontSize is in points; scale is the screen scale factor
     /// (2 on Retina). mascot draws the axolotl behind the text.
@@ -50,6 +56,7 @@ final class Renderer {
         self.device = device
         self.scale = scale
         self.backgroundOpacity = backgroundOpacity
+        self.mascot = mascot
         let metrics = upaa_renderer_metrics(handle)
         cellSize = (Int(metrics.cell_width), Int(metrics.cell_height))
         underline = SIMD2(Float(metrics.underline_offset), Float(metrics.underline_thickness))
@@ -148,7 +155,8 @@ final class Renderer {
         let preeditBytes = Array(preedit.utf8)
         let frame = upaa_renderer_frame(handle, session.handle, preeditBytes, preeditBytes.count, cells, capacity)
         uploadAtlasIfNeeded(generation: frame.atlas_generation)
-        redrawDelay = frame.searching ? 1.0 / 60 : frame.mascot_next_ms > 0 ? Double(frame.mascot_next_ms) / 1000 : nil
+        // While the find bar's search goes through the scrollback, it goes on every frame.
+        redrawDelay = frame.searching ? Chrome.frameInterval : frame.mascot_next_ms > 0 ? Double(frame.mascot_next_ms) / 1000 : nil
 
         // Colors are premultiplied by alpha, as Core Animation composites them.
         let bg = frame.background
@@ -174,15 +182,20 @@ final class Renderer {
 
         let count = Int(frame.cell_count)
         encoder.setRenderPipelineState(backgroundPipeline)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.cellCorners, instanceCount: count)
         encoder.setRenderPipelineState(glyphPipeline)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.cellCorners, instanceCount: count)
         return cursor
     }
 
     /// Notice drawn above the mascot (e.g. an update is available).
     func setNote(_ text: String) {
         upaa_renderer_set_note(handle, text)
+    }
+
+    /// Something happened in the view, so the mascot's idle loop goes on for a while longer before it rests.
+    func wakeMascot() {
+        upaa_renderer_wake_mascot(handle)
     }
 
     /// Plays the mascot's greeting again if the point (drawable pixels from the top-left) is on it. Returns whether it was.
