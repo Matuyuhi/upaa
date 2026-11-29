@@ -2,6 +2,7 @@
 
 /* Menus */
 "About upaa" = "upaaについて";
+"Licenses" = "ライセンス";
 "Settings…" = "設定…";
 "Services" = "サービス";
 "Hide upaa" = "upaaを非表示";
@@ -93,6 +94,8 @@
 "Problem" = "問題";
 "Changes take effect right away · %@" = "変更はすぐに反映されます · %@";
 "Open Config File" = "設定ファイルを開く";
+"Open in Browser" = "ブラウザで開く";
+"Download Source" = "ソースをダウンロード";
 "Restore Defaults…" = "初期値に戻す…";
 "Restore the %@ settings to their defaults?" = "「%@」の設定を初期値に戻しますか？";
 "Restore All does this for every page. Their lines are taken out of the config file, and a copy of the file as it was is kept in %@." = "「すべて戻す」はすべてのページを戻します。設定の行は設定ファイルから消え、元のファイルの写しが %@ に残ります。";
