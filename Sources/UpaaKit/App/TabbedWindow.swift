@@ -18,8 +18,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         var top: NSView
         /// The pane that has (or last had) the keyboard.
         var focus: TerminalView
-        /// A pane wrote to its screen while another tab was shown, and the tab has not been shown since.
+        /// A pane wrote to its screen (with Claude Code, its turn ended) while another tab was shown, and the tab has not
+        /// been shown since.
         var unseen = false
+        /// What the Claude Code in one of its panes is doing, nil without one; read with the directories and programs.
+        var claude: ClaudeStatus?
         /// Whether the upaa command may read, type into and close its panes; set in the tab's menu.
         var access = RemoteAccess.ask
 
@@ -200,6 +203,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         select(0)
         // The tabs follow the shells' directories and programs, and the panel the files and links, without a signal from any.
         timer = Timer.scheduledTimer(withTimeInterval: Self.readInterval, repeats: true) { [weak self] _ in
+            self?.readClaude()
             self?.refresh()
             self?.readPanels()
         }
@@ -627,7 +631,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         terminal.session.onTitle = { [weak self] in self?.refresh() }
         terminal.onOutput = { [weak self, weak terminal] in
             guard let self, let terminal, let tab = self.tab(of: terminal), tab !== self.tabs[self.selected],
-                  !tab.unseen else { return }
+                  !tab.unseen, tab.claude == nil else { return }
             tab.unseen = true
             self.refresh()
         }
@@ -864,10 +868,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let titles = tabs.map(name(of:))
         window.title = titles[selected]
         window.subtitle = [place(of: tab), branch ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-        tabList.show(zip(titles, tabs).map { (title: $0, detail: detail(of: $1), unseen: $1.unseen) },
-                     selected: selected)
-        tabStrip.show(zip(tabs, titles).map { (id: ObjectIdentifier($0), title: $1, unseen: $0.unseen) },
-                      selected: selected)
+        tabList.show(zip(titles, tabs).map { (title: $0, detail: detail(of: $1), dot: dot(of: $1)) }, selected: selected)
+        tabStrip.show(zip(tabs, titles).map { (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0)) }, selected: selected)
 
         // A split or a closed pane can change which panes are along the top.
         host.needsLayout = true
@@ -892,9 +894,31 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// The tab list's second line: the focused pane's directory and the program running in it, or its shell while
-    /// the shell waits for input.
+    /// the shell waits for input. With Claude Code in the tab, what it is doing and then the directory (A3, 2).
     private func detail(of tab: Tab) -> String {
-        [place(of: tab), tab.focus.session.running ?? Self.shell].filter { !$0.isEmpty }.joined(separator: " · ")
+        let parts = tab.claude == nil ? [place(of: tab), tab.focus.session.running ?? Self.shell]
+            : [dot(of: tab)?.label ?? "Claude", place(of: tab)]
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// Orange while Claude Code waits for the user (#72): it asks for an answer, or finished while another tab was
+    /// shown and the tab has not been shown since.
+    private func dot(of tab: Tab) -> TabDot? {
+        switch tab.claude {
+        case .working?: .working
+        case .asking?: .waiting
+        case .idle?: tab.unseen ? .waiting : nil
+        case nil: tab.unseen ? .unseen : nil
+        }
+    }
+
+    /// A Claude Code tab is unseen once its turn ends while another tab is shown, not for its output (watch).
+    private func readClaude() {
+        for tab in tabs {
+            let status = tab.panes.lazy.compactMap { $0.session.foreground.flatMap(ClaudeStatus.init(pid:)) }.first
+            if status == .idle, tab.claude != nil, tab.claude != .idle, tab !== tabs[selected] { tab.unseen = true }
+            tab.claude = status
+        }
     }
 
     /// The focused pane's directory, with ~ for home.

@@ -1,5 +1,25 @@
 import AppKit
 
+/// The dot before a tab's name, in the tab list and along the top.
+enum TabDot {
+    /// A pane wrote to its screen while another tab was shown.
+    case unseen
+    /// Claude Code is working in the tab.
+    case working
+    /// Claude Code asks for an answer, or finished while another tab was shown (A3's orange).
+    case waiting
+
+    var color: NSColor { self == .waiting ? Chrome.warning : .controlAccentColor }
+
+    var label: String {
+        switch self {
+        case .unseen: String(localized: "New output")
+        case .working: String(localized: "Claude is working")
+        case .waiting: String(localized: "Claude is waiting")
+        }
+    }
+}
+
 /// The window's sidebar: a source list of the tabs, each with its name, a dot while it has output not seen yet, and
 /// the directory and program of its focused pane under them (design M5), under a heading with the button for a new
 /// tab. The list's look, selection and hover are AppKit's own. A row shows a close button while the pointer is on it,
@@ -125,7 +145,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         ])
     }
 
-    typealias Item = (title: String, detail: String, unseen: Bool)
+    typealias Item = (title: String, detail: String, dot: TabDot?)
 
     /// While a row is being dragged, the rows stay as the drag left them, and the last ones shown come once it ends.
     func show(_ items: [Item], selected: Int) {
@@ -150,11 +170,10 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         let title = Chrome.label(item.title, size: Chrome.largeText)
         let line = NSStackView(views: [title])
         line.spacing = Self.dotSpacing
-        if item.unseen {
-            let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill",
-                                                 accessibilityDescription: String(localized: "New output"))!)
+        if let kind = item.dot {
+            let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill", accessibilityDescription: kind.label)!)
             dot.symbolConfiguration = .init(pointSize: Chrome.dotSize, weight: .regular)
-            dot.contentTintColor = .controlAccentColor
+            dot.contentTintColor = kind.color
             line.addArrangedSubview(dot)
         }
         let stack = NSStackView(views: [line, Chrome.label(item.detail, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)])

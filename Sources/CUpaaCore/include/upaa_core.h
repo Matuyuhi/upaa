@@ -180,6 +180,9 @@ bool upaa_session_take_dirty(UpaaSession *session);
 size_t upaa_session_cwd(UpaaSession *session, uint8_t *out, size_t cap);
 // The shell's process ID, which the upaa command names a pane by.
 int32_t upaa_session_pid(UpaaSession *session);
+// The process ID of the program in the terminal's foreground when it is not the shell, -1 while the shell has the
+// terminal. Claude Code names its status file by it.
+int32_t upaa_session_foreground(UpaaSession *session);
 // The program in the terminal's foreground when it is not the shell. Returns its name's length (0 if the name cannot be
 // read), -1 while the shell has the terminal.
 ptrdiff_t upaa_session_running(UpaaSession *session, uint8_t *out, size_t cap);

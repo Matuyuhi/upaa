@@ -12,7 +12,7 @@ enum Chrome {
     static let smallText: CGFloat = 11
     static let text: CGFloat = 12
     static let largeText: CGFloat = 13
-    /// The dot before a tab's name while it has output not seen yet.
+    /// The dot before a tab's name (TabDot).
     static let dotSize: CGFloat = 6
     /// A tab's close button, in the tab list and along the top.
     static let closeSize: CGFloat = 16
@@ -36,7 +36,7 @@ enum Chrome {
     static let pressed = NSColor(name: nil) { $0.isDark ? NSColor(white: 1, alpha: 0.2) : NSColor(white: 0, alpha: 0.11) }
     /// How long a row's change of color takes.
     static let animation: TimeInterval = 0.2
-    /// Something in the config that could not be used (the design's orange).
+    /// Something in the config that could not be used, and a Claude Code waiting for the user (the design's orange).
     static let warning = NSColor(name: nil) {
         $0.isDark ? NSColor(srgbRed: 1, green: 0x9f / 255, blue: 0x0a / 255, alpha: 1)
             : NSColor(srgbRed: 0xc4 / 255, green: 0x55 / 255, blue: 0, alpha: 1)
