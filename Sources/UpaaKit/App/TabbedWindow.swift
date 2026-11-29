@@ -144,9 +144,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             guard let self, index != self.selected else { return }
             self.select(index)
         }
-        changes.onUpdate = { [weak self] branch, count in
+        changes.onUpdate = { [weak self] branch in
             guard let self else { return }
-            self.badge(0, count)
             guard branch != self.branch else { return }
             self.branch = branch
             self.refresh()
@@ -360,7 +359,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             let names = [String(localized: "Changes Panel (⌘J)"), String(localized: "Links Panel (⇧⌘J)")]
             let item = NSToolbarItemGroup(
                 itemIdentifier: identifier,
-                images: zip(["plus.forwardslash.minus", "link"], names).map { NSImage(systemSymbolName: $0, accessibilityDescription: $1)! },
+                images: zip(["plus.forwardslash.minus", "link"], names).map { NSImage(systemSymbolName: $0, accessibilityDescription: $1) ?? NSImage() },
                 selectionMode: .selectOne, labels: names, target: self, action: #selector(switchPanel(_:)))
             for (sub, name) in zip(item.subitems, names) { sub.toolTip = name }
             item.selectedIndex = -1
@@ -521,12 +520,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Selects the shown view's button, or neither with the panel hidden, its divider dragged shut too.
     private func showPanelSwitch() {
         panelSwitchItem?.selectedIndex = panel.isCollapsed ? -1 : links.isHidden ? 0 : 1
-    }
-
-    /// A count on the changes (0) or links (1) button (macOS 26 and later), none at 0.
-    private func badge(_ index: Int, _ count: Int) {
-        guard #available(macOS 26.0, *), let item = panelSwitchItem else { return }
-        item.subitems[index].badge = count > 0 ? .count(count) : nil
     }
 
     /// View > Changes Panel and Links Panel have a checkmark while their view shows.
@@ -702,7 +695,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let shown = tabs[selected].panes.flatMap(\.session.links).sorted { $0.seen < $1.seen }
             .filter { listed.insert($0.address).inserted }.reversed()
         links.show(Array(shown))
-        badge(1, shown.count)
         guard window.occlusionState.contains(.visible) else { return }
         changes.refresh(directory: tabs[selected].focus.session.cwd)
     }

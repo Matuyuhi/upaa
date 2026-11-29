@@ -69,12 +69,12 @@
 /* Changes panel */
 "Open in Editor" = "エディタで開く";
 "Not a git repository" = "git のリポジトリではありません";
-"Changes" = "変更";
+"Changes %lld" = "変更 %lld";
 "No changes" = "変更はありません";
 "New" = "新規";
 
 /* Links panel */
-"Links in This Session" = "このセッションに出たリンク";
+"Links in This Session · %lld" = "このセッションに出たリンク · %lld";
 "No links yet" = "まだリンクはありません";
 "Other" = "その他";
 "PR #%lld" = "PR #%lld";
