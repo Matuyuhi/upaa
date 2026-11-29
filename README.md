@@ -12,11 +12,7 @@
 
 The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and terminal emulation is handled by [libghostty-vt](https://lib.ghostty.org/vt/).
 
-Cmd-J shows the files changed in the current repository and their diffs, and Shift-Cmd-J lists the links the session printed.
-
 ![The changes panel and the links panel opening beside a session](docs/images/panels.gif)
-
-Tabs live in a panel on the left, or in a row at the top with Cmd-B.
 
 ![Opening tabs, switching between them, and moving them to the top](docs/images/tabs.gif)
 
@@ -27,7 +23,7 @@ Tabs live in a panel on the left, or in a row at the top with Cmd-B.
 
 ## Features
 
-- Windows (Cmd-N) and tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab, Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9
+- Windows (Cmd-N) and tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab with its screen (or one from File > Recent Tabs), Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
 - A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J)
 - A links panel with the web addresses the current tab printed, GitHub and Notion first, to open with a click (Shift-Cmd-J)
@@ -94,6 +90,8 @@ background-opacity = 0.8
 palette = 1=#f38ba8
 # the axolotl at the bottom right, behind the text (default true)
 mascot = false
+# how long closed tabs and their screens are kept for File > Recent Tabs: none (until upaa quits) or 1d to 365d (default 1d)
+closed-tab-retention = 7d
 ```
 
 Colors are `#rrggbb`, `#rgb` or an X11 name. Without `foreground`, `background` and palette 2 to 5, the colors follow light and dark mode. A line that cannot be read keeps the default, and is shown at the bottom of the window and in Settings until the file is fixed. Changes take effect when the file is saved, except the window size, which is for new windows.

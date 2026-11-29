@@ -72,8 +72,8 @@ public enum UpaaApp {
 
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
-        app.mainMenu = makeMainMenu()
         let delegate = AppDelegate()
+        app.mainMenu = makeMainMenu(recentTabs: delegate.closedTabs)
         app.delegate = delegate
         app.run()
         exit(0)
@@ -92,7 +92,8 @@ public enum UpaaApp {
         return arguments[index + 1]
     }
 
-    private static func makeMainMenu() -> NSMenu {
+    /// recentTabs fills File > Recent Tabs as it opens.
+    private static func makeMainMenu(recentTabs: NSMenuDelegate) -> NSMenu {
         let mainMenu = NSMenu()
         let appItem = NSMenuItem()
         // The items every Mac app has, in their usual order.
@@ -122,6 +123,9 @@ public enum UpaaApp {
         fileItem.submenu?.addItem(withTitle: String(localized: "New Window"), action: #selector(AppDelegate.newWindow(_:)), keyEquivalent: "n")
         fileItem.submenu?.addItem(withTitle: String(localized: "New Tab"), action: #selector(TabbedWindow.newTab(_:)), keyEquivalent: "t")
         fileItem.submenu?.addItem(withTitle: String(localized: "Reopen Closed Tab"), action: #selector(TabbedWindow.reopenClosedTab(_:)), keyEquivalent: "T")
+        let recentMenu = NSMenu(title: String(localized: "Recent Tabs"))
+        recentMenu.delegate = recentTabs
+        fileItem.submenu?.addItem(withTitle: String(localized: "Recent Tabs"), action: nil, keyEquivalent: "").submenu = recentMenu
         fileItem.submenu?.addItem(withTitle: String(localized: "Split Right"), action: #selector(TabbedWindow.splitRight(_:)), keyEquivalent: "d")
         fileItem.submenu?.addItem(withTitle: String(localized: "Split Down"), action: #selector(TabbedWindow.splitDown(_:)), keyEquivalent: "D")
         fileItem.submenu?.addItem(withTitle: String(localized: "Close"), action: #selector(TabbedWindow.closePane(_:)), keyEquivalent: "w")

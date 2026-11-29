@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The socket the upaa command reaches the app through from a pane, open while the config turns it on. Made with
     /// the delegate, so that the panes' shells get its path from the first one on.
     private let remote = RemoteControl()
+    /// Tabs closed in any window, for Cmd-Shift-T and File > Recent Tabs, whose menu it fills.
+    private(set) lazy var closedTabs = ClosedTabs(days: config.closedTabDays)
     /// Points Cmd-+ and Cmd-− added to the config's size.
     private var zoom = 0.0
     /// A newer version's tag (UpdateCheck), its notice shown in every window's toolbar until Later is pressed.
@@ -211,6 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !config.autoUpdate { update = nil }
         fontFamily = config.fontFamily
         remote.enabled = config.remoteControl
+        closedTabs.days = config.closedTabDays
         for terminal in terminals.allObjects {
             terminal.session.config = config
             terminal.setMascot(config.mascot)
@@ -265,8 +268,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let config = self?.config ?? Config()
             return NSColor(rgb: config.background(dark: $0.isDark), alpha: config.backgroundOpacity)
         }
-        let tabs = TabbedWindow(window: window, first: terminal, background: background) { [weak self] cwd in
-            self?.makeTerminal(cwd: cwd)
+        let tabs = TabbedWindow(window: window, first: terminal, background: background, closed: closedTabs) {
+            [weak self] cwd, screen in self?.makeTerminal(cwd: cwd, screen: screen)
         }
         tabs.onClose = { [weak self, weak tabs] in self?.windows.removeAll { $0 === tabs } }
         tabs.problems = problems.map(\.text)
@@ -275,8 +278,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return window
     }
 
-    /// A terminal view with its own shell, started in cwd (nil for the home directory).
-    private func makeTerminal(cwd: String? = nil) -> TerminalView? {
+    /// A terminal view with its own shell, started in cwd (nil for the home directory) below screen (VT sequences).
+    private func makeTerminal(cwd: String? = nil, screen: [UInt8] = []) -> TerminalView? {
         let scale = scale
         func makeRenderer(device: MTLDevice) -> Renderer? {
             // The window's card behind the terminal has its default background, so the terminal draws none.
@@ -289,7 +292,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   fontFamily = Config().fontFamily
                   return makeRenderer(device: device)
               }(),
-              let session = TerminalSession(cols: UInt16(config.cols), rows: UInt16(config.rows), cwd: cwd, config: config)
+              let session = TerminalSession(
+                  cols: UInt16(config.cols), rows: UInt16(config.rows), cwd: cwd, screen: screen, config: config)
         else { return nil }
         let view = TerminalView(session: session, renderer: renderer)
         terminals.add(view)
