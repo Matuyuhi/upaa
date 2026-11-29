@@ -44,6 +44,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          # The run may start from an issue that a bot closed (a merge with "Closes #N"). The prompt is fixed and the token is read-only.
+          allowed_bots: "*"
           claude_args: >-
             --json-schema '{"type":"object","properties":{"notes":{"type":"string"}},"required":["notes"],"additionalProperties":false}'
           prompt: |
@@ -177,6 +179,7 @@ jobs:
           if printf '%s' "$NOTES" | jq -er '.notes | select(test("\\S"))' > "$RUNNER_TEMP/notes.md"; then
             set -- --notes-file "$RUNNER_TEMP/notes.md"
           else
+            echo "::warning::Claude wrote no release notes, so the release has only GitHub's generated notes"
             set --
           fi
           gh release create "v${{ needs.milestone.outputs.version }}" dist/upaa-macos-arm64.zip dist/SHA256SUMS \
@@ -205,7 +208,7 @@ jobs:
       - name: Open the issue, or comment on it if it is already open
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: ${{ needs.milestone.outputs.version }} のリリースが止まっています
+          TITLE: ${{ needs.milestone.outputs.version || '次の版' }} のリリースが止まっています
           REASON: ${{ needs.milestone.outputs.reason || 'A step failed. See the run for why.' }}
         run: |
           body="$(printf '%s\n\nRun: %s' "$REASON" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
