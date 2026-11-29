@@ -59,6 +59,8 @@ enum Chrome {
 
     /// The right panel's rows inside its scroll view (A3, 5).
     private static let panelInsets = NSEdgeInsets(top: 12, left: 8, bottom: 8, right: 8)
+    /// The right panel's heading's close button's symbol, as in the tab list.
+    private static let closeSymbolSize: CGFloat = 10
 
     /// A scroll view of the right panel's rows, which scrolls up and down only. A flipped document view keeps the rows
     /// at the top.
@@ -80,6 +82,19 @@ enum Chrome {
         document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor).isActive = true
         document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor).isActive = true
         return scroll
+    }
+
+    /// The right panel's first line, in either view: the label, and a button at the end that closes the panel as the
+    /// toolbar's panel button does.
+    static func panelHeading(_ label: NSView) -> NSView {
+        let close = NSButton()
+        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Close Panel"))?
+            .withSymbolConfiguration(.init(pointSize: closeSymbolSize, weight: .semibold))
+        close.action = #selector(TabbedWindow.togglePanel(_:))
+        close.isBordered = false
+        close.contentTintColor = .secondaryLabelColor
+        close.toolTip = String(localized: "Close Panel")
+        return NSStackView(views: [label, NSView(), close])
     }
 
     static func label(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, mono: Bool = false,
