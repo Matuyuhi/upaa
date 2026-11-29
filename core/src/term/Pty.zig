@@ -23,7 +23,7 @@ pub const SpawnError = error{ ForkFailed, NoShell, OutOfMemory };
 
 /// If command is null, starts the user's login shell as a login shell, in start_dir or else the home directory.
 /// If not null, runs /bin/sh -c command in start_dir or else the current directory (for tests and screen dumps).
-/// integration_dir is the directory with upaa's startup files for zsh, bash and fish (Resources/shell-integration).
+/// integration_dir is the directory with upaa's startup files for zsh and fish (Resources/shell-integration).
 /// A login shell that is one of them is pointed at its files there, as integrationFor says.
 pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, integration_dir: ?[*:0]const u8) SpawnError!Pty {
     // malloc is not allowed between fork and exec, so build the needed strings before fork.
@@ -40,8 +40,6 @@ pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, int
         try integrationFor(arena.allocator(), path, std.mem.span(integration_dir.?))
     else
         null;
-    // bash reads the file in ENV only when it starts in POSIX mode.
-    if (integration != null and std.mem.eql(u8, integration.?.name, "ENV")) argv[1] = "--posix";
     const env = try childEnv(arena.allocator(), integration);
 
     var ws = size.winsize();
@@ -61,16 +59,13 @@ pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, int
 /// files find the user's own value in UPAA_ and the name, unset if the user had none, and put it back.
 const Integration = struct { name: []const u8, value: [:0]const u8 };
 
-/// zsh reads ZDOTDIR/.zshenv first. bash, started in POSIX mode, reads only the file in ENV; Apple's /bin/bash (3.2)
-/// does not read it there, so it starts as it is, as in Ghostty. fish loads fish/vendor_conf.d from each directory in
+/// zsh reads ZDOTDIR/.zshenv first. fish loads fish/vendor_conf.d from each directory in
 /// XDG_DATA_DIRS, so upaa's goes first, before the user's or else fish's default ones. null for other shells.
 fn integrationFor(arena: std.mem.Allocator, shell: [*:0]const u8, dir: []const u8) error{OutOfMemory}!?Integration {
     const full = std.mem.span(shell);
     const base = if (std.mem.lastIndexOfScalar(u8, full, '/')) |i| full[i + 1 ..] else full;
     if (std.mem.eql(u8, base, "zsh"))
         return .{ .name = "ZDOTDIR", .value = try std.fmt.allocPrintSentinel(arena, "{s}/zsh", .{dir}, 0) };
-    if (std.mem.eql(u8, base, "bash") and !std.mem.eql(u8, full, "/bin/bash"))
-        return .{ .name = "ENV", .value = try std.fmt.allocPrintSentinel(arena, "{s}/bash/upaa.bash", .{dir}, 0) };
     if (std.mem.eql(u8, base, "fish")) {
         const old: ?[*:0]const u8 = c.getenv("XDG_DATA_DIRS");
         const rest = if (old != null and old.?[0] != 0) std.mem.span(old.?) else "/usr/local/share:/usr/share";
@@ -230,14 +225,6 @@ fn loginArgv0(path: [*:0]const u8, buf: []u8) [*:0]const u8 {
 test "login argv0" {
     var buf: [256]u8 = undefined;
     try std.testing.expectEqualStrings("-zsh", std.mem.span(loginArgv0("/bin/zsh", &buf)));
-}
-
-test "bash is started with upaa's file, but not Apple's /bin/bash" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const bash = (try integrationFor(arena.allocator(), "/opt/homebrew/bin/bash", "/upaa")).?;
-    try std.testing.expectEqualStrings("/upaa/bash/upaa.bash", bash.value);
-    try std.testing.expect(try integrationFor(arena.allocator(), "/bin/bash", "/upaa") == null);
 }
 
 test "the child's environment sets TERM and ZDOTDIR once each" {

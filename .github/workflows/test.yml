@@ -70,13 +70,10 @@ jobs:
       - name: Give Swift sources times from their contents
         run: git ls-files -s Sources Package.swift | while read -r _ blob _ path; do touch -t "$(date -r $((0x${blob:0:7})) +%Y%m%d%H%M.%S)" "$path"; done
 
-      # The resize tests run bash and fish from the PATH (core/src/term/Session.zig). macOS has only Apple's /bin/bash,
-      # which upaa leaves as it is, and the tests would be skipped without them.
-      - name: Install bash and fish
+      # The fish resize test runs fish from the PATH (core/src/term/Session.zig), and would be skipped without it.
+      - name: Install fish
         run: |
-          brew install bash fish
-          [ "$(command -v bash)" != /bin/bash ] || { echo "bash on the PATH is /bin/bash"; exit 1; }
-          bash --version | head -n 1
+          brew install fish
           fish --version
 
       - name: Install Metal Toolchain

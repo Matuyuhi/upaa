@@ -47,7 +47,7 @@ final class TerminalSession {
                 DispatchQueue.main.async { events.onTitle?() }
             }
         )
-        // A zsh, bash or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
+        // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
         // it (#59, #69). nil outside the .app, where the files are not, so the shell starts as usual.
         let integrationDir = Bundle.main.path(forResource: "shell-integration", ofType: nil)
         guard let handle = upaa_session_new(cols, rows, command, cwd, integrationDir, &callbacks) else { return nil }
