@@ -1,6 +1,7 @@
 //! The axolotl drawn faintly behind the terminal text. It only fills cells that show nothing (no glyph, which
 //! includes spaces) and keep the default background, so text and colored backgrounds cover it.
-//! The pictures are braille text with 24-bit colors (mascot/*.ans), made with a drawing tool kept outside this repository.
+//! The pictures are braille text with 24-bit colors, made with the drawing tool on the art branch: mascot/*.ans for dark
+//! backgrounds, and mascot/light/*.ans (its --light) for light ones, where the eyes and mouth are dots instead of gaps.
 const Mascot = @This();
 
 const std = @import("std");
@@ -13,16 +14,12 @@ pub const width = 39;
 pub const height = 18;
 /// Columns between the picture and the right edge. The bottom of the picture (the body) is cut off by the bottom edge.
 const right_margin = 2;
-/// The whole that strength and light_shade are parts of.
+/// The whole that the strengths are parts of.
 const parts = 20;
 /// How much of the picture's color shows over a dark background, out of parts.
 const strength = 7;
-/// The same over a light background. More, as the same step in brightness shows less near white.
-const light_strength = 9;
-/// Over a light background, the picture is first darkened to this much of its color, out of parts, so that its
-/// lightest parts stand out from the background as well as its shadows, and the lights and shadows stay in their order.
-/// The eyes and mouth are gaps in the picture, so they show the background in both.
-const light_shade = 14;
+/// The same for the light pictures over a light background. More, as the same step in brightness shows less near white.
+const light_strength = 12;
 
 /// When the greeting started (milliseconds on the monotonic clock).
 greeted_ms: u64,
@@ -37,12 +34,15 @@ const Pose = enum { closed, half, open, wide, settle, blink, gill_a, gill_b };
 /// In the order of Pose.
 const files = [_][]const u8{ "mouth-closed", "mouth-half", "mouth-open", "mouth-wide", "settle", "blink", "idle-gill-a", "idle-gill-b" };
 
-const pictures = blk: {
+const pictures = load("mascot/");
+const light_pictures = load("mascot/light/");
+
+fn load(comptime dir: []const u8) [files.len]Picture {
     @setEvalBranchQuota(10_000_000);
     var out: [files.len]Picture = undefined;
-    for (files, &out) |name, *picture| picture.* = parse(@embedFile("mascot/" ++ name ++ ".ans"));
-    break :blk out;
-};
+    for (files, &out) |name, *picture| picture.* = parse(@embedFile(dir ++ name ++ ".ans"));
+    return out;
+}
 
 const Step = struct { pose: Pose, ms: u32 };
 
@@ -90,9 +90,12 @@ pub fn covers(cols: u16, rows: u16, col: i32, row: i32) bool {
 /// Returns the milliseconds until the picture changes, or 0 if it rests or none of it is visible.
 pub fn draw(m: Mascot, cells: []Cell, cols: u16, rows: u16, background: [4]u8, face: Face, atlas: *Atlas, now_ms: u64) u32 {
     const current = m.shown(now_ms);
+    const dark = Frame.isDark(background);
+    const set = if (dark) &pictures else &light_pictures;
+    const picture = &set[@intFromEnum(current.pose)];
     const top = origin(cols, rows);
     var visible = false;
-    for (current.picture, 0..) |line, y| {
+    for (picture, 0..) |line, y| {
         const row = top.row + @as(i32, @intCast(y));
         if (row < 0) continue;
         for (line, 0..) |dot, x| {
@@ -100,7 +103,7 @@ pub fn draw(m: Mascot, cells: []Cell, cols: u16, rows: u16, background: [4]u8, f
             if (dot.bits == 0 or col < 0 or col >= cols) continue;
             const cell = blank(cells, cols, @intCast(col), @intCast(row), background) orelse continue;
             cell.glyph = atlas.get(face, &braille(dot.bits));
-            cell.fg = faint(dot.color, background);
+            cell.fg = faint(dot.color, background, if (dark) strength else light_strength);
             visible = true;
         }
     }
@@ -111,7 +114,7 @@ fn origin(cols: u16, rows: u16) struct { col: i32, row: i32 } {
     return .{ .col = @as(i32, cols) - width - right_margin, .row = @as(i32, rows) - height };
 }
 
-const Shown = struct { picture: *const Picture, next_ms: u32 };
+const Shown = struct { pose: Pose, next_ms: u32 };
 
 fn shown(m: Mascot, now_ms: u64) Shown {
     const t = now_ms -| m.greeted_ms;
@@ -120,14 +123,14 @@ fn shown(m: Mascot, now_ms: u64) Shown {
     // Whole loops, counted from the end of the greeting, until rest_after_ms past the last wake.
     const awake_ms = (m.woke_ms + rest_after_ms) -| (m.greeted_ms + total(&greeting));
     const loops = (awake_ms + total(&idle) - 1) / total(&idle);
-    if (idle_t >= loops * total(&idle)) return .{ .picture = &pictures[@intFromEnum(Pose.closed)], .next_ms = 0 };
+    if (idle_t >= loops * total(&idle)) return .{ .pose = .closed, .next_ms = 0 };
     return at(&idle, idle_t % total(&idle));
 }
 
 fn at(steps: []const Step, t: u64) Shown {
     var left = t;
     for (steps) |step| {
-        if (left < step.ms) return .{ .picture = &pictures[@intFromEnum(step.pose)], .next_ms = @intCast(step.ms - left) };
+        if (left < step.ms) return .{ .pose = step.pose, .next_ms = @intCast(step.ms - left) };
         left -= step.ms;
     }
     unreachable;
@@ -151,15 +154,12 @@ fn braille(bits: u8) [3]u8 {
     return .{ 0xE2, 0xA0 | (bits >> 6), 0x80 | (bits & 0x3F) };
 }
 
-fn faint(color: [3]u8, background: [4]u8) [4]u8 {
-    const dark = Frame.isDark(background);
-    const show: i32 = if (dark) strength else light_strength;
-    const shade: i32 = if (dark) parts else light_shade;
+/// The color with show parts (out of parts) of it over the background.
+fn faint(color: [3]u8, background: [4]u8, show: i32) [4]u8 {
     var out = background;
     for (color, out[0..3]) |c, *o| {
         const bg: i32 = o.*;
-        const shaded = @divTrunc(@as(i32, c) * shade, parts);
-        o.* = @intCast(bg + @divTrunc((shaded - bg) * show, parts));
+        o.* = @intCast(bg + @divTrunc((@as(i32, c) - bg) * show, parts));
     }
     return out;
 }
@@ -204,30 +204,33 @@ fn parse(comptime ans: []const u8) Picture {
     return picture;
 }
 
-test "the pictures differ by pose" {
-    for (pictures) |picture| {
-        var dots: usize = 0;
-        for (picture) |line| for (line) |dot| {
-            if (dot.bits != 0) dots += 1;
-        };
-        try std.testing.expect(dots > 200);
+test "the pictures differ by pose, and the light ones from the dark ones" {
+    for ([_]*const [files.len]Picture{ &pictures, &light_pictures }) |set| {
+        for (set) |picture| {
+            var dots: usize = 0;
+            for (picture) |line| for (line) |dot| {
+                if (dot.bits != 0) dots += 1;
+            };
+            try std.testing.expect(dots > 200);
+        }
+        const closed = set[@intFromEnum(Pose.closed)];
+        for ([_]Pose{ .wide, .blink, .gill_a }) |pose| {
+            try std.testing.expect(!std.meta.eql(closed, set[@intFromEnum(pose)]));
+        }
     }
-    const closed = pictures[@intFromEnum(Pose.closed)];
-    for ([_]Pose{ .wide, .blink, .gill_a }) |pose| {
-        try std.testing.expect(!std.meta.eql(closed, pictures[@intFromEnum(pose)]));
-    }
+    for (pictures, light_pictures) |dark, light| try std.testing.expect(!std.meta.eql(dark, light));
 }
 
 test "greets, then idles, and greets again when poked" {
     var m: Mascot = .init(10_000);
-    try std.testing.expectEqual(Shown{ .picture = &pictures[@intFromEnum(Pose.closed)], .next_ms = 600 }, m.shown(10_000));
-    try std.testing.expectEqual(Shown{ .picture = &pictures[@intFromEnum(Pose.half)], .next_ms = 10 }, m.shown(10_650));
+    try std.testing.expectEqual(Shown{ .pose = .closed, .next_ms = 600 }, m.shown(10_000));
+    try std.testing.expectEqual(Shown{ .pose = .half, .next_ms = 10 }, m.shown(10_650));
     const idle_start = 10_000 + total(&greeting);
-    try std.testing.expectEqual(&pictures[@intFromEnum(Pose.gill_a)], m.shown(idle_start).picture);
-    try std.testing.expectEqual(&pictures[@intFromEnum(Pose.gill_a)], m.shown(idle_start + total(&idle)).picture);
+    try std.testing.expectEqual(Pose.gill_a, m.shown(idle_start).pose);
+    try std.testing.expectEqual(Pose.gill_a, m.shown(idle_start + total(&idle)).pose);
 
     m.poke(20_000);
-    try std.testing.expectEqual(&pictures[@intFromEnum(Pose.half)], m.shown(20_000).picture);
+    try std.testing.expectEqual(Pose.half, m.shown(20_000).pose);
 }
 
 test "rests with the mouth closed at the end of a loop when nothing happens, and idles again when woken" {
@@ -237,7 +240,7 @@ test "rests with the mouth closed at the end of a loop when nothing happens, and
     // The loop that is playing when rest_after_ms passes is played to its end.
     const rest_at = idle_start + (rest_after_ms - idle_start + loop - 1) / loop * loop;
     try std.testing.expect(m.shown(rest_at - 1).next_ms > 0);
-    const rest: Shown = .{ .picture = &pictures[@intFromEnum(Pose.closed)], .next_ms = 0 };
+    const rest: Shown = .{ .pose = .closed, .next_ms = 0 };
     try std.testing.expectEqual(rest, m.shown(rest_at));
     try std.testing.expectEqual(rest, m.shown(rest_at + 600_000));
 
@@ -245,18 +248,6 @@ test "rests with the mouth closed at the end of a loop when nothing happens, and
     try std.testing.expect(m.shown(rest_at + 600_000).next_ms > 0);
     try std.testing.expect(m.shown(rest_at + 600_000 + rest_after_ms - 1).next_ms > 0);
     try std.testing.expectEqual(rest, m.shown(rest_at + 600_000 + rest_after_ms + loop));
-}
-
-test "the lights and shadows stand out in their order over dark and light backgrounds" {
-    // The lightest and darkest colors of the pictures.
-    const light = [3]u8{ 246, 244, 250 };
-    const shadow = [3]u8{ 118, 112, 158 };
-    const black = [4]u8{ 0x18, 0x18, 0x1c, 255 };
-    try std.testing.expect(faint(shadow, black)[0] > black[0]);
-    try std.testing.expect(faint(light, black)[0] > faint(shadow, black)[0]);
-    const white = [4]u8{ 255, 255, 255, 255 };
-    try std.testing.expect(faint(light, white)[0] < white[0]);
-    try std.testing.expect(faint(shadow, white)[0] < faint(light, white)[0]);
 }
 
 test "drawn only into blank cells, at the bottom right" {
@@ -273,7 +264,7 @@ test "drawn only into blank cells, at the bottom right" {
 
     // A cell of the picture that has dots, with text already in it.
     const m: Mascot = .init(0);
-    const picture = m.shown(0).picture;
+    const picture = &pictures[@intFromEnum(m.shown(0).pose)];
     const top = origin(cols, rows);
     const y = 10;
     const x = for (picture[y], 0..) |dot, x| {
@@ -293,4 +284,27 @@ test "drawn only into blank cells, at the bottom right" {
 
     try std.testing.expect(covers(cols, rows, top.col, rows - 1));
     try std.testing.expect(!covers(cols, rows, top.col - 1, rows - 1));
+}
+
+test "a light background gets the light pictures, darker than it" {
+    const face = try Face.init("Menlo", 26);
+    defer face.deinit();
+    var atlas = try Atlas.init();
+    defer atlas.deinit();
+
+    const cols = 80;
+    const rows = 24;
+    const bg = [4]u8{ 255, 255, 255, 255 };
+    var cells: [cols * rows]Cell = undefined;
+    for (&cells, 0..) |*cell, i| cell.* = .{ .col = @intCast(i % cols), .row = @intCast(i / cols), .glyph = .{}, .fg = .{ 0, 0, 0, 255 }, .bg = bg };
+
+    const m: Mascot = .init(0);
+    _ = m.draw(&cells, cols, rows, bg, face, &atlas, 0);
+    const top = origin(cols, rows);
+    for (light_pictures[@intFromEnum(m.shown(0).pose)], 0..) |line, y| for (line, 0..) |dot, x| {
+        if (dot.bits == 0) continue;
+        const cell = cells[@as(usize, @intCast(top.row + @as(i32, @intCast(y)))) * cols + @as(usize, @intCast(top.col)) + x];
+        try std.testing.expectEqual(atlas.get(face, &braille(dot.bits)), cell.glyph);
+        try std.testing.expect(cell.fg[0] < bg[0]);
+    };
 }
