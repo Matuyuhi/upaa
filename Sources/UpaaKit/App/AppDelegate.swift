@@ -7,8 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The config's font could not be found, so a terminal kept its font or took the default.
     private var fontMissing = false
     /// What in the config could not be used, shown in every window's footer and in Settings.
-    private var problems: [String] {
-        config.problems + (fontMissing ? [String(localized: "Font not found: \(config.fontFamilies[0])")] : [])
+    private var problems: [(key: String, text: String)] {
+        config.problems + (fontMissing ? [("font-family", String(localized: "Font not found: \(config.fontFamilies[0])"))] : [])
     }
     /// AppKit does not keep a window alive by itself, so open windows are held here until they close.
     private var windows: [TabbedWindow] = []
@@ -50,12 +50,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         watchConfig()
         remote.windows = { [weak self] in self?.windows ?? [] }
         remote.enabled = config.remoteControl
-        // The notice opens by itself once, in the window in front; after that, from the toolbar's button.
+        if config.autoUpdate { checkForUpdate(opening: true) }
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// With opening (the check at launch), the notice opens by itself once, in the window in front; otherwise, and
+    /// after that, from the toolbar's button.
+    private func checkForUpdate(opening: Bool) {
         UpdateCheck.run { [weak self] in
             self?.update = $0
+            guard opening else { return }
             (NSApp.orderedWindows.first { $0.delegate is TabbedWindow }?.delegate as? TabbedWindow)?.showUpdate(nil)
         }
-        NSApp.activate(ignoringOtherApps: true)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -135,10 +141,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Cmd-,.
     @objc func showSettings(_ sender: Any?) {
-        let settings = settings ?? SettingsWindow(
-            families: config.fontFamilies, size: config.fontSize, mascot: config.mascot, problems: problems,
-            onFont: { [weak self] families, size in self?.save { try Config.saveFont(families: families, size: size) } },
-            onMascot: { [weak self] on in self?.save { try Config.saveMascot(on) } })
+        let settings = settings ?? SettingsWindow(config: config, problems: problems) { [weak self] key, values, entry in
+            self?.save { try Config.save(key, values, entry: entry) }
+        }
         self.settings = settings
         settings.showWindow(nil)
     }
@@ -191,7 +196,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard new.text != config.text else { return }
         // A size chosen in the settings or written in the file is the size to show, not one to add Cmd-+/- to.
         if new.fontSize != config.fontSize { zoom = 0 }
+        // The check turned on in Settings shows only the toolbar's button; turned off, no window tells of an update.
+        let checkNow = new.autoUpdate && !config.autoUpdate
         config = new
+        if checkNow { checkForUpdate(opening: false) }
+        if !config.autoUpdate { update = nil }
         fontFamily = config.fontFamily
         remote.enabled = config.remoteControl
         for terminal in terminals.allObjects {
@@ -210,8 +219,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         fontMissing = false
         applyFont()
-        for window in windows { window.problems = problems }
-        settings?.show(families: config.fontFamilies, size: config.fontSize, mascot: config.mascot, problems: problems)
+        for window in windows { window.problems = problems.map(\.text) }
+        settings?.show(config: config, problems: problems)
     }
 
     /// Puts the font in every open terminal, and steps every window's size by the new cell.
@@ -246,15 +255,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let dark = config.backgroundIsDark { window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }
         let background = NSColor(name: nil) { [weak self] in
             let config = self?.config ?? Config()
-            let rgb = config.background(dark: $0.isDark)
-            return NSColor(srgbRed: CGFloat(rgb >> 16 & 0xff) / 255, green: CGFloat(rgb >> 8 & 0xff) / 255,
-                           blue: CGFloat(rgb & 0xff) / 255, alpha: config.backgroundOpacity)
+            return NSColor(rgb: config.background(dark: $0.isDark), alpha: config.backgroundOpacity)
         }
         let tabs = TabbedWindow(window: window, first: terminal, background: background) { [weak self] cwd in
             self?.makeTerminal(cwd: cwd)
         }
         tabs.onClose = { [weak self, weak tabs] in self?.windows.removeAll { $0 === tabs } }
-        tabs.problems = problems
+        tabs.problems = problems.map(\.text)
         tabs.update = update
         windows.append(tabs)
         return window

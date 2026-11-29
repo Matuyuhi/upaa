@@ -42,7 +42,18 @@ typedef struct {
     size_t problem_count;
     // Whether the app opens the socket that the upaa command reaches it through from a pane.
     bool remote_control;
+    // Whether the app checks once a day for a newer release (auto-update = check).
+    bool auto_update;
+    // Whether the file names a foreground or a background, instead of following light and dark mode.
+    bool custom_colors;
 } UpaaConfigValues;
+
+// The colors a terminal gets, as 0xRRGGBB.
+typedef struct {
+    uint32_t foreground;
+    uint32_t background;
+    uint32_t palette[256];
+} UpaaConfigColors;
 
 // Reads the text of the config file (UTF-8). Settings it does not name keep their defaults. NULL only when out of memory.
 UpaaConfig *upaa_config_new(const uint8_t *text, size_t len);
@@ -50,6 +61,9 @@ void upaa_config_free(UpaaConfig *config);
 UpaaConfigValues upaa_config_values(const UpaaConfig *config);
 // The terminal's default background in light or dark mode, as 0xRRGGBB.
 uint32_t upaa_config_background(const UpaaConfig *config, bool dark);
+// The colors a terminal gets in light or dark mode: config's, and design A3's where it names none. false when they cannot be
+// read.
+bool upaa_config_colors(const UpaaConfig *config, bool dark, UpaaConfigColors *out);
 
 // Terminal session (bundles the PTY, the shell, and the libghostty-vt terminal)
 

@@ -1,32 +1,406 @@
 import AppKit
+import UniformTypeIdentifiers
 
-/// The Settings window (Cmd-,). As in other Mac apps' settings, a change takes effect as soon as it is made.
-final class SettingsWindow: NSWindowController {
+/// The Settings window (Cmd-,), option A of #119: a sidebar with the pages (General, Font, Colors, Window), the chosen
+/// page, and along the bottom where the settings are saved and a button that opens the file. As in other Mac apps'
+/// settings, a change takes effect as soon as it is made: it is written to the config file, whose change reaches the
+/// windows and comes back here (show).
+final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
+    /// A page: its name and symbol in the sidebar, and the config keys it sets, whose unreadable lines show at its top.
+    private enum Page: Int, CaseIterable {
+        case general, font, colors, window
+
+        var name: String {
+            switch self {
+            case .general: return String(localized: "General")
+            case .font: return String(localized: "Font")
+            case .colors: return String(localized: "Colors")
+            case .window: return String(localized: "Window")
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .general: return "slider.horizontal.3"
+            case .font: return "textformat"
+            case .colors: return "paintpalette"
+            case .window: return "macwindow"
+            }
+        }
+
+        var keys: Set<String> {
+            switch self {
+            case .general: return ["mascot", "auto-update"]
+            case .font: return ["font-family", "font-size"]
+            case .colors: return ["foreground", "background", "palette", "background-opacity"]
+            case .window: return ["window-width", "window-height"]
+            }
+        }
+
+        /// The page whose top shows a problem with the key. Lines with no key, or one upaa does not know, go to General.
+        static func of(_ key: String) -> Page { allCases.first { $0.keys.contains(key) } ?? .general }
+    }
+
+    /// Writes a setting to the config file: Config.save's key, values and palette entry.
+    private let save: (_ key: String, _ values: [String], _ entry: Int?) -> Void
+    private var config: Config
+    private var problems: [(key: String, text: String)] = []
+    private var page = Page.general
+    private let sidebar = NSTableView()
+    private let heading = NSTextField(labelWithString: "")
+    private let pageScroll = NSScrollView()
+    private var pages: [Page: NSView] = [:]
+    /// The top of each page: what could not be used of its settings. Hidden when there is none.
+    private var banners: [Page: (row: NSView, text: NSTextField)] = [:]
+    /// The colors shown are the ones for light or dark mode, whichever the window is in, so a switch shows them again.
+    private var appearance: NSKeyValueObservation?
+
+    private let mascotSwitch = NSSwitch()
+    private let updateSwitch = NSSwitch()
+
+    private let preview = NSTextField(wrappingLabelWithString: "")
+    private let previewBox = Fill(.clear, cornerRadius: SettingsWindow.boxRadius)
     private let fontButton = NSPopUpButton()
     private let sizeField = NSTextField()
     private let sizeStepper = NSStepper()
-    /// One row per fallback, each a menu of every family and a button that removes the row.
-    private let fallbacks = NSStackView()
-    private let mascotBox = NSButton(
-        checkboxWithTitle: String(localized: "Show the axolotl behind the text"), target: nil, action: nil)
-    /// What in the config could not be used, under the note. Its row is hidden when there is none.
-    private let problems = NSTextField(wrappingLabelWithString: "")
-    private var grid: NSGridView!
+    /// One row per fallback: a grip that drags it, its place, a menu of every family and a button that removes it.
+    private let fallbacks = Rows(views: [])
     private let families = NSFontManager.shared.availableFontFamilies
-    private let onFont: (_ families: [String], _ size: Double) -> Void
-    private let onMascot: (Bool) -> Void
 
-    /// families is the font, then its fallbacks. onFont gets them back, with the size in points, after each change of
-    /// them, and onMascot whether the mascot is shown, after each change of that.
-    init(families: [String], size: Double, mascot: Bool, problems: [String],
-         onFont: @escaping (_ families: [String], _ size: Double) -> Void, onMascot: @escaping (Bool) -> Void) {
-        self.onFont = onFont
-        self.onMascot = onMascot
-        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
+    private let colorMode = NSSegmentedControl(
+        labels: [String(localized: "Follow Light and Dark"), String(localized: "Choose")], trackingMode: .selectOne,
+        target: nil, action: nil)
+    private let foregroundWell = NSColorWell()
+    private let backgroundWell = NSColorWell()
+    private let opacitySlider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil)
+    private let opacityLabel = NSTextField(labelWithString: "")
+    private let paletteWells = (0..<SettingsWindow.paletteShown).map { _ in NSColorWell() }
+
+    private let widthField = NSTextField()
+    private let widthStepper = NSStepper()
+    private let heightField = NSTextField()
+    private let heightStepper = NSStepper()
+
+    /// The window's size and parts (A3-style mockup of #119): the sidebar, the page's heading, its margins, the
+    /// bottom bar, and the space between groups, between a group's parts and inside a row.
+    private static let size = NSSize(width: 720, height: 540)
+    private static let sidebarWidth: CGFloat = 196
+    private static let sidebarRowHeight: CGFloat = 30
+    private static let sidebarSymbolSize: CGFloat = 14
+    private static let headingSize: CGFloat = 15
+    private static let headingHeight: CGFloat = 52
+    private static let margin: CGFloat = 20
+    private static let footerHeight: CGFloat = 44
+    private static let groupSpacing: CGFloat = 14
+    private static let groupPartSpacing: CGFloat = 6
+    private static let groupLabelInset: CGFloat = 4
+    private static let rowPadding = NSEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
+    private static let rowMinHeight: CGFloat = 40
+    private static let spacing: CGFloat = 8
+    private static let boxRadius: CGFloat = 10
+    /// A group's box, faint on the window's background (the mockup's --group).
+    private static let groupFill = NSColor(name: nil) {
+        $0.isDark ? NSColor(white: 1, alpha: 0.06) : NSColor(white: 1, alpha: 0.55)
+    }
+    private static let previewPadding: CGFloat = 12
+    /// The preview's sample: a prompt, then Japanese beside Latin letters that look alike, to see their widths.
+    private static let previewText = "~/upaa ❯ zig build -Doptimize=ReleaseFast\n日本語 と English 0O 1lI {}[]"
+    private static let fontWidth: CGFloat = 220
+    private static let numberWidth: CGFloat = 52
+    private static let sliderWidth: CGFloat = 160
+    private static let wellSize = NSSize(width: 44, height: 24)
+    /// The palette's entries shown, the 16 that programs name most (the rest are written in the file), in rows of 8.
+    private static let paletteShown = 16
+    private static let paletteColumns = 8
+    private static let paletteWellSize = NSSize(width: 32, height: 22)
+    /// Font sizes are shown to a tenth of a point.
+    private static let sizeFractionDigits = 1
+    /// NSFontManager's weight for a regular face, from its scale of 0 to 15.
+    private static let regularWeight = 5
+
+    /// save writes a change to the config file.
+    init(config: Config, problems: [(key: String, text: String)],
+         save: @escaping (_ key: String, _ values: [String], _ entry: Int?) -> Void) {
+        self.config = config
+        self.save = save
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),
+                              styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)
         window.title = String(localized: "Settings")
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         super.init(window: window)
 
+        let split = NSSplitViewController()
+        let side = NSSplitViewItem(sidebarWithViewController: Self.controller(makeSidebar()))
+        side.canCollapse = false
+        side.minimumThickness = Self.sidebarWidth
+        side.maximumThickness = Self.sidebarWidth
+        split.addSplitViewItem(side)
+        split.addSplitViewItem(NSSplitViewItem(viewController: Self.controller(makeDetail())))
+        window.contentViewController = split
+        window.setContentSize(Self.size)
+
+        pages = [.general: makeGeneral(), .font: makeFont(), .colors: makeColors(), .window: makeWindow()]
+        show(config: config, problems: problems)
+        // Opens on the page of the first setting that could not be used, as the footer's warning opens Settings.
+        select(problems.first.map { Page.of($0.key) } ?? .general)
+        window.center()
+        appearance = window.observe(\.effectiveAppearance) { [weak self] _, _ in
+            self?.showColors()
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    private static func controller(_ view: NSView) -> NSViewController {
+        let controller = NSViewController()
+        controller.view = view
+        return controller
+    }
+
+    /// Shows the settings and what could not be used, as when the config file was changed by hand.
+    func show(config: Config, problems: [(key: String, text: String)]) {
+        self.config = config
+        self.problems = problems
+        for (page, banner) in banners {
+            let texts = problems.filter { Page.of($0.key) == page }.map(\.text)
+            banner.text.stringValue = texts.joined(separator: "\n")
+            banner.row.isHidden = texts.isEmpty
+        }
+        sidebar.reloadData()
+        sidebar.selectRowIndexes([page.rawValue], byExtendingSelection: false)
+
+        mascotSwitch.state = config.mascot ? .on : .off
+        updateSwitch.state = config.autoUpdate ? .on : .off
+
+        Self.select(config.fontFamilies.first, in: fontButton)
+        sizeField.doubleValue = config.fontSize
+        sizeStepper.doubleValue = config.fontSize
+        fallbacks.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        config.fontFamilies.dropFirst().forEach(addFallbackRow)
+
+        colorMode.selectedSegment = config.customColors ? 1 : 0
+        for well in [foregroundWell, backgroundWell] { well.isEnabled = config.customColors }
+        opacitySlider.doubleValue = config.backgroundOpacity
+        opacityLabel.stringValue = config.backgroundOpacity.formatted(.percent.precision(.fractionLength(0)))
+
+        widthField.integerValue = config.cols
+        widthStepper.integerValue = config.cols
+        heightField.integerValue = config.rows
+        heightStepper.integerValue = config.rows
+        showColors()
+    }
+
+    /// The colors for light or dark mode, whichever the window is in, in the wells and the preview.
+    private func showColors() {
+        if let colors = config.colors(dark: window?.effectiveAppearance.isDark ?? false) {
+            foregroundWell.color = NSColor(rgb: colors.foreground)
+            backgroundWell.color = NSColor(rgb: colors.background)
+            for (well, rgb) in zip(paletteWells, colors.palette) { well.color = NSColor(rgb: rgb) }
+        }
+        showPreview()
+    }
+
+    // MARK: The sidebar and the page
+
+    private func makeSidebar() -> NSView {
+        let column = NSTableColumn()
+        sidebar.addTableColumn(column)
+        sidebar.headerView = nil
+        sidebar.style = .sourceList
+        sidebar.rowHeight = Self.sidebarRowHeight
+        sidebar.dataSource = self
+        sidebar.delegate = self
+        let scroll = NSScrollView()
+        scroll.documentView = sidebar
+        scroll.drawsBackground = false
+        return scroll
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { Page.allCases.count }
+
+    /// A page's symbol and name, and a warning sign while something on it could not be used.
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard let page = Page(rawValue: row) else { return nil }
+        let symbol = NSImageView(image: NSImage(systemSymbolName: page.symbol, accessibilityDescription: nil)!)
+        symbol.symbolConfiguration = .init(pointSize: Self.sidebarSymbolSize, weight: .regular)
+        var views: [NSView] = [symbol, NSTextField(labelWithString: page.name), NSView()]
+        if problems.contains(where: { Page.of($0.key) == page }) {
+            let warning = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle.fill",
+                                                     accessibilityDescription: String(localized: "Problem"))!)
+            warning.contentTintColor = Chrome.warning
+            views.append(warning)
+        }
+        let cell = NSStackView(views: views)
+        cell.spacing = Self.spacing
+        return cell
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        guard let page = Page(rawValue: sidebar.selectedRow), page != self.page || pageScroll.documentView == nil else { return }
+        select(page)
+    }
+
+    private func select(_ page: Page) {
+        self.page = page
+        sidebar.selectRowIndexes([page.rawValue], byExtendingSelection: false)
+        heading.stringValue = page.name
+        guard let view = pages[page] else { return }
+        pageScroll.documentView = view
+        view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            view.widthAnchor.constraint(equalTo: pageScroll.contentView.widthAnchor),
+            view.topAnchor.constraint(equalTo: pageScroll.contentView.topAnchor),
+            view.leadingAnchor.constraint(equalTo: pageScroll.contentView.leadingAnchor),
+        ])
+    }
+
+    /// The heading, the page under it, and the bottom bar: that changes take effect at once and where they are saved,
+    /// and a button that opens the file.
+    private func makeDetail() -> NSView {
+        heading.font = .systemFont(ofSize: Self.headingSize, weight: .semibold)
+        pageScroll.drawsBackground = false
+        pageScroll.hasVerticalScroller = true
+        pageScroll.autohidesScrollers = true
+
+        let saved = (Config.fileURL.path as NSString).abbreviatingWithTildeInPath
+        let note = Chrome.label(String(localized: "Changes take effect right away · \(saved)"), size: Chrome.smallText,
+                                color: .secondaryLabelColor)
+        let open = NSButton(title: String(localized: "Open Config File"), target: self, action: #selector(openFile(_:)))
+        open.controlSize = .small
+        let footer = NSStackView(views: [note, NSView(), open])
+        footer.edgeInsets = NSEdgeInsets(top: 0, left: Self.margin, bottom: 0, right: Self.margin)
+        let line = NSBox()
+        line.boxType = .separator
+
+        let top = NSStackView(views: [heading])
+        top.edgeInsets = NSEdgeInsets(top: 0, left: Self.margin, bottom: 0, right: Self.margin)
+        let detail = NSStackView(views: [top, pageScroll, line, footer])
+        detail.orientation = .vertical
+        detail.distribution = .fill
+        detail.spacing = 0
+        pageScroll.setContentHuggingPriority(.defaultLow, for: .vertical)
+        for view in [top, pageScroll, line, footer] { view.widthAnchor.constraint(equalTo: detail.widthAnchor).isActive = true }
+        NSLayoutConstraint.activate([
+            top.heightAnchor.constraint(equalToConstant: Self.headingHeight),
+            footer.heightAnchor.constraint(equalToConstant: Self.footerHeight),
+        ])
+        return detail
+    }
+
+    /// A page: the warning of what could not be used of its settings, then its groups.
+    private func makePage(_ page: Page, _ groups: [NSView]) -> NSView {
+        let text = NSTextField(wrappingLabelWithString: "")
+        text.font = .systemFont(ofSize: Chrome.text)
+        let warning = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)!)
+        warning.contentTintColor = Chrome.warning
+        let banner = NSStackView(views: [warning, text])
+        banner.alignment = .top
+        banners[page] = (banner, text)
+        let stack = FlippedStack(views: [banner] + groups)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = Self.groupSpacing
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: Self.margin, bottom: Self.margin, right: Self.margin)
+        for view in stack.arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -2 * Self.margin).isActive = true
+        }
+        return stack
+    }
+
+    /// Rows in a rounded box, as in System Settings, with a label above and a note below.
+    private static func group(_ label: String?, _ rows: [NSView], note: String? = nil) -> NSView {
+        let box = Fill(groupFill, cornerRadius: boxRadius)
+        let list = Rows(views: rows)
+        box.addSubview(list)
+        list.pin(to: box)
+        var parts: [NSView] = [box]
+        if let label {
+            let title = Chrome.label(label, size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor)
+            parts.insert(inset(title), at: 0)
+        }
+        if let note {
+            let text = NSTextField(wrappingLabelWithString: note)
+            text.font = .systemFont(ofSize: Chrome.smallText)
+            text.textColor = .secondaryLabelColor
+            parts.append(inset(text))
+        }
+        let stack = NSStackView(views: parts)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = groupPartSpacing
+        for part in parts { part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        return stack
+    }
+
+    private static func inset(_ view: NSView) -> NSView {
+        let stack = NSStackView(views: [view])
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: groupLabelInset, bottom: 0, right: groupLabelInset)
+        return stack
+    }
+
+    /// A setting's row: its name, a line about it under that, and its control at the end.
+    private static func row(_ name: String, detail: String? = nil, _ controls: [NSView]) -> NSView {
+        var names: [NSView] = [NSTextField(labelWithString: name)]
+        if let detail {
+            let text = NSTextField(wrappingLabelWithString: detail)
+            text.font = .systemFont(ofSize: Chrome.smallText)
+            text.textColor = .secondaryLabelColor
+            names.append(text)
+        }
+        let nameStack = NSStackView(views: names)
+        nameStack.orientation = .vertical
+        nameStack.alignment = .leading
+        nameStack.spacing = 0
+        nameStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let row = NSStackView(views: [nameStack, spacer()] + controls)
+        row.spacing = spacing
+        row.edgeInsets = rowPadding
+        row.heightAnchor.constraint(greaterThanOrEqualToConstant: rowMinHeight).isActive = true
+        return row
+    }
+
+    /// Space that takes what a row leaves over, so that what follows it sits at the row's end.
+    private static func spacer() -> NSView {
+        let view = NSView()
+        view.setContentHuggingPriority(.init(1), for: .horizontal)
+        return view
+    }
+
+    // MARK: General
+
+    private func makeGeneral() -> NSView {
+        mascotSwitch.target = self
+        mascotSwitch.action = #selector(mascotChanged(_:))
+        updateSwitch.target = self
+        updateSwitch.action = #selector(updateChanged(_:))
+        return makePage(.general, [
+            Self.group(String(localized: "Mascot"), [
+                Self.row(String(localized: "Show the axolotl behind the text"),
+                         detail: String(localized: "It stops while nothing happens."), [mascotSwitch]),
+            ]),
+            Self.group(String(localized: "Updates"), [
+                Self.row(String(localized: "Check for a new version once a day"),
+                         detail: String(localized: "When there is one, upaa tells you; it does not update by itself."), [updateSwitch]),
+            ]),
+        ])
+    }
+
+    @objc private func mascotChanged(_ sender: NSSwitch) {
+        save("mascot", ["\(sender.state == .on)"], nil)
+    }
+
+    @objc private func updateChanged(_ sender: NSSwitch) {
+        save("auto-update", [sender.state == .on ? "check" : "off"], nil)
+    }
+
+    // MARK: Font
+
+    private func makeFont() -> NSView {
         // Monospaced families for the font, each shown in its own face. Any family can be a fallback, such as a
         // Nerd Font with only icons.
         let manager = NSFontManager.shared
@@ -39,137 +413,70 @@ final class SettingsWindow: NSWindowController {
                 fontButton.lastItem?.attributedTitle = NSAttributedString(string: family, attributes: [.font: font])
             }
         }
-
-        let formatter = NumberFormatter()
-        formatter.minimum = Config.fontSizes.lowerBound as NSNumber
-        formatter.maximum = Config.fontSizes.upperBound as NSNumber
-        formatter.maximumFractionDigits = 1
-        sizeField.formatter = formatter
-        sizeField.alignment = .right
-        sizeField.cell?.sendsActionOnEndEditing = true
-        sizeStepper.minValue = Config.fontSizes.lowerBound
-        sizeStepper.maxValue = Config.fontSizes.upperBound
-        sizeStepper.valueWraps = false
-        for control in [fontButton, sizeField, sizeStepper] as [NSControl] {
+        fontButton.target = self
+        fontButton.action = #selector(familiesChanged(_:))
+        fontButton.widthAnchor.constraint(equalToConstant: Self.fontWidth).isActive = true
+        Self.number(sizeField, sizeStepper, range: Config.fontSizes, fractions: true)
+        for control in [sizeField, sizeStepper] as [NSControl] {
             control.target = self
-            control.action = #selector(changed(_:))
+            control.action = #selector(sizeChanged(_:))
         }
-        mascotBox.target = self
-        mascotBox.action = #selector(mascotChanged(_:))
 
-        fallbacks.orientation = .vertical
-        fallbacks.alignment = .leading
-        fallbacks.spacing = Self.spacing
+        previewBox.addSubview(preview)
+        preview.pin(to: previewBox, inset: Self.previewPadding)
+        preview.stringValue = Self.previewText
+
         let add = NSButton(title: String(localized: "Add"), image: NSImage(systemSymbolName: "plus", accessibilityDescription: nil)!,
                            target: self, action: #selector(addFallback(_:)))
         add.imagePosition = .imageLeading
         add.controlSize = .small
-        let fallbackColumn = NSStackView(views: [fallbacks, add])
-        fallbackColumn.orientation = .vertical
-        fallbackColumn.alignment = .leading
-        fallbackColumn.spacing = Self.spacing
 
-        let saved = (Config.fileURL.path as NSString).abbreviatingWithTildeInPath
-        let note = NSTextField(wrappingLabelWithString: String(localized: """
-            Characters the font lacks (such as Nerd Font icons) are drawn with the first fallback that has them, \
-            from the top. Saved in: \(saved)
-            """))
-        note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        note.textColor = .secondaryLabelColor
-        note.preferredMaxLayoutWidth = Self.textWidth
-        self.problems.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        self.problems.textColor = Chrome.warning
-        self.problems.preferredMaxLayoutWidth = Self.textWidth
-        let sizeRow = NSStackView(views: [sizeField, sizeStepper, NSTextField(labelWithString: "pt")])
-        sizeRow.spacing = Self.sizeSpacing
-        grid = NSGridView(views: [
-            [NSTextField(labelWithString: String(localized: "Font:")), fontButton],
-            [NSTextField(labelWithString: String(localized: "Size:")), sizeRow],
-            [NSTextField(labelWithString: String(localized: "Fallbacks:")), fallbackColumn],
-            [NSGridCell.emptyContentView, note],
-            [NSTextField(labelWithString: String(localized: "Mascot:")), mascotBox],
-            [NSGridCell.emptyContentView, self.problems],
+        return makePage(.font, [
+            previewBox,
+            Self.group(nil, [
+                Self.row(String(localized: "Font"), detail: String(localized: "A monospaced font on this Mac."), [fontButton]),
+                Self.row(String(localized: "Size"), detail: String(localized: "Cmd-+ and Cmd-− change it too; Cmd-0 comes back to this size."),
+                         [sizeField, sizeStepper, NSTextField(labelWithString: String(localized: "pt"))]),
+            ]),
+            Self.group(String(localized: "Fallbacks"), [fallbacks, Self.row("", [add])],
+                       note: String(localized: """
+                           Characters the font lacks (such as Nerd Font icons) are drawn with the first fallback that has \
+                           them, from the top. Drag a fallback by its handle to move it.
+                           """)),
         ])
-        grid.rowAlignment = .firstBaseline
-        grid.column(at: 0).xPlacement = .trailing
-        grid.rowSpacing = Self.rowSpacing
-        grid.row(at: 3).topPadding = Self.noteSpace
-        grid.row(at: 4).topPadding = Self.mascotSpace
-        grid.translatesAutoresizingMaskIntoConstraints = false
-
-        let content = NSView()
-        content.addSubview(grid)
-        NSLayoutConstraint.activate([
-            grid.topAnchor.constraint(equalTo: content.topAnchor, constant: Self.margin),
-            grid.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -Self.margin),
-            grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.margin),
-            grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Self.margin),
-            fontButton.widthAnchor.constraint(equalToConstant: Self.fontWidth),
-            note.widthAnchor.constraint(equalToConstant: Self.textWidth),
-            self.problems.widthAnchor.constraint(equalToConstant: Self.textWidth),
-            sizeField.widthAnchor.constraint(equalToConstant: Self.sizeWidth),
-        ])
-        window.contentView = content
-        // Not the size field, which would open with its text selected.
-        window.initialFirstResponder = fontButton
-        show(families: families, size: size, mascot: mascot, problems: problems)
-        window.center()
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) is not used")
+    /// The preview in the chosen font and size, in the terminal's colors.
+    private func showPreview() {
+        let manager = NSFontManager.shared
+        let size = sizeField.doubleValue
+        preview.font = fontButton.titleOfSelectedItem
+            .flatMap { manager.font(withFamily: $0, traits: [], weight: Self.regularWeight, size: size) }
+            ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+        guard let colors = config.colors(dark: window?.effectiveAppearance.isDark ?? false) else { return }
+        preview.textColor = NSColor(rgb: colors.foreground)
+        previewBox.color = NSColor(rgb: colors.background, alpha: config.backgroundOpacity)
     }
 
-    /// Shows the settings and what could not be used, as when the config file was changed by hand.
-    func show(families: [String], size: Double, mascot: Bool, problems: [String]) {
-        self.problems.stringValue = problems.joined(separator: "\n")
-        grid.row(at: 5).isHidden = problems.isEmpty
-        mascotBox.state = mascot ? .on : .off
-        Self.select(families.first, in: fontButton)
-        sizeField.doubleValue = size
-        sizeStepper.doubleValue = size
-        fallbacks.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        families.dropFirst().forEach(addRow)
-        fit()
-    }
-
-    private func addRow(_ family: String) {
+    private func addFallbackRow(_ family: String) {
+        let grip = Grip(image: NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: String(localized: "Move"))!)
+        grip.contentTintColor = .tertiaryLabelColor
+        grip.onDrop = { [weak self] in self?.familiesChanged(nil) }
         let button = NSPopUpButton()
         button.addItems(withTitles: families)
         Self.select(family, in: button)
         button.target = self
-        button.action = #selector(changed(_:))
+        button.action = #selector(familiesChanged(_:))
+        button.widthAnchor.constraint(equalToConstant: Self.fontWidth).isActive = true
         let remove = NSButton(image: NSImage(systemSymbolName: "minus.circle", accessibilityDescription: String(localized: "Remove"))!,
                               target: self, action: #selector(removeFallback(_:)))
         remove.isBordered = false
-        let row = NSStackView(views: [button, remove])
+        let row = NSStackView(views: [grip, Self.spacer(), button, remove])
         row.spacing = Self.spacing
+        row.edgeInsets = Self.rowPadding
+        row.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.rowMinHeight).isActive = true
         fallbacks.addArrangedSubview(row)
-        button.widthAnchor.constraint(equalToConstant: Self.fallbackWidth).isActive = true
-    }
-
-    /// The window's layout: its margins, the space between rows, above the note and the mascot row and inside a row,
-    /// and the widths of the menus, the size field and the text under them.
-    private static let margin: CGFloat = 20
-    private static let rowSpacing: CGFloat = 10
-    private static let noteSpace: CGFloat = 4
-    private static let mascotSpace: CGFloat = 8
-    private static let spacing: CGFloat = 6
-    private static let sizeSpacing: CGFloat = 4
-    private static let fontWidth: CGFloat = 260
-    private static let fallbackWidth: CGFloat = 236
-    private static let sizeWidth: CGFloat = 48
-    private static let textWidth: CGFloat = 290
-    /// NSFontManager's weight for a regular face, from its scale of 0 to 15.
-    private static let regularWeight = 5
-
-    /// Fits the window to its rows, keeping its top edge where it is.
-    private func fit() {
-        guard let window, let content = window.contentView else { return }
-        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: content.fittingSize))
-        frame.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - frame.height)
-        window.setFrame(frame, display: true)
+        row.widthAnchor.constraint(equalTo: fallbacks.widthAnchor).isActive = true
     }
 
     /// Selects family, adding it if the list lacks it (a name the file gives that is not a family name, or a font
@@ -182,25 +489,230 @@ final class SettingsWindow: NSWindowController {
 
     /// A new fallback starts as the first Nerd Font installed, the usual reason to add one.
     @objc private func addFallback(_ sender: Any?) {
-        addRow(families.first { $0.localizedCaseInsensitiveContains("Nerd Font") } ?? families.first ?? "")
-        fit()
-        changed(nil)
+        addFallbackRow(families.first { $0.localizedCaseInsensitiveContains("Nerd Font") } ?? families.first ?? "")
+        familiesChanged(nil)
     }
 
     @objc private func removeFallback(_ sender: NSButton) {
         sender.superview?.removeFromSuperview()
-        fit()
-        changed(nil)
+        familiesChanged(nil)
     }
 
-    @objc private func changed(_ sender: NSControl?) {
-        if sender === sizeStepper { sizeField.doubleValue = sizeStepper.doubleValue } else { sizeStepper.doubleValue = sizeField.doubleValue }
+    /// The font, then its fallbacks from the top, one font-family line each.
+    @objc private func familiesChanged(_ sender: Any?) {
         guard let font = fontButton.titleOfSelectedItem else { return }
-        let chosen = fallbacks.arrangedSubviews.compactMap { ($0 as? NSStackView)?.arrangedSubviews.first as? NSPopUpButton }
-        onFont([font] + chosen.compactMap(\.titleOfSelectedItem), sizeField.doubleValue)
+        let chosen = fallbacks.arrangedSubviews.compactMap { $0.subviews.compactMap { $0 as? NSPopUpButton }.first?.titleOfSelectedItem }
+        save("font-family", ([font] + chosen).map { "\"\($0)\"" }, nil)
+        showPreview()
     }
 
-    @objc private func mascotChanged(_ sender: NSButton) {
-        onMascot(sender.state == .on)
+    @objc private func sizeChanged(_ sender: NSControl) {
+        if sender === sizeStepper { sizeField.doubleValue = sizeStepper.doubleValue } else { sizeStepper.doubleValue = sizeField.doubleValue }
+        save("font-size", [String(format: "%g", sizeField.doubleValue)], nil)
+        showPreview()
+    }
+
+    // MARK: Colors
+
+    private func makeColors() -> NSView {
+        colorMode.target = self
+        colorMode.action = #selector(colorModeChanged(_:))
+        for well in [foregroundWell, backgroundWell] + paletteWells {
+            well.target = self
+            well.action = #selector(colorChanged(_:))
+            well.isContinuous = false
+        }
+        for well in [foregroundWell, backgroundWell] {
+            well.widthAnchor.constraint(equalToConstant: Self.wellSize.width).isActive = true
+            well.heightAnchor.constraint(equalToConstant: Self.wellSize.height).isActive = true
+        }
+        opacitySlider.target = self
+        opacitySlider.action = #selector(opacityChanged(_:))
+        opacitySlider.isContinuous = false
+        opacitySlider.widthAnchor.constraint(equalToConstant: Self.sliderWidth).isActive = true
+        opacityLabel.font = .monospacedDigitSystemFont(ofSize: Chrome.text, weight: .regular)
+        opacityLabel.alignment = .right
+        opacityLabel.widthAnchor.constraint(equalToConstant: Self.numberWidth).isActive = true
+
+        let swatches = NSGridView(views: stride(from: 0, to: paletteWells.count, by: Self.paletteColumns).map { start in
+            paletteWells[start..<min(start + Self.paletteColumns, paletteWells.count)].enumerated().map { offset, well in
+                well.widthAnchor.constraint(equalToConstant: Self.paletteWellSize.width).isActive = true
+                well.heightAnchor.constraint(equalToConstant: Self.paletteWellSize.height).isActive = true
+                let number = Chrome.label("\(start + offset)", size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
+                let entry = NSStackView(views: [well, number])
+                entry.orientation = .vertical
+                entry.spacing = Self.groupPartSpacing / 2
+                return entry as NSView
+            }
+        })
+        swatches.rowSpacing = Self.spacing
+        swatches.columnSpacing = Self.spacing
+        let swatchRow = NSStackView(views: [swatches])
+        swatchRow.edgeInsets = Self.rowPadding
+
+        return makePage(.colors, [
+            Self.group(nil, [
+                Self.row(String(localized: "Colors"), [colorMode]),
+                Self.row(String(localized: "Text"), detail: String(localized: "Used when you choose the colors."), [foregroundWell]),
+                Self.row(String(localized: "Background"), [backgroundWell]),
+                Self.row(String(localized: "Background Opacity"), detail: String(localized: "How much shows through from behind the window."),
+                         [opacitySlider, opacityLabel]),
+            ]),
+            Self.group(String(localized: "Palette"), [swatchRow],
+                       note: String(localized: "Click a color to change it. Colors 16 to 255 can be set with palette in the config file.")),
+        ])
+    }
+
+    /// Following light and dark mode takes the foreground and background out of the file; choosing writes the ones
+    /// shown now, to change from there.
+    @objc private func colorModeChanged(_ sender: NSSegmentedControl) {
+        let choose = sender.selectedSegment == 1
+        save("foreground", choose ? [foregroundWell.color.configValue] : [], nil)
+        save("background", choose ? [backgroundWell.color.configValue] : [], nil)
+    }
+
+    @objc private func colorChanged(_ sender: NSColorWell) {
+        if sender === foregroundWell {
+            save("foreground", [sender.color.configValue], nil)
+        } else if sender === backgroundWell {
+            save("background", [sender.color.configValue], nil)
+        } else if let entry = paletteWells.firstIndex(of: sender) {
+            save("palette", ["\(entry)=\(sender.color.configValue)"], entry)
+        }
+    }
+
+    @objc private func opacityChanged(_ sender: NSSlider) {
+        save("background-opacity", [String(format: "%g", sender.doubleValue)], nil)
+    }
+
+    // MARK: Window
+
+    private func makeWindow() -> NSView {
+        Self.number(widthField, widthStepper, range: Config.windowWidths)
+        Self.number(heightField, heightStepper, range: Config.windowHeights)
+        for control in [widthField, widthStepper, heightField, heightStepper] as [NSControl] {
+            control.target = self
+            control.action = #selector(windowSizeChanged(_:))
+        }
+        return makePage(.window, [
+            Self.group(String(localized: "New Window Size"), [
+                Self.row(String(localized: "Width"), [widthField, widthStepper, NSTextField(labelWithString: String(localized: "columns"))]),
+                Self.row(String(localized: "Height"), [heightField, heightStepper, NSTextField(labelWithString: String(localized: "rows"))]),
+            ], note: String(localized: "The size of windows opened from now on. Open windows keep theirs.")),
+        ])
+    }
+
+    @objc private func windowSizeChanged(_ sender: NSControl) {
+        let width = sender === widthField || sender === widthStepper
+        let (field, stepper) = width ? (widthField, widthStepper) : (heightField, heightStepper)
+        if sender === stepper { field.integerValue = stepper.integerValue } else { stepper.integerValue = field.integerValue }
+        save(width ? "window-width" : "window-height", ["\(field.integerValue)"], nil)
+    }
+
+    /// A number field and its stepper, kept in range.
+    private static func number<Bound: BinaryInteger>(_ field: NSTextField, _ stepper: NSStepper, range: ClosedRange<Bound>) {
+        number(field, stepper, range: Double(range.lowerBound)...Double(range.upperBound), fractions: false)
+    }
+
+    private static func number(_ field: NSTextField, _ stepper: NSStepper, range: ClosedRange<Double>, fractions: Bool) {
+        let formatter = NumberFormatter()
+        formatter.minimum = range.lowerBound as NSNumber
+        formatter.maximum = range.upperBound as NSNumber
+        formatter.maximumFractionDigits = fractions ? sizeFractionDigits : 0
+        field.formatter = formatter
+        field.alignment = .right
+        field.cell?.sendsActionOnEndEditing = true
+        field.widthAnchor.constraint(equalToConstant: numberWidth).isActive = true
+        stepper.minValue = range.lowerBound
+        stepper.maxValue = range.upperBound
+        stepper.valueWraps = false
+    }
+
+    // MARK: The file
+
+    /// Opens the config file in the Mac's editor for plain text, making it first if there is none.
+    @objc private func openFile(_ sender: Any?) {
+        do {
+            let url = try Config.ensureFile()
+            guard let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText) else {
+                return NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
+            NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
+        } catch {
+            if let window { NSAlert(error: error).beginSheetModal(for: window) }
+        }
+    }
+}
+
+/// A stack of rows with a hairline between them, as System Settings draws a group.
+private final class Rows: NSStackView {
+    convenience init(views: [NSView]) {
+        self.init(frame: .zero)
+        orientation = .vertical
+        spacing = 0
+        for view in views {
+            addArrangedSubview(view)
+            view.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.separatorColor.setFill()
+        let line = 1 / (window?.backingScaleFactor ?? 1)
+        // Above each row after the first, leaving out rows not shown (an empty list of fallbacks).
+        for view in arrangedSubviews.filter({ !$0.isHidden && $0.frame.height > 0 }).dropFirst() {
+            let top = isFlipped ? view.frame.minY : view.frame.maxY - line
+            NSRect(x: view.frame.minX, y: top, width: view.frame.width, height: line).fill()
+        }
+    }
+}
+
+/// A page's stack, its first group at the top.
+private final class FlippedStack: NSStackView {
+    override var isFlipped: Bool { true }
+}
+
+/// A fallback's handle: dragging it up or down moves its row in the list, and dropping it runs onDrop.
+private final class Grip: NSImageView {
+    var onDrop: (() -> Void)?
+    private var moved = false
+
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    /// Keeps the click here, so that the drag that follows comes here too, and closes the hand while it is held.
+    override func mouseDown(with event: NSEvent) {
+        NSCursor.closedHand.push()
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .openHand)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let row = superview, let list = row.superview as? NSStackView else { return }
+        let y = list.convert(event.locationInWindow, from: nil).y
+        // The row under the pointer takes this one's place.
+        guard let target = list.arrangedSubviews.firstIndex(where: { $0.frame.minY <= y && y < $0.frame.maxY }),
+              let current = list.arrangedSubviews.firstIndex(of: row), target != current else { return }
+        list.removeArrangedSubview(row)
+        list.insertArrangedSubview(row, at: target)
+        moved = true
+        // The rows slide to their new places.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Chrome.animation
+            context.allowsImplicitAnimation = true
+            list.layoutSubtreeIfNeeded()
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        NSCursor.pop()
+        if moved { onDrop?() }
+        moved = false
     }
 }

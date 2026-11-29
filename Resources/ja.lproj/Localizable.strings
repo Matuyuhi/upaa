@@ -87,14 +87,42 @@
 
 /* Settings */
 "Settings" = "設定";
-"Font:" = "フォント:";
-"Size:" = "サイズ:";
-"Fallbacks:" = "フォールバック:";
+"General" = "一般";
+"Font" = "フォント";
+"Colors" = "色";
+"Problem" = "問題";
+"Changes take effect right away · %@" = "変更はすぐに反映されます · %@";
+"Open Config File" = "設定ファイルを開く";
+"Mascot" = "マスコット";
+"Show the axolotl behind the text" = "文字の後ろにウーパールーパーを表示";
+"It stops while nothing happens." = "何もしていない間は止まります。";
+"Updates" = "アップデート";
+"Check for a new version once a day" = "新しい版を1日1回確かめる";
+"When there is one, upaa tells you; it does not update by itself." = "見つけたら知らせるだけで、自分では更新しません。";
+"A monospaced font on this Mac." = "Mac に入っている等幅フォントから選びます。";
+"Size" = "サイズ";
+"pt" = "pt";
+"Cmd-+ and Cmd-− change it too; Cmd-0 comes back to this size." = "⌘+ と ⌘− でも変わります。⌘0 でここの大きさに戻ります。";
+"Fallbacks" = "フォールバック";
 "Add" = "追加";
 "Remove" = "削除";
-"Mascot:" = "マスコット:";
-"Show the axolotl behind the text" = "文字の後ろにウーパールーパーを表示";
-"Characters the font lacks (such as Nerd Font icons) are drawn with the first fallback that has them, from the top. Saved in: %@" = "フォントにない文字（Nerd Font のアイコンなど）は、フォールバックを上から順に探して描きます。保存先: %@";
+"Move" = "移動";
+"Characters the font lacks (such as Nerd Font icons) are drawn with the first fallback that has them, from the top. Drag a fallback by its handle to move it." = "フォントにない文字（Nerd Font のアイコンなど）を、上から順に探して描きます。つまみをドラッグして並べ替えられます。";
+"Follow Light and Dark" = "ライト・ダークに従う";
+"Choose" = "自分で選ぶ";
+"Text" = "文字";
+"Background" = "背景";
+"Used when you choose the colors." = "「自分で選ぶ」のときに使います。";
+"Background Opacity" = "背景の不透明度";
+"How much shows through from behind the window." = "ウインドウの裏がどれだけ透けるか。";
+"Palette" = "パレット";
+"Click a color to change it. Colors 16 to 255 can be set with palette in the config file." = "色をクリックして変えます。16〜255番は設定ファイルの palette で書けます。";
+"New Window Size" = "新しいウインドウの大きさ";
+"Width" = "幅";
+"Height" = "高さ";
+"columns" = "列";
+"rows" = "行";
+"The size of windows opened from now on. Open windows keep theirs." = "これから開くウインドウの大きさです。今開いているウインドウは変わりません。";
 
 /* Update check (the toolbar's button and its popover) */
 "%@ is available (current %@)" = "%1$@ が出ています（いまは %2$@）";

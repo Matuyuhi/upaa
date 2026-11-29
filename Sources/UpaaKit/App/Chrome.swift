@@ -112,6 +112,21 @@ private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
+extension NSColor {
+    /// A color from 0xRRGGBB, as the config gives them.
+    convenience init(rgb: UInt32, alpha: CGFloat = 1) {
+        self.init(srgbRed: CGFloat(rgb >> 16 & 0xff) / 255, green: CGFloat(rgb >> 8 & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255,
+                  alpha: alpha)
+    }
+
+    /// The color as the config file writes it, #rrggbb.
+    var configValue: String {
+        let rgb = usingColorSpace(.sRGB) ?? self
+        let byte = { (value: CGFloat) in Int((min(max(value, 0), 1) * 255).rounded()) }
+        return String(format: "#%02x%02x%02x", byte(rgb.redComponent), byte(rgb.greenComponent), byte(rgb.blueComponent))
+    }
+}
+
 extension NSAppearance {
     var isDark: Bool { bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
 }
@@ -288,18 +303,13 @@ final class Backdrop: NSView {
 
     override func updateLayer() {
         let dark = effectiveAppearance.isDark
-        layer?.backgroundColor = Self.color(dark ? Self.base.dark : Self.base.light).cgColor
+        layer?.backgroundColor = NSColor(rgb: dark ? Self.base.dark : Self.base.light).cgColor
         for (layer, spot) in zip(layers, Self.spots) {
-            let color = Self.color(dark ? spot.dark : spot.light)
+            let color = NSColor(rgb: dark ? spot.dark : spot.light)
             layer.colors = [color.cgColor, color.withAlphaComponent(0).cgColor]
             // A layer's y runs up from the bottom. The radius is a fraction of the width and of the height.
             layer.startPoint = CGPoint(x: spot.x, y: 1 - spot.y)
             layer.endPoint = CGPoint(x: spot.x + spot.reach, y: 1 - spot.y + spot.reach)
         }
-    }
-
-    private static func color(_ rgb: UInt32) -> NSColor {
-        NSColor(srgbRed: CGFloat(rgb >> 16 & 0xff) / 255, green: CGFloat(rgb >> 8 & 0xff) / 255,
-                blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
     }
 }

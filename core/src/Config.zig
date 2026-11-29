@@ -25,6 +25,9 @@ window_height: u16 = 24,
 mascot: bool = true,
 /// Whether the app opens the socket that the upaa command reaches it through from a pane (#65).
 remote_control: bool = false,
+/// Whether the app checks once a day for a newer release (auto-update = check), or not (off). Ghostty's key; upaa only
+/// checks and tells, so Ghostty's download is not taken.
+auto_update: bool = true,
 /// null takes design A3's color for light or dark mode (Theme).
 foreground: ?vt.GhosttyColorRgb = null,
 background: ?vt.GhosttyColorRgb = null,
@@ -56,6 +59,16 @@ pub const Values = extern struct {
     problems: [*]const Problem,
     problem_count: usize,
     remote_control: bool,
+    auto_update: bool,
+    /// Whether the file names a foreground or a background, instead of following light and dark mode.
+    custom_colors: bool,
+};
+
+/// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
+pub const Colors = extern struct {
+    foreground: u32,
+    background: u32,
+    palette: [256]u32,
 };
 
 pub fn parse(text: []const u8) Config {
@@ -91,6 +104,8 @@ pub fn values(config: *const Config) Values {
         .problems = &config.problems,
         .problem_count = config.problem_count,
         .remote_control = config.remote_control,
+        .auto_update = config.auto_update,
+        .custom_colors = config.foreground != null or config.background != null,
     };
 }
 
@@ -139,6 +154,29 @@ pub fn applyColors(config: *const Config, terminal: vt.GhosttyTerminal, dark: bo
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, &palette);
 }
 
+/// The colors applyColors gives a terminal in light or dark mode, read back from one made for it. null when it cannot be
+/// made.
+pub fn colors(config: *const Config, dark: bool) ?Colors {
+    var terminal: vt.GhosttyTerminal = null;
+    if (vt.ghostty_terminal_new(null, &terminal, 1, 1) != vt.GHOSTTY_SUCCESS) return null;
+    defer vt.ghostty_terminal_free(terminal);
+    config.applyColors(terminal, dark);
+    var foreground: vt.GhosttyColorRgb = undefined;
+    var background: vt.GhosttyColorRgb = undefined;
+    var palette: [256]vt.GhosttyColorRgb = undefined;
+    if (vt.ghostty_terminal_get(terminal, vt.GHOSTTY_TERMINAL_DATA_COLOR_FOREGROUND, &foreground) != vt.GHOSTTY_SUCCESS or
+        vt.ghostty_terminal_get(terminal, vt.GHOSTTY_TERMINAL_DATA_COLOR_BACKGROUND, &background) != vt.GHOSTTY_SUCCESS or
+        vt.ghostty_terminal_get(terminal, vt.GHOSTTY_TERMINAL_DATA_COLOR_PALETTE, &palette) != vt.GHOSTTY_SUCCESS) return null;
+    var out: Colors = .{ .foreground = rgbHex(foreground), .background = rgbHex(background), .palette = undefined };
+    for (palette, &out.palette) |rgb, *slot| slot.* = rgbHex(rgb);
+    return out;
+}
+
+/// A color as 0xRRGGBB.
+pub fn rgbHex(rgb: vt.GhosttyColorRgb) u32 {
+    return @as(u32, rgb.r) << 16 | @as(u32, rgb.g) << 8 | rgb.b;
+}
+
 fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, InvalidValue }!void {
     if (std.mem.eql(u8, key, "font-family")) {
         if (value.len == 0) {
@@ -160,13 +198,15 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         if (!(opacity >= 0 and opacity <= 1)) return error.InvalidValue;
         config.background_opacity = opacity;
     } else if (std.mem.eql(u8, key, "window-width")) {
-        config.window_width = try cells(value, 10);
+        config.window_width = try cells(value, window_widths);
     } else if (std.mem.eql(u8, key, "window-height")) {
-        config.window_height = try cells(value, 4);
+        config.window_height = try cells(value, window_heights);
     } else if (std.mem.eql(u8, key, "mascot")) {
         config.mascot = try boolean(value);
     } else if (std.mem.eql(u8, key, "remote-control")) {
         config.remote_control = try boolean(value);
+    } else if (std.mem.eql(u8, key, "auto-update")) {
+        if (std.mem.eql(u8, value, "check")) config.auto_update = true else if (std.mem.eql(u8, value, "off")) config.auto_update = false else return error.InvalidValue;
     } else if (std.mem.eql(u8, key, "foreground")) {
         config.foreground = try color(value);
     } else if (std.mem.eql(u8, key, "background")) {
@@ -181,12 +221,13 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
 
 /// The font sizes the file takes, in points. Config.swift's fontSizes is the same.
 const font_sizes = .{ .min = 4, .max = 200 };
-/// The most cells a window-width or window-height line takes.
-const max_cells = 1000;
+/// The cells a window-width or window-height line takes. Config.swift's windowWidths and windowHeights are the same.
+const window_widths = .{ .min = 10, .max = 1000 };
+const window_heights = .{ .min = 4, .max = 1000 };
 
-fn cells(value: []const u8, min: u16) error{InvalidValue}!u16 {
+fn cells(value: []const u8, range: anytype) error{InvalidValue}!u16 {
     const n = std.fmt.parseInt(u16, value, 10) catch return error.InvalidValue;
-    return if (n >= min and n <= max_cells) n else error.InvalidValue;
+    return if (n >= range.min and n <= range.max) n else error.InvalidValue;
 }
 
 fn boolean(value: []const u8) error{InvalidValue}!bool {
@@ -281,6 +322,14 @@ test "settings, and the lines that cannot be read" {
     try std.testing.expectEqual(Problem{ .line = 32, .key_start = 0, .key_len = 0, .kind = .not_key_value }, many.problems[31]);
 }
 
+test "the update check is on unless the file turns it off" {
+    try std.testing.expect(parse("").values().auto_update);
+    try std.testing.expect(!parse("auto-update = off").values().auto_update);
+    const v = parse("auto-update = off\nauto-update = download").values();
+    try std.testing.expect(!v.auto_update);
+    try std.testing.expectEqual(@as(usize, 1), v.problem_count);
+}
+
 test "remote control is off unless the file turns it on" {
     const off = parse("");
     try std.testing.expect(!off.values().remote_control);
@@ -327,4 +376,15 @@ test "colors reach the terminal" {
     try std.testing.expectEqual(Theme.light.background, rgb);
     try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_terminal_get(terminal, vt.GHOSTTY_TERMINAL_DATA_COLOR_PALETTE, &palette));
     try std.testing.expectEqual(Theme.light.palette[2], palette[4]);
+}
+
+test "the colors read back are the ones the terminal gets" {
+    const config = parse("background = black\npalette = 4=#abcdef");
+    try std.testing.expect(config.values().custom_colors);
+    try std.testing.expect(!parse("palette = 4=#abcdef").values().custom_colors);
+    const dark = config.colors(true).?;
+    try std.testing.expectEqual(rgbHex(Theme.dark.foreground), dark.foreground);
+    try std.testing.expectEqual(@as(u32, 0), dark.background);
+    try std.testing.expectEqual(@as(u32, 0xabcdef), dark.palette[4]);
+    try std.testing.expectEqual(rgbHex(Theme.light.palette[0]), config.colors(false).?.palette[2]);
 }
