@@ -18,9 +18,6 @@ zig build -Doptimize="$ZIG_OPT"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
 set -- -c "$CONFIG" --arch arm64 \
   -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$SDK"
-# A release binary leaves out its local symbols, which makes it about a quarter smaller (#97). A crash report then shows
-# fewer function names.
-[ "$CONFIG" = debug ] || set -- "$@" -Xlinker -x
 BIN_DIR="$(swift build "$@" --show-bin-path)"
 # libupaacore.a reaches the linker only through flags, so SwiftPM does not see it change. Remove the executable so a new
 # Zig core is always linked in.
@@ -49,6 +46,9 @@ chmod +x "$APP/Contents/Resources/bin/upaa"
 mkdir -p "$APP/Contents/Resources" build/shaders
 xcrun -sdk macosx metal -c Shaders/terminal.metal -mmacosx-version-min=13.0 -o build/shaders/terminal.air
 xcrun -sdk macosx metallib build/shaders/terminal.air -o "$APP/Contents/Resources/default.metallib"
+# A release binary leaves out its local symbols, which makes it about a quarter smaller (#97). A crash report then shows
+# fewer function names. The linker's -x leaves more in (2431 KiB against 1994 KiB), so strip it here, before it is signed.
+[ "$CONFIG" = debug ] || strip -x "$APP/Contents/MacOS/upaa"
 codesign --force --sign - "$APP"
 
 echo "$APP"
