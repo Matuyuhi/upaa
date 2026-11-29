@@ -6,7 +6,10 @@ name: release
 # After the release, bump-version.yml moves main to the next patch version.
 on:
   workflow_dispatch:
-  push:
+  # After each push to main, once its tests finish. claude-code-action does not accept the push event itself.
+  workflow_run:
+    workflows: [test]
+    types: [completed]
     branches: [main]
   issues:
     types: [closed, demilestoned]
