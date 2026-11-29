@@ -40,7 +40,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.makeKeyAndOrderFront(nil)
         }
         watchConfig()
-        UpdateCheck.run { [weak self] in self?.update = $0 }
+        // The notice opens by itself once, in the window in front; after that, from the toolbar's button.
+        UpdateCheck.run { [weak self] in
+            self?.update = $0
+            (NSApp.orderedWindows.first { $0.delegate is TabbedWindow }?.delegate as? TabbedWindow)?.showUpdate(nil)
+        }
         NSApp.activate(ignoringOtherApps: true)
     }
 

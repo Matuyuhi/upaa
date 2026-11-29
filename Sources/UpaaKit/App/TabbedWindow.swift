@@ -64,14 +64,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             problemButton.toolTip = problems.joined(separator: "\n")
         }
     }
-    /// A newer version's notice (UpdateCheck). The toolbar has a button that opens it while it is set.
+    /// A newer version's notice (UpdateCheck). The toolbar has a button that opens it while it is set, in a capsule of
+    /// its own after the title, apart from the buttons that act on the panes.
     var update: String? {
         didSet {
             guard update != oldValue, let toolbar = window.toolbar else { return }
             updatePopover?.close()
             let index = toolbar.items.firstIndex { $0.itemIdentifier == Self.updateButton }
             if update == nil, let index { toolbar.removeItem(at: index) }
-            if update != nil, index == nil, let at = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.splitRight }) {
+            if update != nil, index == nil, let at = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
                 toolbar.insertItem(withItemIdentifier: Self.updateButton, at: at)
             }
         }
