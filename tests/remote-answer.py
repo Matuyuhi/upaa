@@ -74,7 +74,7 @@ for flag in ["-h", "--help"]:
     assert shown.returncode == 0 and shown.stdout.startswith(b"usage: upaa") and shown.stderr == b"", shown
 
 # A mistyped option or command, or an option without its value: the usage, exit code 2, and no app.
-for arguments in [["--hepl"], ["-x"], ["-V"], ["lsit"], ["--snapshot"], ["-AppleLanguages", "(en)", "--bogus"]]:
+for arguments in [["--hepl"], ["-x"], ["-V"], ["lsit"], ["--snapshot"], ["-AppleLanguages", "(en)", "--bogus"], ["-psn_0_1", "-x"]]:
     wrong = alone(*arguments)
     assert wrong.returncode == 2 and wrong.stdout == b"" and wrong.stderr.startswith(b"usage: upaa"), (arguments, wrong)
 

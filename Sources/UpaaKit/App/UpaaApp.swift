@@ -15,6 +15,8 @@ import CUpaaCore
 ///   --bench-headless <file> [--max-frame-ms <ms>] [--min-mb-per-s <MB/s>]
 ///                                        Without a window, measure how fast the file is cat'ed and how long one frame takes to build. Fail if outside the upper or lower limit
 public enum UpaaApp {
+    /// The start of the argument that older macOS adds when Finder or the Dock opens an app (-psn_0_12345).
+    private static let processSerialNumber = "-psn_"
     /// --compare-png's limit without --max-diff.
     private static let defaultMaxDiff = 0.01
 
@@ -63,7 +65,7 @@ public enum UpaaApp {
             exit(1)
         }
         // Anything else on the command line is a mistake, such as a mistyped option, so the app does not start for it.
-        if first != nil, !onlyDefaults(arguments.dropFirst()) {
+        if first != nil, !onlyDefaults(arguments.dropFirst().filter { !$0.hasPrefix(processSerialNumber) }) {
             FileHandle.standardError.write(Data(RemoteControl.help.utf8))
             exit(Int32(RemoteControl.usageCode))
         }
@@ -79,8 +81,8 @@ public enum UpaaApp {
 
     /// Whether the arguments are only pairs such as -AppleLanguages '(ja)', which set a default for this run
     /// (UserDefaults' argument domain).
-    private static func onlyDefaults(_ arguments: ArraySlice<String>) -> Bool {
-        arguments.count.isMultiple(of: 2) && stride(from: arguments.startIndex, to: arguments.endIndex, by: 2).allSatisfy {
+    private static func onlyDefaults(_ arguments: [String]) -> Bool {
+        arguments.count.isMultiple(of: 2) && stride(from: 0, to: arguments.count, by: 2).allSatisfy {
             arguments[$0].count > 1 && arguments[$0].hasPrefix("-") && !arguments[$0].hasPrefix("--")
         }
     }
