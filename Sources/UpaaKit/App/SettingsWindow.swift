@@ -30,7 +30,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
         var keys: Set<String> {
             switch self {
-            case .general: return ["mascot", "auto-update"]
+            case .general: return ["mascot", "auto-update", "closed-tab-retention"]
             case .font: return ["font-family", "font-size"]
             case .colors: return ["foreground", "background", "palette", "background-opacity"]
             case .window: return ["window-width", "window-height"]
@@ -57,6 +57,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
     private let mascotSwitch = NSSwitch()
     private let updateSwitch = NSSwitch()
+    /// How many days closed tabs are kept, each item's tag; 0 until upaa quits.
+    private let retentionButton = NSPopUpButton()
 
     private let preview = NSTextField(wrappingLabelWithString: "")
     private let previewBox = Fill(.clear, cornerRadius: SettingsWindow.boxRadius)
@@ -115,6 +117,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private static let paletteWellSize = NSSize(width: 32, height: 22)
     /// Font sizes are shown to a tenth of a point.
     private static let sizeFractionDigits = 1
+    /// The days the retention menu offers; 0 keeps closed tabs until upaa quits. Another value in the file is added.
+    private static let retentionChoices = [0, 1, 7, 30]
     /// NSFontManager's weight for a regular face, from its scale of 0 to 15.
     private static let regularWeight = 5
     /// The key that cancels a dialog.
@@ -178,6 +182,14 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
         mascotSwitch.state = config.mascot ? .on : .off
         updateSwitch.state = config.autoUpdate ? .on : .off
+        retentionButton.removeAllItems()
+        for days in Set(Self.retentionChoices + [config.closedTabDays]).sorted() {
+            retentionButton.addItem(withTitle: days == 0
+                ? String(localized: "Until upaa Quits")
+                : Self.dayFormatter.string(from: DateComponents(day: days)) ?? "\(days)")
+            retentionButton.lastItem?.tag = days
+        }
+        retentionButton.selectItem(withTag: config.closedTabDays)
 
         Self.select(config.fontFamilies.first, in: fontButton)
         sizeField.doubleValue = config.fontSize
@@ -382,6 +394,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         mascotSwitch.action = #selector(mascotChanged(_:))
         updateSwitch.target = self
         updateSwitch.action = #selector(updateChanged(_:))
+        retentionButton.target = self
+        retentionButton.action = #selector(retentionChanged(_:))
         return makePage(.general, [
             Self.group(String(localized: "Mascot"), [
                 Self.row(String(localized: "Show the axolotl behind the text"),
@@ -391,8 +405,22 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                 Self.row(String(localized: "Check for a new version once a day"),
                          detail: String(localized: "When there is one, upaa tells you; it does not update by itself."), [updateSwitch]),
             ]),
+            Self.group(String(localized: "Closed Tabs"), [
+                Self.row(String(localized: "Keep closed tabs for"), [retentionButton]),
+            ], note: String(localized: """
+                File > Recent Tabs lists them, and opening one again shows its screen and scrollback above a new shell. \
+                The screens are saved in your Caches folder, readable only by you; Until upaa Quits saves nothing.
+                """)),
         ])
     }
+
+    /// "7 days", in the user's language.
+    private static let dayFormatter: DateComponentsFormatter = {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.day]
+        formatter.unitsStyle = .full
+        return formatter
+    }()
 
     @objc private func mascotChanged(_ sender: NSSwitch) {
         save("mascot", ["\(sender.state == .on)"], nil)
@@ -400,6 +428,11 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
     @objc private func updateChanged(_ sender: NSSwitch) {
         save("auto-update", [sender.state == .on ? "check" : "off"], nil)
+    }
+
+    @objc private func retentionChanged(_ sender: NSPopUpButton) {
+        let days = sender.selectedTag()
+        save("closed-tab-retention", [days == 0 ? "none" : "\(days)d"], nil)
     }
 
     // MARK: Font

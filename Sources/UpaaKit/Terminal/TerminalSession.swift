@@ -29,8 +29,9 @@ final class TerminalSession {
     }
 
     /// If command is nil, starts the login shell; otherwise starts /bin/sh -c command. cwd nil starts in the home directory
-    /// (or the current one for a command). The colors are libghostty-vt's until setColors; config gives the ones it names.
-    init?(cols: UInt16, rows: UInt16, command: String? = nil, cwd: String? = nil, config: Config? = nil) {
+    /// (or the current one for a command). screen is shown before the shell's output: history() of a closed tab opened again.
+    /// The colors are libghostty-vt's until setColors; config gives the ones it names.
+    init?(cols: UInt16, rows: UInt16, command: String? = nil, cwd: String? = nil, screen: [UInt8] = [], config: Config? = nil) {
         let events = Events()
         var callbacks = UpaaSessionCallbacks(
             userdata: Unmanaged.passUnretained(events).toOpaque(),
@@ -50,7 +51,8 @@ final class TerminalSession {
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
         // it (#59, #69). nil outside the .app, where the files are not, so the shell starts as usual.
         let integrationDir = Bundle.main.path(forResource: "shell-integration", ofType: nil)
-        guard let handle = upaa_session_new(cols, rows, command, cwd, integrationDir, &callbacks) else { return nil }
+        guard let handle = upaa_session_new(cols, rows, command, cwd, integrationDir, screen, screen.count, &callbacks)
+        else { return nil }
         self.handle = handle
         self.events = events
         self.config = config
@@ -162,6 +164,8 @@ final class TerminalSession {
         static let screen = 64 * 1024
         /// The text printed between two reads of the links (every few seconds), of which the newest part is kept.
         static let printed = 1 << 20
+        /// The screen and the scrollback kept for a closed tab, of which the newest whole lines are kept.
+        static let history = 2 << 20
     }
 
     /// The shell's current directory, or nil if unknown. Programs it started (such as Claude Code) may be elsewhere.
@@ -203,6 +207,13 @@ final class TerminalSession {
         var out = [UInt8](repeating: 0, count: Room.screen)
         let n = upaa_session_plain_text(handle, &out, out.count)
         return n >= 0 ? String(decoding: out.prefix(min(n, out.count)), as: UTF8.self) : ""
+    }
+
+    /// The screen and the scrollback above it as VT sequences, with colors, to show again in a closed tab opened again.
+    func history() -> [UInt8] {
+        var out = [UInt8](repeating: 0, count: Room.history)
+        let n = upaa_session_history(handle, &out, out.count)
+        return Array(out.prefix(n))
     }
 
     /// Adds the web addresses printed since the previous call to links.
