@@ -2,6 +2,7 @@
 
 /* Menus */
 "About upaa" = "upaaについて";
+"Licenses" = "ライセンス";
 "Settings…" = "設定…";
 "Services" = "サービス";
 "Hide upaa" = "upaaを非表示";
@@ -93,6 +94,7 @@
 "Problem" = "問題";
 "Changes take effect right away · %@" = "変更はすぐに反映されます · %@";
 "Open Config File" = "設定ファイルを開く";
+"Open in Browser" = "ブラウザで開く";
 "Mascot" = "マスコット";
 "Show the axolotl behind the text" = "文字の後ろにウーパールーパーを表示";
 "It stops while nothing happens." = "何もしていない間は止まります。";

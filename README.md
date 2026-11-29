@@ -123,4 +123,4 @@ Project conventions are in `CLAUDE.md`. Progress and remaining work are tracked 
 
 ## License
 
-MIT (`LICENSE`). Licenses of the bundled libghostty-vt and its dependencies are in `THIRD_PARTY_LICENSES.md`.
+MIT (`LICENSE`). Licenses of the bundled libghostty-vt and its dependencies are in `THIRD_PARTY_LICENSES.md`, which the app shows under upaa > Licenses.

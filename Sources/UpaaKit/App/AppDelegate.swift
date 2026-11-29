@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Every open terminal, for a change of font.
     private let terminals = NSHashTable<TerminalView>.weakObjects()
     private var settings: SettingsWindow?
+    private var licenses: LicensesWindow?
     private var watchers: [DispatchSourceFileSystemObject] = []
     /// The socket the upaa command reaches the app through from a pane, open while the config turns it on. Made with
     /// the delegate, so that the panes' shells get its path from the first one on.
@@ -146,6 +147,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.settings = settings
         settings.showWindow(nil)
+    }
+
+    /// Licenses, in the app menu.
+    @objc func showLicenses(_ sender: Any?) {
+        let licenses = licenses ?? LicensesWindow()
+        self.licenses = licenses
+        licenses.showWindow(nil)
     }
 
     /// Cmd-+, Cmd-− and Cmd-0. They change the size in every window until upaa quits, without touching the config file.

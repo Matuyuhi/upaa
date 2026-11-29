@@ -82,21 +82,21 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private let heightStepper = NSStepper()
 
     /// The window's size and parts (A3-style mockup of #119): the sidebar, the page's heading, its margins, the
-    /// bottom bar, and the space between groups, between a group's parts and inside a row.
-    private static let size = NSSize(width: 720, height: 540)
-    private static let sidebarWidth: CGFloat = 196
-    private static let sidebarRowHeight: CGFloat = 30
+    /// bottom bar, and the space between groups, between a group's parts and inside a row. Licenses is laid out with them too.
+    static let size = NSSize(width: 720, height: 540)
+    static let sidebarWidth: CGFloat = 196
+    static let sidebarRowHeight: CGFloat = 30
     private static let sidebarSymbolSize: CGFloat = 14
-    private static let headingSize: CGFloat = 15
-    private static let headingHeight: CGFloat = 52
-    private static let margin: CGFloat = 20
-    private static let footerHeight: CGFloat = 44
+    static let headingSize: CGFloat = 15
+    static let headingHeight: CGFloat = 52
+    static let margin: CGFloat = 20
+    static let footerHeight: CGFloat = 44
     private static let groupSpacing: CGFloat = 14
     private static let groupPartSpacing: CGFloat = 6
     private static let groupLabelInset: CGFloat = 4
     private static let rowPadding = NSEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
     private static let rowMinHeight: CGFloat = 40
-    private static let spacing: CGFloat = 8
+    static let spacing: CGFloat = 8
     private static let boxRadius: CGFloat = 10
     /// A group's box, faint on the window's background (the mockup's --group).
     private static let groupFill = NSColor(name: nil) {
@@ -156,7 +156,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         fatalError("init(coder:) is not used")
     }
 
-    private static func controller(_ view: NSView) -> NSViewController {
+    static func controller(_ view: NSView) -> NSViewController {
         let controller = NSViewController()
         controller.view = view
         return controller
