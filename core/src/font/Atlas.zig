@@ -19,6 +19,8 @@ cursor_y: u32 = 1,
 shelf_height: u32 = 0,
 /// Increases each time the image changes. The Swift side watches this to update the texture.
 generation: u64 = 1,
+/// A glyph did not fit. clear() makes room again (the renderer does it, then draws the frame again).
+full: bool = false,
 
 pub const Glyph = extern struct {
     /// Position and size in the atlas. Size 0 means nothing to draw (e.g. a blank).
@@ -52,14 +54,18 @@ pub fn clear(atlas: *Atlas) void {
     atlas.cursor_x = 1;
     atlas.cursor_y = 1;
     atlas.shelf_height = 0;
+    atlas.full = false;
     atlas.generation += 1;
 }
 
 /// text is one cell's grapheme cluster (UTF-8). New text is drawn here on first use.
-/// Text that cannot be drawn, or anything after the atlas is full, gets an empty glyph.
+/// Text that cannot be drawn, or that does not fit (setting full), gets an empty glyph.
 pub fn get(atlas: *Atlas, face: Face, text: []const u8) Glyph {
     if (atlas.glyphs.get(text)) |glyph| return glyph;
-    const glyph = (if (brailleBits(text)) |bits| atlas.drawBraille(face.metrics, bits) else atlas.rasterize(face, text)) orelse Glyph{};
+    const drawn = if (brailleBits(text)) |bits| atlas.drawBraille(face.metrics, bits) else atlas.rasterize(face, text);
+    // One that did not fit is not kept, so it is drawn once the atlas has room again.
+    if (drawn == null and atlas.full) return .{};
+    const glyph = drawn orelse Glyph{};
     const key = alloc.dupe(u8, text) catch return glyph;
     atlas.glyphs.put(alloc, key, glyph) catch alloc.free(key);
     return glyph;
@@ -150,7 +156,10 @@ fn reserve(atlas: *Atlas, width: u32, height: u32) ?struct { x: u32, y: u32 } {
         atlas.cursor_y += atlas.shelf_height + 1;
         atlas.shelf_height = 0;
     }
-    if (atlas.cursor_y + height + 1 > size) return null;
+    if (atlas.cursor_y + height + 1 > size) {
+        atlas.full = true;
+        return null;
+    }
     const pos = .{ .x = atlas.cursor_x, .y = atlas.cursor_y };
     atlas.cursor_x += width + 1;
     atlas.shelf_height = @max(atlas.shelf_height, height);
@@ -205,4 +214,19 @@ test "braille is drawn as dots that fill the cell" {
     try std.testing.expectEqual(@as(u16, @intCast(face.metrics.cell_height)), all.height);
     try std.testing.expect(atlas.inkSum(one) > 0);
     try std.testing.expectEqual(8 * atlas.inkSum(one), atlas.inkSum(all));
+}
+
+test "a glyph that does not fit marks the atlas full, and clear makes room again" {
+    // Cells this large fill the atlas after a few dozen glyphs.
+    const face = try Face.init("Menlo", 400);
+    defer face.deinit();
+    var atlas = try Atlas.init();
+    defer atlas.deinit();
+
+    var bits: u8 = 1;
+    while (!atlas.full) : (bits += 1) _ = atlas.get(face, &.{ 0xE2, 0xA0 | (bits >> 6), 0x80 | (bits & 0x3F) });
+    try std.testing.expectEqual(@as(u16, 0), atlas.get(face, "\u{28FF}").width);
+    atlas.clear();
+    try std.testing.expect(!atlas.full);
+    try std.testing.expect(atlas.get(face, "\u{28FF}").width > 0);
 }

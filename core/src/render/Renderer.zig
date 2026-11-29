@@ -1,4 +1,5 @@
-//! Holds the font, atlas, and render state together, and builds one frame of cells from the terminal session.
+//! One pane's render state, and the font and atlas it shares with the other panes (Font). Builds one frame of cells
+//! from the terminal session.
 const Renderer = @This();
 
 const std = @import("std");
@@ -12,35 +13,65 @@ const Mascot = @import("Mascot.zig");
 
 const alloc = std.heap.c_allocator;
 
-face: Face,
-atlas: Atlas,
+font: *Font,
 state: vt.GhosttyRenderState,
 frame: Frame,
-/// null when the mascot is not drawn (turned off in the config, and in snapshots).
+/// null when the mascot is not drawn (turned off in the config, in every pane of a window but one, and in snapshots).
 mascot: ?Mascot,
 /// Grid size of the last frame, to tell whether a click hit the mascot.
 cols: u16 = 0,
 rows: u16 = 0,
 
-pub fn create(font_name: [*:0]const u8, font_size_px: f64, mascot: bool) !*Renderer {
+/// A font and its glyph atlas, shared by the renderers of every pane that draws with it (#133), so each glyph is
+/// drawn once and kept once.
+pub const Font = struct {
+    face: Face,
+    atlas: Atlas,
+    /// When a full atlas was last cleared (nowMs).
+    cleared_ms: u64 = 0,
+
+    /// A full atlas is cleared at most this often.
+    pub const clear_interval_ms = 1000;
+
+    pub fn create(font_name: [*:0]const u8, font_size_px: f64) !*Font {
+        const self = try alloc.create(Font);
+        errdefer alloc.destroy(self);
+        const face = try Face.init(font_name, font_size_px);
+        errdefer face.deinit();
+        self.* = .{ .face = face, .atlas = try Atlas.init() };
+        return self;
+    }
+
+    pub fn destroy(self: *Font) void {
+        self.atlas.deinit();
+        self.face.deinit();
+        alloc.destroy(self);
+    }
+
+    /// Changes the font (Face.init's names). Keeps the old one if the new one cannot be found.
+    pub fn set(self: *Font, font_name: [*:0]const u8, font_size_px: f64) error{FontNotFound}!void {
+        const face = try Face.init(font_name, font_size_px);
+        self.face.deinit();
+        self.face = face;
+        self.atlas.clear();
+    }
+};
+
+/// font must outlive the renderer.
+pub fn create(font: *Font) !*Renderer {
     const self = try alloc.create(Renderer);
     errdefer alloc.destroy(self);
 
-    const face = try Face.init(font_name, font_size_px);
-    errdefer face.deinit();
-    var atlas = try Atlas.init();
-    errdefer atlas.deinit();
     var state: vt.GhosttyRenderState = null;
     if (vt.ghostty_render_state_new(null, &state) != vt.GHOSTTY_SUCCESS) return error.OutOfMemory;
     errdefer vt.ghostty_render_state_free(state);
     const frame = try Frame.init();
 
     self.* = .{
-        .face = face,
-        .atlas = atlas,
+        .font = font,
         .state = state,
         .frame = frame,
-        .mascot = if (mascot) .init(nowMs()) else null,
+        .mascot = null,
     };
     return self;
 }
@@ -48,8 +79,6 @@ pub fn create(font_name: [*:0]const u8, font_size_px: f64, mascot: bool) !*Rende
 pub fn destroy(self: *Renderer) void {
     self.frame.deinit();
     vt.ghostty_render_state_free(self.state);
-    self.atlas.deinit();
-    self.face.deinit();
     alloc.destroy(self);
 }
 
@@ -58,25 +87,36 @@ pub fn buildFrame(self: *Renderer, session: *Session, preedit: []const u8, out: 
     // Matches past this many in view are not marked.
     var matches: [512]Session.Match = undefined;
     const update = session.updateRenderState(self.state, &matches) orelse return .{};
-    var info = self.frame.build(self.state, self.face, &self.atlas, preedit, matches[0..update.matches], out);
+    defer _ = vt.ghostty_render_state_clean(self.state);
+    var info = self.build(preedit, matches[0..update.matches], out);
+    // The panes have filled the atlas with glyphs, so it starts again with what this screen shows. The other panes
+    // draw theirs again in their next frames, which build every cell. What still does not fit stays blank until the
+    // next clear, so a screen too big for the atlas, or panes too big for it together, do not clear it on every frame.
+    if (self.font.atlas.full) {
+        const now = nowMs();
+        if (now - self.font.cleared_ms >= Font.clear_interval_ms) {
+            self.font.atlas.clear();
+            self.font.cleared_ms = now;
+            info = self.build(preedit, matches[0..update.matches], out);
+        }
+        self.font.atlas.full = false;
+    }
     info.searching = update.searching;
-    _ = vt.ghostty_render_state_clean(self.state);
+    return info;
+}
+
+fn build(self: *Renderer, preedit: []const u8, matches: []const Session.Match, out: []Cell) Frame.Info {
+    const face = self.font.face;
+    const atlas = &self.font.atlas;
+    var info = self.frame.build(self.state, face, atlas, preedit, matches, out);
     self.cols = info.cols;
     self.rows = info.rows;
     if (info.cell_count == @as(u32, info.cols) * info.rows) {
         const cells = out[0..info.cell_count];
-        if (self.mascot) |mascot| info.mascot_next_ms = mascot.draw(cells, info.cols, info.rows, info.background, self.face, &self.atlas, nowMs());
-        info.atlas_generation = self.atlas.generation;
+        if (self.mascot) |mascot| info.mascot_next_ms = mascot.draw(cells, info.cols, info.rows, info.background, face, atlas, nowMs());
+        info.atlas_generation = atlas.generation;
     }
     return info;
-}
-
-/// Changes the font (Face.init's names). Keeps the old one if the new one cannot be found.
-pub fn setFont(self: *Renderer, font_name: [*:0]const u8, font_size_px: f64) error{FontNotFound}!void {
-    const face = try Face.init(font_name, font_size_px);
-    self.face.deinit();
-    self.face = face;
-    self.atlas.clear();
 }
 
 /// Turns the mascot on (with its greeting) or off.
