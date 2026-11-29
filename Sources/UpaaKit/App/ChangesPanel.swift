@@ -30,6 +30,8 @@ final class ChangesPanel: NSView {
     private static let maxDiffLines = 400
     /// Sizes from the design (A3, 5): the space above and below the button, and the diff's box, font and lines.
     private static let buttonSpace = (above: CGFloat(8), below: CGFloat(10))
+    /// The heading's close button's symbol, as in the tab list.
+    private static let closeSymbolSize: CGFloat = 10
     /// A file's chip (M5): its padding and corner, which make it a pill, and where the chips sit under the heading.
     private static let chip = (padding: NSEdgeInsets(top: 3, left: 10, bottom: 3, right: 10), radius: CGFloat(10),
                                inset: CGFloat(2), above: CGFloat(8))
@@ -107,7 +109,7 @@ final class ChangesPanel: NSView {
         // button, which a button in a group cannot show.
         let close = NSButton()
         close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Close Changes Panel"))?
-            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+            .withSymbolConfiguration(.init(pointSize: Self.closeSymbolSize, weight: .semibold))
         close.action = #selector(TabbedWindow.toggleSidePanel(_:))
         close.isBordered = false
         close.contentTintColor = .secondaryLabelColor
