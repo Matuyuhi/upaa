@@ -27,12 +27,12 @@ Tabs live in a panel on the left, or in a row at the top with Cmd-B.
 
 ## Features
 
-- Tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab, Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9
+- Windows (Cmd-N) and tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab, Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
 - A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J)
 - A links panel with the web addresses the current tab printed, GitHub and Notion first, to open with a click (Shift-Cmd-J)
 - Control of other tabs and panes from a pane with the `upaa` command (see Usage)
-- 16-color, 256-color and 24-bit color, Japanese and other full-width text, and input methods
+- 16-color, 256-color and 24-bit color, full-width characters, and input methods
 - Selecting text with the mouse (double-click for a word, triple-click for a line, Option-drag for a rectangle), Cmd-C, Cmd-A, and Cmd-V that asks first when the text could run a command
 - Find through the screen and the scrollback (Cmd-F, Cmd-G, Cmd-Shift-G), with 10 MB of scrollback
 - Mouse input for programs that ask for it (vim with `mouse=a`, htop); hold Shift to select instead
