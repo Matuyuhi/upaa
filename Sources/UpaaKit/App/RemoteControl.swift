@@ -32,7 +32,7 @@ final class RemoteControl {
     /// DEL, shown as ^?.
     private static let delete: UInt32 = 0x7f
     /// The exit code for a command that is not understood.
-    fileprivate static let usageCode: UInt8 = 2
+    static let usageCode: UInt8 = 2
     /// How much is read from the socket at once.
     fileprivate static let chunkSize = 64 * 1024
     /// A length in the request and the answer: 4 bytes, little-endian.
@@ -127,16 +127,26 @@ final class RemoteControl {
         return nil
     }
 
+    /// The commands that go to the app.
+    private static let commands = ["list", "focus", "new-tab", "split", "read", "close", "send"]
     private static let usage = """
-        usage: upaa list
+        usage: upaa
+               upaa update
+               upaa list
                upaa focus [--pane ID]
                upaa new-tab [--pane ID]
                upaa split [--down] [--pane ID]
                upaa read [--pane ID]
                upaa close [--pane ID]
                upaa send [--pane ID] TEXT
+               upaa -v | --version
+               upaa -h | --help
 
         """
+    /// What upaa -h prints, and what a command that is not understood gets.
+    static var help: String {
+        usage + String(localized: "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in.") + "\n"
+    }
 
     private func handle(_ arguments: [String], from connection: Connection, caller: TerminalView?) {
         var rest = arguments[...]
@@ -145,7 +155,7 @@ final class RemoteControl {
         var down = false
         var words: [String] = []
         let usage = {
-            connection.answer(Self.usageCode, Self.usage + String(localized: "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in.") + "\n")
+            connection.answer(Self.usageCode, Self.help)
         }
         while let word = rest.popFirst() {
             if word == "--pane" {
@@ -157,8 +167,7 @@ final class RemoteControl {
                 words.append(word)
             }
         }
-        let commands = ["list", "focus", "new-tab", "split", "read", "close", "send"]
-        guard commands.contains(command), words.count == (command == "send" ? 1 : 0), !down || command == "split" else {
+        guard Self.commands.contains(command), words.count == (command == "send" ? 1 : 0), !down || command == "split" else {
             return usage()
         }
         let windows = self.windows()
@@ -265,6 +274,10 @@ final class RemoteControl {
         func fail(_ message: String) -> Int32 {
             FileHandle.standardError.write(Data("upaa: \(message)\n".utf8))
             return 1
+        }
+        guard let command = arguments.first, commands.contains(command) else {
+            FileHandle.standardError.write(Data(help.utf8))
+            return Int32(usageCode)
         }
         guard let path = ProcessInfo.processInfo.environment["UPAA_SOCKET"], !path.isEmpty else {
             return fail(String(localized: "Run this in an upaa pane."))

@@ -6,7 +6,8 @@ import CUpaaCore
 /// Arguments:
 ///   list, focus, new-tab, split, read, close, send ...
 ///                                        From a pane, act on the app's tabs and panes (RemoteControl)
-///   --version                            Print the version and exit
+///   -h, --help                           Print how to use the upaa command and exit
+///   -v, --version                        Print the version and exit
 ///   --snapshot <png> [--command <command>] [--input <string>]
 ///                                        Send a string to the shell (or to --command if given), write the resulting screen to a PNG, and exit
 ///   --compare-png <baseline> <current> [--max-diff <ratio>]
@@ -19,11 +20,15 @@ public enum UpaaApp {
 
     public static func main() -> Never {
         let arguments = CommandLine.arguments
-        if arguments.count > 1, !arguments[1].hasPrefix("-") {
+        let first = arguments.count > 1 ? arguments[1] : nil
+        if let first, !first.hasPrefix("-") {
             exit(RemoteControl.run(Array(arguments.dropFirst())))
         }
-
-        if arguments.contains("--version") {
+        if first == "-h" || first == "--help" {
+            print(RemoteControl.help, terminator: "")
+            exit(0)
+        }
+        if first == "-v" || first == "--version" {
             print(String(cString: upaa_version()))
             exit(0)
         }
@@ -57,6 +62,11 @@ public enum UpaaApp {
             FileHandle.standardError.write(Data("upaa: \(error)\n".utf8))
             exit(1)
         }
+        // Anything else on the command line is a mistake, such as a mistyped option, so the app does not start for it.
+        if first != nil, !onlyDefaults(arguments.dropFirst()) {
+            FileHandle.standardError.write(Data(RemoteControl.help.utf8))
+            exit(Int32(RemoteControl.usageCode))
+        }
 
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
@@ -65,6 +75,14 @@ public enum UpaaApp {
         app.delegate = delegate
         app.run()
         exit(0)
+    }
+
+    /// Whether the arguments are only pairs such as -AppleLanguages '(ja)', which set a default for this run
+    /// (UserDefaults' argument domain).
+    private static func onlyDefaults(_ arguments: ArraySlice<String>) -> Bool {
+        arguments.count.isMultiple(of: 2) && stride(from: arguments.startIndex, to: arguments.endIndex, by: 2).allSatisfy {
+            arguments[$0].count > 1 && arguments[$0].hasPrefix("-") && !arguments[$0].hasPrefix("--")
+        }
     }
 
     private static func value(after flag: String, in arguments: [String]) -> String? {

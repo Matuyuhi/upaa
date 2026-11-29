@@ -1,6 +1,8 @@
 # The upaa command against a stand-in for the app's socket (#65): it prints the answer only when all of it came, and
-# exits with the answer's code. Run by scripts/test.sh with the path to the built executable.
+# exits with the answer's code. Then its options, and that a mistaken command line does not start the app.
+# Run by scripts/test.sh with the path to the built executable.
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -54,5 +56,26 @@ assert (refused.returncode, refused.stdout, refused.stderr) == (1, b"", b"upaa: 
 # The app gave up partway (the command was stopped for too long): an error, and none of the text.
 _, cut = run(answer(0, b"hello\n")[:-2])
 assert cut.returncode != 0 and cut.stdout == b"" and cut.stderr != b"", cut
+
+
+def alone(*arguments):
+    """Runs upaa with these arguments outside a pane. A timeout means the app started."""
+    env = {key: value for key, value in os.environ.items() if key != "UPAA_SOCKET"}
+    return subprocess.run([binary, *arguments], env=env, capture_output=True, timeout=10)
+
+
+zon = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build.zig.zon")).read()
+version = re.search(r'\.version = "([^"]+)"', zon).group(1)
+for flag in ["-v", "--version"]:
+    shown = alone(flag)
+    assert (shown.returncode, shown.stdout, shown.stderr) == (0, (version + "\n").encode(), b""), shown
+for flag in ["-h", "--help"]:
+    shown = alone(flag)
+    assert shown.returncode == 0 and shown.stdout.startswith(b"usage: upaa") and shown.stderr == b"", shown
+
+# A mistyped option or command, or an option without its value: the usage, exit code 2, and no app.
+for arguments in [["--hepl"], ["-x"], ["-V"], ["lsit"], ["--snapshot"], ["-AppleLanguages", "(en)", "--bogus"]]:
+    wrong = alone(*arguments)
+    assert wrong.returncode == 2 and wrong.stdout == b"" and wrong.stderr.startswith(b"usage: upaa"), (arguments, wrong)
 
 print("upaa command: all passed")
