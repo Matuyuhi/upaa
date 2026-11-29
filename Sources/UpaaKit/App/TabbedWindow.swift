@@ -22,8 +22,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// A pane wrote to its screen (with Claude Code, its turn ended) while another tab was shown, and the tab has not
         /// been shown since.
         var unseen = false
-        /// What the Claude Code in one of its panes is doing, nil without one; read with the directories and programs.
-        var claude: ClaudeStatus?
+        /// What the Claude Code in each of its panes is doing; read with the directories and programs.
+        var claudes: [ObjectIdentifier: ClaudeStatus] = [:]
+        /// The Claude Code that needs the user most, nil without one.
+        var claude: ClaudeStatus? { claudes.values.max() }
         /// Whether the upaa command may read, type into and close its panes; set in the tab's menu.
         var access = RemoteAccess.ask
 
@@ -919,22 +921,25 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// shown and the tab has not been shown since.
     private func dot(of tab: Tab) -> TabDot? {
         switch tab.claude {
-        case .working?: .working
         case .asking?: .waiting
+        case .working?: tab.unseen ? .waiting : .working
         case .idle?: tab.unseen ? .waiting : nil
         case nil: tab.unseen ? .unseen : nil
         }
     }
 
     /// A Claude Code tab is unseen once its turn ends while another tab is shown, not for its output (watch), so the
-    /// output before Claude Code was first read does not count. With Claude Code in several panes, the one that needs
-    /// the user most counts.
+    /// output before Claude Code was first read does not count. With Claude Code in several panes, any one's turn
+    /// ending counts, even while another works.
     private func readClaude() {
         for tab in tabs {
-            let status = tab.panes.compactMap { $0.session.foreground.flatMap(ClaudeStatus.init(pid:)) }.max()
-            if tab.claude == nil, status != nil { tab.unseen = false }
-            if status == .idle, tab.claude != nil, tab.claude != .idle, tab !== tabs[selected] { tab.unseen = true }
-            tab.claude = status
+            let now = Dictionary(uniqueKeysWithValues: tab.panes.compactMap { pane in
+                pane.session.foreground.flatMap(ClaudeStatus.init(pid:)).map { (ObjectIdentifier(pane), $0) }
+            })
+            if tab.claudes.isEmpty, !now.isEmpty { tab.unseen = false }
+            let ended = now.contains { $0.value == .idle && (tab.claudes[$0.key] ?? .idle) != .idle }
+            if ended, tab !== tabs[selected] { tab.unseen = true }
+            tab.claudes = now
         }
     }
 
