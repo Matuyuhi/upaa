@@ -23,9 +23,9 @@ pub const SpawnError = error{ ForkFailed, NoShell, OutOfMemory };
 
 /// If command is null, starts the user's login shell as a login shell, in start_dir or else the home directory.
 /// If not null, runs /bin/sh -c command in start_dir or else the current directory (for tests and screen dumps).
-/// zsh_dir is the directory with upaa's zsh startup files (Resources/shell-integration/zsh). A login shell that is zsh
-/// starts with ZDOTDIR set to it, and the user's ZDOTDIR in UPAA_ZDOTDIR, which those files put back.
-pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, zsh_dir: ?[*:0]const u8) SpawnError!Pty {
+/// integration_dir is the directory with upaa's startup files for zsh and fish (Resources/shell-integration).
+/// A login shell that is one of them is pointed at its files there, as integrationFor says.
+pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, integration_dir: ?[*:0]const u8) SpawnError!Pty {
     // malloc is not allowed between fork and exec, so build the needed strings before fork.
     const path: [*:0]const u8 = if (command == null) loginShell() orelse return error.NoShell else "/bin/sh";
     var argv0_buf: [256]u8 = undefined;
@@ -34,10 +34,13 @@ pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, zsh
     else
         .{ loginArgv0(path, &argv0_buf), null, null, null };
     const dir: ?[*:0]const u8 = start_dir orelse if (command == null) c.getenv("HOME") else null;
-    const zdotdir = if (command == null and std.mem.eql(u8, std.mem.span(argv[0].?), "-zsh")) zsh_dir else null;
     var arena: std.heap.ArenaAllocator = .init(std.heap.c_allocator);
     defer arena.deinit();
-    const env = try childEnv(arena.allocator(), zdotdir);
+    const integration: ?Integration = if (command == null and integration_dir != null)
+        try integrationFor(arena.allocator(), path, std.mem.span(integration_dir.?))
+    else
+        null;
+    const env = try childEnv(arena.allocator(), integration);
 
     var ws = size.winsize();
     var master: c_int = -1;
@@ -52,32 +55,67 @@ pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, zsh
     return .{ .master = master, .child = pid };
 }
 
-/// The child's environment: this process's, with TERM set, and with ZDOTDIR set to zdotdir if it is not null, the old
-/// value moved to UPAA_ZDOTDIR. Built before fork, because setenv may allocate.
-fn childEnv(arena: std.mem.Allocator, zdotdir: ?[*:0]const u8) error{OutOfMemory}![:null]?[*:0]const u8 {
+/// The environment variable that points a login shell at upaa's startup files, and its value. The shell's startup
+/// files find the user's own value in UPAA_ and the name, unset if the user had none, and put it back.
+const Integration = struct { name: []const u8, value: [:0]const u8 };
+
+/// Where the shell's startup files find the user's own value of the integration's variable: this and the name.
+const user_value_prefix = "UPAA_";
+
+/// zsh reads ZDOTDIR/.zshenv first. fish loads fish/vendor_conf.d from each directory in XDG_DATA_DIRS, so upaa's goes
+/// first, before the user's. Without the user's, it is the only one: fish then adds its own vendor directories, as it
+/// does when XDG_DATA_DIRS is unset. null for other shells.
+fn integrationFor(arena: std.mem.Allocator, shell: [*:0]const u8, dir: []const u8) error{OutOfMemory}!?Integration {
+    const full = std.mem.span(shell);
+    const base = if (std.mem.lastIndexOfScalar(u8, full, '/')) |i| full[i + 1 ..] else full;
+    if (std.mem.eql(u8, base, "zsh"))
+        return .{ .name = "ZDOTDIR", .value = try std.fmt.allocPrintSentinel(arena, "{s}/zsh", .{dir}, 0) };
+    if (std.mem.eql(u8, base, "fish")) {
+        const old: ?[*:0]const u8 = c.getenv("XDG_DATA_DIRS");
+        const value = if (old != null and old.?[0] != 0)
+            try std.fmt.allocPrintSentinel(arena, "{s}:{s}", .{ dir, std.mem.span(old.?) }, 0)
+        else
+            try std.fmt.allocPrintSentinel(arena, "{s}", .{dir}, 0);
+        return .{ .name = "XDG_DATA_DIRS", .value = value };
+    }
+    return null;
+}
+
+/// The child's environment: this process's, with TERM set, and with the integration's variable set if it is not null,
+/// the old value moved to user_value_prefix and the name. Built before fork, because setenv may allocate.
+fn childEnv(arena: std.mem.Allocator, integration: ?Integration) error{OutOfMemory}![:null]?[*:0]const u8 {
     const environ: [*:null]?[*:0]const u8 = @ptrCast(c._NSGetEnviron().*);
     const count = std.mem.len(environ);
-    // Room for every entry, TERM, ZDOTDIR and the null at the end.
+    // Room for every entry, TERM, the integration's variable and the null at the end.
     const env = try arena.allocSentinel(?[*:0]const u8, count + 3, null);
     var n: usize = 0;
     for (environ[0..count]) |entry| {
         const s = std.mem.span(entry.?);
         if (std.mem.startsWith(u8, s, "TERM=")) continue;
-        if (zdotdir != null and std.mem.startsWith(u8, s, "UPAA_ZDOTDIR=")) continue;
-        env[n] = if (zdotdir != null and std.mem.startsWith(u8, s, "ZDOTDIR="))
-            (try std.fmt.allocPrintSentinel(arena, "UPAA_{s}", .{s}, 0)).ptr
-        else
-            entry;
+        if (integration) |i| {
+            if (isVariable(s, i.name)) {
+                env[n] = (try std.fmt.allocPrintSentinel(arena, "{s}{s}", .{ user_value_prefix, s }, 0)).ptr;
+                n += 1;
+                continue;
+            }
+            if (std.mem.startsWith(u8, s, user_value_prefix) and isVariable(s[user_value_prefix.len..], i.name)) continue;
+        }
+        env[n] = entry;
         n += 1;
     }
     env[n] = "TERM=xterm-256color";
     n += 1;
-    if (zdotdir) |z| {
-        env[n] = (try std.fmt.allocPrintSentinel(arena, "ZDOTDIR={s}", .{z}, 0)).ptr;
+    if (integration) |i| {
+        env[n] = (try std.fmt.allocPrintSentinel(arena, "{s}={s}", .{ i.name, i.value }, 0)).ptr;
         n += 1;
     }
     env[n] = null;
     return env[0..n :null];
+}
+
+/// Whether the environment entry sets the variable.
+fn isVariable(entry: []const u8, name: []const u8) bool {
+    return entry.len > name.len and entry[name.len] == '=' and std.mem.startsWith(u8, entry, name);
 }
 
 pub fn resize(pty: Pty, size: Size) void {
@@ -129,6 +167,40 @@ pub fn running(pty: Pty, out: []u8) ?[]const u8 {
     return out[0..len];
 }
 
+/// The names of the programs on the terminal other than the shell (the one in the foreground, and jobs in the
+/// background or stopped), as Terminal counts them before it closes a window, leaving out gitstatusd, which themes such
+/// as powerlevel10k keep running beside the shell. Each name is followed by '\n', and is empty when it cannot be read;
+/// names that do not fit in out are left out. Returns the length written.
+pub fn programs(pty: Pty, out: []u8) usize {
+    const size = @sizeOf(c.struct_kinfo_proc);
+    var shell: c.struct_kinfo_proc = undefined;
+    var len: usize = size;
+    var mib = [4]c_int{ c.CTL_KERN, c.KERN_PROC, c.KERN_PROC_PID, pty.child };
+    if (c.sysctl(&mib, mib.len, &shell, &len, null, 0) != 0 or len != size) return 0;
+    mib[2] = c.KERN_PROC_TTY;
+    mib[3] = shell.kp_eproc.e_tdev;
+    if (c.sysctl(&mib, mib.len, null, &len, null, 0) != 0) return 0;
+    // Room for a few more, since programs may start between the two calls.
+    const procs = std.heap.c_allocator.alloc(c.struct_kinfo_proc, len / size + 8) catch return 0;
+    defer std.heap.c_allocator.free(procs);
+    len = procs.len * size;
+    if (c.sysctl(&mib, mib.len, procs.ptr, &len, null, 0) != 0) return 0;
+
+    var n: usize = 0;
+    for (procs[0 .. len / size]) |proc| {
+        const pid = proc.kp_proc.p_pid;
+        if (pid == pty.child or proc.kp_proc.p_stat == c.SZOMB) continue;
+        var name: [256]u8 = undefined;
+        const name_len: usize = @intCast(@max(c.proc_name(pid, &name, name.len), 0));
+        if (std.mem.startsWith(u8, name[0..name_len], "gitstatusd")) continue;
+        if (n + name_len + 1 > out.len) break;
+        @memcpy(out[n..][0..name_len], name[0..name_len]);
+        out[n + name_len] = '\n';
+        n += name_len + 1;
+    }
+    return n;
+}
+
 /// Terminates the child process, reaps it, and closes the fd.
 pub fn deinit(pty: Pty) void {
     _ = c.kill(pty.child, c.SIGHUP);
@@ -167,7 +239,7 @@ test "the child's environment sets TERM and ZDOTDIR once each" {
     defer arena.deinit();
     var terms: usize = 0;
     var zdotdirs: usize = 0;
-    for (try childEnv(arena.allocator(), "/upaa/zsh")) |entry| {
+    for (try childEnv(arena.allocator(), .{ .name = "ZDOTDIR", .value = "/upaa/zsh" })) |entry| {
         const s = std.mem.span(entry.?);
         if (std.mem.startsWith(u8, s, "TERM=")) {
             try std.testing.expectEqualStrings("TERM=xterm-256color", s);
@@ -180,4 +252,29 @@ test "the child's environment sets TERM and ZDOTDIR once each" {
     }
     try std.testing.expectEqual(@as(usize, 1), terms);
     try std.testing.expectEqual(@as(usize, 1), zdotdirs);
+}
+
+test "fish is pointed at upaa's directory before the user's data directories, which it can put back" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    // Copied, as setenv may free the old string.
+    const old: ?[:0]u8 = if (c.getenv("XDG_DATA_DIRS")) |o|
+        try std.fmt.allocPrintSentinel(arena.allocator(), "{s}", .{std.mem.span(o)}, 0)
+    else
+        null;
+    defer _ = if (old) |o| c.setenv("XDG_DATA_DIRS", o.ptr, 1) else c.unsetenv("XDG_DATA_DIRS");
+
+    _ = c.unsetenv("XDG_DATA_DIRS");
+    const fish = (try integrationFor(arena.allocator(), "/opt/homebrew/bin/fish", "/upaa")).?;
+    try std.testing.expectEqualStrings("/upaa", fish.value);
+
+    _ = c.setenv("XDG_DATA_DIRS", "/mine", 1);
+    const env = try childEnv(arena.allocator(), (try integrationFor(arena.allocator(), "fish", "/upaa")).?);
+    var found: usize = 0;
+    for (env) |entry| {
+        const s = std.mem.span(entry.?);
+        if (std.mem.eql(u8, s, "XDG_DATA_DIRS=/upaa:/mine") or std.mem.eql(u8, s, "UPAA_XDG_DATA_DIRS=/mine")) found += 1;
+        try std.testing.expect(!std.mem.startsWith(u8, s, "XDG_DATA_DIRS=/mine"));
+    }
+    try std.testing.expectEqual(@as(usize, 2), found);
 }

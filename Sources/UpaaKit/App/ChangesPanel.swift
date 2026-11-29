@@ -20,8 +20,8 @@ final class ChangesPanel: NSView {
         var diff: [Substring]
     }
 
-    /// After each read: the branch (nil outside a git repository or on a detached HEAD), and how many files have changed.
-    var onUpdate: ((_ branch: String?, _ changes: Int) -> Void)?
+    /// After each read: the branch (nil outside a git repository or on a detached HEAD).
+    var onUpdate: ((_ branch: String?) -> Void)?
 
     private var state: State?
     private var selectedPath: String?
@@ -31,6 +31,16 @@ final class ChangesPanel: NSView {
 
     /// Shows at most this many lines of a diff, so a huge file does not stall the window.
     private static let maxDiffLines = 400
+    /// Sizes from the design (A3, 5): the space above and below the button, a file's row, and the diff's box, font and lines.
+    private static let buttonSpace = (above: CGFloat(8), below: CGFloat(10))
+    private static let filePadding = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
+    private static let fileSpacing: CGFloat = 6
+    private static let diffBox = (padding: CGFloat(6), radius: CGFloat(10), opacity: 0.8, above: CGFloat(8))
+    private static let diffFontSize: CGFloat = 11.5
+    private static let diffLineHeight: CGFloat = 17
+    private static let diffLineInset: CGFloat = 10
+    /// The space between a heading and the note under it.
+    private static let noteGap: CGFloat = 6
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -40,8 +50,8 @@ final class ChangesPanel: NSView {
         openButton.action = #selector(openInEditor)
         let stack = NSStackView(views: [scroll, openButton])
         stack.orientation = .vertical
-        stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 10, right: 0)
+        stack.spacing = Self.buttonSpace.above
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: Self.buttonSpace.below, right: 0)
         addSubview(stack)
         stack.pin(to: self)
         scroll.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
@@ -69,7 +79,7 @@ final class ChangesPanel: NSView {
     }
 
     private func apply(_ new: State?) {
-        onUpdate?(new?.branch, new?.files.count ?? 0)
+        onUpdate?(new?.branch)
         guard new != state else { return }
         state = new
         show(new)
@@ -91,23 +101,28 @@ final class ChangesPanel: NSView {
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         openButton.isHidden = state?.selected == nil
         guard let state else {
-            add(Chrome.label(String(localized: "Not a git repository"), size: 11, color: .secondaryLabelColor), inset: 6)
+            add(Chrome.label(String(localized: "Not a git repository"), size: Chrome.smallText, color: .secondaryLabelColor),
+                inset: Chrome.noteInset)
             return
         }
-        add(Chrome.label(([String(localized: "Changes")] + [state.branch].compactMap { $0 }).joined(separator: " · "), size: 11,
-                         weight: .semibold, color: .secondaryLabelColor), inset: 6)
-        if state.files.isEmpty { add(Chrome.label(String(localized: "No changes"), size: 12, color: .secondaryLabelColor), inset: 6, top: 6) }
+        // The count stands in for a badge on the toolbar button, which a button in a group cannot show.
+        add(Chrome.label(([String(localized: "Changes \(state.files.count)")] + [state.branch].compactMap { $0 }).joined(separator: " · "),
+                         size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), inset: Chrome.noteInset)
+        if state.files.isEmpty {
+            add(Chrome.label(String(localized: "No changes"), size: Chrome.text, color: .secondaryLabelColor),
+                inset: Chrome.noteInset, top: Self.noteGap)
+        }
         for file in state.files {
             let selected = file.path == state.selected
-            var views: [NSView] = [Chrome.label(file.path, size: 12, weight: selected ? .medium : .regular, mono: true)]
+            var views: [NSView] = [Chrome.label(file.path, size: Chrome.text, weight: selected ? .medium : .regular, mono: true)]
             views.append(NSView())
             if file.isNew {
-                views.append(Chrome.label(String(localized: "New"), size: 11, color: Chrome.added))
+                views.append(Chrome.label(String(localized: "New"), size: Chrome.smallText, color: Chrome.added))
             }
-            if let added = file.added { views.append(Chrome.label("+\(added)", size: 11, mono: true, color: Chrome.added)) }
-            if let removed = file.removed { views.append(Chrome.label("−\(removed)", size: 11, mono: true, color: Chrome.removed)) }
-            let row = Clickable(cornerRadius: 9, selected: selected, views, spacing: 6,
-                                padding: NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8))
+            if let added = file.added { views.append(Chrome.label("+\(added)", size: Chrome.smallText, mono: true, color: Chrome.added)) }
+            if let removed = file.removed { views.append(Chrome.label("−\(removed)", size: Chrome.smallText, mono: true, color: Chrome.removed)) }
+            let row = Clickable(cornerRadius: Chrome.rowRadius, selected: selected, views, spacing: Self.fileSpacing,
+                                padding: Self.filePadding)
             row.onClick = { [weak self] in self?.select(file.path) }
             add(row)
         }
@@ -116,14 +131,14 @@ final class ChangesPanel: NSView {
         diff.orientation = .vertical
         diff.alignment = .leading
         diff.spacing = 0
-        diff.edgeInsets = NSEdgeInsets(top: 6, left: 0, bottom: 6, right: 0)
+        diff.edgeInsets = NSEdgeInsets(top: Self.diffBox.padding, left: 0, bottom: Self.diffBox.padding, right: 0)
         for line in state.diff {
             diff.addFullWidth(Self.diffLine(line))
         }
-        let box = Fill(.textBackgroundColor.withAlphaComponent(0.8), cornerRadius: 10)
+        let box = Fill(.textBackgroundColor.withAlphaComponent(Self.diffBox.opacity), cornerRadius: Self.diffBox.radius)
         box.addSubview(diff)
         diff.pin(to: box)
-        add(box, top: 8)
+        add(box, top: Self.diffBox.above)
     }
 
     private func add(_ view: NSView, inset: CGFloat = 0, top: CGFloat = 0) {
@@ -131,39 +146,54 @@ final class ChangesPanel: NSView {
         if let previous = rows.arrangedSubviews.dropLast().last { rows.setCustomSpacing(top, after: previous) }
     }
 
-    /// One line of the diff, 17 high as in the design. A line wider than the panel wraps, as the panel is too narrow to
-    /// scroll sideways through, and goes on under its text: past the +, - or space in front and its own indentation, up
-    /// to a third of the narrowest panel, so a deep one still leaves room for the text.
+    /// One line of the diff, diffLineHeight high as in the design. A line wider than the panel wraps, as the panel is too narrow to
+    /// scroll sideways through. Its text starts past the +, - or space in front and its own indentation, on every row, up
+    /// to a third of the narrowest panel, so a deep one still leaves room for the text. A line starting with anything
+    /// else, as @@ or git's "\ No newline at end of file", has no lead. That lead is an indent, not part of the text,
+    /// with the + or - in a label of its own: as text, its spaces were a place to break, so an indented line whose first
+    /// word did not fit after them broke there and left its first row empty (#75).
     private static func diffLine(_ line: Substring) -> NSView {
-        let font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
-        let lead = line.hasPrefix("@@") ? "" : line.prefix(1) + line.dropFirst().prefix { $0 == " " || $0 == "\t" }
-        let style = NSMutableParagraphStyle()
-        style.minimumLineHeight = 17
-        style.maximumLineHeight = 17
+        let font = NSFont.monospacedSystemFont(ofSize: diffFontSize, weight: .regular)
+        let lead = line.first.map { "+- ".contains($0) } == true
+            ? line.prefix(1) + line.dropFirst().prefix { $0 == " " || $0 == "\t" } : ""
+        let height = NSMutableParagraphStyle()
+        height.minimumLineHeight = diffLineHeight
+        height.maximumLineHeight = diffLineHeight
+        // The extra height of a line goes above its text, so the text moves up by half of it to sit in the middle.
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font, .paragraphStyle: height, .baselineOffset: (diffLineHeight - font.ascender + font.descender) / 2,
+            .foregroundColor: line.hasPrefix("@@") ? NSColor.secondaryLabelColor : .labelColor,
+        ]
+        let style = height.mutableCopy() as! NSMutableParagraphStyle
         style.headIndent = min(NSAttributedString(string: String(lead), attributes: [.font: font]).size().width,
                                Chrome.sidePanelWidth / 3)
+        style.firstLineHeadIndent = style.headIndent
         let label = WrappingLabel(wrappingLabelWithString: "")
-        // The extra height of a line goes above its text, so the text moves up by half of it to sit in the middle.
-        let text = NSMutableAttributedString(string: String(line), attributes: [
-            .font: font, .paragraphStyle: style, .baselineOffset: (17 - font.ascender + font.descender) / 2,
-            .foregroundColor: line.hasPrefix("@@") ? NSColor.secondaryLabelColor : .labelColor,
-        ])
-        if line.hasPrefix("+") || line.hasPrefix("-") {
-            text.addAttribute(.foregroundColor, value: line.hasPrefix("+") ? Chrome.added : Chrome.removed,
-                              range: NSRange(location: 0, length: 1))
-        }
-        label.attributedStringValue = text
+        // A line with nothing after its lead keeps a space, so it is still one line high.
+        let body = line.dropFirst(lead.count)
+        label.attributedStringValue = NSAttributedString(string: body.isEmpty ? " " : String(body),
+                                                         attributes: attributes.merging([.paragraphStyle: style]) { $1 })
         label.isSelectable = false
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let fill = Fill(line.hasPrefix("+") ? Chrome.addedLine : line.hasPrefix("-") ? Chrome.removedLine : .clear)
         fill.addSubview(label)
         label.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: fill.leadingAnchor, constant: 10),
-            label.trailingAnchor.constraint(equalTo: fill.trailingAnchor, constant: -10),
+            label.leadingAnchor.constraint(equalTo: fill.leadingAnchor, constant: diffLineInset),
+            label.trailingAnchor.constraint(equalTo: fill.trailingAnchor, constant: -diffLineInset),
             label.topAnchor.constraint(equalTo: fill.topAnchor),
             label.bottomAnchor.constraint(equalTo: fill.bottomAnchor),
         ])
+        if line.hasPrefix("+") || line.hasPrefix("-") {
+            let marker = NSTextField(labelWithAttributedString: NSAttributedString(string: String(line.prefix(1)),
+                attributes: attributes.merging([.foregroundColor: line.hasPrefix("+") ? Chrome.added : Chrome.removed]) { $1 }))
+            fill.addSubview(marker)
+            marker.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                marker.leadingAnchor.constraint(equalTo: label.leadingAnchor),
+                marker.topAnchor.constraint(equalTo: label.topAnchor),
+            ])
+        }
         return fill
     }
 
