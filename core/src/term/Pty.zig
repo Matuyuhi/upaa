@@ -75,7 +75,7 @@ fn integrationFor(arena: std.mem.Allocator, shell: [*:0]const u8, dir: []const u
         const value = if (old != null and old.?[0] != 0)
             try std.fmt.allocPrintSentinel(arena, "{s}:{s}", .{ dir, std.mem.span(old.?) }, 0)
         else
-            try arena.dupeZ(u8, dir);
+            try std.fmt.allocPrintSentinel(arena, "{s}", .{dir}, 0);
         return .{ .name = "XDG_DATA_DIRS", .value = value };
     }
     return null;
@@ -258,7 +258,10 @@ test "fish is pointed at upaa's directory before the user's data directories, wh
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     // Copied, as setenv may free the old string.
-    const old: ?[:0]u8 = if (c.getenv("XDG_DATA_DIRS")) |o| try arena.allocator().dupeZ(u8, std.mem.span(o)) else null;
+    const old: ?[:0]u8 = if (c.getenv("XDG_DATA_DIRS")) |o|
+        try std.fmt.allocPrintSentinel(arena.allocator(), "{s}", .{std.mem.span(o)}, 0)
+    else
+        null;
     defer _ = if (old) |o| c.setenv("XDG_DATA_DIRS", o.ptr, 1) else c.unsetenv("XDG_DATA_DIRS");
 
     _ = c.unsetenv("XDG_DATA_DIRS");
