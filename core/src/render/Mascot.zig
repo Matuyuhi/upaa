@@ -153,13 +153,13 @@ fn braille(bits: u8) [3]u8 {
 
 fn faint(color: [3]u8, background: [4]u8) [4]u8 {
     const dark = Frame.isDark(background);
-    const shown: i32 = if (dark) strength else light_strength;
+    const show: i32 = if (dark) strength else light_strength;
     const shade: i32 = if (dark) parts else light_shade;
     var out = background;
     for (color, out[0..3]) |c, *o| {
         const bg: i32 = o.*;
         const shaded = @divTrunc(@as(i32, c) * shade, parts);
-        o.* = @intCast(bg + @divTrunc((shaded - bg) * shown, parts));
+        o.* = @intCast(bg + @divTrunc((shaded - bg) * show, parts));
     }
     return out;
 }
