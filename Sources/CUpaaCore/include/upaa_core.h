@@ -202,6 +202,7 @@ size_t upaa_session_history(UpaaSession *session, uint8_t *out, size_t cap);
 
 // Drawing (font, glyph atlas, cell data assembly)
 
+typedef struct UpaaFont UpaaFont;
 typedef struct UpaaRenderer UpaaRenderer;
 
 typedef struct {
@@ -252,14 +253,23 @@ typedef struct {
     uint32_t mascot_next_ms;
 } UpaaFrame;
 
+// A font and its glyph atlas, shared by the renderers of every pane that draws with it.
 // font_name is the font, then its fallbacks, one per line; fallbacks that are not installed are skipped.
-// font_size_px is the pixel count after multiplying by the scale factor (2 on Retina). NULL on failure.
-// If mascot is true, the axolotl is drawn faintly behind the text, in cells nothing else uses.
-UpaaRenderer *upaa_renderer_new(const char *font_name, double font_size_px, bool mascot);
-// Changes the font (names and size as for upaa_renderer_new). Returns false, keeping the old font, if it cannot be found.
-bool upaa_renderer_set_font(UpaaRenderer *renderer, const char *font_name, double font_size_px);
+// font_size_px is the pixel count after multiplying by the scale factor (2 on Retina). NULL if the font cannot be found.
+UpaaFont *upaa_font_new(const char *font_name, double font_size_px);
+// Changes the font (names and size as for upaa_font_new) for every renderer drawing with it. Returns false, keeping
+// the old font, if it cannot be found.
+bool upaa_font_set(UpaaFont *font, const char *font_name, double font_size_px);
+void upaa_font_free(UpaaFont *font);
+UpaaMetrics upaa_font_metrics(UpaaFont *font);
+// Atlas image. 1 byte per pixel; each side is upaa_font_atlas_size pixels.
+const uint8_t *upaa_font_atlas_pixels(UpaaFont *font);
+uint32_t upaa_font_atlas_size(void);
+
+// font must outlive the renderer. If mascot is true, the axolotl is drawn faintly behind the text, in cells nothing
+// else uses. NULL on failure.
+UpaaRenderer *upaa_renderer_new(UpaaFont *font, bool mascot);
 void upaa_renderer_free(UpaaRenderer *renderer);
-UpaaMetrics upaa_renderer_metrics(UpaaRenderer *renderer);
 // Turns the mascot on (with its greeting) or off.
 void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);
 // Something happened in the pane (output, a key, a click), so the mascot's idle loop goes on for a while longer.
@@ -267,9 +277,6 @@ void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);
 void upaa_renderer_wake_mascot(UpaaRenderer *renderer);
 // Plays the mascot's greeting again if the cell (col, row) is on it. Returns whether it was.
 bool upaa_renderer_poke_mascot(UpaaRenderer *renderer, int32_t col, int32_t row);
-// Atlas image. 1 byte per pixel; each side is upaa_renderer_atlas_size pixels.
-const uint8_t *upaa_renderer_atlas_pixels(UpaaRenderer *renderer);
-uint32_t upaa_renderer_atlas_size(void);
 // Writes the session's current screen into cells. cells may point directly at the contents of the Metal buffer.
 // preedit is the text being composed with IME (UTF-8). NULL if none. Overlaid with an underline starting at the cursor position.
 UpaaFrame upaa_renderer_frame(UpaaRenderer *renderer, UpaaSession *session, const uint8_t *preedit, size_t preedit_len, UpaaCell *cells, size_t cap);
