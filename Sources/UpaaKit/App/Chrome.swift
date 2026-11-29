@@ -23,7 +23,7 @@ enum Chrome {
     static let pillShadow = (y: CGFloat(-1), radius: CGFloat(1.5), opacity: Float(0.12))
     /// How far the pointer goes with the button down before a press on a tab becomes a drag.
     static let dragDistance: CGFloat = 4
-    /// A step of an animation that upaa runs itself: one frame at 60 a second.
+    /// One frame at 60 a second: a step of an animation upaa runs itself, or of the find bar's search.
     static let frameInterval: TimeInterval = 1.0 / 60
     /// The size a view starts with before its constraints size it. AppKit needs some size to lay it out first.
     static let startSize = NSSize(width: 600, height: 400)
