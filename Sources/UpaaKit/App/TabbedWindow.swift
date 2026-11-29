@@ -394,7 +394,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                 images: zip(["plus.forwardslash.minus", "link"], names).map { NSImage(systemSymbolName: $0, accessibilityDescription: $1) ?? NSImage() },
                 selectionMode: .selectOne, labels: names, target: self, action: #selector(switchPanel(_:)))
             for (sub, name) in zip(item.subitems, names) { sub.toolTip = name }
-            showPanelSwitch(item)
+            item.controlRepresentation = panel.isCollapsed ? .collapsed : .expanded
+            item.selectedIndex = panelSwitchIndex
             return item
         case Self.updateButton:
             return button(identifier, "arrow.down.circle", String(localized: "Update Available"), #selector(showUpdate(_:)))
@@ -575,21 +576,26 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         togglePanel(links: !links.isHidden)
     }
 
-    private var panelSwitchItem: NSToolbarItemGroup? {
-        window.toolbar?.items.first { $0.itemIdentifier == Self.panelSwitch } as? NSToolbarItemGroup
-    }
-
     /// The changes and links buttons: shows that view, or hides the panel if it shows it.
     @objc private func switchPanel(_ sender: NSToolbarItemGroup) {
         togglePanel(links: sender.selectedIndex == 1)
     }
 
-    /// Selects the shown view's button. With the panel hidden, its divider dragged shut too, selects neither and folds
-    /// the two into one button with a menu, so the buttons' shape tells whether the panel shows.
-    private func showPanelSwitch(_ item: NSToolbarItemGroup? = nil) {
-        guard let item = item ?? panelSwitchItem else { return }
-        item.controlRepresentation = panel.isCollapsed ? .collapsed : .expanded
-        item.selectedIndex = panel.isCollapsed ? -1 : links.isHidden ? 0 : 1
+    /// The shown view's button, or with the panel hidden the one that opens it, which the folded button shows.
+    private var panelSwitchIndex: Int { links.isHidden ? 0 : 1 }
+
+    /// Selects the shown view's button. With the panel hidden, its divider dragged shut too, the two are folded into
+    /// one button with a menu, so the buttons' shape tells whether the panel shows. A group whose representation changes
+    /// in place draws its buttons over each other, so it is put in again.
+    private func showPanelSwitch() {
+        guard let toolbar = window.toolbar,
+              let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.panelSwitch }),
+              let item = toolbar.items[index] as? NSToolbarItemGroup else { return }
+        guard item.controlRepresentation == (panel.isCollapsed ? .collapsed : .expanded) else {
+            toolbar.removeItem(at: index)
+            return toolbar.insertItem(withItemIdentifier: Self.panelSwitch, at: index)
+        }
+        item.selectedIndex = panelSwitchIndex
     }
 
     /// View > Changes Panel and Links Panel have a checkmark while their view shows. Reopen Closed Tab is off with none.
