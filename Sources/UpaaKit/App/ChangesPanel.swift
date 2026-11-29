@@ -146,13 +146,15 @@ final class ChangesPanel: NSView {
     }
 
     /// One line of the diff, diffLineHeight high as in the design. A line wider than the panel wraps, as the panel is too narrow to
-    /// scroll sideways through, and goes on under its text: past the +, - or space in front and its own indentation, up
-    /// to a third of the narrowest panel, so a deep one still leaves room for the text. That lead is an indent, not part
-    /// of the text, with the + or - in a label of its own: as text, its spaces were a place to break, so an indented line
-    /// whose first word did not fit after them broke there and left its first row empty (#75).
+    /// scroll sideways through. Its text starts past the +, - or space in front and its own indentation, on every row, up
+    /// to a third of the narrowest panel, so a deep one still leaves room for the text. A line starting with anything
+    /// else, as @@ or git's "\ No newline at end of file", has no lead. That lead is an indent, not part of the text,
+    /// with the + or - in a label of its own: as text, its spaces were a place to break, so an indented line whose first
+    /// word did not fit after them broke there and left its first row empty (#75).
     private static func diffLine(_ line: Substring) -> NSView {
         let font = NSFont.monospacedSystemFont(ofSize: diffFontSize, weight: .regular)
-        let lead = line.hasPrefix("@@") ? "" : line.prefix(1) + line.dropFirst().prefix { $0 == " " || $0 == "\t" }
+        let lead = line.first.map { "+- ".contains($0) } == true
+            ? line.prefix(1) + line.dropFirst().prefix { $0 == " " || $0 == "\t" } : ""
         let height = NSMutableParagraphStyle()
         height.minimumLineHeight = diffLineHeight
         height.maximumLineHeight = diffLineHeight
@@ -162,8 +164,9 @@ final class ChangesPanel: NSView {
             .foregroundColor: line.hasPrefix("@@") ? NSColor.secondaryLabelColor : .labelColor,
         ]
         let style = height.mutableCopy() as! NSMutableParagraphStyle
-        style.firstLineHeadIndent = NSAttributedString(string: String(lead), attributes: [.font: font]).size().width
-        style.headIndent = min(style.firstLineHeadIndent, Chrome.sidePanelWidth / 3)
+        style.headIndent = min(NSAttributedString(string: String(lead), attributes: [.font: font]).size().width,
+                               Chrome.sidePanelWidth / 3)
+        style.firstLineHeadIndent = style.headIndent
         let label = WrappingLabel(wrappingLabelWithString: "")
         // A line with nothing after its lead keeps a space, so it is still one line high.
         let body = line.dropFirst(lead.count)
