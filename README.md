@@ -12,9 +12,13 @@
 
 The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and terminal emulation is handled by [libghostty-vt](https://lib.ghostty.org/vt/).
 
-![upaa with tabs in the sidebar and a split pane](docs/images/light.png)
+Cmd-J shows the files changed in the current repository and their diffs, and Shift-Cmd-J lists the links the session printed.
 
-![upaa with a dark color scheme and the changes panel showing a diff](docs/images/dark.png)
+![The changes panel and the links panel opening beside a session](docs/images/panels.gif)
+
+Tabs live in a panel on the left, or in a row at the top with Cmd-B.
+
+![Opening tabs, switching between them, and moving them to the top](docs/images/tabs.gif)
 
 ## Requirements
 
@@ -90,6 +94,8 @@ background = #1e1e2e
 background-opacity = 0.8
 # one of the 256 colors; repeat the line for others
 palette = 1=#f38ba8
+# the axolotl at the bottom right, behind the text (default true)
+mascot = false
 ```
 
 Colors are `#rrggbb`, `#rgb` or an X11 name. Without `foreground`, `background` and palette 2 to 5, the colors follow light and dark mode. A line that cannot be read keeps the default, and is shown at the bottom of the window and in Settings until the file is fixed. Changes take effect when the file is saved, except the window size, which is for new windows.

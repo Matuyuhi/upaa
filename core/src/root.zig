@@ -57,14 +57,14 @@ export fn upaa_config_values(config: *const Config) Config.Values {
 // Terminal session
 
 /// If command is null, starts the login shell; otherwise starts /bin/sh -c command. cwd null starts in the default directory.
-/// zsh_dir is the directory with upaa's zsh startup files, used when the login shell is zsh.
+/// integration_dir is the directory with upaa's startup files for the login shell, as for Pty.spawn.
 /// The colors are libghostty-vt's until upaa_session_set_colors.
-export fn upaa_session_new(cols: u16, rows: u16, command: ?[*:0]const u8, cwd: ?[*:0]const u8, zsh_dir: ?[*:0]const u8, callbacks: ?*const Session.Callbacks) ?*Session {
+export fn upaa_session_new(cols: u16, rows: u16, command: ?[*:0]const u8, cwd: ?[*:0]const u8, integration_dir: ?[*:0]const u8, callbacks: ?*const Session.Callbacks) ?*Session {
     return Session.create(.{
         .size = .{ .cols = cols, .rows = rows },
         .command = command,
         .cwd = cwd,
-        .zsh_dir = zsh_dir,
+        .integration_dir = integration_dir,
         .callbacks = if (callbacks) |cb| cb.* else .{},
     }) catch null;
 }
@@ -206,6 +206,16 @@ export fn upaa_renderer_free(renderer: *Renderer) void {
 /// Notice drawn above the mascot (e.g. an update is available).
 export fn upaa_renderer_set_note(renderer: *Renderer, text: [*:0]const u8) void {
     renderer.setNote(std.mem.span(text));
+}
+
+/// Turns the mascot on (with its greeting) or off.
+export fn upaa_renderer_set_mascot(renderer: *Renderer, on: bool) void {
+    renderer.setMascot(on);
+}
+
+/// Something happened in the pane, so the mascot's idle loop goes on for a while longer.
+export fn upaa_renderer_wake_mascot(renderer: *Renderer) void {
+    renderer.wakeMascot();
 }
 
 /// Plays the mascot's greeting again if the cell (col, row) is on it. Returns whether it was.

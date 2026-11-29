@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let remote = RemoteControl()
     /// Points Cmd-+ and Cmd-− added to the config's size.
     private var zoom = 0.0
-    private var fontSize: Double { min(200, max(4, config.fontSize + zoom)) }
+    private var fontSize: Double { min(Config.fontSizes.upperBound, max(Config.fontSizes.lowerBound, config.fontSize + zoom)) }
 
     private var scale: Double { Double(NSScreen.main?.backingScaleFactor ?? 2) }
 
@@ -80,8 +80,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Cmd-,.
     @objc func showSettings(_ sender: Any?) {
         let settings = settings ?? SettingsWindow(
-            families: config.fontFamilies, size: config.fontSize, problems: problems
-        ) { [weak self] in self?.saveFont(families: $0, size: $1) }
+            families: config.fontFamilies, size: config.fontSize, mascot: config.mascot, problems: problems,
+            onFont: { [weak self] families, size in self?.save { try Config.saveFont(families: families, size: size) } },
+            onMascot: { [weak self] on in self?.save { try Config.saveMascot(on) } })
         self.settings = settings
         settings.showWindow(nil)
     }
@@ -92,16 +93,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func defaultFontSize(_ sender: Any?) { zoom(by: -zoom) }
 
     private func zoom(by points: Double) {
-        let size = min(200, max(4, fontSize + points))
+        let size = min(Config.fontSizes.upperBound, max(Config.fontSizes.lowerBound, fontSize + points))
         guard size != fontSize else { return }
         zoom = size - config.fontSize
         applyFont()
     }
 
-    /// Saves the font to the config file. The file's change puts it in the windows.
-    private func saveFont(families: [String], size: Double) {
+    /// Saves a change from Settings to the config file. The file's change puts it in the windows.
+    private func save(_ change: () throws -> Void) {
         do {
-            try Config.saveFont(families: families, size: size)
+            try change()
         } catch {
             if let window = settings?.window { NSAlert(error: error).beginSheetModal(for: window) }
             return
@@ -139,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         remote.enabled = config.remoteControl
         for terminal in terminals.allObjects {
             terminal.session.config = config
+            terminal.setMascot(config.mascot)
             terminal.session.setColors(dark: terminal.effectiveAppearance.isDark)
         }
         for window in NSApp.windows where window.delegate is TabbedWindow {
@@ -153,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fontMissing = false
         applyFont()
         for window in windows { window.problems = problems }
-        settings?.show(families: config.fontFamilies, size: config.fontSize, problems: problems)
+        settings?.show(families: config.fontFamilies, size: config.fontSize, mascot: config.mascot, problems: problems)
     }
 
     /// Puts the font in every open terminal, and steps every window's size by the new cell.
@@ -206,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let scale = scale
         func makeRenderer(device: MTLDevice) -> Renderer? {
             // The window's card behind the terminal has its default background, so the terminal draws none.
-            try? Renderer(device: device, fontName: fontFamily, fontSize: fontSize, scale: scale, mascot: true,
+            try? Renderer(device: device, fontName: fontFamily, fontSize: fontSize, scale: scale, mascot: config.mascot,
                          backgroundOpacity: 0)
         }
         guard let device = MTLCreateSystemDefaultDevice(),

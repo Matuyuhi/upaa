@@ -15,6 +15,8 @@ final class Config {
     /// Cells.
     let cols: Int
     let rows: Int
+    /// Whether the axolotl is drawn behind the text.
+    let mascot: Bool
     /// The lines that could not be read, in the user's language.
     let problems: [String]
     /// Whether the app opens the socket that the upaa command reaches it through from a pane (RemoteControl).
@@ -31,6 +33,7 @@ final class Config {
         backgroundOpacity = values.background_opacity
         cols = Int(values.window_width)
         rows = Int(values.window_height)
+        mascot = values.mascot
         remoteControl = values.remote_control
         problems = UnsafeBufferPointer(start: values.problems, count: values.problem_count).map { problem in
             let line = Int(problem.line)
@@ -48,6 +51,9 @@ final class Config {
         upaa_config_free(handle)
     }
 
+    /// The font sizes the file takes; font_sizes in core/src/Config.zig is the same.
+    static let fontSizes: ClosedRange<Double> = 4...200
+
     var fontFamilies: [String] { fontFamily.components(separatedBy: "\n") }
 
     /// The terminal's default background in light or dark mode, as 0xRRGGBB.
@@ -59,6 +65,7 @@ final class Config {
     var backgroundIsDark: Bool? {
         let rgb = background(dark: false)
         guard rgb == background(dark: true) else { return nil }
+        // Rec. 709 luminance, from 0 to 255; below the middle (128) is dark.
         let luminance = 0.2126 * Double(rgb >> 16 & 0xff) + 0.7152 * Double(rgb >> 8 & 0xff) + 0.0722 * Double(rgb & 0xff)
         return luminance < 128
     }
@@ -77,19 +84,29 @@ final class Config {
         return Config(text: String(decoding: data, as: UTF8.self))
     }
 
-    /// Puts font-family lines (the font, then its fallbacks) and a font-size line in the user's file, where its first
-    /// such line was, in place of all of them. Every other line stays as it is. A link to the file is followed.
+    /// Puts font-family lines (the font, then its fallbacks) and a font-size line in the user's file.
     static func saveFont(families: [String], size: Double) throws {
+        try save(families.map { "font-family = \"\($0)\"" } + ["font-size = \(String(format: "%g", size))"],
+                 keys: ["font-family", "font-size"])
+    }
+
+    static func saveMascot(_ on: Bool) throws {
+        try save(["mascot = \(on)"], keys: ["mascot"])
+    }
+
+    /// Puts the given lines in the user's file, where its first line with one of the keys was, in place of all of
+    /// them. Every other line stays as it is. A link to the file is followed.
+    private static func save(_ new: [String], keys: Set<String>) throws {
         let url = fileURL.resolvingSymlinksInPath()
         var lines = (try? String(contentsOf: url, encoding: .utf8))?.components(separatedBy: "\n") ?? []
         if lines.last == "" { lines.removeLast() }
-        func isFont(_ line: String) -> Bool {
+        func hasKey(_ line: String) -> Bool {
             let key = line.split(separator: "=", maxSplits: 1).first?.trimmingCharacters(in: .whitespaces)
-            return key == "font-family" || key == "font-size"
+            return key.map { keys.contains($0) } ?? false
         }
-        let at = lines.firstIndex(where: isFont) ?? lines.count
-        lines.removeAll(where: isFont)
-        lines.insert(contentsOf: families.map { "font-family = \"\($0)\"" } + ["font-size = \(String(format: "%g", size))"], at: at)
+        let at = lines.firstIndex(where: hasKey) ?? lines.count
+        lines.removeAll(where: hasKey)
+        lines.insert(contentsOf: new, at: at)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
     }

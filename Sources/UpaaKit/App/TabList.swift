@@ -21,6 +21,16 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     private var reloading = false
     private let ground = Backdrop(frame: .zero)
     private var groundPinned = false
+    /// Sizes from the design (M5): a row, the heading over the rows and its insets, and the spaces in a row.
+    private static let rowHeight: CGFloat = 40
+    private static let heading = (height: CGFloat(24), left: CGFloat(16), right: CGFloat(12), below: CGFloat(2))
+    private static let rowInset: CGFloat = 4
+    private static let dotSpacing: CGFloat = 6
+    private static let lineSpacing: CGFloat = 1
+    /// The design's glass color (A3, 7) over the ground.
+    private static let glass = NSColor(name: nil) {
+        $0.isDark ? NSColor(red: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: 0.45) : NSColor(white: 1, alpha: 0.5)
+    }
 
     /// background is the card's color, as in the rest of the window.
     init(background: NSColor) {
@@ -28,9 +38,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         let card = Fill(background)
         ground.addSubview(card)
         card.pin(to: ground)
-        let glass = Fill(NSColor(name: nil) {
-            $0.isDark ? NSColor(red: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: 0.45) : NSColor(white: 1, alpha: 0.5)
-        })
+        let glass = Fill(Self.glass)
         ground.addSubview(glass)
         glass.pin(to: ground)
         let column = NSTableColumn(identifier: .init("tab"))
@@ -38,7 +46,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         table.addTableColumn(column)
         table.style = .sourceList
         table.headerView = nil
-        table.rowHeight = 40
+        table.rowHeight = Self.rowHeight
         table.allowsEmptySelection = false
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         // The keyboard stays with the terminal.
@@ -75,7 +83,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         plus.contentTintColor = .secondaryLabelColor
         plus.toolTip = String(localized: "New Tab (⌘T)")
         let heading = NSStackView(views: [
-            Chrome.label(String(localized: "Tabs"), size: 11, weight: .semibold, color: .secondaryLabelColor), NSView(), plus,
+            Chrome.label(String(localized: "Tabs"), size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), NSView(), plus,
         ])
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -83,7 +91,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
 
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: Chrome.tabPanelWidth, height: 400))
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: Chrome.tabPanelWidth, height: Chrome.startSize.height))
         view.wantsLayer = true
         view.layer?.masksToBounds = true
         for subview in [ground, heading, scroll] {
@@ -93,10 +101,10 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         // The safe area keeps the heading below the traffic lights and the toolbar.
         NSLayoutConstraint.activate([
             heading.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            heading.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            heading.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            heading.heightAnchor.constraint(equalToConstant: 24),
-            scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 2),
+            heading.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Self.heading.left),
+            heading.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Self.heading.right),
+            heading.heightAnchor.constraint(equalToConstant: Self.heading.height),
+            scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: Self.heading.below),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -139,20 +147,20 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let item = items[row]
-        let title = Chrome.label(item.title, size: 13)
+        let title = Chrome.label(item.title, size: Chrome.largeText)
         let line = NSStackView(views: [title])
-        line.spacing = 6
+        line.spacing = Self.dotSpacing
         if item.unseen {
             let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill",
                                                  accessibilityDescription: String(localized: "New output"))!)
-            dot.symbolConfiguration = .init(pointSize: 6, weight: .regular)
+            dot.symbolConfiguration = .init(pointSize: Chrome.dotSize, weight: .regular)
             dot.contentTintColor = .controlAccentColor
             line.addArrangedSubview(dot)
         }
-        let stack = NSStackView(views: [line, Chrome.label(item.detail, size: 11, mono: true, color: .secondaryLabelColor)])
+        let stack = NSStackView(views: [line, Chrome.label(item.detail, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 1
+        stack.spacing = Self.lineSpacing
         let cell = Row()
         cell.textField = title
         cell.onClose = { [weak self, weak cell] in
@@ -163,8 +171,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         cell.addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: cell.close.leadingAnchor, constant: -4),
+            stack.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: Self.rowInset),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: cell.close.leadingAnchor, constant: -Self.rowInset),
             stack.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
         ])
         return cell
@@ -205,7 +213,7 @@ private final class Table: NSTableView {
     override func mouseDragged(with event: NSEvent) {
         guard var hold = held else { return }
         let y = convert(event.locationInWindow, from: nil).y
-        guard hold.moved || abs(y - hold.start) > 4 else { return }
+        guard hold.moved || abs(y - hold.start) > Chrome.dragDistance else { return }
         hold.moved = true
         // Above the first row or below the last, the row goes to that end; between two rows, it stays.
         let last = numberOfRows - 1
@@ -233,11 +241,13 @@ private final class Table: NSTableView {
 private final class Row: NSTableCellView {
     let close = NSButton()
     var onClose: (() -> Void)?
+    private static let closeSymbolSize: CGFloat = 10
+    private static let closeInset: CGFloat = 4
 
     init() {
         super.init(frame: .zero)
         close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Close"))?
-            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+            .withSymbolConfiguration(.init(pointSize: Self.closeSymbolSize, weight: .semibold))
         close.isBordered = false
         close.isHidden = true
         close.contentTintColor = .secondaryLabelColor
@@ -247,10 +257,10 @@ private final class Row: NSTableCellView {
         close.translatesAutoresizingMaskIntoConstraints = false
         addSubview(close)
         NSLayoutConstraint.activate([
-            close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.closeInset),
             close.centerYAnchor.constraint(equalTo: centerYAnchor),
-            close.widthAnchor.constraint(equalToConstant: 16),
-            close.heightAnchor.constraint(equalToConstant: 16),
+            close.widthAnchor.constraint(equalToConstant: Chrome.closeSize),
+            close.heightAnchor.constraint(equalToConstant: Chrome.closeSize),
         ])
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
                                        owner: self, userInfo: nil))

@@ -21,6 +21,8 @@ background_opacity: f64 = 0.8,
 /// Cells.
 window_width: u16 = 80,
 window_height: u16 = 24,
+/// Whether the axolotl is drawn behind the text.
+mascot: bool = true,
 /// Whether the app opens the socket that the upaa command reaches it through from a pane (#65).
 remote_control: bool = false,
 /// null takes design A3's color for light or dark mode (Theme).
@@ -49,6 +51,7 @@ pub const Values = extern struct {
     background_opacity: f64,
     window_width: u16,
     window_height: u16,
+    mascot: bool,
     /// The lines that could not be read.
     problems: [*]const Problem,
     problem_count: usize,
@@ -84,6 +87,7 @@ pub fn values(config: *const Config) Values {
         .background_opacity = config.background_opacity,
         .window_width = config.window_width,
         .window_height = config.window_height,
+        .mascot = config.mascot,
         .problems = &config.problems,
         .problem_count = config.problem_count,
         .remote_control = config.remote_control,
@@ -149,7 +153,7 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.font_family_named = true;
     } else if (std.mem.eql(u8, key, "font-size")) {
         const size = std.fmt.parseFloat(f64, value) catch return error.InvalidValue;
-        if (!(size >= 4 and size <= 200)) return error.InvalidValue;
+        if (!(size >= font_sizes.min and size <= font_sizes.max)) return error.InvalidValue;
         config.font_size = size;
     } else if (std.mem.eql(u8, key, "background-opacity")) {
         const opacity = std.fmt.parseFloat(f64, value) catch return error.InvalidValue;
@@ -159,8 +163,10 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.window_width = try cells(value, 10);
     } else if (std.mem.eql(u8, key, "window-height")) {
         config.window_height = try cells(value, 4);
+    } else if (std.mem.eql(u8, key, "mascot")) {
+        config.mascot = try boolean(value);
     } else if (std.mem.eql(u8, key, "remote-control")) {
-        config.remote_control = if (std.mem.eql(u8, value, "true")) true else if (std.mem.eql(u8, value, "false")) false else return error.InvalidValue;
+        config.remote_control = try boolean(value);
     } else if (std.mem.eql(u8, key, "foreground")) {
         config.foreground = try color(value);
     } else if (std.mem.eql(u8, key, "background")) {
@@ -173,9 +179,20 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
     } else return error.UnknownKey;
 }
 
+/// The font sizes the file takes, in points. Config.swift's fontSizes is the same.
+const font_sizes = .{ .min = 4, .max = 200 };
+/// The most cells a window-width or window-height line takes.
+const max_cells = 1000;
+
 fn cells(value: []const u8, min: u16) error{InvalidValue}!u16 {
     const n = std.fmt.parseInt(u16, value, 10) catch return error.InvalidValue;
-    return if (n >= min and n <= 1000) n else error.InvalidValue;
+    return if (n >= min and n <= max_cells) n else error.InvalidValue;
+}
+
+fn boolean(value: []const u8) error{InvalidValue}!bool {
+    if (std.mem.eql(u8, value, "true")) return true;
+    if (std.mem.eql(u8, value, "false")) return false;
+    return error.InvalidValue;
 }
 
 fn color(value: []const u8) error{InvalidValue}!vt.GhosttyColorRgb {
@@ -213,6 +230,7 @@ test "defaults" {
     try std.testing.expectEqual(@as(f64, 0.8), v.background_opacity);
     try std.testing.expectEqual(@as(u16, 80), v.window_width);
     try std.testing.expectEqual(@as(u16, 24), v.window_height);
+    try std.testing.expect(v.mascot);
     try std.testing.expectEqual(@as(usize, 0), v.problem_count);
 }
 
@@ -224,6 +242,7 @@ test "settings, and the lines that cannot be read" {
         \\background-opacity = 1
         \\window-width = 100
         \\window-height=30
+        \\mascot = false
         \\
         \\background = #1e1e2e
         \\palette = 1 = #ff0000
@@ -237,12 +256,13 @@ test "settings, and the lines that cannot be read" {
     try std.testing.expectEqual(@as(f64, 1), v.background_opacity);
     try std.testing.expectEqual(@as(u16, 100), v.window_width);
     try std.testing.expectEqual(@as(u16, 30), v.window_height);
+    try std.testing.expect(!v.mascot);
     try std.testing.expectEqual(vt.GhosttyColorRgb{ .r = 0x1e, .g = 0x1e, .b = 0x2e }, config.background.?);
     try std.testing.expectEqual(vt.GhosttyColorRgb{ .r = 0xff, .g = 0, .b = 0 }, config.palette[1].?);
     try std.testing.expect(config.palette[2] == null);
     try std.testing.expectEqualSlices(Problem, &.{
-        .{ .line = 10, .key_start = @intCast(std.mem.indexOf(u8, text, "bogus").?), .key_len = 5, .kind = .unknown_key },
-        .{ .line = 11, .key_start = @intCast(std.mem.lastIndexOf(u8, text, "font-size").?), .key_len = 9, .kind = .invalid_value },
+        .{ .line = 11, .key_start = @intCast(std.mem.indexOf(u8, text, "bogus").?), .key_len = 5, .kind = .unknown_key },
+        .{ .line = 12, .key_start = @intCast(std.mem.lastIndexOf(u8, text, "font-size").?), .key_len = 9, .kind = .invalid_value },
     }, v.problems[0..v.problem_count]);
 
     const bad = parse("window-width = 3\nwindow-width = 120\nno equals sign");

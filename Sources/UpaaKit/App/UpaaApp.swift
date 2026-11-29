@@ -14,6 +14,9 @@ import CUpaaCore
 ///   --bench-headless <file> [--max-frame-ms <ms>] [--min-mb-per-s <MB/s>]
 ///                                        Without a window, measure how fast the file is cat'ed and how long one frame takes to build. Fail if outside the upper or lower limit
 public enum UpaaApp {
+    /// --compare-png's limit without --max-diff.
+    private static let defaultMaxDiff = 0.01
+
     public static func main() -> Never {
         let arguments = CommandLine.arguments
         if arguments.count > 1, !arguments[1].hasPrefix("-") {
@@ -37,7 +40,7 @@ public enum UpaaApp {
             if let index = arguments.firstIndex(of: "--compare-png"), index + 2 < arguments.count {
                 let difference = try Snapshot.difference(
                     URL(fileURLWithPath: arguments[index + 1]), URL(fileURLWithPath: arguments[index + 2]))
-                let limit = value(after: "--max-diff", in: arguments).flatMap(Double.init) ?? 0.01
+                let limit = value(after: "--max-diff", in: arguments).flatMap(Double.init) ?? defaultMaxDiff
                 print(String(format: "Differing pixels: %.4f%% (limit %.4f%%)", difference * 100, limit * 100))
                 exit(difference <= limit ? 0 : 1)
             }

@@ -4,3 +4,5 @@ zig-out/
 build/
 .swiftpm/
 vendor/
+# fish writes its universal variables next to the test config (tests/fish/config.fish).
+tests/fish/fish_variables
