@@ -621,7 +621,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             guard let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText) else {
                 return NSWorkspace.shared.activateFileViewerSelecting([url])
             }
-            NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: .init())
+            NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
         } catch {
             if let window { NSAlert(error: error).beginSheetModal(for: window) }
         }
