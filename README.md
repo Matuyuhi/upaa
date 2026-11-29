@@ -7,6 +7,7 @@
 <p align="center">A terminal emulator for macOS</p>
 
 <p align="center">
+  <a href="https://github.com/Matuyuhi/upaa/releases/latest"><img src="https://img.shields.io/github/v/release/Matuyuhi/upaa" alt="release"></a>
   <a href="https://github.com/Matuyuhi/upaa/actions/workflows/test.yml"><img src="https://github.com/Matuyuhi/upaa/actions/workflows/test.yml/badge.svg" alt="test"></a>
 </p>
 
