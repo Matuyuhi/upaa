@@ -416,6 +416,68 @@ jobs:
           kill "$pid"
           wait "$pid" || true
 
+      # TEMPORARY: clips for the README, in a demo clone at ~/upaa with an uncommitted edit. Removed before merging.
+      - name: README clips (temporary)
+        env:
+          UPAA_NO_UPDATE_CHECK: "1"
+        run: |
+          dir=build/screenshots
+          root="$PWD/build/readme"
+          mkdir -p "$root/light/upaa" "$root/dark/upaa"
+          printf '%s\n' 'font-size = 13' 'window-width = 104' 'window-height = 26' > "$root/light/upaa/config"
+          printf '%s\n' 'font-size = 13' 'window-width = 104' 'window-height = 26' 'foreground = #cdd6f4' 'background = #1e1e2e' > "$root/dark/upaa/config"
+          git clone -q "$PWD" ~/upaa
+          sed -i '' 's/^background_opacity: f64 = 0\.8,/background_opacity: f64 = 0.85,/; s/@as(f64, 0\.8)/@as(f64, 0.85)/' ~/upaa/core/src/Config.zig
+          sed -i '' 's/(default 0\.8)/(default 0.85)/; s/background-opacity = 0\.8$/background-opacity = 0.85/' ~/upaa/README.md
+          git -C ~/upaa status -s
+          cat > ~/.bash_profile <<'SH'
+          export BASH_SILENCE_DEPRECATION_WARNING=1 CLICOLOR=1 LSCOLORS=ExGxFxdaCxDaDahbadacec
+          PS1='\[\e[1;34m\]\W\[\e[0m\] \[\e[35m\]❯\[\e[0m\] '
+          PROMPT_COMMAND='printf "\e]0;%s\a" "${PWD##*/}"'
+          n=$(cat ~/.n 2>/dev/null || echo 0); echo $((n + 1)) > ~/.n
+          clear
+          case "$UPAA_SHOT-$n" in
+            panels-0)
+              cd ~/upaa
+              printf '\e[1m> Make the default background a little less see-through\e[0m\n\n'
+              printf '\e[32m●\e[0m Raised the default background-opacity from 0.8 to 0.85\n'
+              printf '  in core/src/Config.zig and the README.\n\n'
+              printf '\e[32m●\e[0m Opened https://github.com/Matuyuhi/upaa/pull/104 for review.\n'
+              printf '  It follows the notes in https://www.notion.so/upaa-design-notes-0123456789abcdef\n\n' ;;
+            tabs-0) cd ~/upaa; git log --color --format='%C(yellow)%h%C(reset) %<(60,trunc)%s' -10 ;;
+            tabs-1) cd ~/upaa/Sources ;;
+            tabs-2) cd ~/upaa/core/src; ls ;;
+          esac
+          SH
+          for name in panels tabs; do
+            rm -f ~/.n
+            mode=false conf=light
+            [ "$name" = tabs ] || { mode=true; conf=dark; }
+            osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $mode"
+            defaults delete local.upaa 2>/dev/null || true
+            UPAA_SHOT=$name XDG_CONFIG_HOME="$root/$conf" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
+            pid=$!
+            swift "$dir/window.swift" "$pid" wait > /dev/null
+            sleep 3
+            read -r x y w h < <(swift "$dir/frames.swift" "$pid" | head -n 1)
+            screencapture -x -v -V 11 -R "$x,$y,$w,$h" "$dir/readme-$name.mov" &
+            rec=$!
+            sleep 1.5
+            app="tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"
+            se='tell application "System Events" to keystroke'
+            if [ "$name" = panels ]; then
+              osascript -e "$app" -e 'delay 1' -e "$se \"j\" using command down" -e 'delay 3.5' \
+                -e "$se \"j\" using {command down, shift down}" -e 'delay 3.5' -e "$se \"j\" using {command down, shift down}"
+            else
+              osascript -e "$app" -e 'delay 0.5' -e "$se \"t\" using command down" -e 'delay 1.2' -e "$se \"t\" using command down" \
+                -e 'delay 1.2' -e "$se \"1\" using command down" -e 'delay 1.2' -e "$se \"b\" using command down" -e 'delay 1.5' \
+                -e "$se \"3\" using command down" -e 'delay 1.2' -e "$se \"1\" using command down" -e 'delay 1.2' -e "$se \"b\" using command down"
+            fi
+            wait "$rec" || true
+            kill "$pid"; wait "$pid" || true
+          done
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
+
       - name: Keep the launch screenshots
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -491,6 +553,8 @@ jobs:
           panels|1|The changes panel and the links panel shown and hidden (Cmd-J, Shift-Cmd-J)
           find|1|The find bar shown and closed (Cmd-F, Escape)
           idle|4|40 seconds with nothing happening, then a key, at 4x speed
+          readme-panels|1|TEMPORARY README clip: changes and links panels
+          readme-tabs|1|TEMPORARY README clip: tabs
           CLIPS
           # A pixel counts as changed when its color moves by more than 20%, which leaves out anti-aliasing,
           # and a screen when over 0.05% of its pixels changed, which leaves out the mascot's gills swaying between poses.
