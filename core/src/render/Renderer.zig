@@ -90,9 +90,8 @@ pub fn buildFrame(self: *Renderer, session: *Session, preedit: []const u8, out: 
     defer _ = vt.ghostty_render_state_clean(self.state);
     var info = self.build(preedit, matches[0..update.matches], out);
     // The panes have filled the atlas with glyphs, so it starts again with what this screen shows. The other panes
-    // draw theirs again in their next frames, which build every cell. What still does not fit stays blank (the atlas
-    // keeps it as an empty glyph) until a later clear, so a screen too big for the atlas, or panes too big for it
-    // together, do not clear it on every frame.
+    // draw theirs again in their next frames, which build every cell. What still does not fit stays blank until the
+    // next clear, so a screen too big for the atlas, or panes too big for it together, do not clear it on every frame.
     if (self.font.atlas.full) {
         const now = nowMs();
         if (now - self.font.cleared_ms >= Font.clear_interval_ms) {

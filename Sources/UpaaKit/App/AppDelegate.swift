@@ -224,6 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         reloadFont()
+        settings?.show(config: config, problems: problems)
     }
 
     /// Finds the config's font again (it may be installed by now) and puts it in every terminal.
@@ -232,7 +233,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fontMissing = false
         applyFont()
         for window in windows { window.problems = problems.map(\.text) }
-        settings?.show(config: config, problems: problems)
     }
 
     /// Puts the font in every open terminal, and steps every window's size by the new cell.

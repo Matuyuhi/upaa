@@ -62,7 +62,10 @@ pub fn clear(atlas: *Atlas) void {
 /// Text that cannot be drawn, or that does not fit (setting full), gets an empty glyph.
 pub fn get(atlas: *Atlas, face: Face, text: []const u8) Glyph {
     if (atlas.glyphs.get(text)) |glyph| return glyph;
-    const glyph = (if (brailleBits(text)) |bits| atlas.drawBraille(face.metrics, bits) else atlas.rasterize(face, text)) orelse Glyph{};
+    const drawn = if (brailleBits(text)) |bits| atlas.drawBraille(face.metrics, bits) else atlas.rasterize(face, text);
+    // One that did not fit is not kept, so it is drawn once the atlas has room again.
+    if (drawn == null and atlas.full) return .{};
+    const glyph = drawn orelse Glyph{};
     const key = alloc.dupe(u8, text) catch return glyph;
     atlas.glyphs.put(alloc, key, glyph) catch alloc.free(key);
     return glyph;
