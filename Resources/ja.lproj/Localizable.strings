@@ -96,8 +96,17 @@
 "Show the axolotl behind the text" = "文字の後ろにウーパールーパーを表示";
 "Characters the font lacks (such as Nerd Font icons) are drawn with the first fallback that has them, from the top. Saved in: %@" = "フォントにない文字（Nerd Font のアイコンなど）は、フォールバックを上から順に探して描きます。保存先: %@";
 
-/* Update check */
-"%@ is available (current %@). Run: upaa update" = "%1$@ が出ています（いまは %2$@）。更新: upaa update";
+/* Update check (the toolbar's button and its popover) */
+"%@ is available (current %@)" = "%1$@ が出ています（いまは %2$@）";
+"Update Available" = "アップデートがあります";
+"Later" = "あとで";
+"Update and Restart" = "アップデートして再起動";
+"Update and restart upaa?" = "upaa をアップデートして再起動しますか？";
+"Every tab closes, and upaa opens again in the new version." = "すべてのタブが閉じて、新しい版の upaa が開きます。";
+"Updating…" = "アップデート中…";
+"The update failed" = "アップデートできませんでした";
+"The installer stopped without saying why." = "インストーラーが理由を出さずに止まりました。";
+"Copied" = "コピーしました";
 
 /* What in the config could not be used (footer and Settings) */
 "config line %lld: unknown key \"%@\"" = "config %lld行目: \"%@\" は不明なキーです";

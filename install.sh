@@ -19,6 +19,9 @@ REPO=Matuyuhi/upaa
 ZIP=upaa-macos-arm64.zip
 APP_DIR="${UPAA_APP_DIR:-$HOME/Applications}"
 BIN_DIR="${UPAA_BIN_DIR:-$HOME/.local/bin}"
+# A download that stalls this many seconds (no connection, or under a byte a second) fails, instead of waiting forever.
+# The same in scripts/upaa-launcher.sh.
+STALL=30
 
 fail() {
   echo "upaa: $1" >&2
@@ -42,8 +45,11 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/upaa.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "Downloading $base/$ZIP"
-curl -fsSL --proto '=https,file' -o "$tmp/$ZIP" "$base/$ZIP" || fail "download failed"
-curl -fsSL --proto '=https,file' -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || fail "could not download SHA256SUMS"
+fetch() {
+  curl -fsSL --proto '=https,file' --connect-timeout "$STALL" --speed-limit 1 --speed-time "$STALL" "$@"
+}
+fetch -o "$tmp/$ZIP" "$base/$ZIP" || fail "download failed"
+fetch -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || fail "could not download SHA256SUMS"
 
 expected="$(awk -v f="$ZIP" '{ n = $2; sub(/^\*/, "", n); if (n == f) print $1 }' "$tmp/SHA256SUMS")"
 actual="$(shasum -a 256 "$tmp/$ZIP" | cut -d ' ' -f 1)"

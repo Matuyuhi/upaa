@@ -12,7 +12,7 @@ import AppKit
 /// Behind them all is one card of the terminal's background color, translucent over a color gradient; the terminal
 /// draws no background of its own and runs up under the toolbar, its text below it.
 /// The menu actions reach this object through the responder chain, as the window's delegate.
-final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation {
+final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation, NSPopoverDelegate {
     private final class Tab {
         /// The terminal, or the split view that holds the tab's panes.
         var top: NSView
@@ -66,6 +66,23 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             problemButton.toolTip = problems.joined(separator: "\n")
         }
     }
+    /// A newer version's tag (UpdateCheck). The toolbar has a button that opens its notice while it is set, in a capsule
+    /// of its own after the title, apart from the buttons that act on the panes.
+    var update: String? {
+        didSet {
+            guard update != oldValue, let toolbar = window.toolbar else { return }
+            updatePopover?.close()
+            let index = toolbar.items.firstIndex { $0.itemIdentifier == Self.updateButton }
+            if update == nil, let index { toolbar.removeItem(at: index) }
+            if update != nil, index == nil, let at = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
+                toolbar.insertItem(withItemIdentifier: Self.updateButton, at: at)
+            }
+        }
+    }
+    private var updatePopover: NSPopover?
+    /// The click whose press closed the notice: it closes on any press outside it, the update button's too, and that
+    /// click's release, which runs the button's action, leaves it closed instead of opening it again.
+    private var updateClosingClick: Int?
     private let changes = ChangesPanel()
     private let links = LinksPanel()
     private var panel: NSSplitViewItem!
@@ -345,13 +362,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let panelEdge = NSToolbarItem.Identifier("panelEdge")
     private static let panelButton = NSToolbarItem.Identifier("panel")
     private static let panelSwitch = NSToolbarItem.Identifier("panelSwitch")
+    private static let updateButton = NSToolbarItem.Identifier("update")
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [Self.tabsEdge, .flexibleSpace, Self.splitRight, Self.splitDown, Self.findButton, Self.panelEdge, Self.panelSwitch, Self.panelButton]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [Self.tabsItem, Self.newTabButton]
+        toolbarDefaultItemIdentifiers(toolbar) + [Self.tabsItem, Self.newTabButton, Self.updateButton]
     }
 
     /// The two edges follow the dividers, so the title starts at the tab list's edge and the panel button sits over
@@ -375,6 +393,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             for (sub, name) in zip(item.subitems, names) { sub.toolTip = name }
             item.selectedIndex = -1
             return item
+        case Self.updateButton:
+            return button(identifier, "arrow.down.circle", String(localized: "Update Available"), #selector(showUpdate(_:)))
         case Self.newTabButton: return button(identifier, "plus", String(localized: "New Tab (⌘T)"), #selector(newTab(_:)))
         case Self.tabsItem:
             let item = NSToolbarItem(itemIdentifier: identifier)
@@ -432,6 +452,28 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         // The terminal keeps its own padding inside the host.
         let edge: CGFloat = top ? Self.topTabsTextInset - Renderer.paddingPoints.horizontal : 0
         if hostEdges[0].constant != edge { hostEdges.forEach { $0.animator().constant = edge } }
+    }
+
+    /// The toolbar's update button: the notice, in a popover under the button (on macOS 13, under the toolbar). Pressed
+    /// again, it closes the popover.
+    @objc func showUpdate(_ sender: Any?) {
+        if let updatePopover, updatePopover.isShown { return updatePopover.close() }
+        if let event = NSApp.currentEvent, event.type == .leftMouseUp, event.eventNumber == updateClosingClick { return }
+        guard let update, let item = window.toolbar?.items.first(where: { $0.itemIdentifier == Self.updateButton }) else { return }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.delegate = self
+        popover.contentViewController = UpdatePopover(tag: update)
+        if #available(macOS 14.0, *) {
+            popover.show(relativeTo: item)
+        } else {
+            popover.show(relativeTo: window.contentLayoutRect, of: window.contentView!, preferredEdge: .maxY)
+        }
+        updatePopover = popover
+    }
+
+    func popoverWillClose(_ notification: Notification) {
+        updateClosingClick = NSApp.currentEvent.flatMap { $0.type == .leftMouseDown ? $0.eventNumber : nil }
     }
 
     // MARK: Menu actions

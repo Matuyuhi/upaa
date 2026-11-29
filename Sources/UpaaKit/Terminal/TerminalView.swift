@@ -168,12 +168,6 @@ final class TerminalView: MTKView, MTKViewDelegate {
         }
     }
 
-    /// Shows a notice above the mascot (e.g. an update is available).
-    func showNote(_ text: String) {
-        renderer.setNote(text)
-        redraw()
-    }
-
     /// Turns the mascot on (with its greeting) or off.
     func setMascot(_ on: Bool) {
         guard on != renderer.mascot else { return }

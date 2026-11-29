@@ -14,7 +14,6 @@ pub const height = 18;
 const right_margin = 2;
 /// How much of the picture's color shows over the background, out of 20.
 const strength = 7;
-const note_color = [4]u8{ 233, 111, 146, 255 };
 
 /// When the greeting started (milliseconds on the monotonic clock).
 greeted_ms: u64,
@@ -97,22 +96,6 @@ pub fn draw(m: Mascot, cells: []Cell, cols: u16, rows: u16, background: [4]u8, f
         }
     }
     return if (visible) current.next_ms else 0;
-}
-
-/// Draws the note into the blank cells of the row above the picture, also when the mascot is off, since the note is
-/// how an update is told. It ends where the picture ends. It is ASCII (UpdateCheck.swift), so one byte is one cell.
-pub fn drawNote(cells: []Cell, cols: u16, rows: u16, background: [4]u8, note: []const u8, face: Face, atlas: *Atlas) void {
-    const top = origin(cols, rows);
-    const note_row = top.row - 1;
-    if (note_row < 0) return;
-    const start = top.col + width - @as(i32, @intCast(note.len));
-    for (note, 0..) |ch, i| {
-        const col = start + @as(i32, @intCast(i));
-        if (col < 0 or col >= cols) continue;
-        const cell = blank(cells, cols, @intCast(col), @intCast(note_row), background) orelse continue;
-        cell.glyph = atlas.get(face, &.{ch});
-        cell.fg = note_color;
-    }
 }
 
 fn origin(cols: u16, rows: u16) struct { col: i32, row: i32 } {
@@ -251,7 +234,7 @@ test "rests with the mouth closed at the end of a loop when nothing happens, and
     try std.testing.expectEqual(rest, m.shown(rest_at + 600_000 + rest_after_ms + loop));
 }
 
-test "drawn only into blank cells, at the bottom right, with the note above" {
+test "drawn only into blank cells, at the bottom right" {
     const face = try Face.init("Menlo", 26);
     defer face.deinit();
     var atlas = try Atlas.init();
@@ -276,19 +259,12 @@ test "drawn only into blank cells, at the bottom right, with the note above" {
     const text_cell = cells[text_index];
 
     try std.testing.expectEqual(@as(u32, 600), m.draw(&cells, cols, rows, bg, face, &atlas, 0));
-    drawNote(&cells, cols, rows, bg, "v9.9.9", face, &atlas);
     try std.testing.expectEqual(text_cell, cells[text_index]);
     const beside = cells[text_index + 1];
     if (picture[y][x + 1].bits != 0) {
         try std.testing.expect(beside.glyph.width > 0);
         try std.testing.expect(beside.fg[0] < picture[y][x + 1].color[0]);
     }
-    // Nothing above the note, which sits right above the picture.
-    const note_y: usize = @intCast(top.row - 1);
-    for (cells[0 .. note_y * cols]) |cell| try std.testing.expectEqual(@as(u16, 0), cell.glyph.width);
-    const note_row = cells[note_y * cols ..][0..cols];
-    try std.testing.expect(note_row[@as(usize, @intCast(top.col + width - 1))].glyph.width > 0);
-    try std.testing.expectEqual(note_color, note_row[@as(usize, @intCast(top.col + width - 1))].fg);
 
     try std.testing.expect(covers(cols, rows, top.col, rows - 1));
     try std.testing.expect(!covers(cols, rows, top.col - 1, rows - 1));
