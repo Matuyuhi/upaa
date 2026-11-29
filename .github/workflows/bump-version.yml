@@ -1,10 +1,12 @@
 name: bump-version
 
-# Keeps one open milestone, named after the next version: the previous release with the given part bumped.
+# Names the next milestone, the open one with the lowest version, after the next version: the previous release with the
+# given part bumped. Milestones for later versions may be open too; a later one that is at or above that version becomes
+# the next one as it is, so no milestone is opened below it.
 # It changes only milestones. The version in build.zig.zon is written by release.yml when it releases.
 # release.yml calls this after each release with part=patch, which closes the released milestone and opens the next.
 # Run it by hand (gh workflow run bump-version.yml -f part=minor) when the next release needs minor or major: it renames
-# the open milestone. Running it again with the same part changes nothing, and it never lowers the open milestone.
+# the next milestone. Running it again with the same part changes nothing, and it never lowers a milestone.
 on:
   workflow_dispatch:
     inputs:
@@ -31,7 +33,7 @@ jobs:
       contents: read
       issues: write
     steps:
-      - name: Name the open milestone after the next version
+      - name: Name the next milestone after the next version
         env:
           PART: ${{ inputs.part }}
           GH_TOKEN: ${{ github.token }}

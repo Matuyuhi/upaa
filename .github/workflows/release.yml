@@ -1,7 +1,7 @@
 name: release
 
-# Starts by itself, and releases once the open milestone, named after the next version, is done (the milestone job;
-# see "Version and release" in CLAUDE.md). It can also be run by hand (gh workflow run release.yml).
+# Starts by itself, and releases once the next milestone, the open one with the lowest version, is done (the
+# milestone job; see "Version and release" in CLAUDE.md). It can also be run by hand (gh workflow run release.yml).
 # Writes that version into .version of build.zig.zon on main (the version job), runs the tests, builds, then creates
 # the v<version> tag and Release. After the release, bump-version.yml closes the milestone and opens the next one.
 on:
@@ -61,7 +61,7 @@ jobs:
             Leave out commits that change nothing for users (version bumps, CI, tests, refactoring).
             Return the notes alone in `notes`, with no title and no preamble. Do not change any file.
 
-  # Release only when the open milestone named after a version has nothing open and ships something.
+  # Release only when the next milestone has nothing open and ships something. Later milestones are not looked at.
   # Started by an event, a release that is not due ends here without failing; run by hand, it fails.
   milestone:
     # A workflow_run counts only after a push: the test of a fork's pull request from a branch named main starts one too.
@@ -93,7 +93,7 @@ jobs:
           # The reason goes into the issue that the blocked job opens.
           stop() { echo "$1"; echo "reason=$1" >> "$GITHUB_OUTPUT"; exit 1; }
           api="repos/$GITHUB_REPOSITORY"
-          # The next version is the name of the open milestone (the lowest, if a later one is open too).
+          # The next version is the name of the open milestone with the lowest version (sort -V: 0.9.0 before 0.10.0).
           set -- $(gh api --paginate "$api/milestones?state=open&per_page=100" \
             --jq '.[] | select(.title | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) | "\(.title) \(.number) \(.open_issues)"' \
             | sort -V | head -n 1)
@@ -104,17 +104,20 @@ jobs:
             not_yet "v$version is already released. Run bump-version.yml with part=patch to close its milestone"
           fi
           [ "$open" = 0 ] || not_yet "Milestone $version still has $open open issues or pull requests"
-          # What it ships: merged pull requests and completed issues.
+          previous="$(git describe --tags --abbrev=0)"
+          # What it ships: merged pull requests and completed issues, done after the previous release's commit. An item
+          # of a later milestone that was done before then went out in that release, so it does not make this one due.
+          export released_at="$(git log -1 --format=%ct "$previous")"
           shipped="$RUNNER_TEMP/shipped.json"
           gh api --paginate "$api/issues?milestone=$number&state=all&per_page=100" \
-            --jq '.[] | select(if .pull_request then .pull_request.merged_at else .state_reason == "completed" end)' > "$shipped"
-          [ -s "$shipped" ] || not_yet "Milestone $version ships nothing"
+            --jq '.[] | select(if .pull_request then .pull_request.merged_at else .state_reason == "completed" end)
+              | select((.closed_at | fromdateiso8601) > (env.released_at | tonumber))' > "$shipped"
+          [ -s "$shipped" ] || not_yet "Milestone $version ships nothing since $previous"
           # A patch release holds only fixes: every item it ships has the label bug.
           if [ "${version##*.}" != 0 ]; then
             others="$(jq -r 'select(all(.labels[]; .name != "bug")) | "#\(.number)"' "$shipped" | tr '\n' ' ')"
             [ -z "$others" ] || stop "$version is a patch version, but $others are not labelled bug. Run bump-version.yml with part=minor to rename the milestone"
           fi
-          previous="$(git describe --tags --abbrev=0)"
           [ "$(printf '%s\n' "${previous#v}" "$version" | sort -V | tail -n 1)" = "$version" ] \
             || stop "$version is not above the previous release $previous"
           # Every pull request merged since the previous release is in this milestone or in none, not in another open one.
