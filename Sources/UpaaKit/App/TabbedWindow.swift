@@ -926,10 +926,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
     }
 
-    /// A Claude Code tab is unseen once its turn ends while another tab is shown, not for its output (watch).
+    /// A Claude Code tab is unseen once its turn ends while another tab is shown, not for its output (watch), so the
+    /// output before Claude Code was first read does not count. With Claude Code in several panes, the one that needs
+    /// the user most counts.
     private func readClaude() {
         for tab in tabs {
-            let status = tab.panes.lazy.compactMap { $0.session.foreground.flatMap(ClaudeStatus.init(pid:)) }.first
+            let status = tab.panes.compactMap { $0.session.foreground.flatMap(ClaudeStatus.init(pid:)) }.max()
+            if tab.claude == nil, status != nil { tab.unseen = false }
             if status == .idle, tab.claude != nil, tab.claude != .idle, tab !== tabs[selected] { tab.unseen = true }
             tab.claude = status
         }
