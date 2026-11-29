@@ -119,9 +119,9 @@
 "Background" = "背景";
 "Used when you choose the colors." = "「自分で選ぶ」のときに使います。";
 "Background Opacity" = "背景の不透明度";
-"Lower, what is behind the window shows through. The text stays as it is." = "下げるとウインドウの裏が透けます。文字はそのままです。";
+"Lower lets the desktop show through. Text stays as it is." = "下げるとデスクトップが透けます。文字はそのままです。";
 "Gradient" = "グラデーション";
-"How much of the gradient shows through the background color. At the left end it is one plain color." = "背景色からグラデーションがどれだけ透けるか。左端で単色になります。";
+"At the left end, the background is one plain color." = "左端で背景が単色になります。";
 "Palette" = "パレット";
 "Click a color to change it. Colors 16 to 255 can be set with palette in the config file." = "色をクリックして変えます。16〜255番は設定ファイルの palette で書けます。";
 "New Window Size" = "新しいウインドウの大きさ";
