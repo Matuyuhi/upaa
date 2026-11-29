@@ -28,8 +28,8 @@ final class LinksPanel: NSView {
         guard links != shown else { return }
         shown = links
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        add(Chrome.label(String(localized: "Links in This Session · \(links.count)"), size: Chrome.smallText, weight: .semibold,
-                         color: .secondaryLabelColor), inset: Chrome.noteInset)
+        add(Chrome.panelHeading(Chrome.label(String(localized: "Links in This Session · \(links.count)"), size: Chrome.smallText,
+                                             weight: .semibold, color: .secondaryLabelColor)), inset: Chrome.noteInset)
         if links.isEmpty {
             add(Chrome.label(String(localized: "No links yet"), size: Chrome.text, color: .secondaryLabelColor),
                 inset: Chrome.noteInset, top: Self.gap.note)

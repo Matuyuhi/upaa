@@ -556,8 +556,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         togglePanel(links: true)
     }
 
-    /// The toolbar's panel button: hides the panel, or shows it with the view it last had.
-    @objc private func togglePanel(_ sender: Any?) {
+    /// The toolbar's panel button, and the ✕ in the panel's heading: hides the panel, or shows it with the view it last had.
+    @objc func togglePanel(_ sender: Any?) {
         togglePanel(links: !links.isHidden)
     }
 

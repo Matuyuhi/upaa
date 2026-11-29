@@ -32,8 +32,6 @@ final class ChangesPanel: NSView {
     private static let maxDiffLines = 400
     /// Sizes from the design (A3, 5): the space above and below the button, and the diff's box, font and lines.
     private static let buttonSpace = (above: CGFloat(8), below: CGFloat(10))
-    /// The heading's close button's symbol, as in the tab list.
-    private static let closeSymbolSize: CGFloat = 10
     /// A file's chip (M5): its padding and corner, which make it a pill, and where the chips sit under the heading.
     private static let chip = (padding: NSEdgeInsets(top: 3, left: 10, bottom: 3, right: 10), radius: CGFloat(10),
                                inset: CGFloat(2), above: CGFloat(8))
@@ -112,15 +110,15 @@ final class ChangesPanel: NSView {
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         openButton.isHidden = state?.selected == nil
         guard let state else {
-            add(Self.heading(Chrome.label(String(localized: "Not a git repository"), size: Chrome.smallText,
-                                          color: .secondaryLabelColor)), inset: Chrome.noteInset)
+            add(Chrome.panelHeading(Chrome.label(String(localized: "Not a git repository"), size: Chrome.smallText,
+                                                color: .secondaryLabelColor)), inset: Chrome.noteInset)
             return
         }
         // The count stands in for a badge on the toolbar button, which a button in a group cannot show. With no changes,
         // the note under the heading says so instead.
         let count = state.files.isEmpty ? String(localized: "Changes") : String(localized: "Changes \(state.files.count)")
         let title = ([count] + [state.branch].compactMap { $0 }).joined(separator: " · ")
-        add(Self.heading(Chrome.label(title, size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor)),
+        add(Chrome.panelHeading(Chrome.label(title, size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor)),
             inset: Chrome.noteInset)
         if state.files.isEmpty {
             add(Chrome.label(String(localized: "No changes"), size: Chrome.text, color: .secondaryLabelColor),
@@ -151,18 +149,6 @@ final class ChangesPanel: NSView {
         box.addSubview(diff)
         diff.pin(to: box)
         add(box, top: Self.diffBox.above)
-    }
-
-    /// The panel's first line: the label, and a button at the end that closes the panel as Cmd-J does.
-    private static func heading(_ label: NSView) -> NSView {
-        let close = NSButton()
-        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Close Changes Panel"))?
-            .withSymbolConfiguration(.init(pointSize: closeSymbolSize, weight: .semibold))
-        close.action = #selector(TabbedWindow.toggleSidePanel(_:))
-        close.isBordered = false
-        close.contentTintColor = .secondaryLabelColor
-        close.toolTip = String(localized: "Close Changes Panel")
-        return NSStackView(views: [label, NSView(), close])
     }
 
     private func add(_ view: NSView, inset: CGFloat = 0, top: CGFloat = 0) {
