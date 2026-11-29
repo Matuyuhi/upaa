@@ -116,8 +116,10 @@ final class ChangesPanel: NSView {
                 inset: Chrome.noteInset)
             return
         }
-        // The count stands in for a badge on the toolbar button, which a button in a group cannot show.
-        add(Chrome.label(([String(localized: "Changes \(state.files.count)")] + [state.branch].compactMap { $0 }).joined(separator: " · "),
+        // The count stands in for a badge on the toolbar button, which a button in a group cannot show. With no changes,
+        // the note under the heading says so instead.
+        let heading = state.files.isEmpty ? String(localized: "Changes") : String(localized: "Changes \(state.files.count)")
+        add(Chrome.label(([heading] + [state.branch].compactMap { $0 }).joined(separator: " · "),
                          size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), inset: Chrome.noteInset)
         if state.files.isEmpty {
             add(Chrome.label(String(localized: "No changes"), size: Chrome.text, color: .secondaryLabelColor),
