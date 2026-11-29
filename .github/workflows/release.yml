@@ -208,8 +208,12 @@ jobs:
       - name: Open the issue, or comment on it if it is already open
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: ${{ needs.milestone.outputs.version || '次の版' }} のリリースが止まっています
-          REASON: ${{ needs.milestone.outputs.reason || 'A step failed. See the run for why.' }}
+          # When the release went out, only the bump after it failed.
+          TITLE: ${{ needs.release.result == 'success' && format('{0} の版上げが止まっています', needs.milestone.outputs.version)
+            || format('{0} のリリースが止まっています', needs.milestone.outputs.version || '次の版') }}
+          REASON: ${{ needs.milestone.outputs.reason
+            || needs.release.result == 'success' && 'The release went out, but bump-version.yml failed, so main is not on the next version yet and the milestones may be unchanged.'
+            || 'A step failed. See the run for why.' }}
         run: |
           body="$(printf '%s\n\nRun: %s' "$REASON" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
           number="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
