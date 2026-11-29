@@ -25,6 +25,8 @@ final class Config {
     let autoUpdate: Bool
     /// Whether the file names a foreground or a background, instead of following light and dark mode.
     let customColors: Bool
+    /// How many days a closed tab's screen is kept on disk for File > Recent Tabs; 0 keeps none on disk (ClosedTabs).
+    let closedTabDays: Int
 
     /// With no text, every setting is the default. Snapshots use this, so the baseline images do not depend on the user's file.
     init(text: String = "") {
@@ -41,6 +43,7 @@ final class Config {
         remoteControl = values.remote_control
         autoUpdate = values.auto_update
         customColors = values.custom_colors
+        closedTabDays = Int(values.closed_tab_days)
         problems = UnsafeBufferPointer(start: values.problems, count: values.problem_count).map { problem in
             let line = Int(problem.line)
             let start = Int(problem.key_start), end = start + Int(problem.key_len)
@@ -104,20 +107,52 @@ final class Config {
 
     /// Puts a `key = value` line for each value in the user's file, where its first line with the key was, in place of
     /// all of them; no values takes them out. For palette, only the lines of the given entry. Every other line stays as
-    /// it is. A link to the file is followed.
+    /// it is.
     static func save(_ key: String, _ values: [String], entry: Int? = nil) throws {
+        try edit { lines in
+            func matches(_ line: String) -> Bool {
+                guard Self.key(of: line) == key else { return false }
+                // A palette line's value is the entry, then = and the color.
+                let value = line.split(separator: "=", maxSplits: 1).dropFirst().first
+                return entry.map { value?.split(separator: "=").first?.trimmingCharacters(in: .whitespaces) == String($0) } ?? true
+            }
+            let at = lines.firstIndex(where: matches) ?? lines.count
+            lines.removeAll(where: matches)
+            lines.insert(contentsOf: values.map { "\(key) = \($0)" }, at: at)
+        }
+    }
+
+    /// Settings' Restore Defaults: copies the user's file as it was to a new file beside it, named for the time
+    /// (config.20261129-184500.bak), then takes every line of the keys out of it, in one write. Its other lines stay.
+    /// Without a file every setting is already the default.
+    static func restore(_ keys: Set<String>) throws {
+        let url = fileURL.resolvingSymlinksInPath()
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let stamp = DateFormatter()
+        // The same digits whatever calendar the Mac is set to.
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = backupStamp
+        let backup = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("\(fileURL.lastPathComponent).\(stamp.string(from: Date())).\(backupExtension)")
+        try FileManager.default.copyItem(at: url, to: backup)
+        try edit { lines in lines.removeAll { keys.contains(key(of: $0)) } }
+    }
+
+    /// The parts of a backup's name after the file's own: the time it was made, then the extension.
+    private static let backupStamp = "yyyyMMdd-HHmmss"
+    private static let backupExtension = "bak"
+
+    /// What comes before = on a line, without the spaces around it.
+    private static func key(of line: String) -> String {
+        line.split(separator: "=", maxSplits: 1).first?.trimmingCharacters(in: .whitespaces) ?? ""
+    }
+
+    /// Reads the user's file as lines, lets change edit them and writes them back. A link to the file is followed.
+    private static func edit(_ change: (inout [String]) -> Void) throws {
         let url = fileURL.resolvingSymlinksInPath()
         var lines = (try? String(contentsOf: url, encoding: .utf8))?.components(separatedBy: "\n") ?? []
         if lines.last == "" { lines.removeLast() }
-        func matches(_ line: String) -> Bool {
-            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard parts.first == key else { return false }
-            // A palette line's value is the entry, then = and the color.
-            return entry.map { parts.count == 2 && parts[1].split(separator: "=").first?.trimmingCharacters(in: .whitespaces) == String($0) } ?? true
-        }
-        let at = lines.firstIndex(where: matches) ?? lines.count
-        lines.removeAll(where: matches)
-        lines.insert(contentsOf: values.map { "\(key) = \($0)" }, at: at)
+        change(&lines)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
     }
