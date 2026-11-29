@@ -4,7 +4,10 @@ import CUpaaCore
 /// Entry point of the app. The executable (Sources/upaa/main.swift) calls only this.
 ///
 /// Arguments:
-///   --version                            Print the version and exit
+///   list, focus, new-tab, split, read, close, send ...
+///                                        From a pane, act on the app's tabs and panes (RemoteControl)
+///   -h, --help                           Print how to use the upaa command and exit
+///   -v, --version                        Print the version and exit
 ///   --snapshot <png> [--command <command>] [--input <string>]
 ///                                        Send a string to the shell (or to --command if given), write the resulting screen to a PNG, and exit
 ///   --compare-png <baseline> <current> [--max-diff <ratio>]
@@ -12,13 +15,22 @@ import CUpaaCore
 ///   --bench-headless <file> [--max-frame-ms <ms>] [--min-mb-per-s <MB/s>]
 ///                                        Without a window, measure how fast the file is cat'ed and how long one frame takes to build. Fail if outside the upper or lower limit
 public enum UpaaApp {
+    /// The start of the argument that older macOS adds when Finder or the Dock opens an app (-psn_0_12345).
+    private static let processSerialNumber = "-psn_"
     /// --compare-png's limit without --max-diff.
     private static let defaultMaxDiff = 0.01
 
     public static func main() -> Never {
         let arguments = CommandLine.arguments
-
-        if arguments.contains("--version") {
+        let first = arguments.count > 1 ? arguments[1] : nil
+        if let first, !first.hasPrefix("-") {
+            exit(RemoteControl.run(Array(arguments.dropFirst())))
+        }
+        if first == "-h" || first == "--help" {
+            print(RemoteControl.help, terminator: "")
+            exit(0)
+        }
+        if first == "-v" || first == "--version" {
             print(String(cString: upaa_version()))
             exit(0)
         }
@@ -52,6 +64,11 @@ public enum UpaaApp {
             FileHandle.standardError.write(Data("upaa: \(error)\n".utf8))
             exit(1)
         }
+        // Anything else on the command line is a mistake, such as a mistyped option, so the app does not start for it.
+        if first != nil, !onlyDefaults(arguments.dropFirst().filter { !$0.hasPrefix(processSerialNumber) }) {
+            FileHandle.standardError.write(Data(RemoteControl.help.utf8))
+            exit(Int32(RemoteControl.usageCode))
+        }
 
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
@@ -60,6 +77,14 @@ public enum UpaaApp {
         app.delegate = delegate
         app.run()
         exit(0)
+    }
+
+    /// Whether the arguments are only pairs such as -AppleLanguages '(ja)', which set a default for this run
+    /// (UserDefaults' argument domain).
+    private static func onlyDefaults(_ arguments: [String]) -> Bool {
+        arguments.count.isMultiple(of: 2) && stride(from: 0, to: arguments.count, by: 2).allSatisfy {
+            arguments[$0].count > 1 && arguments[$0].hasPrefix("-") && !arguments[$0].hasPrefix("--")
+        }
     }
 
     private static func value(after flag: String, in arguments: [String]) -> String? {

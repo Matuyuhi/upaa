@@ -57,8 +57,25 @@ curl -fsSL https://raw.githubusercontent.com/Matuyuhi/upaa/main/install.sh | sh
 ```sh
 upaa            # open the app
 upaa update     # reinstall the latest release
-upaa --version
+upaa -v         # or --version
+upaa -h         # or --help: every command
 ```
+
+### From a pane
+
+With `remote-control = true` in the config, a shell, a script or Claude Code in a pane can act on the other tabs and panes:
+
+```sh
+upaa list                          # one line per pane: ID, window, tab, focus, directory, program, title, size
+upaa focus --pane 4321             # a pane's ID is its shell's process ID
+upaa new-tab                       # prints the new pane's ID
+upaa split --down
+upaa read --pane 4321              # the screen's text, without the scrollback
+upaa send --pane 4321 $'ls\n'      # typed as is; write the Enter yourself
+upaa close --pane 4321
+```
+
+Without `--pane`, a command acts on the pane it runs in. `read`, `send` and `close` follow the tab's setting in its menu (right-click the tab): Allow, Ask Each Time (the default, a sheet in the window) or Deny. The setting is not kept after the tab closes or upaa quits. Remote control is off by default; it only guards against typing into the wrong pane by mistake, not against another program of yours, which could turn it on in the config.
 
 On launch, upaa asks GitHub at most once a day whether a newer release exists. It only tells you; it never updates on its own. Set `UPAA_NO_UPDATE_CHECK=1` to turn the check off.
 
@@ -103,7 +120,7 @@ sh scripts/test.sh               # run all tests
 | `Shaders/` | Metal shaders |
 | `tests/` | Inputs and reference images for the screenshot tests |
 
-The version lives only in `.version` in `build.zig.zon`. To release, run the `release` workflow in GitHub Actions; it creates the tag and the release, then bumps `main` to the next patch version. Run the `bump-version` workflow with `minor` or `major` to change that.
+The version lives only in `.version` in `build.zig.zon`. The `release` workflow in GitHub Actions releases once the open milestone, named after the next version, is done: it writes that version into `build.zig.zon`, then creates the tag and the release. Run the `bump-version` workflow with `minor` or `major` to rename the milestone.
 
 Project conventions are in `CLAUDE.md`. Progress and remaining work are tracked in [Issues](https://github.com/Matuyuhi/upaa/issues).
 

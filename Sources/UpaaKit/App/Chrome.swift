@@ -41,7 +41,7 @@ enum Chrome {
         $0.isDark ? NSColor(srgbRed: 1, green: 0x9f / 255, blue: 0x0a / 255, alpha: 1)
             : NSColor(srgbRed: 0xc4 / 255, green: 0x55 / 255, blue: 0, alpha: 1)
     }
-    /// Added and removed: the + and - in front of a diff line, a file's counts, and the lines' backgrounds.
+    /// Added and removed: the + and - in front of a diff line, and the lines' backgrounds.
     static let added = NSColor(name: nil) {
         $0.isDark ? NSColor(srgbRed: 0x7c / 255, green: 0xcf / 255, blue: 0x7c / 255, alpha: 1)
             : NSColor(srgbRed: 0x1a / 255, green: 0x7f / 255, blue: 0x1a / 255, alpha: 1)
@@ -157,7 +157,7 @@ final class Fill: NSView {
     }
 }
 
-/// A Fill that runs an action when clicked (the right panel's file rows). On, it has the pill color and a
+/// A Fill that runs an action when clicked (the right panel's files and links). On, it has the pill color and a
 /// faint shadow. Under the pointer and held down it lightens and darkens, and lets go of the click as a button does:
 /// on release over it.
 final class Clickable: NSView {

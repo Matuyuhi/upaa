@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let terminals = NSHashTable<TerminalView>.weakObjects()
     private var settings: SettingsWindow?
     private var watchers: [DispatchSourceFileSystemObject] = []
+    /// The socket the upaa command reaches the app through from a pane, open while the config turns it on. Made with
+    /// the delegate, so that the panes' shells get its path from the first one on.
+    private let remote = RemoteControl()
     /// Points Cmd-+ and Cmd-− added to the config's size.
     private var zoom = 0.0
     /// A newer version's tag (UpdateCheck), its notice shown in every window's toolbar until Later is pressed.
@@ -45,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.makeKeyAndOrderFront(nil)
         }
         watchConfig()
+        remote.windows = { [weak self] in self?.windows ?? [] }
+        remote.enabled = config.remoteControl
         // The notice opens by itself once, in the window in front; after that, from the toolbar's button.
         UpdateCheck.run { [weak self] in
             self?.update = $0
@@ -54,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        remote.enabled = false
         if let window = NSApp.orderedWindows.first(where: { $0.delegate is TabbedWindow }) { TabbedWindow.saveFrame(of: window) }
         if restartingWith != nil { UpdateCheck.relaunch() }
     }
@@ -187,6 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if new.fontSize != config.fontSize { zoom = 0 }
         config = new
         fontFamily = config.fontFamily
+        remote.enabled = config.remoteControl
         for terminal in terminals.allObjects {
             terminal.session.config = config
             terminal.setMascot(config.mascot)

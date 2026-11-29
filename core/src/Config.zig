@@ -23,6 +23,8 @@ window_width: u16 = 80,
 window_height: u16 = 24,
 /// Whether the axolotl is drawn behind the text.
 mascot: bool = true,
+/// Whether the app opens the socket that the upaa command reaches it through from a pane (#65).
+remote_control: bool = false,
 /// null takes design A3's color for light or dark mode (Theme).
 foreground: ?vt.GhosttyColorRgb = null,
 background: ?vt.GhosttyColorRgb = null,
@@ -53,6 +55,7 @@ pub const Values = extern struct {
     /// The lines that could not be read.
     problems: [*]const Problem,
     problem_count: usize,
+    remote_control: bool,
 };
 
 pub fn parse(text: []const u8) Config {
@@ -87,6 +90,7 @@ pub fn values(config: *const Config) Values {
         .mascot = config.mascot,
         .problems = &config.problems,
         .problem_count = config.problem_count,
+        .remote_control = config.remote_control,
     };
 }
 
@@ -160,9 +164,9 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
     } else if (std.mem.eql(u8, key, "window-height")) {
         config.window_height = try cells(value, 4);
     } else if (std.mem.eql(u8, key, "mascot")) {
-        const on = std.mem.eql(u8, value, "true");
-        if (!on and !std.mem.eql(u8, value, "false")) return error.InvalidValue;
-        config.mascot = on;
+        config.mascot = try boolean(value);
+    } else if (std.mem.eql(u8, key, "remote-control")) {
+        config.remote_control = try boolean(value);
     } else if (std.mem.eql(u8, key, "foreground")) {
         config.foreground = try color(value);
     } else if (std.mem.eql(u8, key, "background")) {
@@ -183,6 +187,12 @@ const max_cells = 1000;
 fn cells(value: []const u8, min: u16) error{InvalidValue}!u16 {
     const n = std.fmt.parseInt(u16, value, 10) catch return error.InvalidValue;
     return if (n >= min and n <= max_cells) n else error.InvalidValue;
+}
+
+fn boolean(value: []const u8) error{InvalidValue}!bool {
+    if (std.mem.eql(u8, value, "true")) return true;
+    if (std.mem.eql(u8, value, "false")) return false;
+    return error.InvalidValue;
 }
 
 fn color(value: []const u8) error{InvalidValue}!vt.GhosttyColorRgb {
@@ -269,6 +279,17 @@ test "settings, and the lines that cannot be read" {
     const many = parse(&lines);
     try std.testing.expectEqual(@as(usize, 32), many.values().problem_count);
     try std.testing.expectEqual(Problem{ .line = 32, .key_start = 0, .key_len = 0, .kind = .not_key_value }, many.problems[31]);
+}
+
+test "remote control is off unless the file turns it on" {
+    const off = parse("");
+    try std.testing.expect(!off.values().remote_control);
+    const on = parse("remote-control = true");
+    try std.testing.expect(on.values().remote_control);
+    const bad = parse("remote-control = true\nremote-control = yes");
+    try std.testing.expect(bad.values().remote_control);
+    const v = bad.values();
+    try std.testing.expectEqualSlices(Problem, &.{.{ .line = 2, .key_start = 22, .key_len = 14, .kind = .invalid_value }}, v.problems[0..v.problem_count]);
 }
 
 test "each font-family line after the first adds a fallback, and an empty one starts again" {
