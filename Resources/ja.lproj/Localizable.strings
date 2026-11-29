@@ -72,7 +72,7 @@
 "Changes" = "変更";
 "Changes %lld" = "変更 %lld";
 "No changes" = "変更はありません";
-"New" = "新規";
+"Close Changes Panel" = "変更パネルを閉じる";
 
 /* Links panel */
 "Links in This Session · %lld" = "このセッションに出たリンク · %lld";
