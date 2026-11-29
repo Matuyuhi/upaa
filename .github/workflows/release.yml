@@ -212,7 +212,11 @@ jobs:
           number="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
             --jq '.[] | select(.title == env.TITLE and (.pull_request | not)) | .number' | head -n 1)"
           if [ -n "$number" ]; then
-            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+            # Say it again only when the reason changed, since the same stop repeats on every event until it is fixed.
+            last="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$number/comments?per_page=100" \
+              --jq '.[].body | split("\n")[0]' | tail -n 1)"
+            [ -n "$last" ] || last="$(gh api "repos/$GITHUB_REPOSITORY/issues/$number" --jq '.body | split("\n")[0]')"
+            [ "$last" = "$REASON" ] || gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body" --label "status: blocked"
           fi
