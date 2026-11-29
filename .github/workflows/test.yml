@@ -70,6 +70,12 @@ jobs:
       - name: Give Swift sources times from their contents
         run: git ls-files -s Sources Package.swift | while read -r _ blob _ path; do touch -t "$(date -r $((0x${blob:0:7})) +%Y%m%d%H%M.%S)" "$path"; done
 
+      # The fish resize test runs fish from the PATH (core/src/term/Session.zig), and would be skipped without it.
+      - name: Install fish
+        run: |
+          brew install fish
+          fish --version
+
       - name: Install Metal Toolchain
         run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
 
