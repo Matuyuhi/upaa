@@ -532,7 +532,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     private func togglePanel(links: Bool) {
-        if !panel.isCollapsed, self.links.isHidden == !links {
+        let closing = !panel.isCollapsed && self.links.isHidden == !links
+        if closing {
             panel.animator().isCollapsed = true
         } else {
             // Switching views in the open panel fades one into the other.
@@ -547,7 +548,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             panel.animator().isCollapsed = false
         }
         showPanelSwitch()
-        readPanels()
+        // The panel's state is set through its animator, so say here whether the changes will show.
+        readPanels(changesShown: !closing && !links)
     }
 
     // MARK: Tabs and panes
@@ -688,7 +690,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Reads the git state of the focused pane's directory, for the panel, the change count and the branch; and what
     /// every pane printed, for the links. A pane in a tab not shown is read too, so each link has the time it came.
-    private func readPanels() {
+    /// changesShown nil: whether the changes view shows now.
+    private func readPanels(changesShown: Bool? = nil) {
         for pane in tabs.flatMap(\.panes) { pane.session.readLinks() }
         // The selected tab's links, newest first. One printed in two panes is listed once, from when it first came.
         var listed = Set<String>()
@@ -696,7 +699,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             .filter { listed.insert($0.address).inserted }.reversed()
         links.show(Array(shown))
         guard window.occlusionState.contains(.visible) else { return }
-        changes.refresh(directory: tabs[selected].focus.session.cwd)
+        changes.refresh(directory: tabs[selected].focus.session.cwd,
+                        full: changesShown ?? (!panel.isCollapsed && !changes.isHidden))
     }
 
     // MARK: Layout
