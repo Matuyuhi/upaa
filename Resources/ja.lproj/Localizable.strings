@@ -95,6 +95,7 @@
 "Changes take effect right away · %@" = "変更はすぐに反映されます · %@";
 "Open Config File" = "設定ファイルを開く";
 "Open in Browser" = "ブラウザで開く";
+"Download Source" = "ソースをダウンロード";
 "Mascot" = "マスコット";
 "Show the axolotl behind the text" = "文字の後ろにウーパールーパーを表示";
 "It stops while nothing happens." = "何もしていない間は止まります。";

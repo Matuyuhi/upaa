@@ -33,6 +33,7 @@ final class LicensesWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private let detail = Chrome.label("", size: Chrome.smallText, color: .secondaryLabelColor)
     private let textScroll = NSTextView.scrollableTextView()
     private let source = Chrome.label("", size: Chrome.smallText, color: .secondaryLabelColor)
+    private let openButton = NSButton(title: "", target: nil, action: #selector(LicensesWindow.openSource(_:)))
 
     init() {
         entries = Self.loadEntries()
@@ -158,6 +159,9 @@ final class LicensesWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             text.scroll(.zero)
         }
         source.stringValue = entry.source
+        // Some sources are the archive the code was built from, which a browser downloads rather than shows.
+        openButton.title = entry.source.hasSuffix(".tar.gz")
+            ? String(localized: "Download Source") : String(localized: "Open in Browser")
     }
 
     // MARK: The page
@@ -182,9 +186,9 @@ final class LicensesWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             text.textContainerInset = NSSize(width: SettingsWindow.margin, height: 0)
         }
 
-        let open = NSButton(title: String(localized: "Open in Browser"), target: self, action: #selector(openSource(_:)))
-        open.controlSize = .small
-        let footer = NSStackView(views: [source, NSView(), open])
+        openButton.target = self
+        openButton.controlSize = .small
+        let footer = NSStackView(views: [source, NSView(), openButton])
         footer.edgeInsets = NSEdgeInsets(top: 0, left: SettingsWindow.margin, bottom: 0, right: SettingsWindow.margin)
         let line = NSBox()
         line.boxType = .separator
