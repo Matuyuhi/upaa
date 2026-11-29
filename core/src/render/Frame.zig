@@ -118,8 +118,7 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
 /// The cells are in rows, so a match that wraps onto the next row is one run of cells.
 fn markMatches(cells: []Cell, cols: u16, matches: []const Session.Match, background: [4]u8) void {
     const yellow: [4]u8 = .{ 0xff, 0xd6, 0x0a, 0xff };
-    // Dark is below the middle (128) on average over the three channels.
-    const dark = @as(u32, background[0]) + background[1] + background[2] < 3 * 128;
+    const dark = isDark(background);
     // How much of the yellow the other matches take, in percent.
     const percent: u16 = if (dark) 35 else 45;
     for (matches) |match| {
@@ -135,6 +134,11 @@ fn markMatches(cells: []Cell, cols: u16, matches: []const Session.Match, backgro
             }
         }
     }
+}
+
+/// Whether a background is dark: below the middle (128) on average over the three channels.
+pub fn isDark(background: [4]u8) bool {
+    return @as(u32, background[0]) + background[1] + background[2] < 3 * 128;
 }
 
 /// Overlays the composing string on the line from column start, with an underline. Clipped at the end of the line (no wrapping).
