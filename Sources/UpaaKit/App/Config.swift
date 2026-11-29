@@ -122,6 +122,19 @@ final class Config {
         try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
     }
 
+    /// Where Settings' Restore Defaults keeps the user's file as it was: beside it, with this extension.
+    static let backupExtension = "bak"
+    static var backupURL: URL { fileURL.appendingPathExtension(backupExtension) }
+
+    /// Copies the user's file (what a link to it points to) to backupURL, in place of an earlier copy. Without a file
+    /// there is nothing to keep.
+    static func backUp() throws {
+        let url = fileURL.resolvingSymlinksInPath()
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        try? FileManager.default.removeItem(at: backupURL)
+        try FileManager.default.copyItem(at: url, to: backupURL)
+    }
+
     /// The user's file, made empty first if there is none, so that an editor can open it.
     static func ensureFile() throws -> URL {
         let url = fileURL.resolvingSymlinksInPath()

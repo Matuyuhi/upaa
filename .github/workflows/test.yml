@@ -355,8 +355,35 @@ jobs:
           printf '%s\n' 'font-size = 20' >> "$dir/config/upaa/config"
           sleep 2
           [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-reload.png"
+          # Restore Defaults… asks in a sheet, photographed with the window under it. Restore All then takes every page's
+          # lines out of the file and keeps the file as it was beside it; fails if it pressed Restore All and either is not so.
+          cat > "$dir/frame.swift" <<'SWIFT'
+          import CoreGraphics
+          let id = CGWindowID(CommandLine.arguments[1])!
+          let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]] ?? []
+          if let bounds = windows.first?["kCGWindowBounds"] as? [String: Double] {
+              print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
+          }
+          SWIFT
+          process="first process whose unix id is $pid"
+          osascript -e "tell application \"System Events\" to tell ($process) to click button \"Restore Defaults…\" of window \"Settings\"" ||
+            echo "could not click Restore Defaults…"
+          sleep 2
+          frame=
+          [ -z "$id" ] || frame="$(swift "$dir/frame.swift" "$id")"
+          [ -z "$frame" ] || screencapture -x -R "$frame" "$dir/settings-restore.png"
+          failed=
+          if osascript -e "tell application \"System Events\" to tell ($process) to click button \"Restore All\" of sheet 1 of window \"Settings\""; then
+            sleep 2
+            cat "$dir/config/upaa/config"
+            if grep -q '^font-size' "$dir/config/upaa/config"; then echo "Restore All left font-size in the file"; failed=1; fi
+            if ! grep -q '^font-size = 20' "$dir/config/upaa/config.bak"; then echo "Restore All kept no copy of the file"; failed=1; fi
+          else
+            echo "could not click Restore All"
+          fi
           kill "$pid"
           wait "$pid" || true
+          [ -z "$failed" ]
 
       # Quit with Cmd-Q and launch again, with the system set both ways: to bring back the windows open at the quit, and
       # to close them, when upaa opens one window where the front one was. Two windows are open, the front one moved and
@@ -590,6 +617,7 @@ jobs:
           settings|Settings (Cmd-,)
           settings-ja|Settings in Japanese
           settings-reload|Settings after the file is fixed and font-size = 20 is added
+          settings-restore|Restore Defaults… in Settings, asking which settings to restore
           SHOTS
           {
             if [ -z "$main" ]; then

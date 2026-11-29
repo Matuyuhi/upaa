@@ -2,9 +2,9 @@ import AppKit
 import UniformTypeIdentifiers
 
 /// The Settings window (Cmd-,), option A of #119: a sidebar with the pages (General, Font, Colors, Window), the chosen
-/// page, and along the bottom where the settings are saved and a button that opens the file. As in other Mac apps'
-/// settings, a change takes effect as soon as it is made: it is written to the config file, whose change reaches the
-/// windows and comes back here (show).
+/// page, and along the bottom where the settings are saved and buttons that restore the defaults and open the file. As
+/// in other Mac apps' settings, a change takes effect as soon as it is made: it is written to the config file, whose
+/// change reaches the windows and comes back here (show).
 final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
     /// A page: its name and symbol in the sidebar, and the config keys it sets, whose unreadable lines show at its top.
     private enum Page: Int, CaseIterable {
@@ -117,6 +117,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private static let sizeFractionDigits = 1
     /// NSFontManager's weight for a regular face, from its scale of 0 to 15.
     private static let regularWeight = 5
+    /// The key that cancels a dialog.
+    private static let escape = "\u{1b}"
 
     /// save writes a change to the config file.
     init(config: Config, problems: [(key: String, text: String)],
@@ -260,7 +262,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     }
 
     /// The heading, the page under it, and the bottom bar: that changes take effect at once and where they are saved,
-    /// and a button that opens the file.
+    /// and buttons that restore the defaults and open the file.
     private func makeDetail() -> NSView {
         heading.font = .systemFont(ofSize: Self.headingSize, weight: .semibold)
         pageScroll.drawsBackground = false
@@ -272,7 +274,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                                 color: .secondaryLabelColor)
         let open = NSButton(title: String(localized: "Open Config File"), target: self, action: #selector(openFile(_:)))
         open.controlSize = .small
-        let footer = NSStackView(views: [note, NSView(), open])
+        let restore = NSButton(title: String(localized: "Restore Defaults…"), target: self, action: #selector(restoreDefaults(_:)))
+        restore.controlSize = .small
+        let footer = NSStackView(views: [note, NSView(), restore, open])
         footer.edgeInsets = NSEdgeInsets(top: 0, left: Self.margin, bottom: 0, right: Self.margin)
         let line = NSBox()
         line.boxType = .separator
@@ -629,6 +633,34 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     }
 
     // MARK: The file
+
+    /// Restore Defaults…: asks whether to restore the page shown or every page, then keeps a copy of the config file
+    /// and takes the lines of those pages' settings out of it, so that each is the default again. Its other lines, such
+    /// as comments and keys no page sets, stay.
+    @objc private func restoreDefaults(_ sender: Any?) {
+        guard let window else { return }
+        let backup = (Config.backupURL.path as NSString).abbreviatingWithTildeInPath
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Restore the \(page.name) settings to their defaults?")
+        alert.informativeText = String(localized: """
+            Restore All does this for every page. Their lines are taken out of the config file, and the file as it was \
+            is kept as \(backup).
+            """)
+        alert.addButton(withTitle: String(localized: "Restore This Page"))
+        alert.addButton(withTitle: String(localized: "Restore All"))
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = Self.escape
+        let page = page
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response != .alertThirdButtonReturn else { return }
+            do {
+                try Config.backUp()
+            } catch {
+                return NSAlert(error: error).beginSheetModal(for: window)
+            }
+            let pages = response == .alertSecondButtonReturn ? Page.allCases : [page]
+            for key in pages.flatMap(\.keys) { self.save(key, [], nil) }
+        }
+    }
 
     /// Opens the config file in the Mac's editor for plain text, making it first if there is none.
     @objc private func openFile(_ sender: Any?) {
