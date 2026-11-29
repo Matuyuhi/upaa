@@ -58,6 +58,9 @@ enum UpdateCheck {
 final class UpdatePopover: NSViewController {
     private static let insets = NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
     private static let spacing: CGFloat = 8
+    /// The message's width. The popover is this wide inside its insets whatever the language, and a longer message
+    /// wraps, instead of the popover taking the width the message measured on one line.
+    private static let textWidth: CGFloat = 260
     private let message: String
     private let copyButton = NSButton()
 
@@ -80,11 +83,15 @@ final class UpdatePopover: NSViewController {
         ])
         let later = NSButton(title: String(localized: "Later"), target: nil, action: #selector(AppDelegate.hideUpdate(_:)))
         later.controlSize = .small
-        let stack = NSStackView(views: [Chrome.label(message, size: Chrome.largeText, weight: .semibold), command, later])
+        let text = NSTextField(wrappingLabelWithString: message)
+        text.font = .systemFont(ofSize: Chrome.largeText, weight: .semibold)
+        text.preferredMaxLayoutWidth = Self.textWidth
+        let stack = NSStackView(views: [text, command, later])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = Self.spacing
         stack.edgeInsets = Self.insets
+        text.widthAnchor.constraint(equalToConstant: Self.textWidth).isActive = true
         view = stack
         preferredContentSize = stack.fittingSize
     }
