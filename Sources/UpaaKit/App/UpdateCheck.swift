@@ -137,6 +137,11 @@ final class UpdatePopover: NSViewController {
                                    action: #selector(AppDelegate.installUpdate(_:)))
             install.controlSize = .small
             install.bezelColor = .controlAccentColor
+            // Opened again while the release is being installed, it shows that instead of a second Update and Restart.
+            if (NSApp.delegate as? AppDelegate)?.installingUpdate == true {
+                install.isEnabled = false
+                install.title = String(localized: "Updating…")
+            }
             views = [text, NSStackView(views: [install, later])]
         } else {
             copyButton.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: String(localized: "Copy"))
