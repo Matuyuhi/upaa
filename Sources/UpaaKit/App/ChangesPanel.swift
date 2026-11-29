@@ -147,27 +147,32 @@ final class ChangesPanel: NSView {
     }
 
     /// One line of the diff, diffLineHeight high as in the design. A line wider than the panel wraps, as the panel is too narrow to
-    /// scroll sideways through, and goes on under its text: past the +, - or space in front and its own indentation, up
-    /// to a third of the narrowest panel, so a deep one still leaves room for the text.
+    /// scroll sideways through. Its text starts past the +, - or space in front and its own indentation, on every row, up
+    /// to a third of the narrowest panel, so a deep one still leaves room for the text. A line starting with anything
+    /// else, as @@ or git's "\ No newline at end of file", has no lead. That lead is an indent, not part of the text,
+    /// with the + or - in a label of its own: as text, its spaces were a place to break, so an indented line whose first
+    /// word did not fit after them broke there and left its first row empty (#75).
     private static func diffLine(_ line: Substring) -> NSView {
         let font = NSFont.monospacedSystemFont(ofSize: diffFontSize, weight: .regular)
-        let lead = line.hasPrefix("@@") ? "" : line.prefix(1) + line.dropFirst().prefix { $0 == " " || $0 == "\t" }
-        let style = NSMutableParagraphStyle()
-        style.minimumLineHeight = diffLineHeight
-        style.maximumLineHeight = diffLineHeight
+        let lead = line.first.map { "+- ".contains($0) } == true
+            ? line.prefix(1) + line.dropFirst().prefix { $0 == " " || $0 == "\t" } : ""
+        let height = NSMutableParagraphStyle()
+        height.minimumLineHeight = diffLineHeight
+        height.maximumLineHeight = diffLineHeight
+        // The extra height of a line goes above its text, so the text moves up by half of it to sit in the middle.
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font, .paragraphStyle: height, .baselineOffset: (diffLineHeight - font.ascender + font.descender) / 2,
+            .foregroundColor: line.hasPrefix("@@") ? NSColor.secondaryLabelColor : .labelColor,
+        ]
+        let style = height.mutableCopy() as! NSMutableParagraphStyle
         style.headIndent = min(NSAttributedString(string: String(lead), attributes: [.font: font]).size().width,
                                Chrome.sidePanelWidth / 3)
+        style.firstLineHeadIndent = style.headIndent
         let label = WrappingLabel(wrappingLabelWithString: "")
-        // The extra height of a line goes above its text, so the text moves up by half of it to sit in the middle.
-        let text = NSMutableAttributedString(string: String(line), attributes: [
-            .font: font, .paragraphStyle: style, .baselineOffset: (diffLineHeight - font.ascender + font.descender) / 2,
-            .foregroundColor: line.hasPrefix("@@") ? NSColor.secondaryLabelColor : .labelColor,
-        ])
-        if line.hasPrefix("+") || line.hasPrefix("-") {
-            text.addAttribute(.foregroundColor, value: line.hasPrefix("+") ? Chrome.added : Chrome.removed,
-                              range: NSRange(location: 0, length: 1))
-        }
-        label.attributedStringValue = text
+        // A line with nothing after its lead keeps a space, so it is still one line high.
+        let body = line.dropFirst(lead.count)
+        label.attributedStringValue = NSAttributedString(string: body.isEmpty ? " " : String(body),
+                                                         attributes: attributes.merging([.paragraphStyle: style]) { $1 })
         label.isSelectable = false
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let fill = Fill(line.hasPrefix("+") ? Chrome.addedLine : line.hasPrefix("-") ? Chrome.removedLine : .clear)
@@ -179,6 +184,16 @@ final class ChangesPanel: NSView {
             label.topAnchor.constraint(equalTo: fill.topAnchor),
             label.bottomAnchor.constraint(equalTo: fill.bottomAnchor),
         ])
+        if line.hasPrefix("+") || line.hasPrefix("-") {
+            let marker = NSTextField(labelWithAttributedString: NSAttributedString(string: String(line.prefix(1)),
+                attributes: attributes.merging([.foregroundColor: line.hasPrefix("+") ? Chrome.added : Chrome.removed]) { $1 }))
+            fill.addSubview(marker)
+            marker.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                marker.leadingAnchor.constraint(equalTo: label.leadingAnchor),
+                marker.topAnchor.constraint(equalTo: label.topAnchor),
+            ])
+        }
         return fill
     }
 
