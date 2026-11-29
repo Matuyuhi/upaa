@@ -32,7 +32,8 @@ callbacks: Callbacks,
 /// The find bar's search through the screen and the scrollback. null while the find bar is closed.
 search: vt.GhosttySearch = null,
 /// The shell's jobs, in the background or stopped, as upaa's zsh and fish startup files report them at each
-/// prompt with OSC 7385;jobs=N. -1 until the shell reports, as bash never does.
+/// prompt with OSC 7385;jobs=N. -1 until the shell reports, as bash never does, and while a command runs, as the
+/// startup files report then.
 jobs: std.atomic.Value(i32) = .init(-1),
 /// The top of the screen at the last call of newText, followed as it scrolls up into the scrollback.
 link_mark: vt.GhosttyTrackedGridRef = null,
@@ -887,6 +888,11 @@ test "zsh with upaa's startup files reports its jobs, but not the ones it disown
     try self.waitForPrograms("\n");
     self.write("kill %1; wait\n");
     try self.waitForPrograms("");
+    // A shell that replaces zsh keeps its pid and does not report, so the terminal's processes stand for its jobs (#94).
+    self.write("sleep 30 &\n");
+    try self.waitForPrograms("\n");
+    self.write("exec /bin/sh\n");
+    try self.waitForPrograms("sleep\n");
 }
 
 test "fish with upaa's startup file reports its jobs, but not the ones it disowned" {
@@ -905,6 +911,10 @@ test "fish with upaa's startup file reports its jobs, but not the ones it disown
     try self.waitForPrograms("\n");
     self.write("kill (jobs -p); wait\n");
     try self.waitForPrograms("");
+    self.write("sleep 30 &\n");
+    try self.waitForPrograms("\n");
+    self.write("exec /bin/sh\n");
+    try self.waitForPrograms("sleep\n");
 }
 
 /// Waits until programs gives the names expected.
