@@ -59,6 +59,12 @@ pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, int
 /// files find the user's own value in UPAA_ and the name, unset if the user had none, and put it back.
 const Integration = struct { name: []const u8, value: [:0]const u8 };
 
+/// Where the shell's startup files find the user's own value of the integration's variable: this and the name.
+const user_value_prefix = "UPAA_";
+
+/// fish's own data directories, used when XDG_DATA_DIRS is unset or empty.
+const fish_default_data_dirs = "/usr/local/share:/usr/share";
+
 /// zsh reads ZDOTDIR/.zshenv first. fish loads fish/vendor_conf.d from each directory in
 /// XDG_DATA_DIRS, so upaa's goes first, before the user's or else fish's default ones. null for other shells.
 fn integrationFor(arena: std.mem.Allocator, shell: [*:0]const u8, dir: []const u8) error{OutOfMemory}!?Integration {
@@ -68,14 +74,14 @@ fn integrationFor(arena: std.mem.Allocator, shell: [*:0]const u8, dir: []const u
         return .{ .name = "ZDOTDIR", .value = try std.fmt.allocPrintSentinel(arena, "{s}/zsh", .{dir}, 0) };
     if (std.mem.eql(u8, base, "fish")) {
         const old: ?[*:0]const u8 = c.getenv("XDG_DATA_DIRS");
-        const rest = if (old != null and old.?[0] != 0) std.mem.span(old.?) else "/usr/local/share:/usr/share";
+        const rest = if (old != null and old.?[0] != 0) std.mem.span(old.?) else fish_default_data_dirs;
         return .{ .name = "XDG_DATA_DIRS", .value = try std.fmt.allocPrintSentinel(arena, "{s}:{s}", .{ dir, rest }, 0) };
     }
     return null;
 }
 
 /// The child's environment: this process's, with TERM set, and with the integration's variable set if it is not null,
-/// the old value moved to UPAA_ and the name. Built before fork, because setenv may allocate.
+/// the old value moved to user_value_prefix and the name. Built before fork, because setenv may allocate.
 fn childEnv(arena: std.mem.Allocator, integration: ?Integration) error{OutOfMemory}![:null]?[*:0]const u8 {
     const environ: [*:null]?[*:0]const u8 = @ptrCast(c._NSGetEnviron().*);
     const count = std.mem.len(environ);
@@ -87,11 +93,11 @@ fn childEnv(arena: std.mem.Allocator, integration: ?Integration) error{OutOfMemo
         if (std.mem.startsWith(u8, s, "TERM=")) continue;
         if (integration) |i| {
             if (isVariable(s, i.name)) {
-                env[n] = (try std.fmt.allocPrintSentinel(arena, "UPAA_{s}", .{s}, 0)).ptr;
+                env[n] = (try std.fmt.allocPrintSentinel(arena, "{s}{s}", .{ user_value_prefix, s }, 0)).ptr;
                 n += 1;
                 continue;
             }
-            if (std.mem.startsWith(u8, s, "UPAA_") and isVariable(s[5..], i.name)) continue;
+            if (std.mem.startsWith(u8, s, user_value_prefix) and isVariable(s[user_value_prefix.len..], i.name)) continue;
         }
         env[n] = entry;
         n += 1;
@@ -245,4 +251,26 @@ test "the child's environment sets TERM and ZDOTDIR once each" {
     }
     try std.testing.expectEqual(@as(usize, 1), terms);
     try std.testing.expectEqual(@as(usize, 1), zdotdirs);
+}
+
+test "fish is pointed at upaa's directory before the user's data directories, which it can put back" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    // Copied, as setenv may free the old string.
+    const old: ?[:0]u8 = if (c.getenv("XDG_DATA_DIRS")) |o| try arena.allocator().dupeZ(u8, std.mem.span(o)) else null;
+    defer _ = if (old) |o| c.setenv("XDG_DATA_DIRS", o.ptr, 1) else c.unsetenv("XDG_DATA_DIRS");
+
+    _ = c.unsetenv("XDG_DATA_DIRS");
+    const fish = (try integrationFor(arena.allocator(), "/opt/homebrew/bin/fish", "/upaa")).?;
+    try std.testing.expectEqualStrings("/upaa:" ++ fish_default_data_dirs, fish.value);
+
+    _ = c.setenv("XDG_DATA_DIRS", "/mine", 1);
+    const env = try childEnv(arena.allocator(), (try integrationFor(arena.allocator(), "fish", "/upaa")).?);
+    var found: usize = 0;
+    for (env) |entry| {
+        const s = std.mem.span(entry.?);
+        if (std.mem.eql(u8, s, "XDG_DATA_DIRS=/upaa:/mine") or std.mem.eql(u8, s, "UPAA_XDG_DATA_DIRS=/mine")) found += 1;
+        try std.testing.expect(!std.mem.startsWith(u8, s, "XDG_DATA_DIRS=/mine"));
+    }
+    try std.testing.expectEqual(@as(usize, 2), found);
 }
