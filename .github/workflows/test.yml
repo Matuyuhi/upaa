@@ -478,11 +478,12 @@ jobs:
           url="https://raw.githubusercontent.com/$GH_REPO/ci-screenshots/$out"
           # The motion clips, as GIFs that play in the comment, at the window's size and 25 frames a second, with the video
           # linked for going through it frame by frame. The idle clip plays 4 times as fast, so its 40 seconds take 10.
+          # ffmpeg reads its input from stdin unless told not to, which would take the lines of the list below.
           clips=
           while IFS='|' read -r name speed label; do
             [ -f "shots/$name.mov" ] || continue
-            ffmpeg -loglevel error -i "shots/$name.mov" -an -c:v copy -movflags +faststart "$out/$name.mp4" || continue
-            ffmpeg -loglevel error -i "shots/$name.mov" -filter_complex \
+            ffmpeg -nostdin -loglevel error -i "shots/$name.mov" -an -c:v copy -movflags +faststart "$out/$name.mp4" || continue
+            ffmpeg -nostdin -loglevel error -i "shots/$name.mov" -filter_complex \
               "setpts=PTS/$speed,fps=25,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" "$out/$name.gif" || continue
             clips="$clips$label ([video]($url/$name.mp4)):"$'\n\n'"![$name]($url/$name.gif)"$'\n\n'
           done <<'CLIPS'
