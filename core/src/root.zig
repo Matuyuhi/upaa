@@ -198,11 +198,6 @@ export fn upaa_renderer_free(renderer: *Renderer) void {
     renderer.destroy();
 }
 
-/// Notice drawn above the mascot (e.g. an update is available).
-export fn upaa_renderer_set_note(renderer: *Renderer, text: [*:0]const u8) void {
-    renderer.setNote(std.mem.span(text));
-}
-
 /// Turns the mascot on (with its greeting) or off.
 export fn upaa_renderer_set_mascot(renderer: *Renderer, on: bool) void {
     renderer.setMascot(on);

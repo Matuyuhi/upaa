@@ -188,11 +188,6 @@ final class Renderer {
         return cursor
     }
 
-    /// Notice drawn above the mascot (e.g. an update is available).
-    func setNote(_ text: String) {
-        upaa_renderer_set_note(handle, text)
-    }
-
     /// Something happened in the view, so the mascot's idle loop goes on for a while longer before it rests.
     func wakeMascot() {
         upaa_renderer_wake_mascot(handle)

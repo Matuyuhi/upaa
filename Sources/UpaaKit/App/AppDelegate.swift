@@ -18,6 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var watchers: [DispatchSourceFileSystemObject] = []
     /// Points Cmd-+ and Cmd-− added to the config's size.
     private var zoom = 0.0
+    /// A newer version's notice (UpdateCheck), shown in every window's toolbar until Later is pressed.
+    private var update: String? {
+        didSet { windows.forEach { $0.update = update } }
+    }
     private var fontSize: Double { min(Config.fontSizes.upperBound, max(Config.fontSizes.lowerBound, config.fontSize + zoom)) }
 
     private var scale: Double { Double(NSScreen.main?.backingScaleFactor ?? 2) }
@@ -36,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.makeKeyAndOrderFront(nil)
         }
         watchConfig()
-        UpdateCheck.run { [weak terminal = terminals.anyObject] message in terminal?.showNote(message) }
+        UpdateCheck.run { [weak self] in self?.update = $0 }
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -69,6 +73,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.center()
         }
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Later, in the update notice: no window shows it again until the next launch.
+    @objc func hideUpdate(_ sender: Any?) {
+        update = nil
     }
 
     /// Cmd-,.
@@ -192,6 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         tabs.onClose = { [weak self, weak tabs] in self?.windows.removeAll { $0 === tabs } }
         tabs.problems = problems
+        tabs.update = update
         windows.append(tabs)
         return window
     }

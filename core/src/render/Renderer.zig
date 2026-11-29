@@ -18,9 +18,6 @@ state: vt.GhosttyRenderState,
 frame: Frame,
 /// null when the mascot is not drawn (turned off in the config, and in snapshots).
 mascot: ?Mascot,
-/// Notice drawn above the mascot, also when it is off (e.g. an update is available).
-note: [160]u8 = undefined,
-note_len: usize = 0,
 /// Grid size of the last frame, to tell whether a click hit the mascot.
 cols: u16 = 0,
 rows: u16 = 0,
@@ -69,7 +66,6 @@ pub fn buildFrame(self: *Renderer, session: *Session, preedit: []const u8, out: 
     if (info.cell_count == @as(u32, info.cols) * info.rows) {
         const cells = out[0..info.cell_count];
         if (self.mascot) |mascot| info.mascot_next_ms = mascot.draw(cells, info.cols, info.rows, info.background, self.face, &self.atlas, nowMs());
-        Mascot.drawNote(cells, info.cols, info.rows, info.background, self.note[0..self.note_len], self.face, &self.atlas);
         info.atlas_generation = self.atlas.generation;
     }
     return info;
@@ -81,11 +77,6 @@ pub fn setFont(self: *Renderer, font_name: [*:0]const u8, font_size_px: f64) err
     self.face.deinit();
     self.face = face;
     self.atlas.clear();
-}
-
-pub fn setNote(self: *Renderer, text: []const u8) void {
-    self.note_len = @min(text.len, self.note.len);
-    @memcpy(self.note[0..self.note_len], text[0..self.note_len]);
 }
 
 /// Turns the mascot on (with its greeting) or off.

@@ -147,7 +147,18 @@ jobs:
           printf '\033]8;;https://github.com/Matuyuhi/upaa/pull/64\033\\%s\033]8;;\033\\\n' 'a hyperlinked label'
           echo 'Again: https://github.com/Matuyuhi/upaa/pull/70'
           SH
-          for name in default config top tabs reopen find ja changes links dark close close-ja; do
+          # Prints where the window owned by the given process is, as screencapture -R takes it, for a shot that has to
+          # show a popover beside the window.
+          cat > "$dir/bounds.swift" <<'SWIFT'
+          import CoreGraphics
+          let pid = Int(CommandLine.arguments[1])!
+          let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+          if let window = windows.first(where: { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 }),
+             let bounds = window["kCGWindowBounds"] as? [String: Double] {
+              print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
+          }
+          SWIFT
+          for name in default config top tabs reopen find ja changes links dark close close-ja update; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one prints a line, for its dot of new output.
             # tabs: no config file, with a second tab (Cmd-T) showing /etc/shells in less, whose screen is the same on every run, while the first one prints a line, for its dot of new output.
@@ -160,21 +171,29 @@ jobs:
             # dark: no config file, with the runner switched to dark mode.
             # close, close-ja: no config file, in zsh with upaa's startup files, with a job left in the background and
             # Cmd-W pressed, so the sheet asking whether to close the window shows over it, in English and in Japanese.
+            # update: no config file, in Japanese, with the update check's last result a newer version, checked just now
+            # so that GitHub is not asked, for the toolbar's update button and its notice.
             conf="$name"
             lang=en
             shell="$login"
             case "$name" in close*) shell=/bin/zsh ;; esac
             case "$name" in top | tabs | reopen | find | changes | links | close) conf=default ;; esac
             if [ "$name" = ja ]; then conf=config; lang=ja; fi
-            if [ "$name" = close-ja ]; then conf=default; lang=ja; fi
+            if [ "$name" = close-ja ] || [ "$name" = update ]; then conf=default; lang=ja; fi
             if [ "$name" = dark ]; then
               conf=default
               osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
             fi
             # Each launch starts at the config's size, not where the last one left its window.
             defaults delete local.upaa 2>/dev/null || true
+            check=
+            if [ "$name" = update ]; then
+              check="-u UPAA_NO_UPDATE_CHECK"
+              defaults write local.upaa updateCheck.latestTag v99.0.0
+              defaults write local.upaa updateCheck.lastChecked -date "$(date -u '+%Y-%m-%d %H:%M:%S +0000')"
+            fi
             sudo dscl . -create "/Users/$USER" UserShell "$shell"
-            SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" build/upaa.app/Contents/MacOS/upaa -AppleLanguages "($lang)" &
+            env $check SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" build/upaa.app/Contents/MacOS/upaa -AppleLanguages "($lang)" &
             pid=$!
             swift "$dir/window.swift" "$pid" wait > /dev/null
             sleep 1
@@ -250,7 +269,11 @@ jobs:
             esac
             id="$(swift "$dir/window.swift" "$pid")"
             [ -n "$id" ] || { echo "upaa opened no window ($name)"; exit 1; }
-            screencapture -x -o -l "$id" "$dir/$name.png"
+            if [ "$name" = update ]; then
+              screencapture -x -R "$(swift "$dir/bounds.swift" "$pid")" "$dir/$name.png"
+            else
+              screencapture -x -o -l "$id" "$dir/$name.png"
+            fi
             sips -g pixelWidth -g pixelHeight "$dir/$name.png"; wc -c "$dir/$name.png"
             if [ "$name" = ja ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -550,6 +573,7 @@ jobs:
           dark|In dark mode
           close|Cmd-W in zsh with a job in the background
           close-ja|The same in Japanese
+          update|A newer version published, in Japanese
           close-zsh|Cmd-W in zsh with nothing running left the window open
           close-bash|Cmd-W in bash with nothing running left the window open
           settings|Settings (Cmd-,)

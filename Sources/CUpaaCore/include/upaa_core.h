@@ -235,8 +235,6 @@ UpaaRenderer *upaa_renderer_new(const char *font_name, double font_size_px, bool
 bool upaa_renderer_set_font(UpaaRenderer *renderer, const char *font_name, double font_size_px);
 void upaa_renderer_free(UpaaRenderer *renderer);
 UpaaMetrics upaa_renderer_metrics(UpaaRenderer *renderer);
-// Notice drawn above the mascot (e.g. an update is available). ASCII.
-void upaa_renderer_set_note(UpaaRenderer *renderer, const char *text);
 // Turns the mascot on (with its greeting) or off.
 void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);
 // Something happened in the pane (output, a key, a click), so the mascot's idle loop goes on for a while longer.

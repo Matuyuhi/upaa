@@ -1,5 +1,5 @@
+import AppKit
 import CUpaaCore
-import Foundation
 
 /// Checks whether a newer version is published on GitHub Releases. It only notifies; it does not update.
 ///
@@ -13,7 +13,10 @@ enum UpdateCheck {
     private static let lastCheckedKey = "updateCheck.lastChecked"
     private static let latestTagKey = "updateCheck.latestTag"
 
-    /// If a newer version is available, passes a message to notify. notify is called on the main thread.
+    /// The command that installs the latest release (scripts/upaa-launcher.sh).
+    static let command = "upaa update"
+
+    /// If a newer version is available, passes the notice to notify. notify is called on the main thread.
     static func run(notify: @escaping (String) -> Void) {
         guard ProcessInfo.processInfo.environment["UPAA_NO_UPDATE_CHECK"] == nil else { return }
         let defaults = UserDefaults.standard
@@ -42,10 +45,53 @@ enum UpdateCheck {
 
     private static func message(for tag: String) -> String? {
         guard upaa_version_is_newer(tag) else { return nil }
-        return String(localized: "\(tag) is available (current \(String(cString: upaa_version()))). Run: upaa update")
+        return String(localized: "\(tag) is available (current \(String(cString: upaa_version())))")
     }
 
     private struct Release: Decodable {
         let tag_name: String
+    }
+}
+
+/// The update notice, in a popover under the toolbar's update button: the message, the command with a button that
+/// copies it, and Later, which takes the button away until the next launch. The type sizes are the panels' (A3, 1).
+final class UpdatePopover: NSViewController {
+    private static let insets = NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
+    private static let spacing: CGFloat = 8
+    private let message: String
+    private let copyButton = NSButton()
+
+    init(message: String) {
+        self.message = message
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func loadView() {
+        copyButton.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: String(localized: "Copy"))
+        copyButton.toolTip = String(localized: "Copy")
+        copyButton.isBordered = false
+        copyButton.target = self
+        copyButton.action = #selector(copyCommand(_:))
+        let command = NSStackView(views: [
+            Chrome.label(UpdateCheck.command, size: Chrome.text, mono: true, color: .secondaryLabelColor), copyButton,
+        ])
+        let later = NSButton(title: String(localized: "Later"), target: nil, action: #selector(AppDelegate.hideUpdate(_:)))
+        later.controlSize = .small
+        let stack = NSStackView(views: [Chrome.label(message, size: Chrome.largeText, weight: .semibold), command, later])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = Self.spacing
+        stack.edgeInsets = Self.insets
+        view = stack
+        preferredContentSize = stack.fittingSize
+    }
+
+    @objc private func copyCommand(_ sender: Any?) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(UpdateCheck.command, forType: .string)
+        copyButton.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: String(localized: "Copied"))
     }
 }
