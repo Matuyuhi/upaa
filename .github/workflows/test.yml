@@ -459,6 +459,9 @@ jobs:
             pid=$!
             swift "$dir/window.swift" "$pid" wait > /dev/null
             sleep 3
+            ps eww -p "$pid" | tr ' ' '\n' | grep -E '^(UPAA_SHOT|XDG_CONFIG_HOME)=' || echo "no env"
+            cat "$root/$conf/upaa/config"; ls ~/Library/Saved\ Application\ State | grep -i upaa || true; pgrep -lf upaa.app || true
+            swift "$dir/frames.swift" "$pid"
             read -r x y w h < <(swift "$dir/frames.swift" "$pid" | head -n 1)
             screencapture -x -v -V 11 -R "$x,$y,$w,$h" "$dir/readme-$name.mov" &
             rec=$!
