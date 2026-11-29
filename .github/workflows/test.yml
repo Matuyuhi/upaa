@@ -102,13 +102,16 @@ jobs:
           # The shell prompt shows the host name, which differs on every runner; one name keeps it out of the comparison.
           sudo scutil --set HostName upaa-ci
           dir=build/screenshots
-          mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/zsh"
+          mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/plain/upaa" "$dir/clear/upaa" "$dir/zsh"
           # zsh's own startup files for the shots that start zsh: none, so zsh does not ask to make them. upaa starts the
           # account's login shell, bash on the runner, so those shots switch the account to zsh while they run.
           : > "$dir/zsh/.zshrc"
           login="$(dscl . -read "/Users/$USER" UserShell | awk '{print $2}')"
           printf '%s\n' 'font-family = Menlo' 'font-family = Apple Color Emoji' 'font-size = 16' 'foreground = #cdd6f4' 'background = #1e1e2e' 'window-width = 100' \
             'cursor-style = bar' 'window-height = 2' > "$dir/config/upaa/config"
+          # The background's two sliders in Settings: no gradient, and a window the desktop shows through.
+          echo 'background-gradient = 0' > "$dir/plain/upaa/config"
+          echo 'background-opacity = 0.6' > "$dir/clear/upaa/config"
           # Prints the id of the window owned by the given process, to photograph that window alone.
           # With "wait", it first waits up to 15 seconds for the window to show, for a launch to go on as soon as it has,
           # and fails if none shows, so a launch with no window stops the step instead of passing a later check.
@@ -159,7 +162,7 @@ jobs:
               print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
           }
           SWIFT
-          for name in default config top tabs reopen find ja changes links dark close close-ja update; do
+          for name in default config plain clear top tabs reopen find ja changes links dark close close-ja update; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one prints a line, for its dot of new output.
             # tabs: no config file, with a second tab (Cmd-T) showing /etc/shells in less, whose screen is the same on every run, while the first one prints a line, for its dot of new output.
@@ -168,6 +171,7 @@ jobs:
             # changes: no config file, in the repository above, with the right panel shown (Cmd-J).
             # links: no config file, with the script above run and the links panel shown (Shift-Cmd-J).
             # ja: with the config file, in Japanese, and its Settings window (Cmd-,) as well, so the problems show in Japanese.
+            # plain, clear: the config files above. clear is photographed with what is behind the window.
             # The others are in English.
             # dark: no config file, with the runner switched to dark mode.
             # close, close-ja: no config file, in zsh with upaa's startup files, with a job left in the background and
@@ -275,7 +279,7 @@ jobs:
             esac
             id="$(swift "$dir/window.swift" "$pid")"
             [ -n "$id" ] || { echo "upaa opened no window ($name)"; exit 1; }
-            if [ "$name" = update ]; then
+            if [ "$name" = update ] || [ "$name" = clear ]; then
               screencapture -x -R "$(swift "$dir/bounds.swift" "$pid")" "$dir/$name.png"
             else
               screencapture -x -o -l "$id" "$dir/$name.png"
@@ -384,6 +388,13 @@ jobs:
           else
             echo "could not click Restore All"
           fi
+          # The Colors page, the third row of the sidebar, with the background's two sliders.
+          osascript -e "tell application \"System Events\" to tell ($process)" -e 'set found to {}' \
+            -e 'repeat with candidate in (get entire contents of window "Settings")' \
+            -e 'if role of candidate is "AXRow" then set end of found to contents of candidate' \
+            -e 'end repeat' -e 'set selected of item 3 of found to true' -e 'end tell' || echo "could not select Colors"
+          sleep 1
+          [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-colors.png"
           kill "$pid"
           wait "$pid" || true
           [ -z "$failed" ]
@@ -604,6 +615,8 @@ jobs:
           done <<'SHOTS'
           default|Without a config file
           config|With a config file
+          plain|background-gradient = 0
+          clear|background-opacity = 0.6, over the desktop
           top|Tabs along the top (Cmd-B), the first with new output
           tabs|A second tab running less, the first with new output
           reopen|A closed tab opened again in /usr (Cmd-Shift-T)
@@ -621,6 +634,7 @@ jobs:
           settings-ja|Settings in Japanese
           settings-reload|Settings after the file is fixed and font-size = 20 is added
           settings-restore|Restore Defaults… in Settings, asking which settings to restore
+          settings-colors|The Colors page of Settings
           SHOTS
           {
             if [ -z "$main" ]; then

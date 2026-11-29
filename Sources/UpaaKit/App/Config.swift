@@ -10,8 +10,11 @@ final class Config {
     let fontFamily: String
     /// Points.
     let fontSize: Double
-    /// How much of the default background color covers what is behind the window (0 to 1).
+    /// How much the window's ground (the default background color and the gradient under it) covers what is behind
+    /// the window (0 to 1).
     let backgroundOpacity: Double
+    /// How much of the gradient shows through the default background color (0 to 1); 0 is the plain color.
+    let backgroundGradient: Double
     /// Cells.
     let cols: Int
     let rows: Int
@@ -35,6 +38,7 @@ final class Config {
         fontFamily = String(cString: values.font_family)
         fontSize = values.font_size
         backgroundOpacity = values.background_opacity
+        backgroundGradient = values.background_gradient
         cols = Int(values.window_width)
         rows = Int(values.window_height)
         mascot = values.mascot

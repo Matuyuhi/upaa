@@ -84,8 +84,10 @@ window-width = 100
 window-height = 30
 foreground = #cdd6f4
 background = #1e1e2e
-# how much the background covers what is behind the window, 0 to 1 (default 0.8)
-background-opacity = 0.8
+# how much of the gradient shows through the background color, 0 (plain color) to 1 (default 0.2)
+background-gradient = 0.2
+# how much the window's background, gradient included, covers what is behind it, 0 to 1 (default 1)
+background-opacity = 0.9
 # one of the 256 colors; repeat the line for others
 palette = 1=#f38ba8
 # the axolotl at the bottom right, behind the text (default true)

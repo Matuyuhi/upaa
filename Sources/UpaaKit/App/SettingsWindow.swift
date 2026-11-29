@@ -32,7 +32,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             switch self {
             case .general: return ["mascot", "auto-update"]
             case .font: return ["font-family", "font-size"]
-            case .colors: return ["foreground", "background", "palette", "background-opacity"]
+            case .colors: return ["foreground", "background", "palette", "background-opacity", "background-gradient"]
             case .window: return ["window-width", "window-height"]
             }
         }
@@ -72,8 +72,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         target: nil, action: nil)
     private let foregroundWell = NSColorWell()
     private let backgroundWell = NSColorWell()
-    private let opacitySlider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil)
-    private let opacityLabel = NSTextField(labelWithString: "")
+    /// background-opacity and background-gradient, each with its percentage beside it.
+    private let opacity = (slider: NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil), label: NSTextField(labelWithString: ""))
+    private let gradient = (slider: NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil), label: NSTextField(labelWithString: ""))
     private let paletteWells = (0..<SettingsWindow.paletteShown).map { _ in NSColorWell() }
 
     private let widthField = NSTextField()
@@ -187,8 +188,10 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
         colorMode.selectedSegment = config.customColors ? 1 : 0
         for well in [foregroundWell, backgroundWell] { well.isEnabled = config.customColors }
-        opacitySlider.doubleValue = config.backgroundOpacity
-        opacityLabel.stringValue = config.backgroundOpacity.formatted(.percent.precision(.fractionLength(0)))
+        for (control, value) in [(opacity, config.backgroundOpacity), (gradient, config.backgroundGradient)] {
+            control.slider.doubleValue = value
+            control.label.stringValue = value.formatted(.percent.precision(.fractionLength(0)))
+        }
 
         widthField.integerValue = config.cols
         widthStepper.integerValue = config.cols
@@ -530,13 +533,15 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             well.widthAnchor.constraint(equalToConstant: Self.wellSize.width).isActive = true
             well.heightAnchor.constraint(equalToConstant: Self.wellSize.height).isActive = true
         }
-        opacitySlider.target = self
-        opacitySlider.action = #selector(opacityChanged(_:))
-        opacitySlider.isContinuous = false
-        opacitySlider.widthAnchor.constraint(equalToConstant: Self.sliderWidth).isActive = true
-        opacityLabel.font = .monospacedDigitSystemFont(ofSize: Chrome.text, weight: .regular)
-        opacityLabel.alignment = .right
-        opacityLabel.widthAnchor.constraint(equalToConstant: Self.numberWidth).isActive = true
+        for control in [opacity, gradient] {
+            control.slider.target = self
+            control.slider.action = #selector(fractionChanged(_:))
+            control.slider.isContinuous = false
+            control.slider.widthAnchor.constraint(equalToConstant: Self.sliderWidth).isActive = true
+            control.label.font = .monospacedDigitSystemFont(ofSize: Chrome.text, weight: .regular)
+            control.label.alignment = .right
+            control.label.widthAnchor.constraint(equalToConstant: Self.numberWidth).isActive = true
+        }
 
         let swatches = NSGridView(views: stride(from: 0, to: paletteWells.count, by: Self.paletteColumns).map { start in
             paletteWells[start..<min(start + Self.paletteColumns, paletteWells.count)].enumerated().map { offset, well in
@@ -559,8 +564,10 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                 Self.row(String(localized: "Colors"), [colorMode]),
                 Self.row(String(localized: "Text"), detail: String(localized: "Used when you choose the colors."), [foregroundWell]),
                 Self.row(String(localized: "Background"), [backgroundWell]),
-                Self.row(String(localized: "Background Opacity"), detail: String(localized: "How much shows through from behind the window."),
-                         [opacitySlider, opacityLabel]),
+                Self.row(String(localized: "Gradient"), detail: String(localized: "How much of the gradient shows through the background color. At the left end it is one plain color."),
+                         [gradient.slider, gradient.label]),
+                Self.row(String(localized: "Background Opacity"), detail: String(localized: "Lower, what is behind the window shows through. The text stays as it is."),
+                         [opacity.slider, opacity.label]),
             ]),
             Self.group(String(localized: "Palette"), [swatchRow],
                        note: String(localized: "Click a color to change it. Colors 16 to 255 can be set with palette in the config file.")),
@@ -585,8 +592,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         }
     }
 
-    @objc private func opacityChanged(_ sender: NSSlider) {
-        save("background-opacity", [String(format: "%g", sender.doubleValue)], nil)
+    @objc private func fractionChanged(_ sender: NSSlider) {
+        save(sender === opacity.slider ? "background-opacity" : "background-gradient", [String(format: "%g", sender.doubleValue)], nil)
     }
 
     // MARK: Window

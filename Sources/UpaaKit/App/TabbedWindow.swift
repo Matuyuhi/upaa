@@ -9,8 +9,9 @@ import AppKit
 /// panel. The toolbar holds the split buttons and the right panel's, and shows the tab's name with its directory and
 /// branch. Cmd-B hides the tab list, and the tabs move into the toolbar, in place of the title (design A3, tabs along
 /// the top). Where the traffic lights, the glass, the toolbar and the panels go, and how they move, is AppKit's.
-/// Behind them all is one card of the terminal's background color, translucent over a color gradient; the terminal
-/// draws no background of its own and runs up under the toolbar, its text below it.
+/// Behind them all is the window's ground (Backdrop): the terminal's background color over a color gradient, as
+/// translucent as the config says; the terminal draws no background of its own and runs up under the toolbar, its
+/// text below it.
 /// The menu actions reach this object through the responder chain, as the window's delegate.
 final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation, NSPopoverDelegate {
     private final class Tab {
@@ -106,21 +107,18 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let footerSpacing: CGFloat = 14
     private static let problemSymbolSize: CGFloat = 10
 
-    /// background is the card's color: the terminal's default background, as translucent as the config says.
-    init(window: NSWindow, first: TerminalView, background: NSColor, makeTerminal: @escaping (String?) -> TerminalView?) {
+    /// config is the config the window's ground is drawn with, read each time it is drawn.
+    init(window: NSWindow, first: TerminalView, config: @escaping () -> Config, makeTerminal: @escaping (String?) -> TerminalView?) {
         self.window = window
         self.makeTerminal = makeTerminal
-        tabList = TabList(background: background)
+        tabList = TabList(config: config)
         super.init()
 
         // The window was made to fit the terminal; the parts around it are added here.
         let terminalSize = window.contentRect(forFrameRect: window.frame).size
         let root = NSViewController()
         // Sized to the terminal, so that the window does not shrink below its title bar when the root is set.
-        root.view = Backdrop(frame: NSRect(origin: .zero, size: terminalSize))
-        let card = Fill(background)
-        root.view.addSubview(card)
-        card.pin(to: root.view)
+        root.view = Backdrop(frame: NSRect(origin: .zero, size: terminalSize), config: config)
         root.addChild(columns)
         root.view.addSubview(columns.view)
         columns.view.pin(to: root.view)

@@ -30,8 +30,11 @@ typedef struct {
     const char *font_family;
     // Points.
     double font_size;
-    // How much of the default background color covers what is behind the window (0 to 1).
+    // How much the window's ground (the default background color and the gradient under it) covers what is behind
+    // the window (0 to 1).
     double background_opacity;
+    // How much of the gradient shows through the default background color (0 to 1); 0 is the plain color.
+    double background_gradient;
     // Cells.
     uint16_t window_width;
     uint16_t window_height;
