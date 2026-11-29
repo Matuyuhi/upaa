@@ -278,11 +278,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             width: Double(renderer.cellSize.width) / scale, height: Double(renderer.cellSize.height) / scale)
         // A background the config names sets light or dark mode for the whole window; otherwise the system's does.
         if let dark = config.backgroundIsDark { window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }
-        let background = NSColor(name: nil) { [weak self] in
-            let config = self?.config ?? Config()
-            return NSColor(rgb: config.background(dark: $0.isDark), alpha: config.backgroundOpacity)
-        }
-        let tabs = TabbedWindow(window: window, first: terminal, background: background, closed: closedTabs) {
+        // The window's ground is drawn as translucent as the config says, over what is behind the window.
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        let tabs = TabbedWindow(window: window, first: terminal, config: { [weak self] in self?.config ?? Config() },
+                                closed: closedTabs) {
             [weak self] cwd, screen in self?.makeTerminal(cwd: cwd, screen: screen)
         }
         tabs.onClose = { [weak self, weak tabs] in self?.windows.removeAll { $0 === tabs } }

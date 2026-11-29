@@ -15,9 +15,14 @@ font_family: [513]u8 = fixed("Menlo"),
 font_family_named: bool = false,
 /// Points.
 font_size: f64 = 13,
-/// How much of the default background color covers what is behind the window (0 to 1). Cells with a color of their
-/// own stay opaque. Below 1 by default, for the glass look of design A3.
-background_opacity: f64 = 0.8,
+/// How much the window's ground (the default background color and the gradient under it) covers what is behind the
+/// window (0 to 1), as Ghostty's key does. Cells with a color of their own and the text stay opaque. At 1 the ground
+/// is the plain color, without the gradient. Just below 1 by default, so that the gradient shows as it did before this
+/// key covered the whole window, while the desktop does not show.
+background_opacity: f64 = 0.99,
+/// How much of the gradient under the default background color shows through it (0 to 1), while background_opacity
+/// is below 1; 0 is the plain color.
+background_gradient: f64 = 0.2,
 /// Cells.
 window_width: u16 = 80,
 window_height: u16 = 24,
@@ -55,6 +60,7 @@ pub const Values = extern struct {
     font_family: [*:0]const u8,
     font_size: f64,
     background_opacity: f64,
+    background_gradient: f64,
     window_width: u16,
     window_height: u16,
     mascot: bool,
@@ -102,6 +108,7 @@ pub fn values(config: *const Config) Values {
         .font_family = config.font_family[0 .. config.font_family.len - 1 :0].ptr,
         .font_size = config.font_size,
         .background_opacity = config.background_opacity,
+        .background_gradient = config.background_gradient,
         .window_width = config.window_width,
         .window_height = config.window_height,
         .mascot = config.mascot,
@@ -199,9 +206,9 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         if (!(size >= font_sizes.min and size <= font_sizes.max)) return error.InvalidValue;
         config.font_size = size;
     } else if (std.mem.eql(u8, key, "background-opacity")) {
-        const opacity = std.fmt.parseFloat(f64, value) catch return error.InvalidValue;
-        if (!(opacity >= 0 and opacity <= 1)) return error.InvalidValue;
-        config.background_opacity = opacity;
+        config.background_opacity = try fraction(value);
+    } else if (std.mem.eql(u8, key, "background-gradient")) {
+        config.background_gradient = try fraction(value);
     } else if (std.mem.eql(u8, key, "window-width")) {
         config.window_width = try whole(value, window_widths);
     } else if (std.mem.eql(u8, key, "window-height")) {
@@ -245,6 +252,12 @@ fn whole(value: []const u8, range: anytype) error{InvalidValue}!u16 {
     return if (n >= range.min and n <= range.max) n else error.InvalidValue;
 }
 
+/// A number from 0 to 1.
+fn fraction(value: []const u8) error{InvalidValue}!f64 {
+    const n = std.fmt.parseFloat(f64, value) catch return error.InvalidValue;
+    return if (n >= 0 and n <= 1) n else error.InvalidValue;
+}
+
 fn boolean(value: []const u8) error{InvalidValue}!bool {
     if (std.mem.eql(u8, value, "true")) return true;
     if (std.mem.eql(u8, value, "false")) return false;
@@ -283,7 +296,8 @@ test "defaults" {
     const v = config.values();
     try std.testing.expectEqualStrings("Menlo", std.mem.span(v.font_family));
     try std.testing.expectEqual(@as(f64, 13), v.font_size);
-    try std.testing.expectEqual(@as(f64, 0.8), v.background_opacity);
+    try std.testing.expectEqual(@as(f64, 0.99), v.background_opacity);
+    try std.testing.expectEqual(@as(f64, 0.2), v.background_gradient);
     try std.testing.expectEqual(@as(u16, 80), v.window_width);
     try std.testing.expectEqual(@as(u16, 24), v.window_height);
     try std.testing.expect(v.mascot);
@@ -295,7 +309,8 @@ test "settings, and the lines that cannot be read" {
         \\# comment
         \\font-family = "JetBrains Mono"
         \\font-size = 14.5
-        \\background-opacity = 1
+        \\background-opacity = 0.5
+        \\background-gradient = 0
         \\window-width = 100
         \\window-height=30
         \\mascot = false
@@ -309,7 +324,8 @@ test "settings, and the lines that cannot be read" {
     const v = config.values();
     try std.testing.expectEqualStrings("JetBrains Mono", std.mem.span(v.font_family));
     try std.testing.expectEqual(@as(f64, 14.5), v.font_size);
-    try std.testing.expectEqual(@as(f64, 1), v.background_opacity);
+    try std.testing.expectEqual(@as(f64, 0.5), v.background_opacity);
+    try std.testing.expectEqual(@as(f64, 0), v.background_gradient);
     try std.testing.expectEqual(@as(u16, 100), v.window_width);
     try std.testing.expectEqual(@as(u16, 30), v.window_height);
     try std.testing.expect(!v.mascot);
@@ -317,8 +333,8 @@ test "settings, and the lines that cannot be read" {
     try std.testing.expectEqual(vt.GhosttyColorRgb{ .r = 0xff, .g = 0, .b = 0 }, config.palette[1].?);
     try std.testing.expect(config.palette[2] == null);
     try std.testing.expectEqualSlices(Problem, &.{
-        .{ .line = 11, .key_start = @intCast(std.mem.indexOf(u8, text, "bogus").?), .key_len = 5, .kind = .unknown_key },
-        .{ .line = 12, .key_start = @intCast(std.mem.lastIndexOf(u8, text, "font-size").?), .key_len = 9, .kind = .invalid_value },
+        .{ .line = 12, .key_start = @intCast(std.mem.indexOf(u8, text, "bogus").?), .key_len = 5, .kind = .unknown_key },
+        .{ .line = 13, .key_start = @intCast(std.mem.lastIndexOf(u8, text, "font-size").?), .key_len = 9, .kind = .invalid_value },
     }, v.problems[0..v.problem_count]);
 
     const bad = parse("window-width = 3\nwindow-width = 120\nno equals sign");
