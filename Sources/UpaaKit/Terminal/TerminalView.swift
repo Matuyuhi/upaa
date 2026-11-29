@@ -80,11 +80,11 @@ final class TerminalView: MTKView, MTKViewDelegate {
         redraw()
         // Dragging the sidebar or the window changes the size every frame. Each grid change tells the shell (SIGWINCH),
         // and a shell still drawing its prompt for the last width would leave it rewrapped at the new one (#59). So the
-        // grid follows at most every 25 ms, with the size of that moment, as in Ghostty.
+        // grid follows at most every resizeDelay, with the size of that moment, as in Ghostty.
         // (A main-queue block rather than a Timer, since it also runs while the drag tracks the mouse.)
         guard !resizeQueued else { return }
         resizeQueued = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { [weak self] in self?.resizeGrid() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.resizeDelay) { [weak self] in self?.resizeGrid() }
     }
 
     private func resizeGrid() {
@@ -184,7 +184,7 @@ final class TerminalView: MTKView, MTKViewDelegate {
         pendingScroll -= whole
         if reportsMouse(event) {
             for _ in 0..<Int(abs(whole)) {
-                session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: whole > 0 ? 4 : 5))
+                session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: whole > 0 ? Button.wheelUp : Button.wheelDown))
             }
             return
         }
@@ -200,7 +200,7 @@ final class TerminalView: MTKView, MTKViewDelegate {
     }
 
     override func mouseDown(with event: NSEvent) {
-        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: 1)) }
+        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.left)) }
         let press = pointer(UPAA_POINTER_PRESS, event)
         renderer.pokeMascot(x: press.x, y: press.y)
         _ = session.select(press)
@@ -208,12 +208,12 @@ final class TerminalView: MTKView, MTKViewDelegate {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_DRAG, event, button: 1)) }
+        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_DRAG, event, button: Button.left)) }
         lastDrag = event
         let wantsAutoscroll = session.select(pointer(UPAA_POINTER_DRAG, event))
         redraw()
         if wantsAutoscroll, autoscrollTimer == nil {
-            autoscrollTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            autoscrollTimer = Timer.scheduledTimer(withTimeInterval: Self.autoscrollInterval, repeats: true) { [weak self] _ in
                 guard let self, let drag = self.lastDrag else { return }
                 if !self.session.select(self.pointer(UPAA_POINTER_AUTOSCROLL, drag)) { self.stopAutoscroll() }
                 self.redraw()
@@ -225,25 +225,25 @@ final class TerminalView: MTKView, MTKViewDelegate {
 
     override func mouseUp(with event: NSEvent) {
         stopAutoscroll()
-        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: 1)) }
+        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.left)) }
         _ = session.select(pointer(UPAA_POINTER_RELEASE, event))
         redraw()
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: 2)) }
+        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.right)) }
     }
 
     override func rightMouseUp(with event: NSEvent) {
-        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: 2)) }
+        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.right)) }
     }
 
     override func otherMouseDown(with event: NSEvent) {
-        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: 3)) }
+        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.middle)) }
     }
 
     override func otherMouseUp(with event: NSEvent) {
-        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: 3)) }
+        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.middle)) }
     }
 
     private func stopAutoscroll() {
@@ -262,8 +262,8 @@ final class TerminalView: MTKView, MTKViewDelegate {
             rectangle: event.modifierFlags.contains(.option),
             x: location.x * scale,
             y: (bounds.height - location.y) * scale,
-            time_ns: UInt64(event.timestamp * 1e9),
-            repeat_interval_ns: UInt64(NSEvent.doubleClickInterval * 1e9),
+            time_ns: UInt64(event.timestamp * Double(NSEC_PER_SEC)),
+            repeat_interval_ns: UInt64(NSEvent.doubleClickInterval * Double(NSEC_PER_SEC)),
             repeat_distance: Double(cell.width),
             cols: UInt32(gridSize.cols), rows: UInt32(gridSize.rows),
             cell_width: UInt32(cell.width), cell_height: UInt32(cell.height),
@@ -364,7 +364,7 @@ final class TerminalView: MTKView, MTKViewDelegate {
         addSubview(bar)
         NSLayoutConstraint.activate([
             bar.centerXAnchor.constraint(equalTo: centerXAnchor),
-            bar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -14),
+            bar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.findBarInset),
         ])
         findBar = bar
         return bar
@@ -410,6 +410,17 @@ final class TerminalView: MTKView, MTKViewDelegate {
 
     /// Arrow keys, Return, and similar keys arrive here instead of insertText. They are sent as keys, so nothing is done here.
     override func doCommand(by selector: Selector) {}
+
+    /// How long a change of size waits before the grid follows it (mtkView(_:drawableSizeWillChange:)).
+    private static let resizeDelay: TimeInterval = 0.025
+    /// How often a selection dragged past the edge scrolls.
+    private static let autoscrollInterval: TimeInterval = 0.05
+    /// The find bar's distance from the pane's bottom.
+    private static let findBarInset: CGFloat = 14
+    /// Mouse buttons as libghostty-vt numbers them (GhosttyMouseButton). A wheel step is a press of 4 or 5.
+    private enum Button {
+        static let left: UInt8 = 1, right: UInt8 = 2, middle: UInt8 = 3, wheelUp: UInt8 = 4, wheelDown: UInt8 = 5
+    }
 
     private static func mods(_ flags: NSEvent.ModifierFlags) -> UInt8 {
         var mods = 0

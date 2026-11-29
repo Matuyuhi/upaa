@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var watchers: [DispatchSourceFileSystemObject] = []
     /// Points Cmd-+ and Cmd-− added to the config's size.
     private var zoom = 0.0
-    private var fontSize: Double { min(200, max(4, config.fontSize + zoom)) }
+    private var fontSize: Double { min(Config.fontSizes.upperBound, max(Config.fontSizes.lowerBound, config.fontSize + zoom)) }
 
     private var scale: Double { Double(NSScreen.main?.backingScaleFactor ?? 2) }
 
@@ -87,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func defaultFontSize(_ sender: Any?) { zoom(by: -zoom) }
 
     private func zoom(by points: Double) {
-        let size = min(200, max(4, fontSize + points))
+        let size = min(Config.fontSizes.upperBound, max(Config.fontSizes.lowerBound, fontSize + points))
         guard size != fontSize else { return }
         zoom = size - config.fontSize
         applyFont()
