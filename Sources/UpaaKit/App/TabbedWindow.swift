@@ -9,8 +9,9 @@ import AppKit
 /// panel. The toolbar holds the split buttons and the right panel's, and shows the tab's name with its directory and
 /// branch. Cmd-B hides the tab list, and the tabs move into the toolbar, in place of the title (design A3, tabs along
 /// the top). Where the traffic lights, the glass, the toolbar and the panels go, and how they move, is AppKit's.
-/// Behind them all is one card of the terminal's background color, translucent over a color gradient; the terminal
-/// draws no background of its own and runs up under the toolbar, its text below it.
+/// Behind them all is the window's ground (Backdrop): the terminal's background color over a color gradient, as
+/// translucent as the config says; the terminal draws no background of its own and runs up under the toolbar, its
+/// text below it.
 /// The menu actions reach this object through the responder chain, as the window's delegate.
 final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation, NSPopoverDelegate {
     private final class Tab {
@@ -109,23 +110,20 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let footerSpacing: CGFloat = 14
     private static let problemSymbolSize: CGFloat = 10
 
-    /// background is the card's color: the terminal's default background, as translucent as the config says.
-    init(window: NSWindow, first: TerminalView, background: NSColor, closed: ClosedTabs,
+    /// config is the config the window's ground is drawn with, read each time it is drawn.
+    init(window: NSWindow, first: TerminalView, config: @escaping () -> Config, closed: ClosedTabs,
          makeTerminal: @escaping (String?, [UInt8]) -> TerminalView?) {
         self.window = window
         self.closed = closed
         self.makeTerminal = makeTerminal
-        tabList = TabList(background: background)
+        tabList = TabList(config: config)
         super.init()
 
         // The window was made to fit the terminal; the parts around it are added here.
         let terminalSize = window.contentRect(forFrameRect: window.frame).size
         let root = NSViewController()
         // Sized to the terminal, so that the window does not shrink below its title bar when the root is set.
-        root.view = Backdrop(frame: NSRect(origin: .zero, size: terminalSize))
-        let card = Fill(background)
-        root.view.addSubview(card)
-        card.pin(to: root.view)
+        root.view = Backdrop(frame: NSRect(origin: .zero, size: terminalSize), config: config)
         root.addChild(columns)
         root.view.addSubview(columns.view)
         columns.view.pin(to: root.view)
@@ -390,14 +388,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         case Self.findButton: return button(identifier, "magnifyingglass", String(localized: "Find (⌘F)"), #selector(showFindBar(_:)))
         case Self.panelButton: return button(identifier, "sidebar.right", String(localized: "Show or Hide Right Panel"), #selector(togglePanel(_:)))
         case Self.panelSwitch:
-            // The changes and the links, one group in one glass capsule; the shown view's is selected (design A3, section 4).
+            // The changes and the links, one group in one glass capsule; the shown view's is selected (design A3, section 4),
+            // and the two fold into one while the panel is hidden.
             let names = [String(localized: "Changes Panel (⌘J)"), String(localized: "Links Panel (⇧⌘J)")]
             let item = NSToolbarItemGroup(
                 itemIdentifier: identifier,
                 images: zip(["plus.forwardslash.minus", "link"], names).map { NSImage(systemSymbolName: $0, accessibilityDescription: $1) ?? NSImage() },
                 selectionMode: .selectOne, labels: names, target: self, action: #selector(switchPanel(_:)))
             for (sub, name) in zip(item.subitems, names) { sub.toolTip = name }
-            item.selectedIndex = -1
+            item.controlRepresentation = panel.isCollapsed ? .collapsed : .expanded
+            item.selectedIndex = panelSwitchIndex
             return item
         case Self.updateButton:
             return button(identifier, "arrow.down.circle", String(localized: "Update Available"), #selector(showUpdate(_:)))
@@ -578,18 +578,26 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         togglePanel(links: !links.isHidden)
     }
 
-    private var panelSwitchItem: NSToolbarItemGroup? {
-        window.toolbar?.items.first { $0.itemIdentifier == Self.panelSwitch } as? NSToolbarItemGroup
-    }
-
     /// The changes and links buttons: shows that view, or hides the panel if it shows it.
     @objc private func switchPanel(_ sender: NSToolbarItemGroup) {
         togglePanel(links: sender.selectedIndex == 1)
     }
 
-    /// Selects the shown view's button, or neither with the panel hidden, its divider dragged shut too.
+    /// The shown view's button, or with the panel hidden the one that opens it, which the folded button shows.
+    private var panelSwitchIndex: Int { links.isHidden ? 0 : 1 }
+
+    /// Selects the shown view's button. With the panel hidden, its divider dragged shut too, the two are folded into
+    /// one button with a menu, so the buttons' shape tells whether the panel shows. A group whose representation changes
+    /// in place draws its buttons over each other, so it is put in again.
     private func showPanelSwitch() {
-        panelSwitchItem?.selectedIndex = panel.isCollapsed ? -1 : links.isHidden ? 0 : 1
+        guard let toolbar = window.toolbar,
+              let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.panelSwitch }),
+              let item = toolbar.items[index] as? NSToolbarItemGroup else { return }
+        guard item.controlRepresentation == (panel.isCollapsed ? .collapsed : .expanded) else {
+            toolbar.removeItem(at: index)
+            return toolbar.insertItem(withItemIdentifier: Self.panelSwitch, at: index)
+        }
+        item.selectedIndex = panelSwitchIndex
     }
 
     /// View > Changes Panel and Links Panel have a checkmark while their view shows. Reopen Closed Tab is off with none.
@@ -863,7 +871,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     // MARK: Layout
 
     /// Brings the tab list, the panes and the window's title up to date.
-    private func refresh() {
+    func refresh() {
         let tab = tabs[selected]
         let titles = tabs.map(name(of:))
         window.title = titles[selected]
@@ -875,6 +883,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         host.needsLayout = true
         let panes = tab.panes
         for pane in panes { pane.alphaValue = panes.count == 1 || pane === tab.focus ? 1 : Chrome.inactivePaneAlpha }
+        // One mascot in the window, whatever its tabs and splits (#144): in each tab's last pane, at the window's
+        // bottom-right corner, where a single pane has it. The hidden tabs keep theirs, so a switch does not greet.
+        for other in tabs {
+            let tabPanes = other.panes
+            for pane in tabPanes { pane.setMascot(pane.session.config?.mascot == true && pane === tabPanes.last) }
+        }
         showSize()
     }
 

@@ -34,17 +34,16 @@ final class Renderer {
     /// How much of the default background color covers what is behind the view (0 to 1).
     let backgroundOpacity: Double
     /// Whether the axolotl is drawn behind the text. Turning it on plays its greeting.
-    var mascot: Bool {
+    var mascot = false {
         didSet { upaa_renderer_set_mascot(handle, mascot) }
     }
 
-    /// mascot draws the axolotl behind the text. nil if there is no memory for it.
-    init?(cache: RenderCache, mascot: Bool = false, backgroundOpacity: Double = 1) {
-        guard let handle = upaa_renderer_new(cache.handle, mascot) else { return nil }
+    /// nil if there is no memory for it.
+    init?(cache: RenderCache, backgroundOpacity: Double = 1) {
+        guard let handle = upaa_renderer_new(cache.handle) else { return nil }
         self.handle = handle
         self.cache = cache
         self.backgroundOpacity = backgroundOpacity
-        self.mascot = mascot
         let points = Renderer.paddingPoints
         padding = (
             Int((points.top * cache.scale).rounded()), Int((points.bottom * cache.scale).rounded()),
