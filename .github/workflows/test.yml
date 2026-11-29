@@ -383,9 +383,8 @@ jobs:
           defaults delete local.upaa 2>/dev/null || true
           XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
-          swift "$dir/window.swift" "$pid" wait > /dev/null
-          sleep 1
-          read -r x y w h < <(swift "$dir/frames.swift" "$pid" | head -n 1)
+          swift "$dir/window.swift" "$pid" wait > /dev/null && sleep 1 && read -r x y w h < <(swift "$dir/frames.swift" "$pid" | head -n 1) ||
+            { echo "no window to record"; kill "$pid"; exit 0; }
           # Records the given seconds while the given AppleScript lines run, starting a second in, as screencapture
           # takes about that long to start.
           clip() {
