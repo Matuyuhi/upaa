@@ -415,7 +415,9 @@ jobs:
           else
             echo "could not click Restore All"
           fi
-          # The Colors page, the third row of the sidebar, with the background's two sliders.
+          # The Colors page, the third row of the sidebar, with the background's two sliders: at full opacity, so the
+          # gradient's slider is turned off.
+          echo 'background-opacity = 1' >> "$dir/config/upaa/config"
           osascript -e "tell application \"System Events\" to tell ($process)" -e 'set found to {}' \
             -e 'repeat with candidate in (get entire contents of window "Settings")' \
             -e 'if role of candidate is "AXRow" then set end of found to contents of candidate' \
@@ -693,7 +695,7 @@ jobs:
           settings-ja|Settings in Japanese
           settings-reload|Settings after the file is fixed and font-size = 20 is added
           settings-restore|Restore Defaults… in Settings, asking which settings to restore
-          settings-colors|The Colors page of Settings
+          settings-colors|The Colors page of Settings, at background-opacity = 1
           licenses-menu|The app menu with Licenses
           licenses|Licenses (upaa > Licenses)
           SHOTS

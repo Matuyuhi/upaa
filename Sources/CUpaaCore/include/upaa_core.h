@@ -33,7 +33,8 @@ typedef struct {
     // How much the window's ground (the default background color and the gradient under it) covers what is behind
     // the window (0 to 1).
     double background_opacity;
-    // How much of the gradient shows through the default background color (0 to 1); 0 is the plain color.
+    // How much of the gradient shows through the default background color (0 to 1), while background_opacity is
+    // below 1; 0 is the plain color.
     double background_gradient;
     // Cells.
     uint16_t window_width;

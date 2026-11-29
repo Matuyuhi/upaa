@@ -204,6 +204,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             control.slider.doubleValue = value
             control.label.stringValue = value.formatted(.percent.precision(.fractionLength(0)))
         }
+        // At full opacity the ground is the plain color, so the gradient's slider has nothing to set.
+        for control in [gradient.slider, gradient.label] as [NSControl] { control.isEnabled = config.gradientShown }
 
         widthField.integerValue = config.cols
         widthStepper.integerValue = config.cols
@@ -597,9 +599,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                 Self.row(String(localized: "Colors"), [colorMode]),
                 Self.row(String(localized: "Text"), detail: String(localized: "Used when you choose the colors."), [foregroundWell]),
                 Self.row(String(localized: "Background"), [backgroundWell]),
-                Self.row(String(localized: "Gradient"), detail: String(localized: "At the left end, the background is one plain color."),
+                Self.row(String(localized: "Gradient"), detail: String(localized: "Shows while the background is see-through. At the left end, one plain color."),
                          [gradient.slider, gradient.label]),
-                Self.row(String(localized: "Background Opacity"), detail: String(localized: "Lower lets the desktop show through. Text stays as it is."),
+                Self.row(String(localized: "Background Opacity"), detail: String(localized: "Lower lets the desktop show through. At the right end, no gradient. Text stays as it is."),
                          [opacity.slider, opacity.label]),
             ]),
             Self.group(String(localized: "Palette"), [swatchRow],

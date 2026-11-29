@@ -16,10 +16,12 @@ font_family_named: bool = false,
 /// Points.
 font_size: f64 = 13,
 /// How much the window's ground (the default background color and the gradient under it) covers what is behind the
-/// window (0 to 1), as Ghostty's key does. Cells with a color of their own and the text stay opaque.
-background_opacity: f64 = 1,
-/// How much of the gradient under the default background color shows through it (0 to 1); 0 is the plain color.
-/// Above 0 by default, for the glass look of design A3.
+/// window (0 to 1), as Ghostty's key does. Cells with a color of their own and the text stay opaque. At 1 the ground
+/// is the plain color, without the gradient. Just below 1 by default, so that the gradient shows (the glass look of
+/// design A3) while the desktop hardly does.
+background_opacity: f64 = 0.95,
+/// How much of the gradient under the default background color shows through it (0 to 1), while background_opacity
+/// is below 1; 0 is the plain color.
 background_gradient: f64 = 0.2,
 /// Cells.
 window_width: u16 = 80,
@@ -294,7 +296,7 @@ test "defaults" {
     const v = config.values();
     try std.testing.expectEqualStrings("Menlo", std.mem.span(v.font_family));
     try std.testing.expectEqual(@as(f64, 13), v.font_size);
-    try std.testing.expectEqual(@as(f64, 1), v.background_opacity);
+    try std.testing.expectEqual(@as(f64, 0.95), v.background_opacity);
     try std.testing.expectEqual(@as(f64, 0.2), v.background_gradient);
     try std.testing.expectEqual(@as(u16, 80), v.window_width);
     try std.testing.expectEqual(@as(u16, 24), v.window_height);

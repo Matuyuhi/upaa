@@ -15,6 +15,8 @@ final class Config {
     let backgroundOpacity: Double
     /// How much of the gradient shows through the default background color (0 to 1); 0 is the plain color.
     let backgroundGradient: Double
+    /// The gradient shows only while what is behind the window does: a fully opaque ground is the plain color.
+    var gradientShown: Bool { backgroundOpacity < 1 }
     /// Cells.
     let cols: Int
     let rows: Int

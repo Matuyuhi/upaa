@@ -267,7 +267,8 @@ final class Clickable: NSView {
 
 /// The window's ground (design A3, after Arc): a base color with three soft spots of color, for light and dark mode,
 /// under a card of the terminal's default background color. The config's background-gradient is how much of the
-/// spots shows through the card, and background-opacity how much of what is behind the window the whole ground covers.
+/// spots shows through the card, and background-opacity how much of what is behind the window the whole ground covers;
+/// a fully opaque ground has no spots.
 /// The ground is faded as one layer under the view's subviews, so the text over it keeps its own opacity.
 final class Backdrop: NSView {
     /// Where each spot is (from the top left, as fractions of the window), how far it reaches, and its colors.
@@ -321,7 +322,7 @@ final class Backdrop: NSView {
         CATransaction.setAnimationDuration(Chrome.animation)
         ground.opacity = Float(config.backgroundOpacity)
         ground.backgroundColor = NSColor(rgb: dark ? Self.base.dark : Self.base.light).cgColor
-        card.backgroundColor = NSColor(rgb: config.background(dark: dark), alpha: 1 - config.backgroundGradient).cgColor
+        card.backgroundColor = NSColor(rgb: config.background(dark: dark), alpha: config.gradientShown ? 1 - config.backgroundGradient : 1).cgColor
         for (layer, spot) in zip(layers, Self.spots) {
             let color = NSColor(rgb: dark ? spot.dark : spot.light)
             layer.colors = [color.cgColor, color.withAlphaComponent(0).cgColor]
