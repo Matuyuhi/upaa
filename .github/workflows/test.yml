@@ -368,7 +368,7 @@ jobs:
           process="first process whose unix id is $pid"
           # The button is deep in the window's views, so it is looked for among all of them.
           osascript -e "tell application \"System Events\" to tell ($process)" \
-            -e 'repeat with candidate in (entire contents of window "Settings")' \
+            -e 'repeat with candidate in (get entire contents of window "Settings")' \
             -e 'if role of candidate is "AXButton" and name of candidate is "Restore Defaults…" then return click candidate' \
             -e 'end repeat' -e 'error "no button"' -e 'end tell' || echo "could not click Restore Defaults…"
           sleep 2
