@@ -634,31 +634,31 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
     // MARK: The file
 
-    /// Restore Defaults…: asks whether to restore the page shown or every page, then keeps a copy of the config file
-    /// and takes the lines of those pages' settings out of it, so that each is the default again. Its other lines, such
-    /// as comments and keys no page sets, stay.
+    /// Restore Defaults…: asks whether to restore the page shown or every page, then takes the lines of those pages'
+    /// settings out of the config file, after keeping a copy of it (Config.restore), so that each is the default again.
+    /// The file's change reaches the windows and comes back here, as when it is changed by hand.
     @objc private func restoreDefaults(_ sender: Any?) {
         guard let window else { return }
-        let backup = (Config.backupURL.path as NSString).abbreviatingWithTildeInPath
+        let folder = (Config.fileURL.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
         let alert = NSAlert()
         alert.messageText = String(localized: "Restore the \(page.name) settings to their defaults?")
         alert.informativeText = String(localized: """
-            Restore All does this for every page. Their lines are taken out of the config file, and the file as it was \
-            is kept as \(backup).
+            Restore All does this for every page. Their lines are taken out of the config file, and a copy of the file \
+            as it was is kept in \(folder).
             """)
         alert.addButton(withTitle: String(localized: "Restore This Page"))
         alert.addButton(withTitle: String(localized: "Restore All"))
+        // NSAlert gives Escape only to a button titled Cancel in English.
         alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = Self.escape
         let page = page
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard let self, response != .alertThirdButtonReturn else { return }
-            do {
-                try Config.backUp()
-            } catch {
-                return NSAlert(error: error).beginSheetModal(for: window)
-            }
+        alert.beginSheetModal(for: window) { response in
+            guard response != .alertThirdButtonReturn else { return }
             let pages = response == .alertSecondButtonReturn ? Page.allCases : [page]
-            for key in pages.flatMap(\.keys) { self.save(key, [], nil) }
+            do {
+                try Config.restore(Set(pages.flatMap(\.keys)))
+            } catch {
+                NSAlert(error: error).beginSheetModal(for: window)
+            }
         }
     }
 

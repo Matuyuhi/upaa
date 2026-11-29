@@ -95,7 +95,7 @@
 "Open Config File" = "設定ファイルを開く";
 "Restore Defaults…" = "初期値に戻す…";
 "Restore the %@ settings to their defaults?" = "「%@」の設定を初期値に戻しますか？";
-"Restore All does this for every page. Their lines are taken out of the config file, and the file as it was is kept as %@." = "「すべて戻す」はすべてのページを戻します。設定の行は設定ファイルから消え、元のファイルは %@ に残ります。";
+"Restore All does this for every page. Their lines are taken out of the config file, and a copy of the file as it was is kept in %@." = "「すべて戻す」はすべてのページを戻します。設定の行は設定ファイルから消え、元のファイルの写しが %@ に残ります。";
 "Restore This Page" = "このページを戻す";
 "Restore All" = "すべて戻す";
 "Mascot" = "マスコット";

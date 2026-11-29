@@ -366,8 +366,11 @@ jobs:
           }
           SWIFT
           process="first process whose unix id is $pid"
-          osascript -e "tell application \"System Events\" to tell ($process) to click button \"Restore Defaults…\" of window \"Settings\"" ||
-            echo "could not click Restore Defaults…"
+          # The button is deep in the window's views, so it is looked for among all of them.
+          osascript -e "tell application \"System Events\" to tell ($process)" \
+            -e 'repeat with candidate in (entire contents of window "Settings")' \
+            -e 'if role of candidate is "AXButton" and name of candidate is "Restore Defaults…" then return click candidate' \
+            -e 'end repeat' -e 'error "no button"' -e 'end tell' || echo "could not click Restore Defaults…"
           sleep 2
           frame=
           [ -z "$id" ] || frame="$(swift "$dir/frame.swift" "$id")"
@@ -377,7 +380,7 @@ jobs:
             sleep 2
             cat "$dir/config/upaa/config"
             if grep -q '^font-size' "$dir/config/upaa/config"; then echo "Restore All left font-size in the file"; failed=1; fi
-            if ! grep -q '^font-size = 20' "$dir/config/upaa/config.bak"; then echo "Restore All kept no copy of the file"; failed=1; fi
+            if ! grep -q '^font-size = 20' "$dir"/config/upaa/config.*.bak; then echo "Restore All kept no copy of the file"; failed=1; fi
           else
             echo "could not click Restore All"
           fi
