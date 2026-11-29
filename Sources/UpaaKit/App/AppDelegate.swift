@@ -68,7 +68,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !running.isEmpty, !(restartingWith.map { Set(running).isSubset(of: $0) } ?? false) else { return .terminateNow }
         let alert = TabbedWindow.alert(String(localized: "Quit upaa?"), button: String(localized: "Quit"), running: running)
         guard alert.runModal() == .alertFirstButtonReturn else {
-            // A restart kept back here is not one any more: a later quit does not open upaa again.
+            // A restart kept back here is not one any more: a later quit does not open upaa again. The new version is
+            // installed already and opens at the next launch, so the notice goes.
+            if restartingWith != nil { update = nil }
             restartingWith = nil
             return .terminateCancel
         }
