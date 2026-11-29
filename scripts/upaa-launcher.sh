@@ -7,6 +7,8 @@
 set -eu
 
 SELF="$(realpath "$0")"
+# A download that stalls this many seconds fails (the same in install.sh).
+STALL=30
 APP="${SELF%/Contents/Resources/bin/upaa}"
 
 case "${1:-}" in
@@ -16,7 +18,8 @@ case "${1:-}" in
   update)
     tag="${2:-}"
     # Fetched first, so that a failed download fails the command instead of running an empty script.
-    installer="$(curl -fsSL --proto '=https' "https://raw.githubusercontent.com/Matuyuhi/upaa/${tag:-main}/install.sh")"
+    installer="$(curl -fsSL --proto '=https' --connect-timeout "$STALL" --speed-limit 1 --speed-time "$STALL" \
+      "https://raw.githubusercontent.com/Matuyuhi/upaa/${tag:-main}/install.sh")"
     if [ -n "$tag" ]; then
       UPAA_VERSION="$tag"
       UPAA_APP_DIR="$(dirname "$APP")"

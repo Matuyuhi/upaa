@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Update and Restart is installing the release; another press waits for it.
     private(set) var installingUpdate = false
     /// The update is installed and upaa is quitting to open again: the programs that the restart was asked about.
-    /// Quitting asks again only about others started since.
+    /// Quitting asks again only about others started since, and opens upaa again once it has quit.
     private var restartingWith: Set<String>?
     private var fontSize: Double { min(Config.fontSizes.upperBound, max(Config.fontSizes.lowerBound, config.fontSize + zoom)) }
 
@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         if let window = NSApp.orderedWindows.first(where: { $0.delegate is TabbedWindow }) { TabbedWindow.saveFrame(of: window) }
+        if restartingWith != nil { UpdateCheck.relaunch() }
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
@@ -66,7 +67,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let running = windows.flatMap(\.running)
         guard !running.isEmpty, !(restartingWith.map { Set(running).isSubset(of: $0) } ?? false) else { return .terminateNow }
         let alert = TabbedWindow.alert(String(localized: "Quit upaa?"), button: String(localized: "Quit"), running: running)
-        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+        guard alert.runModal() == .alertFirstButtonReturn else {
+            // A restart kept back here is not one any more: a later quit does not open upaa again.
+            restartingWith = nil
+            return .terminateCancel
+        }
+        return .terminateNow
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -108,7 +114,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.installingUpdate = false
             guard let failure else {
                 self?.restartingWith = Set(running)
-                UpdateCheck.relaunch()
                 return NSApp.terminate(nil)
             }
             button?.isEnabled = true
