@@ -64,7 +64,8 @@ jobs:
   # Release only when the milestone named after the version has nothing open and ships something.
   # Started by an event, a release that is not due ends here without failing; run by hand, it fails.
   milestone:
-    if: github.ref == 'refs/heads/main'
+    # A workflow_run counts only after a push: the test of a fork's pull request from a branch named main starts one too.
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     outputs:
       ready: ${{ steps.check.outputs.ready }}
