@@ -52,6 +52,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private var pages: [Page: NSView] = [:]
     /// The top of each page: what could not be used of its settings. Hidden when there is none.
     private var banners: [Page: (row: NSView, text: NSTextField)] = [:]
+    /// The colors shown are the ones for light or dark mode, whichever the window is in, so a switch shows them again.
+    private var appearance: NSKeyValueObservation?
 
     private let mascotSwitch = NSSwitch()
     private let updateSwitch = NSSwitch()
@@ -144,6 +146,10 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         // Opens on the page of the first setting that could not be used, as the footer's warning opens Settings.
         select(problems.first.map { Page.of($0.key) } ?? .general)
         window.center()
+        appearance = window.observe(\.effectiveAppearance) { [weak self] _, _ in
+            guard let self else { return }
+            self.show(config: self.config, problems: self.problems)
+        }
     }
 
     @available(*, unavailable)
@@ -348,11 +354,18 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         nameStack.alignment = .leading
         nameStack.spacing = 0
         nameStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let row = NSStackView(views: [nameStack] + controls)
+        let row = NSStackView(views: [nameStack, spacer()] + controls)
         row.spacing = spacing
         row.edgeInsets = rowPadding
         row.heightAnchor.constraint(greaterThanOrEqualToConstant: rowMinHeight).isActive = true
         return row
+    }
+
+    /// Space that takes what a row leaves over, so that what follows it sits at the row's end.
+    private static func spacer() -> NSView {
+        let view = NSView()
+        view.setContentHuggingPriority(.init(1), for: .horizontal)
+        return view
     }
 
     // MARK: General
@@ -420,7 +433,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             Self.group(nil, [
                 Self.row(String(localized: "Font"), detail: String(localized: "A monospaced font on this Mac."), [fontButton]),
                 Self.row(String(localized: "Size"), detail: String(localized: "Cmd-+ and Cmd-− change it too; Cmd-0 comes back to this size."),
-                         [sizeField, sizeStepper, NSTextField(labelWithString: "pt")]),
+                         [sizeField, sizeStepper, NSTextField(labelWithString: String(localized: "pt"))]),
             ]),
             Self.group(String(localized: "Fallbacks"), [fallbacks, Self.row("", [add])],
                        note: String(localized: """
@@ -455,7 +468,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         let remove = NSButton(image: NSImage(systemSymbolName: "minus.circle", accessibilityDescription: String(localized: "Remove"))!,
                               target: self, action: #selector(removeFallback(_:)))
         remove.isBordered = false
-        let row = NSStackView(views: [grip, NSView(), button, remove])
+        let row = NSStackView(views: [grip, Self.spacer(), button, remove])
         row.spacing = Self.spacing
         row.edgeInsets = Self.rowPadding
         row.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.rowMinHeight).isActive = true
@@ -668,8 +681,10 @@ private final class Grip: NSImageView {
 
     override var mouseDownCanMoveWindow: Bool { false }
 
-    /// Keeps the click here, so that the drag that follows comes here too.
-    override func mouseDown(with event: NSEvent) {}
+    /// Keeps the click here, so that the drag that follows comes here too, and closes the hand while it is held.
+    override func mouseDown(with event: NSEvent) {
+        NSCursor.closedHand.push()
+    }
 
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .openHand)
@@ -684,9 +699,16 @@ private final class Grip: NSImageView {
         list.removeArrangedSubview(row)
         list.insertArrangedSubview(row, at: target)
         moved = true
+        // The rows slide to their new places.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Chrome.animation
+            context.allowsImplicitAnimation = true
+            list.layoutSubtreeIfNeeded()
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
+        NSCursor.pop()
         if moved { onDrop?() }
         moved = false
     }

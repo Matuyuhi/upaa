@@ -101,6 +101,7 @@
 "When there is one, upaa tells you; it does not update by itself." = "見つけたら知らせるだけで、自分では更新しません。";
 "A monospaced font on this Mac." = "Mac に入っている等幅フォントから選びます。";
 "Size" = "サイズ";
+"pt" = "pt";
 "Cmd-+ and Cmd-− change it too; Cmd-0 comes back to this size." = "⌘+ と ⌘− でも変わります。⌘0 でここの大きさに戻ります。";
 "Fallbacks" = "フォールバック";
 "Add" = "追加";

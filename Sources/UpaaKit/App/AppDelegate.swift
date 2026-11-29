@@ -50,14 +50,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         watchConfig()
         remote.windows = { [weak self] in self?.windows ?? [] }
         remote.enabled = config.remoteControl
-        if config.autoUpdate { checkForUpdate() }
+        if config.autoUpdate { checkForUpdate(opening: true) }
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// The notice opens by itself once, in the window in front; after that, from the toolbar's button.
-    private func checkForUpdate() {
+    /// With opening (the check at launch), the notice opens by itself once, in the window in front; otherwise, and
+    /// after that, from the toolbar's button.
+    private func checkForUpdate(opening: Bool) {
         UpdateCheck.run { [weak self] in
             self?.update = $0
+            guard opening else { return }
             (NSApp.orderedWindows.first { $0.delegate is TabbedWindow }?.delegate as? TabbedWindow)?.showUpdate(nil)
         }
     }
@@ -194,9 +196,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard new.text != config.text else { return }
         // A size chosen in the settings or written in the file is the size to show, not one to add Cmd-+/- to.
         if new.fontSize != config.fontSize { zoom = 0 }
+        // The check turned on in Settings shows only the toolbar's button; turned off, no window tells of an update.
         let checkNow = new.autoUpdate && !config.autoUpdate
         config = new
-        if checkNow { checkForUpdate() }
+        if checkNow { checkForUpdate(opening: false) }
+        if !config.autoUpdate { update = nil }
         fontFamily = config.fontFamily
         remote.enabled = config.remoteControl
         for terminal in terminals.allObjects {
