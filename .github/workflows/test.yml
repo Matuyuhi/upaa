@@ -60,8 +60,10 @@ jobs:
             .zig-cache
             .build
           # fetch-zig.sh pins the Zig version, so a new Zig starts a cache of its own and never restores another Zig's.
-          key: build-${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('build.zig', 'build.zig.zon', 'Package.swift', 'core/**', 'Sources/**') }}
-          restore-keys: build-${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-
+          # The C headers are in the prefix too: the Swift sources' times below are older than the restored precompiled
+          # CUpaaCore module, so SwiftPM would not rebuild that module from changed headers.
+          key: build-${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('Sources/CUpaaCore/**') }}-${{ hashFiles('build.zig', 'build.zig.zon', 'Package.swift', 'core/**', 'Sources/**') }}
+          restore-keys: build-${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('Sources/CUpaaCore/**') }}-
 
       # SwiftPM rebuilds every file whose modification time changed, and checkout gives each file a new one.
       # Take the time from the file's contents instead, so the restored .build is reused for the files that did not change.
