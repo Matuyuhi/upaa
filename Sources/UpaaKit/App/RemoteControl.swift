@@ -18,6 +18,33 @@ final class RemoteControl {
     private var listener: DispatchSourceRead?
     private var connections: [ObjectIdentifier: Connection] = [:]
 
+    /// How many commands may wait to be accepted at once.
+    private static let backlog: Int32 = 8
+    /// How long an answer may wait for a command that does not read it.
+    private static let answerTimeout = 10
+    /// How many parents of the socket's other end are looked at for a pane's shell.
+    private static let maxParents = 64
+    /// How much of the text to send the sheet shows.
+    private static let shownScalars = 200
+    /// Control characters are below this, and are shown as ^ and the character this much above them (^J for a newline).
+    private static let firstPrintable: UInt32 = 0x20
+    private static let caretOffset: UInt32 = 0x40
+    /// DEL, shown as ^?.
+    private static let delete: UInt32 = 0x7f
+    /// The exit code for a command that is not understood.
+    fileprivate static let usageCode: UInt8 = 2
+    /// How much is read from the socket at once.
+    fileprivate static let chunkSize = 64 * 1024
+    /// A length in the request and the answer: 4 bytes, little-endian.
+    fileprivate static let lengthSize = MemoryLayout<UInt32>.size
+    /// The answer starts with the exit code (1 byte) and the text's length.
+    private static let answerHeader = 1 + lengthSize
+
+    /// The length at the start of bytes, which hold at least lengthSize.
+    fileprivate static func length(_ bytes: ArraySlice<UInt8>) -> Int {
+        bytes.prefix(lengthSize).enumerated().reduce(0) { $0 | Int($1.element) << (UInt8.bitWidth * $1.offset) }
+    }
+
     /// The socket is open while this is true.
     var enabled = false {
         didSet {
@@ -41,7 +68,7 @@ final class RemoteControl {
         let mask = umask(0o077)
         let bound = Self.withAddress(Self.path, { bind(fd, $0, $1) })
         umask(mask)
-        guard bound == 0, listen(fd, 8) == 0 else {
+        guard bound == 0, listen(fd, Self.backlog) == 0 else {
             NSLog("upaa: cannot open %@: %s", Self.path, strerror(errno))
             Darwin.close(fd)
             return
@@ -67,7 +94,7 @@ final class RemoteControl {
         var one: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
         // A command that is stopped and never goes on gives up its answer after this, instead of holding a thread.
-        var limit = timeval(tv_sec: 10, tv_usec: 0)
+        var limit = timeval(tv_sec: Self.answerTimeout, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
         var panes: [Int32: TerminalView] = [:]
         for window in windows() {
@@ -88,13 +115,13 @@ final class RemoteControl {
         var pid: pid_t = 0
         var size = socklen_t(MemoryLayout<pid_t>.size)
         var next: pid_t? = getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0 ? pid : nil
-        for _ in 0..<64 {
+        for _ in 0..<maxParents {
             guard let current = next, current > 1 else { return nil }
             if let pane = panes[current] { return pane }
             var info = kinfo_proc()
             var length = MemoryLayout<kinfo_proc>.stride
             var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, current]
-            guard sysctl(&mib, 4, &info, &length, nil, 0) == 0, length > 0 else { return nil }
+            guard sysctl(&mib, u_int(mib.count), &info, &length, nil, 0) == 0, length > 0 else { return nil }
             next = info.kp_eproc.e_ppid
         }
         return nil
@@ -118,7 +145,7 @@ final class RemoteControl {
         var down = false
         var words: [String] = []
         let usage = {
-            connection.answer(2, Self.usage + String(localized: "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in.") + "\n")
+            connection.answer(Self.usageCode, Self.usage + String(localized: "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in.") + "\n")
         }
         while let word = rest.popFirst() {
             if word == "--pane" {
@@ -220,14 +247,14 @@ final class RemoteControl {
     /// The start of the text to send, for the sheet, with control characters shown as ^J and the like.
     private static func visible(_ text: String) -> String {
         var shown = ""
-        for scalar in text.unicodeScalars.prefix(200) {
+        for scalar in text.unicodeScalars.prefix(shownScalars) {
             switch scalar.value {
-            case 0..<0x20: shown += "^" + String(Character(UnicodeScalar(UInt8(scalar.value + 0x40))))
-            case 0x7f: shown += "^?"
+            case ..<firstPrintable: shown += "^" + String(Character(UnicodeScalar(UInt8(scalar.value + caretOffset))))
+            case delete: shown += "^?"
             default: shown.unicodeScalars.append(scalar)
             }
         }
-        return text.unicodeScalars.count > 200 ? shown + "…" : shown
+        return text.unicodeScalars.count > shownScalars ? shown + "…" : shown
     }
 
     // MARK: The command's side
@@ -250,26 +277,26 @@ final class RemoteControl {
             guard errno == ENOENT || errno == ECONNREFUSED else { return fail(String(cString: strerror(errno))) }
             return fail(String(localized: "Remote control is off. Add “remote-control = true” to \(Config.fileURL.path)."))
         }
-        // The request: its length (4 bytes, little-endian), then each argument followed by a NUL.
+        // The request: its length (lengthSize), then each argument followed by a NUL.
         let payload: [UInt8] = arguments.flatMap { Array($0.utf8) + [0] }
         let length: [UInt8] = withUnsafeBytes(of: UInt32(payload.count).littleEndian) { Array($0) }
         guard writeAll(fd, length + payload) else {
             return fail(String(cString: strerror(errno)))
         }
-        // The answer, until the app closes the socket: the exit code (1 byte), the text's length (4 bytes,
-        // little-endian), then the text to print. Less than that means the app gave up on it, so nothing is printed.
+        // The answer, until the app closes the socket: the exit code (1 byte), the text's length (lengthSize), then
+        // the text to print. Less than that means the app gave up on it, so nothing is printed.
         var answer: [UInt8] = []
-        var chunk = [UInt8](repeating: 0, count: 64 * 1024)
+        var chunk = [UInt8](repeating: 0, count: chunkSize)
         while true {
             let n = read(fd, &chunk, chunk.count)
             if n < 0, errno == EINTR { continue }
             guard n > 0 else { break }
             answer += chunk[..<n]
         }
-        guard answer.count >= 5 else { return fail(String(localized: "upaa did not answer.")) }
-        let count = answer[1..<5].enumerated().reduce(0) { $0 | Int($1.element) << (8 * $1.offset) }
-        guard answer.count == 5 + count else { return fail(String(localized: "The answer from upaa was cut off.")) }
-        (answer[0] == 0 ? FileHandle.standardOutput : FileHandle.standardError).write(Data(answer[5...]))
+        guard answer.count >= answerHeader else { return fail(String(localized: "upaa did not answer.")) }
+        let count = Self.length(answer[1...])
+        guard answer.count == answerHeader + count else { return fail(String(localized: "The answer from upaa was cut off.")) }
+        (answer[0] == 0 ? FileHandle.standardOutput : FileHandle.standardError).write(Data(answer[answerHeader...]))
         return Int32(answer[0])
     }
 
@@ -305,6 +332,8 @@ private final class Connection {
     private var bytes: [UInt8] = []
     private var asked = false
     private let onEnd: (Connection) -> Void
+    /// The longest request taken, so that a stray client cannot fill the app's memory.
+    private static let maxRequest = 1 << 20
     /// Takes down the sheet asking about this request.
     var withdraw: (() -> Void)?
     private(set) var isOpen = true
@@ -315,17 +344,18 @@ private final class Connection {
         source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
         source.setEventHandler { [weak self] in
             guard let self else { return }
-            var chunk = [UInt8](repeating: 0, count: 64 * 1024)
+            var chunk = [UInt8](repeating: 0, count: RemoteControl.chunkSize)
             let n = read(fd, &chunk, chunk.count)
             guard n > 0 else { return self.end() }
             guard !self.asked else { return }
             self.bytes += chunk[..<n]
-            guard self.bytes.count >= 4 else { return }
-            let length = self.bytes[..<4].enumerated().reduce(0) { $0 | Int($1.element) << (8 * $1.offset) }
-            guard length <= 1 << 20 else { return self.answer(2, "upaa: request too long\n") }
-            guard self.bytes.count >= 4 + length else { return }
+            let start = RemoteControl.lengthSize
+            guard self.bytes.count >= start else { return }
+            let length = RemoteControl.length(self.bytes[...])
+            guard length <= Connection.maxRequest else { return self.answer(RemoteControl.usageCode, "upaa: request too long\n") }
+            guard self.bytes.count >= start + length else { return }
             self.asked = true
-            let arguments = self.bytes[4..<(4 + length)].split(separator: 0, omittingEmptySubsequences: false)
+            let arguments = self.bytes[start..<(start + length)].split(separator: 0, omittingEmptySubsequences: false)
                 .dropLast().map { String(decoding: $0, as: UTF8.self) }
             onRequest(self, Array(arguments))
         }
