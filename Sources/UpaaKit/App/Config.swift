@@ -65,8 +65,6 @@ final class Config {
     /// The cells window-width and window-height take; window_widths and window_heights in core/src/Config.zig are the same.
     static let windowWidths = 10...1000
     static let windowHeights = 4...1000
-    /// The days closed-tab-retention takes; closed_tab_days in core/src/Config.zig is the same.
-    static let closedTabDays = 1...365
 
     var fontFamilies: [String] { fontFamily.components(separatedBy: "\n") }
 

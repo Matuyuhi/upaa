@@ -218,7 +218,7 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
             return;
         }
         if (!std.mem.endsWith(u8, value, "d")) return error.InvalidValue;
-        config.closed_tab_days = try whole(value[0 .. value.len - 1], closed_tab_days);
+        config.closed_tab_days = try whole(value[0 .. value.len - 1], retention_days);
     } else if (std.mem.eql(u8, key, "foreground")) {
         config.foreground = try color(value);
     } else if (std.mem.eql(u8, key, "background")) {
@@ -236,8 +236,8 @@ const font_sizes = .{ .min = 4, .max = 200 };
 /// The cells a window-width or window-height line takes. Config.swift's windowWidths and windowHeights are the same.
 const window_widths = .{ .min = 10, .max = 1000 };
 const window_heights = .{ .min = 4, .max = 1000 };
-/// The days a closed-tab-retention line takes. Config.swift's closedTabDays is the same.
-const closed_tab_days = .{ .min = 1, .max = 365 };
+/// The days a closed-tab-retention line takes.
+const retention_days = .{ .min = 1, .max = 365 };
 
 /// A whole number in range, such as a window's cells.
 fn whole(value: []const u8, range: anytype) error{InvalidValue}!u16 {
