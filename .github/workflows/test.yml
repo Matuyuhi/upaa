@@ -383,7 +383,11 @@ jobs:
       # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
       # window's place on the screen with screencapture -v, so anything over the window would show too.
       # screenshots-comment turns them into GIFs on the pull request. A clip that could not be made does not fail here.
+      # The clips take about 70 seconds. A recording once hung until the job's limit, so the step has a limit of its own
+      # and a hang only loses the clips, not the test result.
       - name: Motion clips
+        timeout-minutes: 5
+        continue-on-error: true
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
