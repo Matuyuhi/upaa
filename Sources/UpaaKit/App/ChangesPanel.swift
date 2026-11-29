@@ -6,9 +6,6 @@ import AppKit
 final class ChangesPanel: NSView {
     private struct File: Equatable {
         var path: String
-        /// nil for a new file, or a binary one.
-        var added: Int?
-        var removed: Int?
         var isNew: Bool
     }
 
@@ -33,10 +30,13 @@ final class ChangesPanel: NSView {
 
     /// Shows at most this many lines of a diff, so a huge file does not stall the window.
     private static let maxDiffLines = 400
-    /// Sizes from the design (A3, 5): the space above and below the button, a file's row, and the diff's box, font and lines.
+    /// Sizes from the design (A3, 5): the space above and below the button, and the diff's box, font and lines.
     private static let buttonSpace = (above: CGFloat(8), below: CGFloat(10))
-    private static let filePadding = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
-    private static let fileSpacing: CGFloat = 6
+    /// The heading's close button's symbol, as in the tab list.
+    private static let closeSymbolSize: CGFloat = 10
+    /// A file's chip (M5): its padding and corner, which make it a pill, and where the chips sit under the heading.
+    private static let chip = (padding: NSEdgeInsets(top: 3, left: 10, bottom: 3, right: 10), radius: CGFloat(10),
+                               inset: CGFloat(2), above: CGFloat(8))
     private static let diffBox = (padding: CGFloat(6), radius: CGFloat(10), opacity: 0.8, above: CGFloat(8))
     private static let diffFontSize: CGFloat = 11.5
     private static let diffLineHeight: CGFloat = 17
@@ -112,32 +112,31 @@ final class ChangesPanel: NSView {
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         openButton.isHidden = state?.selected == nil
         guard let state else {
-            add(Chrome.label(String(localized: "Not a git repository"), size: Chrome.smallText, color: .secondaryLabelColor),
-                inset: Chrome.noteInset)
+            add(Self.heading(Chrome.label(String(localized: "Not a git repository"), size: Chrome.smallText,
+                                          color: .secondaryLabelColor)), inset: Chrome.noteInset)
             return
         }
         // The count stands in for a badge on the toolbar button, which a button in a group cannot show. With no changes,
         // the note under the heading says so instead.
-        let heading = state.files.isEmpty ? String(localized: "Changes") : String(localized: "Changes \(state.files.count)")
-        add(Chrome.label(([heading] + [state.branch].compactMap { $0 }).joined(separator: " · "),
-                         size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), inset: Chrome.noteInset)
+        let count = state.files.isEmpty ? String(localized: "Changes") : String(localized: "Changes \(state.files.count)")
+        let title = ([count] + [state.branch].compactMap { $0 }).joined(separator: " · ")
+        add(Self.heading(Chrome.label(title, size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor)),
+            inset: Chrome.noteInset)
         if state.files.isEmpty {
             add(Chrome.label(String(localized: "No changes"), size: Chrome.text, color: .secondaryLabelColor),
                 inset: Chrome.noteInset, top: Self.noteGap)
-        }
-        for file in state.files {
-            let selected = file.path == state.selected
-            var views: [NSView] = [Chrome.label(file.path, size: Chrome.text, weight: selected ? .medium : .regular, mono: true)]
-            views.append(NSView())
-            if file.isNew {
-                views.append(Chrome.label(String(localized: "New"), size: Chrome.smallText, color: Chrome.added))
+        } else {
+            // The files, as chips that wrap to the next row (M5).
+            let chips = Flow()
+            for file in state.files {
+                let selected = file.path == state.selected
+                let label = Chrome.label(file.path, size: Chrome.smallText, weight: selected ? .medium : .regular, mono: true,
+                                         color: selected ? .labelColor : .secondaryLabelColor)
+                let chip = Clickable(cornerRadius: Self.chip.radius, selected: selected, [label], padding: Self.chip.padding)
+                chip.onClick = { [weak self] in self?.select(file.path) }
+                chips.addSubview(chip)
             }
-            if let added = file.added { views.append(Chrome.label("+\(added)", size: Chrome.smallText, mono: true, color: Chrome.added)) }
-            if let removed = file.removed { views.append(Chrome.label("−\(removed)", size: Chrome.smallText, mono: true, color: Chrome.removed)) }
-            let row = Clickable(cornerRadius: Chrome.rowRadius, selected: selected, views, spacing: Self.fileSpacing,
-                                padding: Self.filePadding)
-            row.onClick = { [weak self] in self?.select(file.path) }
-            add(row)
+            add(chips, inset: Self.chip.inset, top: Self.chip.above)
         }
         guard !state.diff.isEmpty else { return }
         let diff = NSStackView()
@@ -152,6 +151,18 @@ final class ChangesPanel: NSView {
         box.addSubview(diff)
         diff.pin(to: box)
         add(box, top: Self.diffBox.above)
+    }
+
+    /// The panel's first line: the label, and a button at the end that closes the panel as Cmd-J does.
+    private static func heading(_ label: NSView) -> NSView {
+        let close = NSButton()
+        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Close Changes Panel"))?
+            .withSymbolConfiguration(.init(pointSize: closeSymbolSize, weight: .semibold))
+        close.action = #selector(TabbedWindow.toggleSidePanel(_:))
+        close.isBordered = false
+        close.contentTintColor = .secondaryLabelColor
+        close.toolTip = String(localized: "Close Changes Panel")
+        return NSStackView(views: [label, NSView(), close])
     }
 
     private func add(_ view: NSView, inset: CGFloat = 0, top: CGFloat = 0) {
@@ -218,10 +229,8 @@ final class ChangesPanel: NSView {
         else { return nil }
         let branch = Self.branch(in: root)
         // A repository with no commit yet has no HEAD, so only its new files show.
-        var files = (git(["diff", "HEAD", "--numstat"], in: root) ?? "").split(separator: "\n").compactMap { line -> File? in
-            let parts = line.split(separator: "\t", maxSplits: 2)
-            guard parts.count == 3 else { return nil }
-            return File(path: String(parts[2]), added: Int(parts[0]), removed: Int(parts[1]), isNew: false)
+        var files = (git(["diff", "HEAD", "--name-only"], in: root) ?? "").split(separator: "\n").map {
+            File(path: String($0), isNew: false)
         }
         files += (git(["ls-files", "--others", "--exclude-standard"], in: root) ?? "").split(separator: "\n").map {
             File(path: String($0), isNew: true)
@@ -257,6 +266,45 @@ final class ChangesPanel: NSView {
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return process.terminationStatus <= 1 ? String(decoding: data, as: UTF8.self) : nil
+    }
+}
+
+/// Lays its subviews out left to right in rows, wrapping at its own width, and is as high as its rows.
+private final class Flow: NSView {
+    private let spacing: CGFloat = 4
+
+    override var isFlipped: Bool { true }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: arrange(apply: false))
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        let widthChanged = size.width != frame.width
+        super.setFrameSize(size)
+        if widthChanged { invalidateIntrinsicContentSize() }
+    }
+
+    override func layout() {
+        super.layout()
+        arrange(apply: true)
+    }
+
+    /// Places the subviews when apply, and returns the height of their rows.
+    @discardableResult private func arrange(apply: Bool) -> CGFloat {
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
+        for view in subviews {
+            let size = view.fittingSize
+            if x > 0, x + size.width > bounds.width {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            if apply { view.frame = NSRect(x: x, y: y, width: min(size.width, bounds.width), height: size.height) }
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return y + rowHeight
     }
 }
 
