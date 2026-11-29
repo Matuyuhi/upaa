@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windows: [TabbedWindow] = []
     /// Every open terminal, for a change of font.
     private let terminals = NSHashTable<TerminalView>.weakObjects()
+    /// The font, glyph atlas and Metal pipelines, one for each screen scale, shared by every pane (#133).
+    private var caches: [Double: RenderCache] = [:]
     private var settings: SettingsWindow?
     private var watchers: [DispatchSourceFileSystemObject] = []
     /// The socket the upaa command reaches the app through from a pane, open while the config turns it on. Made with
@@ -225,9 +227,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Puts the font in every open terminal, and steps every window's size by the new cell.
     private func applyFont() {
-        for terminal in terminals.allObjects where !terminal.setFont(name: fontFamily, size: fontSize) {
+        for cache in caches.values where !cache.setFont(name: fontFamily, size: fontSize) {
             fontMissing = true
         }
+        for terminal in terminals.allObjects { terminal.fontChanged() }
         guard let cell = terminals.anyObject?.renderer.cellSize else { return }
         for window in NSApp.windows where window.delegate is TabbedWindow {
             window.contentResizeIncrements = NSSize(width: Double(cell.width) / scale, height: Double(cell.height) / scale)
@@ -270,19 +273,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A terminal view with its own shell, started in cwd (nil for the home directory).
     private func makeTerminal(cwd: String? = nil) -> TerminalView? {
         let scale = scale
-        func makeRenderer(device: MTLDevice) -> Renderer? {
-            // The window's card behind the terminal has its default background, so the terminal draws none.
-            try? Renderer(device: device, fontName: fontFamily, fontSize: fontSize, scale: scale, mascot: config.mascot,
-                         backgroundOpacity: 0)
+        func makeCache(device: MTLDevice) -> RenderCache? {
+            try? RenderCache(device: device, fontName: fontFamily, fontSize: fontSize, scale: scale)
         }
         guard let device = MTLCreateSystemDefaultDevice(),
-              let renderer = makeRenderer(device: device) ?? {
+              let cache = caches[scale] ?? makeCache(device: device) ?? {
                   fontMissing = true
                   fontFamily = Config().fontFamily
-                  return makeRenderer(device: device)
+                  return makeCache(device: device)
               }(),
+              // The window's card behind the terminal has its default background, so the terminal draws none.
+              let renderer = Renderer(cache: cache, mascot: config.mascot, backgroundOpacity: 0),
               let session = TerminalSession(cols: UInt16(config.cols), rows: UInt16(config.rows), cwd: cwd, config: config)
         else { return nil }
+        caches[scale] = cache
         let view = TerminalView(session: session, renderer: renderer)
         terminals.add(view)
         return view

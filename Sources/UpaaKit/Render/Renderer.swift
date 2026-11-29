@@ -3,18 +3,13 @@ import Metal
 
 /// Draws one terminal frame with Metal. Zig writes the cell data directly into the Metal buffer.
 final class Renderer {
-    enum SetupError: Error {
-        case font
-        case metal(String)
-    }
-
     static let pixelFormat = MTLPixelFormat.bgra8Unorm
 
-    let device: MTLDevice
+    /// The font, atlas and pipelines this pane shares with the others.
+    let cache: RenderCache
+    var device: MTLDevice { cache.device }
     /// Size of one cell (pixels).
-    private(set) var cellSize: (width: Int, height: Int)
-    private var underline: SIMD2<Float>
-    private let scale: Double
+    var cellSize: (width: Int, height: Int) { cache.cellSize }
     /// Margin around the grid (pixels). x is left and right, y is top and bottom.
     private(set) var padding: (top: Int, bottom: Int, horizontal: Int)
     private let topPadding: Int
@@ -31,10 +26,6 @@ final class Renderer {
     private static let cellCorners = 4
 
     private let handle: OpaquePointer
-    private let backgroundPipeline: MTLRenderPipelineState
-    private let glyphPipeline: MTLRenderPipelineState
-    private let atlasTexture: MTLTexture
-    private var atlasGeneration: UInt64 = 0
     private var cellBuffer: MTLBuffer?
     /// Seconds after the last draw until it should be drawn again (the mascot changes, or the find bar's search has
     /// more of the scrollback to go through), or nil if nothing waits on it.
@@ -47,76 +38,22 @@ final class Renderer {
         didSet { upaa_renderer_set_mascot(handle, mascot) }
     }
 
-    /// fontName is the font, then its fallbacks, one per line. fontSize is in points; scale is the screen scale factor
-    /// (2 on Retina). mascot draws the axolotl behind the text.
-    init(device: MTLDevice, fontName: String, fontSize: Double, scale: Double, mascot: Bool = false,
-         backgroundOpacity: Double = 1) throws {
-        guard let handle = upaa_renderer_new(fontName, fontSize * scale, mascot) else { throw SetupError.font }
+    /// mascot draws the axolotl behind the text. nil if there is no memory for it.
+    init?(cache: RenderCache, mascot: Bool = false, backgroundOpacity: Double = 1) {
+        guard let handle = upaa_renderer_new(cache.handle, mascot) else { return nil }
         self.handle = handle
-        self.device = device
-        self.scale = scale
+        self.cache = cache
         self.backgroundOpacity = backgroundOpacity
         self.mascot = mascot
-        let metrics = upaa_renderer_metrics(handle)
-        cellSize = (Int(metrics.cell_width), Int(metrics.cell_height))
-        underline = SIMD2(Float(metrics.underline_offset), Float(metrics.underline_thickness))
         let points = Renderer.paddingPoints
         padding = (
-            Int((points.top * scale).rounded()), Int((points.bottom * scale).rounded()),
-            Int((points.horizontal * scale).rounded()))
+            Int((points.top * cache.scale).rounded()), Int((points.bottom * cache.scale).rounded()),
+            Int((points.horizontal * cache.scale).rounded()))
         topPadding = padding.top
-
-        let library: MTLLibrary
-        do {
-            library = try device.makeDefaultLibrary(bundle: .main)
-        } catch {
-            upaa_renderer_free(handle)
-            throw SetupError.metal("failed to read default.metallib: \(error)")
-        }
-
-        func pipeline(_ name: String, blending: Bool) throws -> MTLRenderPipelineState {
-            let descriptor = MTLRenderPipelineDescriptor()
-            descriptor.vertexFunction = library.makeFunction(name: "\(name)_vertex")
-            descriptor.fragmentFunction = library.makeFunction(name: "\(name)_fragment")
-            let attachment = descriptor.colorAttachments[0]!
-            attachment.pixelFormat = Renderer.pixelFormat
-            if blending {
-                attachment.isBlendingEnabled = true
-                attachment.sourceRGBBlendFactor = .sourceAlpha
-                attachment.destinationRGBBlendFactor = .oneMinusSourceAlpha
-                attachment.sourceAlphaBlendFactor = .one
-                attachment.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-            }
-            return try device.makeRenderPipelineState(descriptor: descriptor)
-        }
-
-        let atlasSize = Int(upaa_renderer_atlas_size())
-        let atlasDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .r8Unorm, width: atlasSize, height: atlasSize, mipmapped: false)
-        do {
-            backgroundPipeline = try pipeline("background", blending: false)
-            glyphPipeline = try pipeline("glyph", blending: true)
-            guard let texture = device.makeTexture(descriptor: atlasDescriptor) else {
-                throw SetupError.metal("failed to create atlas texture")
-            }
-            atlasTexture = texture
-        } catch {
-            upaa_renderer_free(handle)
-            throw error
-        }
     }
 
     deinit {
         upaa_renderer_free(handle)
-    }
-
-    /// Changes the font (names and size as for init). Returns false, keeping the old font, if it cannot be found.
-    func setFont(name: String, size: Double) -> Bool {
-        guard upaa_renderer_set_font(handle, name, size * scale) else { return false }
-        let metrics = upaa_renderer_metrics(handle)
-        cellSize = (Int(metrics.cell_width), Int(metrics.cell_height))
-        underline = SIMD2(Float(metrics.underline_offset), Float(metrics.underline_thickness))
-        return true
     }
 
     /// Number of columns and rows that fit in a drawing target of size size (pixels).
@@ -154,7 +91,7 @@ final class Renderer {
         let cells = cellBuffer.contents().bindMemory(to: UpaaCell.self, capacity: capacity)
         let preeditBytes = Array(preedit.utf8)
         let frame = upaa_renderer_frame(handle, session.handle, preeditBytes, preeditBytes.count, cells, capacity)
-        uploadAtlasIfNeeded(generation: frame.atlas_generation)
+        cache.uploadAtlas(generation: frame.atlas_generation)
         // While the find bar's search goes through the scrollback, it goes on every frame.
         redrawDelay = frame.searching ? Chrome.frameInterval : frame.mascot_next_ms > 0 ? Double(frame.mascot_next_ms) / 1000 : nil
 
@@ -172,18 +109,18 @@ final class Renderer {
         var uniforms = Uniforms(
             viewport: SIMD2(Float(viewport.width), Float(viewport.height)),
             cell: SIMD2(Float(cellSize.width), Float(cellSize.height)),
-            atlas: SIMD2(repeating: Float(atlasTexture.width)),
+            atlas: SIMD2(repeating: Float(cache.atlasTexture.width)),
             origin: SIMD2(Float(padding.horizontal), Float(padding.top)),
-            underline: underline,
+            underline: cache.underline,
             background: SIMD4(Float(bg.0) / 255, Float(bg.1) / 255, Float(bg.2) / 255, Float(alpha)))
         encoder.setVertexBuffer(cellBuffer, offset: 0, index: 0)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
-        encoder.setFragmentTexture(atlasTexture, index: 0)
+        encoder.setFragmentTexture(cache.atlasTexture, index: 0)
 
         let count = Int(frame.cell_count)
-        encoder.setRenderPipelineState(backgroundPipeline)
+        encoder.setRenderPipelineState(cache.backgroundPipeline)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.cellCorners, instanceCount: count)
-        encoder.setRenderPipelineState(glyphPipeline)
+        encoder.setRenderPipelineState(cache.glyphPipeline)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.cellCorners, instanceCount: count)
         return cursor
     }
@@ -199,17 +136,6 @@ final class Renderer {
         let col = ((x - Double(padding.horizontal)) / Double(cellSize.width)).rounded(.down)
         let row = ((y - Double(padding.top)) / Double(cellSize.height)).rounded(.down)
         return upaa_renderer_poke_mascot(handle, Int32(col), Int32(row))
-    }
-
-    private func uploadAtlasIfNeeded(generation: UInt64) {
-        guard generation != atlasGeneration else { return }
-        atlasGeneration = generation
-        let size = atlasTexture.width
-        atlasTexture.replace(
-            region: MTLRegionMake2D(0, 0, size, size),
-            mipmapLevel: 0,
-            withBytes: upaa_renderer_atlas_pixels(handle),
-            bytesPerRow: size)
     }
 
     /// Same layout as Uniforms in Shaders/terminal.metal.
