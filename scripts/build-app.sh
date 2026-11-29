@@ -18,6 +18,9 @@ zig build -Doptimize="$ZIG_OPT"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
 set -- -c "$CONFIG" --arch arm64 \
   -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$SDK"
+# A release binary leaves out its local symbols, which makes it about a quarter smaller (#97). A crash report then shows
+# fewer function names.
+[ "$CONFIG" = debug ] || set -- "$@" -Xlinker -x
 BIN_DIR="$(swift build "$@" --show-bin-path)"
 # libupaacore.a reaches the linker only through flags, so SwiftPM does not see it change. Remove the executable so a new
 # Zig core is always linked in.
