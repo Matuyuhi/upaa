@@ -6,49 +6,62 @@ import AppKit
 /// Return and Shift-Return go to the next and the previous match, and Escape closes it.
 final class FindBar: NSView, NSTextFieldDelegate {
     let field = NSTextField()
-    private let count = Chrome.label("", size: 11, color: .secondaryLabelColor)
+    private let count = Chrome.label("", size: Chrome.smallText, color: .secondaryLabelColor)
     /// The text changed.
     var onChange: ((String) -> Void)?
     /// Return or a button asked for another match: the next older one, or the next newer one with back.
     var onMove: ((_ back: Bool) -> Void)?
     var onClose: (() -> Void)?
 
+    /// Sizes from the design's find bar (M5): the text's width, the height of the text and of each button, the capsule's
+    /// corner and its insets, the space between its parts, and the shadow it casts where it is not Liquid Glass.
+    private static let fieldWidth: CGFloat = 220
+    private static let controlSize: CGFloat = 30
+    private static let cornerRadius: CGFloat = 20
+    private static let inset: CGFloat = 5
+    private static let fieldInset = (left: CGFloat(12), right: CGFloat(6))
+    private static let spacing: CGFloat = 6
+    private static let shadow = (opacity: Float(0.18), radius: CGFloat(15), y: CGFloat(-10))
+
+    /// The buttons, by their tags.
+    private enum Action: Int { case previous, next, close }
+
     init() {
         super.init(frame: .zero)
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 13)
+        field.font = .systemFont(ofSize: Chrome.largeText)
         field.cell?.isScrollable = true
         field.cell?.wraps = false
         field.placeholderString = String(localized: "Find")
         field.setAccessibilityLabel(String(localized: "Find"))
         field.delegate = self
-        count.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        count.font = .monospacedDigitSystemFont(ofSize: Chrome.smallText, weight: .regular)
         count.setContentCompressionResistancePriority(.required, for: .horizontal)
         count.setContentHuggingPriority(.required, for: .horizontal)
 
         let entry = NSStackView(views: [field, count])
-        entry.spacing = 6
-        entry.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 6)
+        entry.spacing = Self.spacing
+        entry.edgeInsets = NSEdgeInsets(top: 0, left: Self.fieldInset.left, bottom: 0, right: Self.fieldInset.right)
         let row = NSStackView(views: [
             entry,
-            button("chevron.left", String(localized: "Find Previous"), tag: 0),
-            button("chevron.right", String(localized: "Find Next"), tag: 1),
-            button("xmark", String(localized: "Close Find"), tag: 2),
+            button("chevron.left", String(localized: "Find Previous"), .previous),
+            button("chevron.right", String(localized: "Find Next"), .next),
+            button("xmark", String(localized: "Close Find"), .close),
         ])
-        row.spacing = 6
-        row.edgeInsets = NSEdgeInsets(top: 5, left: 5, bottom: 5, right: 5)
+        row.spacing = Self.spacing
+        row.edgeInsets = NSEdgeInsets(top: Self.inset, left: Self.inset, bottom: Self.inset, right: Self.inset)
         NSLayoutConstraint.activate([
-            entry.widthAnchor.constraint(equalToConstant: 220),
-            entry.heightAnchor.constraint(equalToConstant: 30),
+            entry.widthAnchor.constraint(equalToConstant: Self.fieldWidth),
+            entry.heightAnchor.constraint(equalToConstant: Self.controlSize),
         ])
 
         // Liquid Glass where macOS has it (26 and later). Before that, the window's own blur, with the design's shadow.
         let glass: NSView
         if #available(macOS 26.0, *) {
             let effect = NSGlassEffectView()
-            effect.cornerRadius = 20
+            effect.cornerRadius = Self.cornerRadius
             effect.contentView = row
             glass = effect
         } else {
@@ -57,14 +70,14 @@ final class FindBar: NSView, NSTextFieldDelegate {
             effect.blendingMode = .withinWindow
             effect.state = .active
             effect.wantsLayer = true
-            effect.layer?.cornerRadius = 20
+            effect.layer?.cornerRadius = Self.cornerRadius
             effect.layer?.masksToBounds = true
             effect.addSubview(row)
             glass = effect
             wantsLayer = true
-            layer?.shadowOpacity = 0.18
-            layer?.shadowRadius = 15
-            layer?.shadowOffset = CGSize(width: 0, height: -10)
+            layer?.shadowOpacity = Self.shadow.opacity
+            layer?.shadowRadius = Self.shadow.radius
+            layer?.shadowOffset = CGSize(width: 0, height: Self.shadow.y)
         }
         row.pin(to: glass)
         addSubview(glass)
@@ -93,23 +106,24 @@ final class FindBar: NSView, NSTextFieldDelegate {
         self.count.stringValue = field.stringValue.isEmpty ? "" : "\(count.selected)/\(count.total)"
     }
 
-    private func button(_ symbol: String, _ name: String, tag: Int) -> NSButton {
+    private func button(_ symbol: String, _ name: String, _ action: Action) -> NSButton {
         let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: name)!, target: self,
                               action: #selector(press(_:)))
         button.isBordered = false
-        button.tag = tag
+        button.tag = action.rawValue
         button.toolTip = name
-        button.symbolConfiguration = .init(pointSize: 13, weight: .medium)
-        button.contentTintColor = tag == 2 ? .secondaryLabelColor : .labelColor
+        button.symbolConfiguration = .init(pointSize: Chrome.largeText, weight: .medium)
+        button.contentTintColor = action == .close ? .secondaryLabelColor : .labelColor
         NSLayoutConstraint.activate([
-            button.widthAnchor.constraint(equalToConstant: 30),
-            button.heightAnchor.constraint(equalToConstant: 30),
+            button.widthAnchor.constraint(equalToConstant: Self.controlSize),
+            button.heightAnchor.constraint(equalToConstant: Self.controlSize),
         ])
         return button
     }
 
     @objc private func press(_ sender: NSButton) {
-        if sender.tag == 2 { onClose?() } else { onMove?(sender.tag == 0) }
+        let action = Action(rawValue: sender.tag)
+        if action == .close { onClose?() } else { onMove?(action == .previous) }
     }
 
     func controlTextDidChange(_ notification: Notification) {

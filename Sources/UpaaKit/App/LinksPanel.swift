@@ -5,6 +5,10 @@ import AppKit
 final class LinksPanel: NSView {
     private var shown: [Link]?
     private let rows = NSStackView()
+    /// Sizes from the design (A3, 5): the space above a note, a group's heading and each link, and a link's row.
+    private static let gap = (note: CGFloat(6), group: CGFloat(10), link: CGFloat(2))
+    private static let linkPadding = NSEdgeInsets(top: 7, left: 8, bottom: 7, right: 8)
+    private static let lineSpacing: CGFloat = 1
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -24,23 +28,27 @@ final class LinksPanel: NSView {
         guard links != shown else { return }
         shown = links
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        add(Chrome.label(String(localized: "Links in This Session"), size: 11, weight: .semibold, color: .secondaryLabelColor), inset: 6)
-        if links.isEmpty { add(Chrome.label(String(localized: "No links yet"), size: 12, color: .secondaryLabelColor), inset: 6, top: 6) }
+        add(Chrome.label(String(localized: "Links in This Session"), size: Chrome.smallText, weight: .semibold,
+                         color: .secondaryLabelColor), inset: Chrome.noteInset)
+        if links.isEmpty {
+            add(Chrome.label(String(localized: "No links yet"), size: Chrome.text, color: .secondaryLabelColor),
+                inset: Chrome.noteInset, top: Self.gap.note)
+        }
         let described = links.compactMap { link in URL(string: link.address).map { (link, Self.describe($0)) } }
         for group in ["GitHub", "Notion", String(localized: "Other")] {
             let members = described.filter { $0.1.group == group }
             guard !members.isEmpty else { continue }
-            add(Chrome.label(group, size: 11, color: .secondaryLabelColor), inset: 6, top: 10)
-            for (link, about) in members { add(row(link, title: about.title, place: about.place), top: 2) }
+            add(Chrome.label(group, size: Chrome.smallText, color: .secondaryLabelColor), inset: Chrome.noteInset, top: Self.gap.group)
+            for (link, about) in members { add(row(link, title: about.title, place: about.place), top: Self.gap.link) }
         }
     }
 
     private func row(_ link: Link, title: String, place: String) -> NSView {
         let time = link.seen.formatted(date: .omitted, time: .shortened)
-        let row = Clickable(cornerRadius: 9, selected: false, [
-            Chrome.label(title, size: 13),
-            Chrome.label("\(place) · \(time)", size: 11, mono: true, color: .secondaryLabelColor),
-        ], spacing: 1, vertical: true, padding: NSEdgeInsets(top: 7, left: 8, bottom: 7, right: 8))
+        let row = Clickable(cornerRadius: Chrome.rowRadius, selected: false, [
+            Chrome.label(title, size: Chrome.largeText),
+            Chrome.label("\(place) · \(time)", size: Chrome.smallText, mono: true, color: .secondaryLabelColor),
+        ], spacing: Self.lineSpacing, vertical: true, padding: Self.linkPadding)
         row.toolTip = link.address
         let open = { if let url = URL(string: link.address) { _ = NSWorkspace.shared.open(url) } }
         row.onClick = open
