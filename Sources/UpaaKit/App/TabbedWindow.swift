@@ -873,9 +873,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         host.needsLayout = true
         let panes = tab.panes
         for pane in panes { pane.alphaValue = panes.count == 1 || pane === tab.focus ? 1 : Chrome.inactivePaneAlpha }
-        // One mascot in the window, whatever its tabs and splits (#144): in the tab's last pane, at the window's
-        // bottom-right corner, where a single pane has it.
-        for pane in panes { pane.setMascot(pane.session.config?.mascot == true && pane === panes.last) }
+        // One mascot in the window, whatever its tabs and splits (#144): in each tab's last pane, at the window's
+        // bottom-right corner, where a single pane has it. The hidden tabs keep theirs, so a switch does not greet.
+        for other in tabs {
+            let tabPanes = other.panes
+            for pane in tabPanes { pane.setMascot(pane.session.config?.mascot == true && pane === tabPanes.last) }
+        }
         showSize()
     }
 
