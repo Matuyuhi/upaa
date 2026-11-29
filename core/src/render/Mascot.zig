@@ -1,8 +1,8 @@
 //! The axolotl drawn faintly behind the terminal text. It only fills cells that show nothing (no glyph, which
 //! includes spaces) and keep the default background, so text and colored backgrounds cover it.
-//! The pictures are braille text with 24-bit colors, made with the drawing tool on the art branch: mascot/*.ans for dark
-//! backgrounds, and mascot/light/*.ans (its --light) for light ones, where the colors have their lightness turned over
-//! and the eyes and mouth are dark dots instead of gaps.
+//! The pictures are braille text with 24-bit colors (mascot/*.ans), made with the drawing tool on the art branch. Over a
+//! light background, each dot's color has its lightness turned over and is lifted toward white, so the picture reads as
+//! the same one, inverted, with the eyes and mouth still gaps.
 const Mascot = @This();
 
 const std = @import("std");
@@ -19,8 +19,10 @@ const right_margin = 2;
 const parts = 20;
 /// How much of the picture's color shows over a dark background, out of parts.
 const strength = 7;
-/// The same for the light pictures over a light background, where the dark eyes and mouth need more to stand out.
+/// The same for the turned pictures over a light background: more, so the gaps for the eyes and mouth stand out.
 const light_strength = 12;
+/// How far each turned color moves toward white, out of parts, so the body's dark side is not much darker than the rest.
+const lift = 9;
 
 /// When the greeting started (milliseconds on the monotonic clock).
 greeted_ms: u64,
@@ -35,13 +37,36 @@ const Pose = enum { closed, half, open, wide, settle, blink, gill_a, gill_b };
 /// In the order of Pose.
 const files = [_][]const u8{ "mouth-closed", "mouth-half", "mouth-open", "mouth-wide", "settle", "blink", "idle-gill-a", "idle-gill-b" };
 
-const pictures = load("mascot/");
-const light_pictures = load("mascot/light/");
-
-fn load(comptime dir: []const u8) [files.len]Picture {
+const pictures = blk: {
     @setEvalBranchQuota(10_000_000);
     var out: [files.len]Picture = undefined;
-    for (files, &out) |name, *picture| picture.* = parse(@embedFile(dir ++ name ++ ".ans"));
+    for (files, &out) |name, *picture| picture.* = parse(@embedFile("mascot/" ++ name ++ ".ans"));
+    break :blk out;
+};
+
+/// The pictures for a light background: the same dots, each color with its lightness turned over and lifted toward white.
+const light_pictures = blk: {
+    @setEvalBranchQuota(10_000_000);
+    var out = pictures;
+    for (&out) |*picture| for (picture) |*line| for (line) |*dot| {
+        dot.color = lifted(turned(dot.color));
+    };
+    break :blk out;
+};
+
+/// The color moved lift parts (out of parts) of the way to white.
+fn lifted(color: [3]u8) [3]u8 {
+    var out: [3]u8 = undefined;
+    for (color, &out) |c, *o| o.* = @intCast(@as(i32, c) + @divTrunc((255 - @as(i32, c)) * lift, parts));
+    return out;
+}
+
+/// The color with its lightness turned over (light becomes dark), keeping its hue and saturation: every channel moves
+/// by the same amount, so the brightest becomes 255 minus the darkest.
+fn turned(color: [3]u8) [3]u8 {
+    const shift = 255 - @as(i32, std.mem.max(u8, &color)) - std.mem.min(u8, &color);
+    var out: [3]u8 = undefined;
+    for (color, &out) |c, *o| o.* = @intCast(@as(i32, c) + shift);
     return out;
 }
 
@@ -205,21 +230,25 @@ fn parse(comptime ans: []const u8) Picture {
     return picture;
 }
 
-test "the pictures differ by pose, and the light ones from the dark ones" {
-    for ([_]*const [files.len]Picture{ &pictures, &light_pictures }) |set| {
-        for (set) |picture| {
-            var dots: usize = 0;
-            for (picture) |line| for (line) |dot| {
-                if (dot.bits != 0) dots += 1;
-            };
-            try std.testing.expect(dots > 200);
-        }
-        const closed = set[@intFromEnum(Pose.closed)];
-        for ([_]Pose{ .wide, .blink, .gill_a }) |pose| {
-            try std.testing.expect(!std.meta.eql(closed, set[@intFromEnum(pose)]));
-        }
+test "the pictures differ by pose" {
+    for (pictures) |picture| {
+        var dots: usize = 0;
+        for (picture) |line| for (line) |dot| {
+            if (dot.bits != 0) dots += 1;
+        };
+        try std.testing.expect(dots > 200);
     }
-    for (pictures, light_pictures) |dark, light| try std.testing.expect(!std.meta.eql(dark, light));
+    const closed = pictures[@intFromEnum(Pose.closed)];
+    for ([_]Pose{ .wide, .blink, .gill_a }) |pose| {
+        try std.testing.expect(!std.meta.eql(closed, pictures[@intFromEnum(pose)]));
+    }
+}
+
+test "turning a color's lightness over keeps its hue, and turning it again gives it back" {
+    const lavender = [3]u8{ 196, 190, 222 };
+    try std.testing.expectEqual([3]u8{ 39, 33, 65 }, turned(lavender));
+    try std.testing.expectEqual(lavender, turned(turned(lavender)));
+    try std.testing.expectEqual([3]u8{ 255, 255, 255 }, turned(.{ 0, 0, 0 }));
 }
 
 test "greets, then idles, and greets again when poked" {
@@ -287,7 +316,7 @@ test "drawn only into blank cells, at the bottom right" {
     try std.testing.expect(!covers(cols, rows, top.col - 1, rows - 1));
 }
 
-test "a light background gets the light pictures, darker than it" {
+test "a light background gets the turned pictures, darker than it" {
     const face = try Face.init("Menlo", 26);
     defer face.deinit();
     var atlas = try Atlas.init();
