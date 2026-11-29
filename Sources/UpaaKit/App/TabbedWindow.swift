@@ -50,7 +50,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private var hostEdges: [NSLayoutConstraint] = []
     /// Holds the selected tab's view.
     private let host = Host()
-    private let sizeLabel = Chrome.label("", size: 11, mono: true, color: .secondaryLabelColor)
+    private let sizeLabel = Chrome.label("", size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
     /// The first of the problems, and how many more. A click opens Settings, which lists them all.
     private let problemButton = NSButton(title: "", image: NSImage(systemSymbolName: "exclamationmark.triangle.fill",
                                                                    accessibilityDescription: nil)!,
@@ -69,6 +69,21 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private var panel: NSSplitViewItem!
     /// The focused pane's branch, from the last read of the changes.
     private var branch: String?
+
+    /// How far the tab list can be dragged, and the right panel widened.
+    private static let tabListWidths = (min: CGFloat(180), max: CGFloat(360))
+    private static let sidePanelMaxWidth: CGFloat = 480
+    /// The right panel's views inside its sides.
+    private static let sidePanelInset: CGFloat = 8
+    /// What the traffic lights and the toolbar's buttons take of the window's width, beside the tabs along the top.
+    private static let toolbarButtonsWidth: CGFloat = 340
+    /// Design A3 puts the text this far from the window's edges while the tabs are along the top.
+    private static let topTabsTextInset: CGFloat = 18
+    /// How often the tabs and the panel read the panes' directories, programs, files and links.
+    private static let readInterval: TimeInterval = 3
+    /// The footer (A3, 2): the space between its parts and the problem button's symbol.
+    private static let footerSpacing: CGFloat = 14
+    private static let problemSymbolSize: CGFloat = 10
 
     /// background is the card's color: the terminal's default background, as translucent as the config says.
     init(window: NSWindow, first: TerminalView, background: NSColor, makeTerminal: @escaping (String?) -> TerminalView?) {
@@ -90,8 +105,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         columns.view.pin(to: root.view)
 
         let sidebar = NSSplitViewItem(sidebarWithViewController: tabList)
-        sidebar.minimumThickness = 180
-        sidebar.maximumThickness = 360
+        sidebar.minimumThickness = Self.tabListWidths.min
+        sidebar.maximumThickness = Self.tabListWidths.max
         // The panel holds both views, one of them hidden.
         let sides = NSView()
         for view in [changes, links] {
@@ -100,13 +115,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
         links.isHidden = true
         if #available(macOS 14.0, *) {
-            panel = NSSplitViewItem(inspectorWithViewController: Self.controller(sides, inset: 8))
+            panel = NSSplitViewItem(inspectorWithViewController: Self.controller(sides, inset: Self.sidePanelInset))
         } else {
-            panel = NSSplitViewItem(viewController: Self.controller(sides, inset: 8))
+            panel = NSSplitViewItem(viewController: Self.controller(sides, inset: Self.sidePanelInset))
             panel.canCollapse = true
         }
         panel.minimumThickness = Chrome.sidePanelWidth
-        panel.maximumThickness = 480
+        panel.maximumThickness = Self.sidePanelMaxWidth
         panel.isCollapsed = true
         columns.splitViewItems = [sidebar, NSSplitViewItem(viewController: terminalArea()), panel]
         tabStrip.onSelect = { [weak self] index in
@@ -164,7 +179,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         tabs.append(Tab(first))
         select(0)
         // The tabs follow the shells' directories and programs, and the panel the files and links, without a signal from any.
-        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: Self.readInterval, repeats: true) { [weak self] _ in
             self?.refresh()
             self?.readPanels()
         }
@@ -172,7 +187,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     /// The tabs along the top get the window's width less what the traffic lights and the buttons beside them take.
     func windowDidResize(_ notification: Notification) {
-        tabStrip.room = max(0, window.frame.width - 340)
+        tabStrip.room = max(0, window.frame.width - Self.toolbarButtonsWidth)
         window.invalidateRestorableState()
     }
 
@@ -262,22 +277,22 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         let space = NSView()
         space.setContentHuggingPriority(.init(1), for: .horizontal)
         let footer = NSStackView(views: [
-            Chrome.label(Self.shell, size: 11, color: .secondaryLabelColor), sizeLabel,
-            Chrome.label("UTF-8", size: 11, color: .secondaryLabelColor), space, problemButton,
-            Chrome.label(String(localized: "⌘D Split · ⌘F Find · ⌘B Tabs"), size: 11, color: .secondaryLabelColor),
+            Chrome.label(Self.shell, size: Chrome.smallText, color: .secondaryLabelColor), sizeLabel,
+            Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), space, problemButton,
+            Chrome.label(String(localized: "⌘D Split · ⌘F Find · ⌘B Tabs"), size: Chrome.smallText, color: .secondaryLabelColor),
         ])
-        footer.spacing = 14
+        footer.spacing = Self.footerSpacing
         problemButton.isBordered = false
         problemButton.imagePosition = .imageLeading
-        problemButton.font = .systemFont(ofSize: 11)
-        problemButton.symbolConfiguration = .init(pointSize: 10, weight: .regular)
+        problemButton.font = .systemFont(ofSize: Chrome.smallText)
+        problemButton.symbolConfiguration = .init(pointSize: Self.problemSymbolSize, weight: .regular)
         problemButton.contentTintColor = Chrome.warning
         problemButton.lineBreakMode = .byTruncatingTail
         problemButton.setContentCompressionResistancePriority(.init(2), for: .horizontal)
         problemButton.isHidden = problems.isEmpty
         host.wantsLayer = true
         host.layer?.masksToBounds = true
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let view = NSView(frame: NSRect(origin: .zero, size: Chrome.startSize))
         for subview in [host, footer] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
@@ -299,7 +314,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     /// A controller whose view holds content inside its safe area (below the toolbar), inset on the other sides.
     private static func controller(_ content: NSView, inset: CGFloat) -> NSViewController {
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: Chrome.sidePanelWidth, height: 400))
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: Chrome.sidePanelWidth, height: Chrome.startSize.height))
         content.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(content)
         NSLayoutConstraint.activate([
@@ -395,8 +410,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
                 self.window.titleVisibility = .visible
             }
         }
-        // Design A3 puts the text 18 from the window's edges with the tabs along the top; the terminal keeps 8 itself.
-        let edge: CGFloat = top ? 10 : 0
+        // The terminal keeps its own padding inside the host.
+        let edge: CGFloat = top ? Self.topTabsTextInset - Renderer.paddingPoints.horizontal : 0
         if hostEdges[0].constant != edge { hostEdges.forEach { $0.animator().constant = edge } }
     }
 

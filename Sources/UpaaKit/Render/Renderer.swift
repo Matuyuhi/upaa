@@ -27,6 +27,10 @@ final class Renderer {
     /// Margin around the grid (points). The left, right, and bottom margins keep the text from being clipped by the window's rounded corners.
     /// The top margin is smaller because the title bar keeps the text away from the rounded corners.
     static let paddingPoints = (top: 2.0, bottom: 16.0, horizontal: 8.0)
+    /// While the find bar's search goes through the scrollback, it goes on every frame (60 a second).
+    private static let searchInterval: TimeInterval = 1.0 / 60
+    /// Each cell is drawn as one rectangle: a triangle strip of its four corners.
+    private static let cellCorners = 4
 
     private let handle: OpaquePointer
     private let backgroundPipeline: MTLRenderPipelineState
@@ -153,7 +157,7 @@ final class Renderer {
         let preeditBytes = Array(preedit.utf8)
         let frame = upaa_renderer_frame(handle, session.handle, preeditBytes, preeditBytes.count, cells, capacity)
         uploadAtlasIfNeeded(generation: frame.atlas_generation)
-        redrawDelay = frame.searching ? 1.0 / 60 : frame.mascot_next_ms > 0 ? Double(frame.mascot_next_ms) / 1000 : nil
+        redrawDelay = frame.searching ? Self.searchInterval : frame.mascot_next_ms > 0 ? Double(frame.mascot_next_ms) / 1000 : nil
 
         // Colors are premultiplied by alpha, as Core Animation composites them.
         let bg = frame.background
@@ -179,9 +183,9 @@ final class Renderer {
 
         let count = Int(frame.cell_count)
         encoder.setRenderPipelineState(backgroundPipeline)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.cellCorners, instanceCount: count)
         encoder.setRenderPipelineState(glyphPipeline)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.cellCorners, instanceCount: count)
         return cursor
     }
 

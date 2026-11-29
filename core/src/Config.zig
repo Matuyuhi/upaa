@@ -149,7 +149,7 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.font_family_named = true;
     } else if (std.mem.eql(u8, key, "font-size")) {
         const size = std.fmt.parseFloat(f64, value) catch return error.InvalidValue;
-        if (!(size >= 4 and size <= 200)) return error.InvalidValue;
+        if (!(size >= font_sizes.min and size <= font_sizes.max)) return error.InvalidValue;
         config.font_size = size;
     } else if (std.mem.eql(u8, key, "background-opacity")) {
         const opacity = std.fmt.parseFloat(f64, value) catch return error.InvalidValue;
@@ -175,9 +175,14 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
     } else return error.UnknownKey;
 }
 
+/// The font sizes the file takes, in points. Config.swift's fontSizes is the same.
+const font_sizes = .{ .min = 4, .max = 200 };
+/// The most cells a window-width or window-height line takes.
+const max_cells = 1000;
+
 fn cells(value: []const u8, min: u16) error{InvalidValue}!u16 {
     const n = std.fmt.parseInt(u16, value, 10) catch return error.InvalidValue;
-    return if (n >= min and n <= 1000) n else error.InvalidValue;
+    return if (n >= min and n <= max_cells) n else error.InvalidValue;
 }
 
 fn color(value: []const u8) error{InvalidValue}!vt.GhosttyColorRgb {

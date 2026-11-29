@@ -48,6 +48,9 @@ final class Config {
         upaa_config_free(handle)
     }
 
+    /// The font sizes the file takes; font_sizes in core/src/Config.zig is the same.
+    static let fontSizes: ClosedRange<Double> = 4...200
+
     var fontFamilies: [String] { fontFamily.components(separatedBy: "\n") }
 
     /// The terminal's default background in light or dark mode, as 0xRRGGBB.
@@ -59,6 +62,7 @@ final class Config {
     var backgroundIsDark: Bool? {
         let rgb = background(dark: false)
         guard rgb == background(dark: true) else { return nil }
+        // Rec. 709 luminance, from 0 to 255; below the middle (128) is dark.
         let luminance = 0.2126 * Double(rgb >> 16 & 0xff) + 0.7152 * Double(rgb >> 8 & 0xff) + 0.0722 * Double(rgb & 0xff)
         return luminance < 128
     }

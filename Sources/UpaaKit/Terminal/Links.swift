@@ -33,12 +33,15 @@ enum Links {
         return found
     }
 
+    /// How recent a cut address must be to be taken as one still being printed.
+    private static let printing: TimeInterval = 10
+
     /// Adds the addresses found, seen at now, to links (oldest first, each once).
     static func add(_ found: [String], to links: inout [Link], now: Date) {
         for address in found where !links.contains(where: { $0.address == address }) {
             // An address read while it was still being printed comes again longer. The cut one goes, unless it was
             // printed whole on its own too.
-            links.removeAll { address.hasPrefix($0.address) && !found.contains($0.address) && now.timeIntervalSince($0.seen) < 10 }
+            links.removeAll { address.hasPrefix($0.address) && !found.contains($0.address) && now.timeIntervalSince($0.seen) < printing }
             links.append(Link(address: address, seen: now))
         }
     }

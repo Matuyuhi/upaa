@@ -10,6 +10,22 @@ enum Snapshot {
         case message(String)
     }
 
+    /// Pixels are 8-bit RGBA or BGRA.
+    private static let bytesPerPixel = 4
+    /// A channel that differs by more than this between two images counts its pixel as different.
+    private static let channelTolerance = 64
+    /// How long the cat in bench may take, and how many frames it draws to time one.
+    private static let benchTimeout: TimeInterval = 120
+    private static let benchFrames = 200
+    /// Output counts as settled after this long without a change, waited for up to quietLimit.
+    private static let quietTime: TimeInterval = 0.3
+    private static let quietLimit: TimeInterval = 10
+    /// Microseconds between looks at the screen while waiting for the cat, and for output to settle.
+    private static let benchPoll: useconds_t = 2_000
+    private static let quietPoll: useconds_t = 20_000
+    /// The screen scale the images are drawn at (Retina).
+    private static let scale = 2.0
+
     /// Starts the shell (or command if given), sends input, waits for the output to settle, then writes the screen to url.
     static func write(to url: URL, cols: Int, rows: Int, command: String?, input: String?) throws {
         let offscreen = try Offscreen(cols: cols, rows: rows, command: command)
@@ -21,14 +37,15 @@ enum Snapshot {
         _ = try offscreen.draw()
 
         let (width, height) = (offscreen.target.width, offscreen.target.height)
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        var pixels = [UInt8](repeating: 0, count: width * height * bytesPerPixel)
         offscreen.target.getBytes(
-            &pixels, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+            &pixels, bytesPerRow: width * bytesPerPixel, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         // Texture is in BGRA order.
         let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue
         guard let provider = CGDataProvider(data: Data(pixels) as CFData),
               let image = CGImage(
-                  width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                  width: width, height: height, bitsPerComponent: UInt8.bitWidth, bitsPerPixel: bytesPerPixel * UInt8.bitWidth,
+                  bytesPerRow: width * bytesPerPixel,
                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: bitmapInfo),
                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
               let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
@@ -43,9 +60,10 @@ enum Snapshot {
         let (first, second) = (try rgba(a), try rgba(b))
         guard first.width == second.width, first.height == second.height else { return 1 }
         var different = 0
-        for i in stride(from: 0, to: first.pixels.count, by: 4) {
-            let delta = (0..<3).map { abs(Int(first.pixels[i + $0]) - Int(second.pixels[i + $0])) }.max()!
-            if delta > 64 { different += 1 }
+        // The color channels of each pixel, leaving out its alpha.
+        for i in stride(from: 0, to: first.pixels.count, by: bytesPerPixel) {
+            let delta = (0..<bytesPerPixel - 1).map { abs(Int(first.pixels[i + $0]) - Int(second.pixels[i + $0])) }.max()!
+            if delta > channelTolerance { different += 1 }
         }
         return Double(different) / Double(first.width * first.height)
     }
@@ -59,26 +77,27 @@ enum Snapshot {
         let start = Date()
         offscreen.session.write("cat '\(file)'; echo upaa-done-$((40+2))\n")
         while !offscreen.session.plainText().contains("upaa-done-42") {
-            if Date().timeIntervalSince(start) > 120 { throw Failure.message("cat did not finish within 120 seconds") }
-            usleep(2_000)
+            if Date().timeIntervalSince(start) > benchTimeout {
+                throw Failure.message("cat did not finish within \(Int(benchTimeout)) seconds")
+            }
+            usleep(benchPoll)
         }
         let elapsed = Date().timeIntervalSince(start)
         let bytes = (try FileManager.default.attributesOfItem(atPath: file)[.size] as? Int) ?? 0
 
-        let frames = 200
         var seconds = 0.0
-        for _ in 0..<frames { seconds += try offscreen.draw() }
-        return (Double(bytes) / 1e6 / elapsed, seconds / Double(frames) * 1000)
+        for _ in 0..<benchFrames { seconds += try offscreen.draw() }
+        return (Double(bytes) / 1e6 / elapsed, seconds / Double(benchFrames) * 1000)
     }
 
-    /// Waits until output has been quiet for 300 ms (up to 10 seconds at most).
+    /// Waits until output has been quiet for quietTime (up to quietLimit at most).
     private static func waitUntilQuiet(_ session: TerminalSession) {
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(quietLimit)
         var quietSince = Date()
         while Date() < deadline {
             if session.takeDirty() { quietSince = Date() }
-            if Date().timeIntervalSince(quietSince) > 0.3 { return }
-            usleep(20_000)
+            if Date().timeIntervalSince(quietSince) > quietTime { return }
+            usleep(quietPoll)
         }
     }
 
@@ -86,17 +105,17 @@ enum Snapshot {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { throw Failure.message("failed to read image: \(url.path)") }
-        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * bytesPerPixel)
         guard let context = CGContext(
-            data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8,
-            bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            data: &pixels, width: image.width, height: image.height, bitsPerComponent: UInt8.bitWidth,
+            bytesPerRow: image.width * bytesPerPixel, space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
         else { throw Failure.message("failed to decode image: \(url.path)") }
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return (image.width, image.height, pixels)
     }
 
-    /// Terminal session and the texture its screen is drawn to. The scale is fixed at 2 (Retina).
+    /// Terminal session and the texture its screen is drawn to, at scale.
     private final class Offscreen {
         let session: TerminalSession
         let target: MTLTexture
@@ -106,7 +125,7 @@ enum Snapshot {
         init(cols: Int, rows: Int, command: String?) throws {
             guard let device = MTLCreateSystemDefaultDevice() else { throw Failure.message("no Metal device") }
             let defaults = Config()
-            renderer = try Renderer(device: device, fontName: defaults.fontFamily, fontSize: defaults.fontSize, scale: 2)
+            renderer = try Renderer(device: device, fontName: defaults.fontFamily, fontSize: defaults.fontSize, scale: Snapshot.scale)
             guard let session = TerminalSession(cols: UInt16(cols), rows: UInt16(rows), command: command) else {
                 throw Failure.message("failed to start terminal session")
             }

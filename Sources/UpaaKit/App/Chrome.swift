@@ -8,6 +8,25 @@ enum Chrome {
     /// The right panel's narrowest width.
     static let sidePanelWidth: CGFloat = 340
     static let inactivePaneAlpha: CGFloat = 0.6
+    /// Type sizes outside the terminal (A3, 1): labels and notes, buttons and file names, tab names.
+    static let smallText: CGFloat = 11
+    static let text: CGFloat = 12
+    static let largeText: CGFloat = 13
+    /// The dot before a tab's name while it has output not seen yet.
+    static let dotSize: CGFloat = 6
+    /// A tab's close button, in the tab list and along the top.
+    static let closeSize: CGFloat = 16
+    /// A right-panel row's corner (A3, 5), and how far a heading or note sits in from the rows' edges.
+    static let rowRadius: CGFloat = 9
+    static let noteInset: CGFloat = 6
+    /// The selected row's faint shadow.
+    static let pillShadow = (y: CGFloat(-1), radius: CGFloat(1.5), opacity: Float(0.12))
+    /// How far the pointer goes with the button down before a press on a tab becomes a drag.
+    static let dragDistance: CGFloat = 4
+    /// A step of an animation that upaa runs itself: one frame at 60 a second.
+    static let frameInterval: TimeInterval = 1.0 / 60
+    /// The size a view starts with before its constraints size it. AppKit needs some size to lay it out first.
+    static let startSize = NSSize(width: 600, height: 400)
 
     /// The selected file. In light mode the panel's glass comes out nearly white, so the design's white pill is lost on
     /// it; a faint gray stands in.
@@ -38,13 +57,16 @@ enum Chrome {
         NSColor(srgbRed: 248 / 255, green: 81 / 255, blue: 73 / 255, alpha: $0.isDark ? 0.2 : 0.13)
     }
 
+    /// The right panel's rows inside its scroll view (A3, 5).
+    private static let panelInsets = NSEdgeInsets(top: 12, left: 8, bottom: 8, right: 8)
+
     /// A scroll view of the right panel's rows, which scrolls up and down only. A flipped document view keeps the rows
     /// at the top.
     static func scroller(_ rows: NSStackView) -> NSScrollView {
         rows.orientation = .vertical
         rows.alignment = .leading
         rows.spacing = 0
-        rows.edgeInsets = NSEdgeInsets(top: 12, left: 8, bottom: 8, right: 8)
+        rows.edgeInsets = panelInsets
         let document = FlippedView()
         document.addSubview(rows)
         rows.pin(to: document)
@@ -161,9 +183,9 @@ final class Clickable: NSView {
         stack.alignment = vertical ? .leading : .centerY
         stack.spacing = spacing
         stack.edgeInsets = padding
-        fill.layer?.shadowOffset = CGSize(width: 0, height: -1)
-        fill.layer?.shadowRadius = 1.5
-        fill.layer?.shadowOpacity = selected ? 0.12 : 0
+        fill.layer?.shadowOffset = CGSize(width: 0, height: Chrome.pillShadow.y)
+        fill.layer?.shadowRadius = Chrome.pillShadow.radius
+        fill.layer?.shadowOpacity = selected ? Chrome.pillShadow.opacity : 0
         addSubview(fill)
         fill.pin(to: self)
         addSubview(stack)
@@ -209,7 +231,7 @@ final class Clickable: NSView {
 
     private func show() {
         fill.color = pressed ? Chrome.pressed : isOn ? Chrome.pill : hovered ? Chrome.hover : .clear
-        fill.layer?.shadowOpacity = isOn && !pressed ? 0.12 : 0
+        fill.layer?.shadowOpacity = isOn && !pressed ? Chrome.pillShadow.opacity : 0
     }
 }
 
