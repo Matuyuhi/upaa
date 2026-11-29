@@ -171,3 +171,11 @@
 "Remote control is off. Add “remote-control = true” to %@." = "リモート操作が無効です。%@ に「remote-control = true」を書いてください。";
 "upaa did not answer." = "upaa から返事がありませんでした。";
 "The answer from upaa was cut off." = "upaa からの返事が途中で切れました。";
+"Recent Tabs" = "最近閉じたタブ";
+"No Closed Tabs" = "閉じたタブはありません";
+"Clear Recent Tabs" = "最近閉じたタブを消去";
+"Restored from %@" = "%@ に閉じたときの画面";
+"Closed Tabs" = "閉じたタブ";
+"Keep closed tabs for" = "閉じたタブを残す期間";
+"Until upaa Quits" = "upaa を終了するまで";
+"File > Recent Tabs lists them, and opening one again shows its screen and scrollback above a new shell. The screens are saved in your Caches folder, readable only by you; Until upaa Quits saves nothing." = "ファイル > 最近閉じたタブ に並び、開き直すと新しいシェルの上にそのときの画面とスクロールバックが出ます。画面はあなただけが読めるキャッシュフォルダーに保存されます。「upaa を終了するまで」では何も保存しません。";

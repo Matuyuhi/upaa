@@ -62,14 +62,16 @@ export fn upaa_config_values(config: *const Config) Config.Values {
 // Terminal session
 
 /// If command is null, starts the login shell; otherwise starts /bin/sh -c command. cwd null starts in the default directory.
-/// integration_dir is the directory with upaa's startup files for the login shell, as for Pty.spawn.
+/// integration_dir is the directory with upaa's startup files for the login shell, as for Pty.spawn. screen is output to
+/// show before the shell's (VT sequences, such as upaa_session_history's), screen_len bytes of it.
 /// The colors are libghostty-vt's until upaa_session_set_colors.
-export fn upaa_session_new(cols: u16, rows: u16, command: ?[*:0]const u8, cwd: ?[*:0]const u8, integration_dir: ?[*:0]const u8, callbacks: ?*const Session.Callbacks) ?*Session {
+export fn upaa_session_new(cols: u16, rows: u16, command: ?[*:0]const u8, cwd: ?[*:0]const u8, integration_dir: ?[*:0]const u8, screen: ?[*]const u8, screen_len: usize, callbacks: ?*const Session.Callbacks) ?*Session {
     return Session.create(.{
         .size = .{ .cols = cols, .rows = rows },
         .command = command,
         .cwd = cwd,
         .integration_dir = integration_dir,
+        .screen = if (screen) |s| s[0..screen_len] else "",
         .callbacks = if (callbacks) |cb| cb.* else .{},
     }) catch null;
 }
@@ -189,6 +191,12 @@ export fn upaa_session_plain_text(session: *Session, out: [*]u8, cap: usize) isi
 /// it wrote; if more than cap, the start is left out.
 export fn upaa_session_new_text(session: *Session, out: [*]u8, cap: usize) usize {
     return session.newText(out[0..cap]);
+}
+
+/// The end of the screen and the scrollback as VT sequences, for a closed tab opened again (Session.history). Returns how
+/// many bytes it wrote, whole lines from the end that fit in cap.
+export fn upaa_session_history(session: *Session, out: [*]u8, cap: usize) usize {
+    return session.history(out[0..cap]);
 }
 
 // Rendering

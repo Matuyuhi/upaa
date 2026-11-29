@@ -49,6 +49,8 @@ typedef struct {
     bool auto_update;
     // Whether the file names a foreground or a background, instead of following light and dark mode.
     bool custom_colors;
+    // How many days a closed tab's screen is kept on disk (closed-tab-retention); 0 keeps none on disk.
+    uint16_t closed_tab_days;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.
@@ -86,10 +88,11 @@ typedef struct {
 // If command is NULL, starts the login shell; otherwise starts /bin/sh -c command. cwd NULL starts in the home
 // directory (login shell) or the current one (command). integration_dir is the directory with upaa's startup files for
 // zsh and fish (Resources/shell-integration), used when the login shell is one of them; NULL starts it as it is.
-// Returns NULL on failure.
+// screen is output shown before the shell's, as VT sequences (upaa_session_history's, for a closed tab opened again),
+// screen_len bytes; NULL for none. Returns NULL on failure.
 // The colors are libghostty-vt's until upaa_session_set_colors.
 UpaaSession *upaa_session_new(uint16_t cols, uint16_t rows, const char *command, const char *cwd, const char *integration_dir,
-                              const UpaaSessionCallbacks *callbacks);
+                              const uint8_t *screen, size_t screen_len, const UpaaSessionCallbacks *callbacks);
 // Sets the default colors for light or dark mode: config's, and design A3's where it names none (config NULL: all A3's).
 // config can be freed afterwards.
 void upaa_session_set_colors(UpaaSession *session, const UpaaConfig *config, bool dark);
@@ -195,6 +198,10 @@ ptrdiff_t upaa_session_plain_text(UpaaSession *session, uint8_t *out, size_t cap
 // links panel. On the alternate screen, that screen alone. Returns how many bytes it wrote; if more than cap, the start is
 // left out.
 size_t upaa_session_new_text(UpaaSession *session, uint8_t *out, size_t cap);
+// The screen and the scrollback above it (on the alternate screen, that screen alone), as VT sequences with styles and
+// hyperlinks and wrapped lines joined, to show again with upaa_session_new's screen. At most a few thousand rows from the
+// bottom, and of those the whole lines from the end that fit in cap. Returns how many bytes it wrote.
+size_t upaa_session_history(UpaaSession *session, uint8_t *out, size_t cap);
 
 // Drawing (font, glyph atlas, cell data assembly)
 
