@@ -16,7 +16,7 @@ const alloc = std.heap.c_allocator;
 font: *Font,
 state: vt.GhosttyRenderState,
 frame: Frame,
-/// null when the mascot is not drawn (turned off in the config, and in snapshots).
+/// null when the mascot is not drawn (turned off in the config, in every pane of a window but one, and in snapshots).
 mascot: ?Mascot,
 /// Grid size of the last frame, to tell whether a click hit the mascot.
 cols: u16 = 0,
@@ -58,7 +58,7 @@ pub const Font = struct {
 };
 
 /// font must outlive the renderer.
-pub fn create(font: *Font, mascot: bool) !*Renderer {
+pub fn create(font: *Font) !*Renderer {
     const self = try alloc.create(Renderer);
     errdefer alloc.destroy(self);
 
@@ -71,7 +71,7 @@ pub fn create(font: *Font, mascot: bool) !*Renderer {
         .font = font,
         .state = state,
         .frame = frame,
-        .mascot = if (mascot) .init(nowMs()) else null,
+        .mascot = null,
     };
     return self;
 }

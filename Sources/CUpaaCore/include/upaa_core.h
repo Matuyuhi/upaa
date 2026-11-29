@@ -266,11 +266,11 @@ UpaaMetrics upaa_font_metrics(UpaaFont *font);
 const uint8_t *upaa_font_atlas_pixels(UpaaFont *font);
 uint32_t upaa_font_atlas_size(void);
 
-// font must outlive the renderer. If mascot is true, the axolotl is drawn faintly behind the text, in cells nothing
-// else uses. NULL on failure.
-UpaaRenderer *upaa_renderer_new(UpaaFont *font, bool mascot);
+// font must outlive the renderer. It starts without the mascot (upaa_renderer_set_mascot). NULL on failure.
+UpaaRenderer *upaa_renderer_new(UpaaFont *font);
 void upaa_renderer_free(UpaaRenderer *renderer);
-// Turns the mascot on (with its greeting) or off.
+// Turns the mascot on (with its greeting) or off. The axolotl is drawn faintly behind the text, in cells nothing else
+// uses.
 void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);
 // Something happened in the pane (output, a key, a click), so the mascot's idle loop goes on for a while longer.
 // After a while with nothing, it rests and mascot_next_ms is 0.

@@ -229,9 +229,9 @@ export fn upaa_font_atlas_size() u32 {
     return Atlas.size;
 }
 
-/// font must outlive the renderer. If mascot is true, the axolotl is drawn behind the text.
-export fn upaa_renderer_new(font: *Renderer.Font, mascot: bool) ?*Renderer {
-    return Renderer.create(font, mascot) catch null;
+/// font must outlive the renderer. It starts without the mascot (upaa_renderer_set_mascot).
+export fn upaa_renderer_new(font: *Renderer.Font) ?*Renderer {
+    return Renderer.create(font) catch null;
 }
 
 export fn upaa_renderer_free(renderer: *Renderer) void {
