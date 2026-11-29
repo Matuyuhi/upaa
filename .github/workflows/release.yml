@@ -1,9 +1,9 @@
 name: release
 
-# Starts by itself, and releases once the milestone named after the version is done (the milestone job; see
-# "Version and release" in CLAUDE.md). It can also be run by hand (gh workflow run release.yml).
-# Reads .version from build.zig.zon, runs the tests, builds, then creates the v<version> tag and Release.
-# After the release, bump-version.yml moves main to the next patch version.
+# Starts by itself, and releases once the open milestone, named after the next version, is done (the milestone job;
+# see "Version and release" in CLAUDE.md). It can also be run by hand (gh workflow run release.yml).
+# Writes that version into .version of build.zig.zon on main (the version job), runs the tests, builds, then creates
+# the v<version> tag and Release. After the release, bump-version.yml closes the milestone and opens the next one.
 on:
   workflow_dispatch:
   # After each push to main, once its tests finish. claude-code-action does not accept the push event itself.
@@ -61,7 +61,7 @@ jobs:
             Leave out commits that change nothing for users (version bumps, CI, tests, refactoring).
             Return the notes alone in `notes`, with no title and no preamble. Do not change any file.
 
-  # Release only when the milestone named after the version has nothing open and ships something.
+  # Release only when the open milestone named after a version has nothing open and ships something.
   # Started by an event, a release that is not due ends here without failing; run by hand, it fails.
   milestone:
     # A workflow_run counts only after a push: the test of a fork's pull request from a branch named main starts one too.
@@ -86,9 +86,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
         run: |
-          export version="$(sed -n 's/.*\.version = "\([^"]*\)".*/\1/p' build.zig.zon)"
-          [ -n "$version" ] || { echo "Cannot read the version from build.zig.zon"; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
           not_yet() {
             [ "$EVENT" != workflow_dispatch ] || { echo "$1"; exit 1; }
             echo "Nothing to release yet: $1"; exit 0
@@ -96,13 +93,16 @@ jobs:
           # The reason goes into the issue that the blocked job opens.
           stop() { echo "$1"; echo "reason=$1" >> "$GITHUB_OUTPUT"; exit 1; }
           api="repos/$GITHUB_REPOSITORY"
+          # The next version is the name of the open milestone (the lowest, if a later one is open too).
+          set -- $(gh api --paginate "$api/milestones?state=open&per_page=100" \
+            --jq '.[] | select(.title | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) | "\(.title) \(.number) \(.open_issues)"' \
+            | sort -V | head -n 1)
+          export version="${1:-}"; number="${2:-}"; open="${3:-}"
+          [ -n "$version" ] || not_yet "No open milestone is named after a version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            not_yet "v$version is already released. Bump the version in build.zig.zon"
+            not_yet "v$version is already released. Run bump-version.yml with part=patch to close its milestone"
           fi
-          set -- $(gh api --paginate "$api/milestones?state=all&per_page=100" \
-            --jq '.[] | select(.title == env.version) | "\(.number) \(.open_issues)"')
-          number="${1:-}"; open="${2:-}"
-          [ -n "$number" ] || not_yet "No milestone is named $version"
           [ "$open" = 0 ] || not_yet "Milestone $version still has $open open issues or pull requests"
           # What it ships: merged pull requests and completed issues.
           shipped="$RUNNER_TEMP/shipped.json"
@@ -112,7 +112,7 @@ jobs:
           # A patch release holds only fixes: every item it ships has the label bug.
           if [ "${version##*.}" != 0 ]; then
             others="$(jq -r 'select(all(.labels[]; .name != "bug")) | "#\(.number)"' "$shipped" | tr '\n' ' ')"
-            [ -z "$others" ] || stop "$version is a patch version, but $others are not labelled bug. Run bump-version.yml with part=minor"
+            [ -z "$others" ] || stop "$version is a patch version, but $others are not labelled bug. Run bump-version.yml with part=minor to rename the milestone"
           fi
           previous="$(git describe --tags --abbrev=0)"
           [ "$(printf '%s\n' "${previous#v}" "$version" | sort -V | tail -n 1)" = "$version" ] \
@@ -126,8 +126,66 @@ jobs:
           [ -z "$others" ] || stop "${others}are merged but belong to another open milestone, not $version"
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
+  # Write the version into build.zig.zon on main, unless main already has it. Between releases main keeps the version
+  # of the previous release, so that only a release changes it.
+  # main takes only commits that test.yml's lockfile and test passed on (the "main PR" ruleset). A push with the
+  # workflow's own token starts no workflow, so the commit goes to a branch and test.yml is run on it by hand (which that
+  # token may do). Checks from a workflow_dispatch run do not count for the ruleset (GitHub's "Troubleshooting required
+  # status checks"), so once both pass, their results are set on the commit as commit statuses of the same names, which
+  # do, and main moves to it. If main moved since this run started, the push fails and nothing is released.
+  version:
+    needs: milestone
+    if: needs.milestone.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      sha: ${{ steps.write.outputs.sha }}
+    permissions:
+      contents: write
+      actions: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Write the version and move main to it
+        id: write
+        env:
+          VERSION: ${{ needs.milestone.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current="$(sed -n 's/.*\.version = "\([^"]*\)".*/\1/p' build.zig.zon)"
+          [ -n "$current" ] || { echo "Cannot read the version from build.zig.zon"; exit 1; }
+          if [ "$current" = "$VERSION" ]; then
+            echo "build.zig.zon already has $VERSION"
+            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          sed "s/\.version = \"$current\"/.version = \"$VERSION\"/" build.zig.zon > build.zig.zon.new
+          mv build.zig.zon.new build.zig.zon
+          git diff --exit-code --quiet build.zig.zon && { echo "build.zig.zon did not change"; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Set version to $VERSION" build.zig.zon
+          branch="release-version/$VERSION"
+          git push origin "HEAD:refs/heads/$branch"
+          trap 'git push origin --delete "$branch"' EXIT
+          gh workflow run test.yml --ref "$branch"
+          sha="$(git rev-parse HEAD)"
+          poll_seconds=30
+          for check in lockfile test; do
+            while :; do
+              result="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=$check" \
+                --jq '.check_runs[0] | select(.status == "completed") | .conclusion' || true)"
+              [ -n "$result" ] && break
+              sleep "$poll_seconds"
+            done
+            [ "$result" = success ] || { echo "$check: $result"; exit 1; }
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state=success -f context="$check" --silent
+          done
+          git push origin HEAD:main
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   release:
-    needs: [notes, milestone]
+    needs: [notes, milestone, version]
     if: needs.milestone.outputs.ready == 'true'
     # Adding a required reviewer to this environment in the repository settings makes each release wait for that person.
     environment: release
@@ -144,6 +202,8 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       - name: Install Metal Toolchain
         run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
@@ -174,7 +234,7 @@ jobs:
         with:
           subject-path: dist/upaa-macos-arm64.zip
 
-      # The tag is placed on the commit this workflow runs on.
+      # The tag is placed on the commit that has the version (the version job's).
       # GitHub's generated notes (the "Full Changelog" link) are appended after Claude's notes.
       - name: Create the tag and Release
         env:
@@ -187,15 +247,12 @@ jobs:
             set --
           fi
           gh release create "v${{ needs.milestone.outputs.version }}" dist/upaa-macos-arm64.zip dist/SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes "$@"
+            --repo "$GITHUB_REPOSITORY" --target "${{ needs.version.outputs.sha }}" --generate-notes "$@"
 
-  # Move main to the next patch version, so the next release does not collide with this one.
+  # Close the milestone of this release and open the next one.
   bump-version:
     needs: release
     permissions:
-      contents: write
-      actions: write
-      statuses: write
       issues: write
     uses: ./.github/workflows/bump-version.yml
     with:
@@ -203,7 +260,7 @@ jobs:
 
   # Nobody watches a run that an event started, so a stop is reported in an issue.
   blocked:
-    needs: [milestone, notes, release, bump-version]
+    needs: [milestone, notes, version, release, bump-version]
     if: failure() && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -212,11 +269,11 @@ jobs:
       - name: Open the issue, or comment on it if it is already open
         env:
           GH_TOKEN: ${{ github.token }}
-          # When the release went out, only the bump after it failed.
-          TITLE: ${{ needs.release.result == 'success' && format('{0} の版上げが止まっています', needs.milestone.outputs.version)
+          # When the release went out, only the milestone step after it failed.
+          TITLE: ${{ needs.release.result == 'success' && format('{0} のマイルストーン更新が止まっています', needs.milestone.outputs.version)
             || format('{0} のリリースが止まっています', needs.milestone.outputs.version || '次の版') }}
           REASON: ${{ needs.milestone.outputs.reason
-            || needs.release.result == 'success' && 'The release went out, but bump-version.yml failed, so main or the milestones may not be on the next version. See the run for which.'
+            || needs.release.result == 'success' && 'The release went out, but bump-version.yml failed, so its milestone may still be open or the next one missing. Run it again with part=patch.'
             || 'A step failed. See the run for why.' }}
         run: |
           body="$(printf '%s\n\nRun: %s' "$REASON" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
