@@ -118,7 +118,7 @@ sh scripts/test.sh               # run all tests
 | `Shaders/` | Metal shaders |
 | `tests/` | Inputs and reference images for the screenshot tests |
 
-The version lives only in `.version` in `build.zig.zon`. The `release` workflow in GitHub Actions releases once the open milestone, named after the next version, is done: it writes that version into `build.zig.zon`, then creates the tag and the release. Run the `bump-version` workflow with `minor` or `major` to rename the milestone.
+The version lives only in `.version` in `build.zig.zon`. The `release` workflow in GitHub Actions releases once the next milestone, the open one with the lowest version, is done: it writes that version into `build.zig.zon`, then creates the tag and the release. Run the `bump-version` workflow with `minor` or `major` to rename the milestone.
 
 Project conventions are in `CLAUDE.md`. Progress and remaining work are tracked in [Issues](https://github.com/Matuyuhi/upaa/issues).
 
