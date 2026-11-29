@@ -1134,7 +1134,8 @@ test "newText joins a wrapped address, keeps a hyperlink's target, and next time
 }
 
 test "history keeps the screen with its colors, cut at a line, and a new session shows it before the shell's output" {
-    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 3 }, .command = "printf 'upaa-old-1\\n\\033[31mupaa-red\\033[0m\\nupaa-old-3\\n'; read _" });
+    // The red runs over two lines.
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 3 }, .command = "printf 'upaa-old-1\\n\\033[31mupaa-red\\nupaa-old-3\\033[0m\\n'; read _" });
     defer self.destroy();
     var out: [4096]u8 = undefined;
     try self.waitForText("upaa-old-3", &out);
@@ -1146,12 +1147,14 @@ test "history keeps the screen with its colors, cut at a line, and a new session
     try std.testing.expect(std.mem.indexOf(u8, screen[0..n], "upaa-red") != null);
     try std.testing.expect(std.mem.indexOf(u8, screen[0..n], "\x1b[") != null);
 
-    // What does not fit leaves out whole lines from the start.
+    // What does not fit leaves out whole lines from the start, and the line kept is still red.
     const line = std.mem.lastIndexOf(u8, screen[0..std.mem.indexOf(u8, screen[0..n], "upaa-old-3").?], "\r\n").?;
     var short: [4096]u8 = undefined;
     const m = self.history(short[0 .. n - line + 1]);
-    try std.testing.expect(std.mem.indexOf(u8, short[0..m], "upaa-old-3") != null);
+    const kept = std.mem.indexOf(u8, short[0..m], "upaa-old-3") orelse return error.Missing;
     try std.testing.expect(std.mem.indexOf(u8, short[0..m], "upaa-red") == null);
+    // A style other than the reset comes before it.
+    try std.testing.expect(std.mem.count(u8, short[0..kept], "\x1b[") > std.mem.count(u8, short[0..kept], "\x1b[0m"));
 
     const again = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "echo upaa-new; read _", .screen = screen[0..n] });
     defer again.destroy();

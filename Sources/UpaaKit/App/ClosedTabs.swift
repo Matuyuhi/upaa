@@ -99,6 +99,8 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         let oldest = Date().addingTimeInterval(-Double(days) * Self.secondsPerDay)
         let dropped = tabs.enumerated().filter { $0.offset >= Self.limit || (days > 0 && $0.element.closed < oldest) }
         tabs.removeAll { tab in dropped.contains { $0.element.id == tab.id } }
+        // With no retention, the tabs kept on disk go with their files, so that none is listed without its screen.
+        if days == 0 { tabs.removeAll { screens[$0.id] == nil } }
         for (_, tab) in dropped { screens[tab.id] = nil }
         let keep = days == 0 ? [] : Set(tabs.map(\.id.uuidString))
         let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? []
