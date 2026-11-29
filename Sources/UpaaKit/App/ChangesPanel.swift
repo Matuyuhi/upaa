@@ -26,6 +26,8 @@ final class ChangesPanel: NSView {
     private var state: State?
     private var selectedPath: String?
     private var reading = false
+    /// A read asked for while one was running, done once it ends.
+    private var queued: (directory: String, full: Bool)?
     private let rows = NSStackView()
     private let openButton = NSButton(title: String(localized: "Open in Editor"), target: nil, action: nil)
 
@@ -64,16 +66,25 @@ final class ChangesPanel: NSView {
     }
 
     /// Reads git in the background and redraws when something changed. directory nil (unknown) shows nothing.
-    func refresh(directory: String?) {
+    /// With full false (the panel does not show), only the branch is read, for the window's title.
+    func refresh(directory: String?, full: Bool = true) {
         guard let directory else { return apply(nil) }
-        guard !reading else { return }
+        guard !reading else {
+            queued = (directory, full || queued?.full == true)
+            return
+        }
         reading = true
         let selected = selectedPath
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let state = Self.read(directory: directory, selected: selected)
+            let state = full ? Self.read(directory: directory, selected: selected) : nil
+            let branch = full ? nil : Self.branch(in: directory)
             DispatchQueue.main.async {
-                self?.reading = false
-                self?.apply(state)
+                guard let self else { return }
+                self.reading = false
+                if full { self.apply(state) } else { self.onUpdate?(branch) }
+                guard let next = self.queued else { return }
+                self.queued = nil
+                self.refresh(directory: next.directory, full: next.full)
             }
         }
     }
@@ -105,8 +116,10 @@ final class ChangesPanel: NSView {
                 inset: Chrome.noteInset)
             return
         }
-        // The count stands in for a badge on the toolbar button, which a button in a group cannot show.
-        add(Chrome.label(([String(localized: "Changes \(state.files.count)")] + [state.branch].compactMap { $0 }).joined(separator: " · "),
+        // The count stands in for a badge on the toolbar button, which a button in a group cannot show. With no changes,
+        // the note under the heading says so instead.
+        let heading = state.files.isEmpty ? String(localized: "Changes") : String(localized: "Changes \(state.files.count)")
+        add(Chrome.label(([heading] + [state.branch].compactMap { $0 }).joined(separator: " · "),
                          size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), inset: Chrome.noteInset)
         if state.files.isEmpty {
             add(Chrome.label(String(localized: "No changes"), size: Chrome.text, color: .secondaryLabelColor),
@@ -203,9 +216,7 @@ final class ChangesPanel: NSView {
         guard let root = git(["rev-parse", "--show-toplevel"], in: directory)?
             .trimmingCharacters(in: .whitespacesAndNewlines), !root.isEmpty
         else { return nil }
-        // Empty on a detached HEAD, which then shows no branch. A repository with no commit yet still has its branch.
-        let branch = (git(["branch", "--show-current"], in: root)?.trimmingCharacters(in: .whitespacesAndNewlines))
-            .flatMap { $0.isEmpty ? nil : $0 }
+        let branch = Self.branch(in: root)
         // A repository with no commit yet has no HEAD, so only its new files show.
         var files = (git(["diff", "HEAD", "--numstat"], in: root) ?? "").split(separator: "\n").compactMap { line -> File? in
             let parts = line.split(separator: "\t", maxSplits: 2)
@@ -225,6 +236,13 @@ final class ChangesPanel: NSView {
             return Array(lines.drop { !$0.hasPrefix("@@") }.prefix(maxDiffLines))
         } ?? []
         return State(root: root, branch: branch, files: files, selected: pick?.path, diff: diff)
+    }
+
+    /// The branch, or nil outside a git repository or on a detached HEAD (where git prints nothing). A repository with
+    /// no commit yet still has its branch.
+    private static func branch(in directory: String) -> String? {
+        (git(["branch", "--show-current"], in: directory)?.trimmingCharacters(in: .whitespacesAndNewlines))
+            .flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Output of git, or nil if it failed. diff --no-index exits with 1 when the files differ, which is not a failure.

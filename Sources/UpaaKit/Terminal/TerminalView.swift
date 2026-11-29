@@ -124,7 +124,17 @@ final class TerminalView: MTKView, MTKViewDelegate {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         layer?.isOpaque = renderer.backgroundOpacity >= 1
-        if window != nil { redraw() }
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        guard let window else { return }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        redraw()
+    }
+
+    /// Nothing is drawn while no part of the window shows (hidden, minimized, covered, on another Space), so a frame
+    /// follows when it shows again.
+    @objc private func occlusionChanged() {
+        redraw(wakingMascot: false)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -138,7 +148,7 @@ final class TerminalView: MTKView, MTKViewDelegate {
         _ = session.takeDirty()
         if wakesMascot { renderer.wakeMascot() }
         wakesMascot = false
-        guard window != nil,
+        guard window?.occlusionState.contains(.visible) == true,
               let pass = currentRenderPassDescriptor,
               let drawable = currentDrawable,
               let commandBuffer = commandQueue.makeCommandBuffer()
