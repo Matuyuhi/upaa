@@ -84,7 +84,7 @@ window-width = 100
 window-height = 30
 foreground = #cdd6f4
 background = #1e1e2e
-# how much the window's background, gradient included, covers what is behind it, 0 to 1 (default 0.95);
+# how much the window's background, gradient included, covers what is behind it, 0 to 1 (default 0.99);
 # at 1 the background is one plain color, without the gradient
 background-opacity = 0.9
 # how much of the gradient shows through the background color, 0 (plain color) to 1 (default 0.2)
