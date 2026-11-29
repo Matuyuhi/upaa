@@ -12,9 +12,13 @@
 
 The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and terminal emulation is handled by [libghostty-vt](https://lib.ghostty.org/vt/).
 
-![upaa with tabs in the sidebar and a split pane](docs/images/light.png)
+Cmd-J shows the files changed in the current repository and their diffs, and Shift-Cmd-J lists the links the session printed.
 
-![upaa with a dark color scheme and the changes panel showing a diff](docs/images/dark.png)
+![The changes panel and the links panel opening beside a session](docs/images/panels.gif)
+
+Tabs live in a panel on the left, or in a row at the top with Cmd-B.
+
+![Opening tabs, switching between them, and moving them to the top](docs/images/tabs.gif)
 
 ## Requirements
 
@@ -35,9 +39,8 @@ Works today:
 - A config file for the font, colors and window size (see Configuration)
 - Windows and tabs named after the title the program sets (Cmd-N, Cmd-T, Cmd-Shift-T to reopen a closed tab, Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9); the tabs are a panel down the left side, or a row at the top (Cmd-B)
 - A right panel with the changed files of the current shell's git repository and their diffs (Cmd-J)
+- A links panel with the web addresses the current tab printed, GitHub and Notion first, to open with a click (Shift-Cmd-J)
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
-
-Not yet: search, and the list of links a session printed.
 
 ## Install
 
@@ -75,16 +78,20 @@ background = #1e1e2e
 background-opacity = 0.8
 # one of the 256 colors; repeat the line for others
 palette = 1=#f38ba8
+# the axolotl at the bottom right, behind the text (default true)
+mascot = false
 ```
 
 Colors are `#rrggbb`, `#rgb` or an X11 name. Without `foreground`, `background` and palette 2 to 5, the colors follow light and dark mode. A line that cannot be read keeps the default, and is shown at the bottom of the window and in Settings until the file is fixed. Changes take effect when the file is saved, except the window size, which is for new windows.
 
 ## Development
 
-You need Xcode 27 (with the Metal Toolchain), Zig 0.17.x and minisign.
+You need Xcode 27 (with the Metal Toolchain) and minisign. CI and releases build with the Zig that `scripts/fetch-zig.sh` fetches; use the same one.
 
 ```sh
 sh scripts/fetch-ghostty-vt.sh   # download libghostty-vt (signature and SHA-256 are verified)
+sh scripts/fetch-zig.sh          # download the pinned Zig into vendor/zig (signature and version are verified)
+export PATH="$PWD/vendor/zig:$PATH"
 sh scripts/build-app.sh          # build build/upaa.app
 sh scripts/test.sh               # run all tests
 ```

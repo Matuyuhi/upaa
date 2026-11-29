@@ -8,8 +8,8 @@ final class TabStrip: NSView {
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
     var onMove: ((_ from: Int, _ to: Int) -> Void)?
-    /// The widest the strip may be, from the window's width.
-    var room: CGFloat = 600 {
+    /// The widest the strip may be, from the window's width, which the window sets before the first tab is shown.
+    var room: CGFloat = 0 {
         didSet { invalidateIntrinsicContentSize() }
     }
 
@@ -90,7 +90,7 @@ final class TabStrip: NSView {
         guard animation == nil else { return }
         guard tabs.contains(where: { $0.shown != $0.target }) else { return settle() }
         var last = CACurrentMediaTime()
-        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+        let timer = Timer(timeInterval: Chrome.frameInterval, repeats: true) { [weak self] timer in
             guard let self else { return timer.invalidate() }
             let now = CACurrentMediaTime()
             let step = CGFloat((now - last) / Chrome.animation)
@@ -167,7 +167,7 @@ final class TabStrip: NSView {
     override func mouseDragged(with event: NSEvent) {
         guard var hold = held else { return }
         let x = pointer(event)
-        guard hold.moved || abs(x - hold.start) > 4 else { return }
+        guard hold.moved || abs(x - hold.start) > Chrome.dragDistance else { return }
         hold.moved = true
         held = hold
         let tab = hold.tab
@@ -228,6 +228,12 @@ private final class Tab: NSView {
     }
 
     private let close = NSButton()
+    /// Sizes from the design (A3, 3): the close button's symbol and its place, the room kept on each side of the name for
+    /// it, and the dot's space before the name.
+    private static let closeSymbolSize: CGFloat = 9
+    private static let closeInset: CGFloat = 6
+    private static let nameInset: CGFloat = 22
+    private static let dotGap: CGFloat = 6
     private var hovering = false {
         didSet {
             close.isHidden = !hovering
@@ -240,7 +246,7 @@ private final class Tab: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Close"))?
-            .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+            .withSymbolConfiguration(.init(pointSize: Self.closeSymbolSize, weight: .semibold))
         close.isBordered = false
         close.isHidden = true
         close.contentTintColor = .secondaryLabelColor
@@ -259,14 +265,14 @@ private final class Tab: NSView {
 
     /// The name's width in the selected tab's weight, so that selecting a tab does not move the others, with room for
     /// the close button on each side, so that the name stays in the middle.
-    var naturalWidth: CGFloat { ceil(name(selected: true).size().width) + 44 }
+    var naturalWidth: CGFloat { ceil(name(selected: true).size().width) + 2 * Self.nameInset }
 
     private func name(selected: Bool) -> NSAttributedString {
         let style = NSMutableParagraphStyle()
         style.alignment = .center
         style.lineBreakMode = .byTruncatingTail
         return NSAttributedString(string: title, attributes: [
-            .font: NSFont.systemFont(ofSize: 12, weight: selected ? .semibold : .regular),
+            .font: NSFont.systemFont(ofSize: Chrome.text, weight: selected ? .semibold : .regular),
             .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
         ])
     }
@@ -278,20 +284,23 @@ private final class Tab: NSView {
         let name = name(selected: isSelected)
         let size = name.size()
         let height = ceil(size.height)
-        name.draw(with: NSRect(x: 22, y: (bounds.height - height) / 2, width: max(0, bounds.width - 44), height: height),
+        name.draw(with: NSRect(x: Self.nameInset, y: (bounds.height - height) / 2, width: max(0, bounds.width - 2 * Self.nameInset),
+                               height: height),
                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-        // The dot sits 6 before the centered name, or at the edge of the name's room when the name fills it.
+        // The dot sits dotGap before the centered name, or at the edge of the name's room when the name fills it.
         if unseen, !hovering {
-            let x = max(22, (bounds.width - ceil(size.width)) / 2) - 12
+            let x = max(Self.nameInset, (bounds.width - ceil(size.width)) / 2) - Self.dotGap - Chrome.dotSize
             NSColor.controlAccentColor.setFill()
-            NSBezierPath(ovalIn: NSRect(x: x, y: (bounds.height - 6) / 2, width: 6, height: 6)).fill()
+            NSBezierPath(ovalIn: NSRect(x: x, y: (bounds.height - Chrome.dotSize) / 2, width: Chrome.dotSize,
+                                        height: Chrome.dotSize)).fill()
         }
     }
 
     /// The strip sets the tab's frame as it animates; the close button and the drawing follow it at once.
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        close.frame = NSRect(x: 6, y: (bounds.height - 16) / 2, width: 16, height: 16)
+        close.frame = NSRect(x: Self.closeInset, y: (bounds.height - Chrome.closeSize) / 2, width: Chrome.closeSize,
+                             height: Chrome.closeSize)
         needsDisplay = true
     }
 

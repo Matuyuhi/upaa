@@ -12,6 +12,9 @@ import CUpaaCore
 ///   --bench-headless <file> [--max-frame-ms <ms>] [--min-mb-per-s <MB/s>]
 ///                                        Without a window, measure how fast the file is cat'ed and how long one frame takes to build. Fail if outside the upper or lower limit
 public enum UpaaApp {
+    /// --compare-png's limit without --max-diff.
+    private static let defaultMaxDiff = 0.01
+
     public static func main() -> Never {
         let arguments = CommandLine.arguments
 
@@ -32,7 +35,7 @@ public enum UpaaApp {
             if let index = arguments.firstIndex(of: "--compare-png"), index + 2 < arguments.count {
                 let difference = try Snapshot.difference(
                     URL(fileURLWithPath: arguments[index + 1]), URL(fileURLWithPath: arguments[index + 2]))
-                let limit = value(after: "--max-diff", in: arguments).flatMap(Double.init) ?? 0.01
+                let limit = value(after: "--max-diff", in: arguments).flatMap(Double.init) ?? defaultMaxDiff
                 print(String(format: "Differing pixels: %.4f%% (limit %.4f%%)", difference * 100, limit * 100))
                 exit(difference <= limit ? 0 : 1)
             }
@@ -117,6 +120,7 @@ public enum UpaaApp {
         // AppKit names the item Show or Hide Sidebar as the tab list is hidden or shown.
         viewItem.submenu?.addItem(withTitle: String(localized: "Show Sidebar"), action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "b")
         viewItem.submenu?.addItem(withTitle: String(localized: "Changes Panel"), action: #selector(TabbedWindow.toggleSidePanel(_:)), keyEquivalent: "j")
+        viewItem.submenu?.addItem(withTitle: String(localized: "Links Panel"), action: #selector(TabbedWindow.toggleLinksPanel(_:)), keyEquivalent: "J")
         viewItem.submenu?.addItem(.separator())
         viewItem.submenu?.addItem(withTitle: String(localized: "Default Font Size"), action: #selector(AppDelegate.defaultFontSize(_:)), keyEquivalent: "0")
         viewItem.submenu?.addItem(withTitle: String(localized: "Bigger"), action: #selector(AppDelegate.biggerFont(_:)), keyEquivalent: "+")

@@ -5,12 +5,12 @@ import AppKit
 /// program set.
 /// A split view controller holds the tab list as its sidebar, the selected tab in the middle with a footer under it
 /// (the shell, the focused pane's size, what in the config could not be used and the main keys), and the changed files
-/// of the focused pane's git repository as the right panel (Cmd-J). The toolbar holds the split buttons and the right
-/// panel's, and shows the tab's name with its directory and branch. Cmd-B hides the tab list, and the tabs move into
-/// the toolbar, in place of the title (design A3, tabs along the top). Where the traffic lights, the glass, the toolbar
-/// and the panels go, and how they move, is AppKit's. Behind them all is one card of the terminal's background color,
-/// translucent over a color gradient; the terminal draws no background of its own and runs up under the toolbar, its
-/// text below it.
+/// of the focused pane's git repository (Cmd-J) or the web addresses the tab's panes printed (Shift-Cmd-J) as the right
+/// panel. The toolbar holds the split buttons and the right panel's, and shows the tab's name with its directory and
+/// branch. Cmd-B hides the tab list, and the tabs move into the toolbar, in place of the title (design A3, tabs along
+/// the top). Where the traffic lights, the glass, the toolbar and the panels go, and how they move, is AppKit's.
+/// Behind them all is one card of the terminal's background color, translucent over a color gradient; the terminal
+/// draws no background of its own and runs up under the toolbar, its text below it.
 /// The menu actions reach this object through the responder chain, as the window's delegate.
 final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private final class Tab {
@@ -50,7 +50,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private var hostEdges: [NSLayoutConstraint] = []
     /// Holds the selected tab's view.
     private let host = Host()
-    private let sizeLabel = Chrome.label("", size: 11, mono: true, color: .secondaryLabelColor)
+    private let sizeLabel = Chrome.label("", size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
     /// The first of the problems, and how many more. A click opens Settings, which lists them all.
     private let problemButton = NSButton(title: "", image: NSImage(systemSymbolName: "exclamationmark.triangle.fill",
                                                                    accessibilityDescription: nil)!,
@@ -65,9 +65,25 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
     }
     private let changes = ChangesPanel()
+    private let links = LinksPanel()
     private var panel: NSSplitViewItem!
     /// The focused pane's branch, from the last read of the changes.
     private var branch: String?
+
+    /// How far the tab list can be dragged, and the right panel widened.
+    private static let tabListWidths = (min: CGFloat(180), max: CGFloat(360))
+    private static let sidePanelMaxWidth: CGFloat = 480
+    /// The right panel's views inside its sides.
+    private static let sidePanelInset: CGFloat = 8
+    /// What the traffic lights and the toolbar's buttons take of the window's width, beside the tabs along the top.
+    private static let toolbarButtonsWidth: CGFloat = 340
+    /// Design A3 puts the text this far from the window's edges while the tabs are along the top.
+    private static let topTabsTextInset: CGFloat = 18
+    /// How often the tabs and the panel read the panes' directories, programs, files and links.
+    private static let readInterval: TimeInterval = 3
+    /// The footer (A3, 2): the space between its parts and the problem button's symbol.
+    private static let footerSpacing: CGFloat = 14
+    private static let problemSymbolSize: CGFloat = 10
 
     /// background is the card's color: the terminal's default background, as translucent as the config says.
     init(window: NSWindow, first: TerminalView, background: NSColor, makeTerminal: @escaping (String?) -> TerminalView?) {
@@ -89,16 +105,23 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         columns.view.pin(to: root.view)
 
         let sidebar = NSSplitViewItem(sidebarWithViewController: tabList)
-        sidebar.minimumThickness = 180
-        sidebar.maximumThickness = 360
+        sidebar.minimumThickness = Self.tabListWidths.min
+        sidebar.maximumThickness = Self.tabListWidths.max
+        // The panel holds both views, one of them hidden.
+        let sides = NSView()
+        for view in [changes, links] {
+            sides.addSubview(view)
+            view.pin(to: sides)
+        }
+        links.isHidden = true
         if #available(macOS 14.0, *) {
-            panel = NSSplitViewItem(inspectorWithViewController: Self.controller(changes, inset: 8))
+            panel = NSSplitViewItem(inspectorWithViewController: Self.controller(sides, inset: Self.sidePanelInset))
         } else {
-            panel = NSSplitViewItem(viewController: Self.controller(changes, inset: 8))
+            panel = NSSplitViewItem(viewController: Self.controller(sides, inset: Self.sidePanelInset))
             panel.canCollapse = true
         }
         panel.minimumThickness = Chrome.sidePanelWidth
-        panel.maximumThickness = 480
+        panel.maximumThickness = Self.sidePanelMaxWidth
         panel.isCollapsed = true
         columns.splitViewItems = [sidebar, NSSplitViewItem(viewController: terminalArea()), panel]
         tabStrip.onSelect = { [weak self] index in
@@ -108,7 +131,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         tabStrip.onClose = { [weak self] index in
             guard let self else { return }
             let tab = self.tabs[index]
-            self.ask(String(localized: "Close this tab?"), about: tab.panes) { [weak self] in
+            self.ask(self.closing(tab: true), about: tab.panes) { [weak self] in
                 if let self, let index = self.tabs.firstIndex(where: { $0 === tab }) { self.closeTab(at: index) }
             }
         }
@@ -155,16 +178,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         watch(first)
         tabs.append(Tab(first))
         select(0)
-        // The tabs follow the shells' directories and programs, and the panel the files, without a signal from any.
-        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+        // The tabs follow the shells' directories and programs, and the panel the files and links, without a signal from any.
+        timer = Timer.scheduledTimer(withTimeInterval: Self.readInterval, repeats: true) { [weak self] _ in
             self?.refresh()
-            self?.readChanges()
+            self?.readPanels()
         }
     }
 
     /// The tabs along the top get the window's width less what the traffic lights and the buttons beside them take.
     func windowDidResize(_ notification: Notification) {
-        tabStrip.room = max(0, window.frame.width - 340)
+        tabStrip.room = max(0, window.frame.width - Self.toolbarButtonsWidth)
         window.invalidateRestorableState()
     }
 
@@ -195,13 +218,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         return true
     }
 
-    /// The programs running in the panes, other than their shells.
-    var running: [String] { tabs.flatMap(\.panes).compactMap(\.session.running) }
+    /// The programs running in the panes, other than their shells, in the foreground or not.
+    var running: [String] { tabs.flatMap(\.panes).flatMap(\.session.programs) }
 
     /// Does then at once when no pane among panes runs a program other than its shell; otherwise asks first, in a
     /// sheet, as Terminal does, since closing ends those programs.
     private func ask(_ question: String, about panes: [TerminalView], then: @escaping () -> Void) {
-        let running = panes.compactMap(\.session.running)
+        let running = panes.flatMap(\.session.programs)
         guard !running.isEmpty else { return then() }
         Self.alert(question, button: String(localized: "Close"), running: running).beginSheetModal(for: window) {
             if $0 == .alertFirstButtonReturn { then() }
@@ -254,22 +277,22 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         let space = NSView()
         space.setContentHuggingPriority(.init(1), for: .horizontal)
         let footer = NSStackView(views: [
-            Chrome.label(Self.shell, size: 11, color: .secondaryLabelColor), sizeLabel,
-            Chrome.label("UTF-8", size: 11, color: .secondaryLabelColor), space, problemButton,
-            Chrome.label(String(localized: "⌘D Split · ⌘F Find · ⌘B Tabs"), size: 11, color: .secondaryLabelColor),
+            Chrome.label(Self.shell, size: Chrome.smallText, color: .secondaryLabelColor), sizeLabel,
+            Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), space, problemButton,
+            Chrome.label(String(localized: "⌘D Split · ⌘F Find · ⌘B Tabs"), size: Chrome.smallText, color: .secondaryLabelColor),
         ])
-        footer.spacing = 14
+        footer.spacing = Self.footerSpacing
         problemButton.isBordered = false
         problemButton.imagePosition = .imageLeading
-        problemButton.font = .systemFont(ofSize: 11)
-        problemButton.symbolConfiguration = .init(pointSize: 10, weight: .regular)
+        problemButton.font = .systemFont(ofSize: Chrome.smallText)
+        problemButton.symbolConfiguration = .init(pointSize: Self.problemSymbolSize, weight: .regular)
         problemButton.contentTintColor = Chrome.warning
         problemButton.lineBreakMode = .byTruncatingTail
         problemButton.setContentCompressionResistancePriority(.init(2), for: .horizontal)
         problemButton.isHidden = problems.isEmpty
         host.wantsLayer = true
         host.layer?.masksToBounds = true
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let view = NSView(frame: NSRect(origin: .zero, size: Chrome.startSize))
         for subview in [host, footer] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
@@ -291,7 +314,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     /// A controller whose view holds content inside its safe area (below the toolbar), inset on the other sides.
     private static func controller(_ content: NSView, inset: CGFloat) -> NSViewController {
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: Chrome.sidePanelWidth, height: 400))
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: Chrome.sidePanelWidth, height: Chrome.startSize.height))
         content.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(content)
         NSLayoutConstraint.activate([
@@ -315,9 +338,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private static let findButton = NSToolbarItem.Identifier("find")
     private static let panelEdge = NSToolbarItem.Identifier("panelEdge")
     private static let panelButton = NSToolbarItem.Identifier("panel")
+    private static let linksButton = NSToolbarItem.Identifier("links")
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tabsEdge, .flexibleSpace, Self.splitRight, Self.splitDown, Self.findButton, Self.panelEdge, Self.panelButton]
+        [Self.tabsEdge, .flexibleSpace, Self.splitRight, Self.splitDown, Self.findButton, Self.panelEdge, Self.panelButton, Self.linksButton]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -335,6 +359,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         case Self.splitDown: return button(identifier, "rectangle.split.1x2", String(localized: "Split Down (⇧⌘D)"), #selector(splitDown(_:)))
         case Self.findButton: return button(identifier, "magnifyingglass", String(localized: "Find (⌘F)"), #selector(showFindBar(_:)))
         case Self.panelButton: return button(identifier, "sidebar.right", String(localized: "Changes Panel (⌘J)"), #selector(toggleSidePanel(_:)))
+        case Self.linksButton: return button(identifier, "link", String(localized: "Links Panel (⇧⌘J)"), #selector(toggleLinksPanel(_:)))
         case Self.newTabButton: return button(identifier, "plus", String(localized: "New Tab (⌘T)"), #selector(newTab(_:)))
         case Self.tabsItem:
             let item = NSToolbarItem(itemIdentifier: identifier)
@@ -385,8 +410,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
                 self.window.titleVisibility = .visible
             }
         }
-        // Design A3 puts the text 18 from the window's edges with the tabs along the top; the terminal keeps 8 itself.
-        let edge: CGFloat = top ? 10 : 0
+        // The terminal keeps its own padding inside the host.
+        let edge: CGFloat = top ? Self.topTabsTextInset - Renderer.paddingPoints.horizontal : 0
         if hostEdges[0].constant != edge { hostEdges.forEach { $0.animator().constant = edge } }
     }
 
@@ -412,8 +437,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     /// Closes the focused pane, and the tab with its last pane, asking first while it runs a program.
     @objc func closePane(_ sender: Any?) {
-        let pane = tabs[selected].focus
-        ask(String(localized: "Close this pane?"), about: [pane]) { [weak self] in self?.close(pane) }
+        let tab = tabs[selected]
+        let pane = tab.focus
+        ask(closing(tab: pane === tab.top), about: [pane]) { [weak self] in self?.close(pane) }
+    }
+
+    /// The question before closing a pane, or a whole tab when tab is true, named by what goes: the window when it is
+    /// the last tab.
+    private func closing(tab: Bool) -> String {
+        !tab ? String(localized: "Close this pane?")
+            : tabs.count > 1 ? String(localized: "Close this tab?") : String(localized: "Close this window?")
     }
 
     /// Puts a new pane to the right of the focused one.
@@ -454,10 +487,33 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         tabs[selected].focus.showFindBar(sender)
     }
 
-    /// Cmd-J. Shows or hides the right panel, as AppKit animates a split view's panel.
+    /// Cmd-J. Shows the right panel with the changes, or hides it if it shows them, as AppKit animates a split view's
+    /// panel.
     @objc func toggleSidePanel(_ sender: Any?) {
-        panel.animator().isCollapsed = !panel.isCollapsed
-        readChanges()
+        togglePanel(links: false)
+    }
+
+    /// Shift-Cmd-J. Shows the right panel with the links, or hides it if it shows them.
+    @objc func toggleLinksPanel(_ sender: Any?) {
+        togglePanel(links: true)
+    }
+
+    private func togglePanel(links: Bool) {
+        if !panel.isCollapsed, self.links.isHidden == !links {
+            panel.animator().isCollapsed = true
+        } else {
+            // Switching views in the open panel fades one into the other.
+            if !panel.isCollapsed, let sides = changes.superview {
+                sides.wantsLayer = true
+                let fade = CATransition()
+                fade.duration = Chrome.animation
+                sides.layer?.add(fade, forKey: "switch")
+            }
+            self.links.isHidden = !links
+            changes.isHidden = links
+            panel.animator().isCollapsed = false
+        }
+        readPanels()
     }
 
     // MARK: Tabs and panes
@@ -476,7 +532,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
             guard let self, let terminal, let tab = self.tab(of: terminal) else { return }
             tab.focus = terminal
             self.refresh()
-            self.readChanges()
+            self.readPanels()
         }
         terminal.session.onExit = { [weak self, weak terminal] in
             if let self, let terminal { self.close(terminal) }
@@ -583,7 +639,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         tab.unseen = false
         window.makeFirstResponder(tab.focus)
         refresh()
-        readChanges()
+        readPanels()
     }
 
     /// Puts the tab in the host, in place of the one shown. A pane that was in a split view keeps what the split view
@@ -596,8 +652,19 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         host.needsLayout = true
     }
 
-    /// Reads the git state of the focused pane's directory, for the panel, the change count and the branch.
-    private func readChanges() {
+    /// Reads the git state of the focused pane's directory, for the panel, the change count and the branch; and what
+    /// every pane printed, for the links. A pane in a tab not shown is read too, so each link has the time it came.
+    private func readPanels() {
+        for pane in tabs.flatMap(\.panes) { pane.session.readLinks() }
+        // The selected tab's links, newest first. One printed in two panes is listed once, from when it first came.
+        var listed = Set<String>()
+        let shown = tabs[selected].panes.flatMap(\.session.links).sorted { $0.seen < $1.seen }
+            .filter { listed.insert($0.address).inserted }.reversed()
+        links.show(Array(shown))
+        if #available(macOS 26.0, *) {
+            let item = window.toolbar?.items.first { $0.itemIdentifier == Self.linksButton }
+            item?.badge = shown.isEmpty ? nil : .count(shown.count)
+        }
         guard window.occlusionState.contains(.visible) else { return }
         changes.refresh(directory: tabs[selected].focus.session.cwd)
     }

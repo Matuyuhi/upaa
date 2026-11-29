@@ -15,6 +15,16 @@ bool upaa_version_is_newer(const char *candidate);
 
 typedef struct UpaaConfig UpaaConfig;
 
+// A line that could not be read. The app words it, in the user's language.
+typedef struct {
+    uint32_t line;
+    // Where the line's key is in the text passed to upaa_config_new, in bytes. Empty for UPAA_CONFIG_NOT_KEY_VALUE.
+    uint32_t key_start;
+    uint32_t key_len;
+    uint8_t kind;
+} UpaaConfigProblem;
+enum { UPAA_CONFIG_NOT_KEY_VALUE = 0, UPAA_CONFIG_UNKNOWN_KEY = 1, UPAA_CONFIG_INVALID_VALUE = 2 };
+
 typedef struct {
     // The font, then its fallbacks, one per line (one font-family line each). NUL-terminated. Valid while the config lives.
     const char *font_family;
@@ -25,8 +35,11 @@ typedef struct {
     // Cells.
     uint16_t window_width;
     uint16_t window_height;
-    // The lines that could not be read, one per line (ASCII), or NULL. Valid while the config lives.
-    const char *problems;
+    // Whether the axolotl is drawn behind the text.
+    bool mascot;
+    // The lines that could not be read, as many as fit. Valid while the config lives.
+    const UpaaConfigProblem *problems;
+    size_t problem_count;
 } UpaaConfigValues;
 
 // Reads the text of the config file (UTF-8). Settings it does not name keep their defaults. NULL only when out of memory.
@@ -149,10 +162,18 @@ size_t upaa_session_cwd(UpaaSession *session, uint8_t *out, size_t cap);
 // The program in the terminal's foreground when it is not the shell. Returns its name's length (0 if the name cannot be
 // read), -1 while the shell has the terminal.
 ptrdiff_t upaa_session_running(UpaaSession *session, uint8_t *out, size_t cap);
+// The programs on the terminal other than the shell, in the foreground, background or stopped (as Terminal counts them
+// before closing): each name followed by '\n', empty if it cannot be read. Returns the length written; names beyond cap
+// are left out.
+size_t upaa_session_programs(UpaaSession *session, uint8_t *out, size_t cap);
 // The title the program set (UTF-8). Returns the full length (0 if none); anything beyond cap is truncated.
 size_t upaa_session_title(UpaaSession *session, uint8_t *out, size_t cap);
 // Plain text of the screen. The return value is the original length; anything beyond cap is truncated. -1 on failure.
 ptrdiff_t upaa_session_plain_text(UpaaSession *session, uint8_t *out, size_t cap);
+// The text printed since the last call (all of it on the first), as VT sequences with wrapped lines joined, for the
+// links panel. On the alternate screen, that screen alone. Returns how many bytes it wrote; if more than cap, the start is
+// left out.
+size_t upaa_session_new_text(UpaaSession *session, uint8_t *out, size_t cap);
 
 // Drawing (font, glyph atlas, cell data assembly)
 
@@ -202,7 +223,7 @@ typedef struct {
     bool cursor_visible;
     // The find bar's search has more of the scrollback to go through: draw again soon.
     bool searching;
-    // Milliseconds until the mascot changes, when the screen should be drawn again. 0 if nothing is waiting.
+    // Milliseconds until the mascot changes, when the screen should be drawn again. 0 if nothing is waiting (it rests).
     uint32_t mascot_next_ms;
 } UpaaFrame;
 
@@ -216,6 +237,11 @@ void upaa_renderer_free(UpaaRenderer *renderer);
 UpaaMetrics upaa_renderer_metrics(UpaaRenderer *renderer);
 // Notice drawn above the mascot (e.g. an update is available). ASCII.
 void upaa_renderer_set_note(UpaaRenderer *renderer, const char *text);
+// Turns the mascot on (with its greeting) or off.
+void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);
+// Something happened in the pane (output, a key, a click), so the mascot's idle loop goes on for a while longer.
+// After a while with nothing, it rests and mascot_next_ms is 0.
+void upaa_renderer_wake_mascot(UpaaRenderer *renderer);
 // Plays the mascot's greeting again if the cell (col, row) is on it. Returns whether it was.
 bool upaa_renderer_poke_mascot(UpaaRenderer *renderer, int32_t col, int32_t row);
 // Atlas image. 1 byte per pixel; each side is upaa_renderer_atlas_size pixels.

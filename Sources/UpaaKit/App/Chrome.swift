@@ -6,8 +6,27 @@ enum Chrome {
     /// The tab list's width when the window opens.
     static let tabPanelWidth: CGFloat = 224
     /// The right panel's narrowest width.
-    static let sidePanelWidth: CGFloat = 240
+    static let sidePanelWidth: CGFloat = 340
     static let inactivePaneAlpha: CGFloat = 0.6
+    /// Type sizes outside the terminal (A3, 1): labels and notes, buttons and file names, tab names.
+    static let smallText: CGFloat = 11
+    static let text: CGFloat = 12
+    static let largeText: CGFloat = 13
+    /// The dot before a tab's name while it has output not seen yet.
+    static let dotSize: CGFloat = 6
+    /// A tab's close button, in the tab list and along the top.
+    static let closeSize: CGFloat = 16
+    /// A right-panel row's corner (A3, 5), and how far a heading or note sits in from the rows' edges.
+    static let rowRadius: CGFloat = 9
+    static let noteInset: CGFloat = 6
+    /// The selected row's faint shadow.
+    static let pillShadow = (y: CGFloat(-1), radius: CGFloat(1.5), opacity: Float(0.12))
+    /// How far the pointer goes with the button down before a press on a tab becomes a drag.
+    static let dragDistance: CGFloat = 4
+    /// One frame at 60 a second: a step of an animation upaa runs itself, or of the find bar's search.
+    static let frameInterval: TimeInterval = 1.0 / 60
+    /// The size a view starts with before its constraints size it. AppKit needs some size to lay it out first.
+    static let startSize = NSSize(width: 600, height: 400)
 
     /// The selected file. In light mode the panel's glass comes out nearly white, so the design's white pill is lost on
     /// it; a faint gray stands in.
@@ -22,8 +41,46 @@ enum Chrome {
         $0.isDark ? NSColor(srgbRed: 1, green: 0x9f / 255, blue: 0x0a / 255, alpha: 1)
             : NSColor(srgbRed: 0xc4 / 255, green: 0x55 / 255, blue: 0, alpha: 1)
     }
-    static let addedLine = NSColor.systemGreen.withAlphaComponent(0.18)
-    static let removedLine = NSColor.systemRed.withAlphaComponent(0.16)
+    /// Added and removed: the + and - in front of a diff line, a file's counts, and the lines' backgrounds.
+    static let added = NSColor(name: nil) {
+        $0.isDark ? NSColor(srgbRed: 0x7c / 255, green: 0xcf / 255, blue: 0x7c / 255, alpha: 1)
+            : NSColor(srgbRed: 0x1a / 255, green: 0x7f / 255, blue: 0x1a / 255, alpha: 1)
+    }
+    static let removed = NSColor(name: nil) {
+        $0.isDark ? NSColor(srgbRed: 1, green: 0x7b / 255, blue: 0x72 / 255, alpha: 1)
+            : NSColor(srgbRed: 0xb3 / 255, green: 0x1d / 255, blue: 0x28 / 255, alpha: 1)
+    }
+    static let addedLine = NSColor(name: nil) {
+        NSColor(srgbRed: 46 / 255, green: 160 / 255, blue: 67 / 255, alpha: $0.isDark ? 0.22 : 0.14)
+    }
+    static let removedLine = NSColor(name: nil) {
+        NSColor(srgbRed: 248 / 255, green: 81 / 255, blue: 73 / 255, alpha: $0.isDark ? 0.2 : 0.13)
+    }
+
+    /// The right panel's rows inside its scroll view (A3, 5).
+    private static let panelInsets = NSEdgeInsets(top: 12, left: 8, bottom: 8, right: 8)
+
+    /// A scroll view of the right panel's rows, which scrolls up and down only. A flipped document view keeps the rows
+    /// at the top.
+    static func scroller(_ rows: NSStackView) -> NSScrollView {
+        rows.orientation = .vertical
+        rows.alignment = .leading
+        rows.spacing = 0
+        rows.edgeInsets = panelInsets
+        let document = FlippedView()
+        document.addSubview(rows)
+        rows.pin(to: document)
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.documentView = document
+        document.translatesAutoresizingMaskIntoConstraints = false
+        document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor).isActive = true
+        document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor).isActive = true
+        document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor).isActive = true
+        return scroll
+    }
 
     static func label(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, mono: Bool = false,
                       color: NSColor = .labelColor) -> NSTextField {
@@ -34,6 +91,10 @@ enum Chrome {
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return label
     }
+}
+
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
 }
 
 extension NSAppearance {
@@ -122,9 +183,9 @@ final class Clickable: NSView {
         stack.alignment = vertical ? .leading : .centerY
         stack.spacing = spacing
         stack.edgeInsets = padding
-        fill.layer?.shadowOffset = CGSize(width: 0, height: -1)
-        fill.layer?.shadowRadius = 1.5
-        fill.layer?.shadowOpacity = selected ? 0.12 : 0
+        fill.layer?.shadowOffset = CGSize(width: 0, height: Chrome.pillShadow.y)
+        fill.layer?.shadowRadius = Chrome.pillShadow.radius
+        fill.layer?.shadowOpacity = selected ? Chrome.pillShadow.opacity : 0
         addSubview(fill)
         fill.pin(to: self)
         addSubview(stack)
@@ -152,7 +213,11 @@ final class Clickable: NSView {
 
     override func mouseEntered(with event: NSEvent) { hovered = true }
     override func mouseExited(with event: NSEvent) { hovered = false }
-    override func mouseDown(with event: NSEvent) { pressed = true }
+    /// A Control-click on a row with a menu goes on to NSView, which shows the menu, as a right click does.
+    override func mouseDown(with event: NSEvent) {
+        guard menu == nil || !event.modifierFlags.contains(.control) else { return super.mouseDown(with: event) }
+        pressed = true
+    }
 
     override func mouseDragged(with event: NSEvent) {
         pressed = bounds.contains(convert(event.locationInWindow, from: nil))
@@ -166,7 +231,7 @@ final class Clickable: NSView {
 
     private func show() {
         fill.color = pressed ? Chrome.pressed : isOn ? Chrome.pill : hovered ? Chrome.hover : .clear
-        fill.layer?.shadowOpacity = isOn && !pressed ? 0.12 : 0
+        fill.layer?.shadowOpacity = isOn && !pressed ? Chrome.pillShadow.opacity : 0
     }
 }
 

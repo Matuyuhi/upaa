@@ -159,6 +159,12 @@ export fn upaa_session_running(session: *Session, out: [*]u8, cap: usize) isize 
     return session.running(out[0..cap]);
 }
 
+/// The programs on the terminal other than the shell, in the foreground, background or stopped: each name followed by
+/// '\n', empty if it cannot be read. Returns the length written; names beyond cap are left out.
+export fn upaa_session_programs(session: *Session, out: [*]u8, cap: usize) usize {
+    return session.programs(out[0..cap]);
+}
+
 /// The title the program set (UTF-8). Returns the full length (0 if none); anything beyond cap is truncated.
 export fn upaa_session_title(session: *Session, out: [*]u8, cap: usize) usize {
     return session.title(out[0..cap]);
@@ -167,6 +173,12 @@ export fn upaa_session_title(session: *Session, out: [*]u8, cap: usize) usize {
 /// Returns the full length; anything beyond cap is truncated. Returns -1 on failure.
 export fn upaa_session_plain_text(session: *Session, out: [*]u8, cap: usize) isize {
     return @intCast(session.plainText(out[0..cap]) orelse return -1);
+}
+
+/// The text printed since the last call, as VT sequences, for the links panel (Session.newText). Returns how many bytes
+/// it wrote; if more than cap, the start is left out.
+export fn upaa_session_new_text(session: *Session, out: [*]u8, cap: usize) usize {
+    return session.newText(out[0..cap]);
 }
 
 // Rendering
@@ -189,6 +201,16 @@ export fn upaa_renderer_free(renderer: *Renderer) void {
 /// Notice drawn above the mascot (e.g. an update is available).
 export fn upaa_renderer_set_note(renderer: *Renderer, text: [*:0]const u8) void {
     renderer.setNote(std.mem.span(text));
+}
+
+/// Turns the mascot on (with its greeting) or off.
+export fn upaa_renderer_set_mascot(renderer: *Renderer, on: bool) void {
+    renderer.setMascot(on);
+}
+
+/// Something happened in the pane, so the mascot's idle loop goes on for a while longer.
+export fn upaa_renderer_wake_mascot(renderer: *Renderer) void {
+    renderer.wakeMascot();
 }
 
 /// Plays the mascot's greeting again if the cell (col, row) is on it. Returns whether it was.

@@ -8,6 +8,8 @@ import Foundation
 enum UpdateCheck {
     private static let latestReleaseURL = URL(string: "https://api.github.com/repos/Matuyuhi/upaa/releases/latest")!
     private static let interval: TimeInterval = 24 * 60 * 60
+    /// How long the query may take before it is given up until the next launch.
+    private static let timeout: TimeInterval = 5
     private static let lastCheckedKey = "updateCheck.lastChecked"
     private static let latestTagKey = "updateCheck.latestTag"
 
@@ -23,7 +25,7 @@ enum UpdateCheck {
         let lastChecked = defaults.object(forKey: lastCheckedKey) as? Date ?? .distantPast
         guard Date().timeIntervalSince(lastChecked) >= interval else { return }
 
-        var request = URLRequest(url: latestReleaseURL, timeoutInterval: 5)
+        var request = URLRequest(url: latestReleaseURL, timeoutInterval: timeout)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         URLSession.shared.dataTask(with: request) { data, response, _ in
             guard (response as? HTTPURLResponse)?.statusCode == 200, let data,
