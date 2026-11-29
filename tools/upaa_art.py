@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """upaa のマスコット（ウーパールーパー）の点描を、口や目の状態ごとに書き出す。
 
-使い方: python3 upaa_art.py <出力先フォルダ> [倍率=2.0]
+使い方: python3 upaa_art.py [--light] <出力先フォルダ> [倍率=2.0]
+  --light  明るい背景用の絵（light/ に置く）。体は暗い背景用の色の明るさを反転し、目と口を暗い点で描く
 必要なもの: Python 3、Pillow（プレビュー画像を作るときだけ）
 
 出力:
@@ -36,7 +37,13 @@ FRAMES = [
 ]
 
 BASE = {'hi': (246, 244, 250), 'mid': (196, 190, 222), 'lo': (118, 112, 158)}
-ORDER = ['hi', 'mid', 'lo']
+# 明るい背景用。光の当たる面ほど明るい順はそのままで、全体を背景より暗く、目と口（dark）は点で描く
+# 明るい背景用: 体は暗い背景用の色の明るさを反転し（色味はそのまま）、白へ LIFT だけ寄せる。目と口（dark）は EYES の点で描く
+LIFT = 0.45
+EYES = (20, 16, 40)
+LIGHT_MODE = '--light' in sys.argv
+if LIGHT_MODE: sys.argv.remove('--light')
+ORDER = ['hi', 'mid', 'lo', 'dark']
 TINTS = [(0, 0, 0), (0, 0, 0), (0, 0, 0), (-14, -4, 10), (-20, 2, 6), (-6, -10, 12)]
 BITS = [(0, 0, 0x01), (0, 1, 0x02), (0, 2, 0x04), (1, 0, 0x08),
         (1, 1, 0x10), (1, 2, 0x20), (0, 3, 0x40), (1, 3, 0x80)]
@@ -134,14 +141,29 @@ def draw(S, mouth, eyes_open, lift=0, gill=0.0, body=0.0):
                     0 <= y + dy < GH and 0 <= x + dx < GW and own[y + dy][x + dx] == 'head'
                     for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
                 tone[y][x] = None
-    for y in range(GH):
-        for x in range(GW):
-            if tone[y][x] == 'dark': tone[y][x] = None
+    if not LIGHT_MODE:
+        for y in range(GH):
+            for x in range(GW):
+                if tone[y][x] == 'dark': tone[y][x] = None
     return tone
 
 
 def colour(t, gx, gy, cols, rows):
     """色: 段階の色 + 右下へ向かうゆるい暗さ + 文字ごとのわずかな色味の揺らぎ。"""
+    if LIGHT_MODE:
+        if t == 'dark': return EYES
+        c = turned(dark_colour(t, gx, gy, cols, rows))
+        return tuple(int(v + (255 - v) * LIFT) for v in c)
+    return dark_colour(t, gx, gy, cols, rows)
+
+
+def turned(c):
+    """明るさを反転した色。3 つの値を同じだけ動かすので色味は変わらない。"""
+    s = 255 - max(c) - min(c)
+    return tuple(v + s for v in c)
+
+
+def dark_colour(t, gx, gy, cols, rows):
     r, g, b = BASE[t]
     f = 1.0 - 0.10 * max(0.0, min(1.0, (gx / cols + gy / rows) / 2))
     h = (gx * 73856093 ^ gy * 19349663) & 0xffff
@@ -170,7 +192,13 @@ def main():
     rendered = []
     for name, tn in frames:
         cells = {}
+        darkcells = set()
         ans_lines = []
+
+        def shows(tn, x, y, darkcells=darkcells):
+            """点 (x, y) を描くか。目と口の文字では、目と口の点だけ。"""
+            t = tn[y0 + y][x0 + x]
+            return t is not None and ((x // 2, y // 4) not in darkcells or t == 'dark')
         for cy in range(rows):
             line = ''; last = None
             for cx in range(cols):
@@ -178,6 +206,11 @@ def main():
                 for dx, dy, bit in BITS:
                     t = tn[y0 + cy * 4 + dy][x0 + cx * 2 + dx]
                     if t: b |= bit; ts.append(t)
+                if 'dark' in ts:
+                    darkcells.add((cx, cy))
+                    # 目と口の文字は目と口の点だけにする（1 文字 1 色なので、体の点が混ざると暗い四角になる）
+                    b = sum(bit for (dx, dy, bit) in BITS if tn[y0 + cy * 4 + dy][x0 + cx * 2 + dx] == 'dark')
+                    ts = ['dark']
                 if not b:
                     line += ' '; continue
                 cnt = Counter(ts); t = sorted(cnt, key=lambda k: (-cnt[k], ORDER.index(k)))[0]
@@ -191,13 +224,13 @@ def main():
         for y in range(H):
             row = ''
             for x in range(W):
-                if not tn[y0 + y][x0 + x]: row += '..'; continue
+                if not shows(tn, x, y): row += '..'; continue
                 c = cells[(x // 2, y // 4)]
                 if c not in pal: pal[c] = len(pal); data["palette"].append('#%02x%02x%02x' % c)
                 row += '%02x' % pal[c]
             dots.append(row)
         data["frames"].append({"name": name, "dots": dots})
-        rendered.append((name, tn, cells))
+        rendered.append((name, tn, cells, shows))
     if len(pal) > 255: raise SystemExit('palette が 255 色を超えた')
     with open(os.path.join(out, 'frames.json'), 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
@@ -207,20 +240,21 @@ def main():
     except ImportError:
         print('Pillow がないのでプレビューは作らない'); return
     P, D, pad = 9, 5, 24
-    def img(tn, cells):
-        im = Image.new('RGB', (W * P + 2 * pad, H * P + 2 * pad), (36, 40, 48)); d = ImageDraw.Draw(im)
+    ground = (250, 250, 252) if LIGHT_MODE else (36, 40, 48)
+    def img(tn, cells, shows):
+        im = Image.new('RGB', (W * P + 2 * pad, H * P + 2 * pad), ground); d = ImageDraw.Draw(im)
         for y in range(H):
             for x in range(W):
-                if tn[y0 + y][x0 + x]:
+                if shows(tn, x, y):
                     px, py = pad + x * P, pad + y * P
                     d.rectangle([px, py, px + D - 1, py + D - 1], fill=cells[(x // 2, y // 4)])
         return im
-    ims = [img(tn, cells) for _, tn, cells in rendered]
-    strip = Image.new('RGB', (sum(i.width for i in ims), ims[0].height), (36, 40, 48))
+    ims = [img(tn, cells, shows) for _, tn, cells, shows in rendered]
+    strip = Image.new('RGB', (sum(i.width for i in ims), ims[0].height), ground)
     xx = 0
     for i in ims: strip.paste(i, (xx, 0)); xx += i.width
     strip.save(os.path.join(out, 'preview.png'))
-    by = {name: im for (name, _, _), im in zip(rendered, ims)}
+    by = {name: im for (name, _, _, _), im in zip(rendered, ims)}
     # クリック時: mouth-closed → half → open → wide（止める）→ open → half → settle → mouth-closed
     # 待機中: えらをゆっくり揺らし、ときどき瞬き
     seq = ['mouth-closed', 'mouth-half', 'mouth-open', 'mouth-wide', 'mouth-open', 'mouth-half', 'settle', 'mouth-closed',
