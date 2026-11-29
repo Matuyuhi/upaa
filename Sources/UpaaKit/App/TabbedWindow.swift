@@ -146,7 +146,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         changes.onUpdate = { [weak self] branch, count in
             guard let self else { return }
-            self.badge(Self.changesButton, count)
+            self.badge(0, count)
             guard branch != self.branch else { return }
             self.branch = branch
             self.refresh()
@@ -334,16 +334,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let findButton = NSToolbarItem.Identifier("find")
     private static let panelEdge = NSToolbarItem.Identifier("panelEdge")
     private static let panelButton = NSToolbarItem.Identifier("panel")
-    private static let changesButton = NSToolbarItem.Identifier("changes")
-    private static let linksButton = NSToolbarItem.Identifier("links")
+    private static let panelSwitch = NSToolbarItem.Identifier("panelSwitch")
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tabsEdge, .flexibleSpace, Self.splitRight, Self.splitDown, Self.findButton, Self.panelEdge, Self.changesButton, Self.linksButton, Self.panelButton]
-    }
-
-    /// The button of the view the right panel shows is drawn selected (design A3, section 4).
-    func toolbarSelectableItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.changesButton, Self.linksButton]
+        [Self.tabsEdge, .flexibleSpace, Self.splitRight, Self.splitDown, Self.findButton, Self.panelEdge, Self.panelSwitch, Self.panelButton]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -361,8 +355,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         case Self.splitDown: return button(identifier, "rectangle.split.1x2", String(localized: "Split Down (⇧⌘D)"), #selector(splitDown(_:)))
         case Self.findButton: return button(identifier, "magnifyingglass", String(localized: "Find (⌘F)"), #selector(showFindBar(_:)))
         case Self.panelButton: return button(identifier, "sidebar.right", String(localized: "Show or Hide Right Panel"), #selector(togglePanel(_:)))
-        case Self.changesButton: return button(identifier, "plus.forwardslash.minus", String(localized: "Changes Panel (⌘J)"), #selector(toggleSidePanel(_:)))
-        case Self.linksButton: return button(identifier, "link", String(localized: "Links Panel (⇧⌘J)"), #selector(toggleLinksPanel(_:)))
+        case Self.panelSwitch:
+            // The changes and the links, one group in one glass capsule; the shown view's is selected (design A3, section 4).
+            let names = [String(localized: "Changes Panel (⌘J)"), String(localized: "Links Panel (⇧⌘J)")]
+            let item = NSToolbarItemGroup(
+                itemIdentifier: identifier,
+                images: zip(["plus.forwardslash.minus", "link"], names).map { NSImage(systemSymbolName: $0, accessibilityDescription: $1)! },
+                selectionMode: .selectOne, labels: names, target: self, action: #selector(switchPanel(_:)))
+            for (sub, name) in zip(item.subitems, names) { sub.toolTip = name }
+            item.selectedIndex = -1
+            return item
         case Self.newTabButton: return button(identifier, "plus", String(localized: "New Tab (⌘T)"), #selector(newTab(_:)))
         case Self.tabsItem:
             let item = NSToolbarItem(itemIdentifier: identifier)
@@ -507,15 +509,24 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         togglePanel(links: !links.isHidden)
     }
 
-    /// Selects the shown view's button, or neither with the panel hidden, its divider dragged shut too.
-    private func showPanelSwitch() {
-        window.toolbar?.selectedItemIdentifier = panel.isCollapsed ? nil : links.isHidden ? Self.changesButton : Self.linksButton
+    private var panelSwitchItem: NSToolbarItemGroup? {
+        window.toolbar?.items.first { $0.itemIdentifier == Self.panelSwitch } as? NSToolbarItemGroup
     }
 
-    /// A count on a toolbar button (macOS 26 and later), none at 0.
-    private func badge(_ identifier: NSToolbarItem.Identifier, _ count: Int) {
-        guard #available(macOS 26.0, *) else { return }
-        window.toolbar?.items.first { $0.itemIdentifier == identifier }?.badge = count > 0 ? .count(count) : nil
+    /// The changes and links buttons: shows that view, or hides the panel if it shows it.
+    @objc private func switchPanel(_ sender: NSToolbarItemGroup) {
+        togglePanel(links: sender.selectedIndex == 1)
+    }
+
+    /// Selects the shown view's button, or neither with the panel hidden, its divider dragged shut too.
+    private func showPanelSwitch() {
+        panelSwitchItem?.selectedIndex = panel.isCollapsed ? -1 : links.isHidden ? 0 : 1
+    }
+
+    /// A count on the changes (0) or links (1) button (macOS 26 and later), none at 0.
+    private func badge(_ index: Int, _ count: Int) {
+        guard #available(macOS 26.0, *), let item = panelSwitchItem else { return }
+        item.subitems[index].badge = count > 0 ? .count(count) : nil
     }
 
     /// View > Changes Panel and Links Panel have a checkmark while their view shows.
@@ -691,7 +702,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let shown = tabs[selected].panes.flatMap(\.session.links).sorted { $0.seen < $1.seen }
             .filter { listed.insert($0.address).inserted }.reversed()
         links.show(Array(shown))
-        badge(Self.linksButton, shown.count)
+        badge(1, shown.count)
         guard window.occlusionState.contains(.visible) else { return }
         changes.refresh(directory: tabs[selected].focus.session.cwd)
     }
