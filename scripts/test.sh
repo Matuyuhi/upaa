@@ -1,5 +1,6 @@
 #!/bin/sh
 # Run the same tests locally and in CI.
+#   0. THIRD_PARTY_LICENSES.md lists the libghostty-vt that is fetched
 #   1. Zig tests
 #   2. App build
 #   3. The upaa command against a stand-in for the app's socket (tests/remote-answer.py)
@@ -8,6 +9,12 @@
 # With UPDATE_SNAPSHOTS=1, the baseline images are replaced with the current rendering.
 set -eu
 cd "$(dirname "$0")/.."
+
+# The app's Licenses window shows THIRD_PARTY_LICENSES.md, so a new libghostty-vt must come with its list
+# (upstream-check.yml says how to make it).
+ghostty="$(sed -n 's/^VERSION=//p' scripts/fetch-ghostty-vt.sh)"
+grep -q "^| libghostty-vt | $ghostty |" THIRD_PARTY_LICENSES.md ||
+  { echo "THIRD_PARTY_LICENSES.md does not list libghostty-vt $ghostty (scripts/fetch-ghostty-vt.sh)" >&2; exit 1; }
 
 zig build test --summary all
 
