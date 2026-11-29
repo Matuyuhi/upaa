@@ -25,22 +25,19 @@ Tabs live in a panel on the left, or in a row at the top with Cmd-B.
 - macOS 13 or later
 - Apple Silicon (arm64)
 
-## Status
+## Features
 
-Works today:
-
-- Running a shell, keyboard input, window resizing
-- 16-color, 256-color and 24-bit color, inverse and underline
-- Japanese and other full-width text (two cells wide), and text committed from an input method
-- Selecting text with the mouse (double-click for a word, triple-click for a line, Option-drag for a rectangle), Cmd-C and Cmd-A
-- Pasting with Cmd-V, asking first when the text could run a command
-- 10 MB of scrollback, scrolled with the wheel or trackpad
-- Mouse input for programs that ask for it (vim with `mouse=a`, htop); hold Shift to select instead
-- A config file for the font, colors and window size (see Configuration)
-- Windows and tabs named after the title the program sets (Cmd-N, Cmd-T, Cmd-Shift-T to reopen a closed tab, Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9); the tabs are a panel down the left side, or a row at the top (Cmd-B)
-- A right panel with the changed files of the current shell's git repository and their diffs (Cmd-J)
-- A links panel with the web addresses the current tab printed, GitHub and Notion first, to open with a click (Shift-Cmd-J)
+- Tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab, Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
+- A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J)
+- A links panel with the web addresses the current tab printed, GitHub and Notion first, to open with a click (Shift-Cmd-J)
+- Control of other tabs and panes from a pane with the `upaa` command (see Usage)
+- 16-color, 256-color and 24-bit color, Japanese and other full-width text, and input methods
+- Selecting text with the mouse (double-click for a word, triple-click for a line, Option-drag for a rectangle), Cmd-C, Cmd-A, and Cmd-V that asks first when the text could run a command
+- Find through the screen and the scrollback (Cmd-F, Cmd-G, Cmd-Shift-G), with 10 MB of scrollback
+- Mouse input for programs that ask for it (vim with `mouse=a`, htop); hold Shift to select instead
+- Settings (Cmd-,) and a config file for the font, colors and window size (see Configuration)
+- A notice in the toolbar when a new release is out, with Update and Restart
 
 ## Install
 
