@@ -1,7 +1,7 @@
 import AppKit
 import CUpaaCore
 
-/// Checks whether a newer version is published on GitHub Releases. It only notifies; it does not update.
+/// Checks whether a newer version is published on GitHub Releases, and installs it when asked to.
 ///
 /// Queries GitHub at most once a day. Otherwise the previous result is used.
 /// Setting the environment variable UPAA_NO_UPDATE_CHECK makes this do nothing.
@@ -13,16 +13,30 @@ enum UpdateCheck {
     private static let lastCheckedKey = "updateCheck.lastChecked"
     private static let latestTagKey = "updateCheck.latestTag"
 
+    /// How often the shell that opens upaa again looks whether this process has quit.
+    private static let relaunchPoll: TimeInterval = 0.2
+    /// The app's name, as install.sh names it.
+    private static let appName = "upaa.app"
+
     /// The command that installs the latest release (scripts/upaa-launcher.sh).
     static let command = "upaa update"
 
-    /// If a newer version is available, passes the notice to notify. notify is called on the main thread.
+    /// Whether this copy can install a release in its own place: one named as install.sh names it, and not the one that
+    /// scripts/build-app.sh builds in a checkout, which a release would replace.
+    static var canInstall: Bool {
+        let app = Bundle.main.bundleURL
+        let checkout = app.deletingLastPathComponent().deletingLastPathComponent()
+        return app.lastPathComponent == appName
+            && !FileManager.default.fileExists(atPath: checkout.appendingPathComponent("build.zig.zon").path)
+    }
+
+    /// If a newer version is available, passes its tag to notify. notify is called on the main thread.
     static func run(notify: @escaping (String) -> Void) {
         guard ProcessInfo.processInfo.environment["UPAA_NO_UPDATE_CHECK"] == nil else { return }
         let defaults = UserDefaults.standard
 
-        if let tag = defaults.string(forKey: latestTagKey), let message = message(for: tag) {
-            notify(message)
+        if let tag = defaults.string(forKey: latestTagKey), upaa_version_is_newer(tag) {
+            notify(tag)
         }
 
         let lastChecked = defaults.object(forKey: lastCheckedKey) as? Date ?? .distantPast
@@ -38,14 +52,52 @@ enum UpdateCheck {
             let known = defaults.string(forKey: latestTagKey)
             defaults.set(release.tag_name, forKey: latestTagKey)
             // Do not show again a version that the previous result already announced.
-            guard release.tag_name != known, let message = message(for: release.tag_name) else { return }
-            DispatchQueue.main.async { notify(message) }
+            guard release.tag_name != known, upaa_version_is_newer(release.tag_name) else { return }
+            DispatchQueue.main.async { notify(release.tag_name) }
         }.resume()
     }
 
-    private static func message(for tag: String) -> String? {
-        guard upaa_version_is_newer(tag) else { return nil }
-        return String(localized: "\(tag) is available (current \(String(cString: upaa_version())))")
+    /// The notice for a newer version's tag.
+    static func message(for tag: String) -> String {
+        String(localized: "\(tag) is available (current \(String(cString: upaa_version())))")
+    }
+
+    /// Installs the release tag where this app is, with that release's own install.sh (`upaa update <tag>`,
+    /// scripts/upaa-launcher.sh). done gets, on the main thread, nil once it is installed, or else why it was not: the
+    /// installer's last line.
+    static func install(_ tag: String, done: @escaping (String?) -> Void) {
+        let process = Process()
+        process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/bin/upaa")
+        process.arguments = ["update", tag]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
+        DispatchQueue.global().async {
+            var failure: String?
+            do {
+                try process.run()
+                let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                process.waitUntilExit()
+                if process.terminationStatus != 0 {
+                    failure = text.split(separator: "\n").last.map(String.init)
+                        ?? String(localized: "The installer stopped without saying why.")
+                }
+            } catch {
+                failure = error.localizedDescription
+            }
+            DispatchQueue.main.async { done(failure) }
+        }
+    }
+
+    /// Opens this app again once this process has quit, from a shell that outlives it.
+    static func relaunch() {
+        let shell = Process()
+        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        shell.arguments = [
+            "-c", "while kill -0 \"$1\" 2> /dev/null; do sleep \"$2\"; done; open \"$3\"", "sh",
+            String(ProcessInfo.processInfo.processIdentifier), String(relaunchPoll), Bundle.main.bundlePath,
+        ]
+        try? shell.run()
     }
 
     private struct Release: Decodable {
@@ -53,19 +105,20 @@ enum UpdateCheck {
     }
 }
 
-/// The update notice, in a popover under the toolbar's update button: the message, the command with a button that
-/// copies it, and Later, which takes the button away until the next launch. The type sizes are the panels' (A3, 1).
+/// The update notice, in a popover under the toolbar's update button: the message, Update and Restart (or, where this
+/// copy cannot install a release, the command with a button that copies it), and Later, which takes the button away
+/// until the next launch. The type sizes are the panels' (A3, 1).
 final class UpdatePopover: NSViewController {
     private static let insets = NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
     private static let spacing: CGFloat = 8
     /// The message's width. The popover is this wide inside its insets whatever the language, and a longer message
     /// wraps, instead of the popover taking the width the message measured on one line.
     private static let textWidth: CGFloat = 260
-    private let message: String
+    private let tag: String
     private let copyButton = NSButton()
 
-    init(message: String) {
-        self.message = message
+    init(tag: String) {
+        self.tag = tag
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -73,20 +126,30 @@ final class UpdatePopover: NSViewController {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func loadView() {
-        copyButton.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: String(localized: "Copy"))
-        copyButton.toolTip = String(localized: "Copy")
-        copyButton.isBordered = false
-        copyButton.target = self
-        copyButton.action = #selector(copyCommand(_:))
-        let command = NSStackView(views: [
-            Chrome.label(UpdateCheck.command, size: Chrome.text, mono: true, color: .secondaryLabelColor), copyButton,
-        ])
         let later = NSButton(title: String(localized: "Later"), target: nil, action: #selector(AppDelegate.hideUpdate(_:)))
         later.controlSize = .small
-        let text = NSTextField(wrappingLabelWithString: message)
+        let text = NSTextField(wrappingLabelWithString: UpdateCheck.message(for: tag))
         text.font = .systemFont(ofSize: Chrome.largeText, weight: .semibold)
         text.preferredMaxLayoutWidth = Self.textWidth
-        let stack = NSStackView(views: [text, command, later])
+        let views: [NSView]
+        if UpdateCheck.canInstall {
+            let install = NSButton(title: String(localized: "Update and Restart"), target: nil,
+                                   action: #selector(AppDelegate.installUpdate(_:)))
+            install.controlSize = .small
+            install.bezelColor = .controlAccentColor
+            views = [text, NSStackView(views: [install, later])]
+        } else {
+            copyButton.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: String(localized: "Copy"))
+            copyButton.toolTip = String(localized: "Copy")
+            copyButton.isBordered = false
+            copyButton.target = self
+            copyButton.action = #selector(copyCommand(_:))
+            let command = NSStackView(views: [
+                Chrome.label(UpdateCheck.command, size: Chrome.text, mono: true, color: .secondaryLabelColor), copyButton,
+            ])
+            views = [text, command, later]
+        }
+        let stack = NSStackView(views: views)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = Self.spacing

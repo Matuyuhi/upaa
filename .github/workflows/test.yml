@@ -173,7 +173,8 @@ jobs:
             # close, close-ja: no config file, in zsh with upaa's startup files, with a job left in the background and
             # Cmd-W pressed, so the sheet asking whether to close the window shows over it, in English and in Japanese.
             # update: no config file, in Japanese, with the update check's last result a newer version, checked just now
-            # so that GitHub is not asked, for the toolbar's update button and its notice.
+            # so that GitHub is not asked, for the toolbar's update button and its notice. It runs a copy outside the
+            # checkout, as an installed app, so that the notice has Update and Restart in place of the command.
             conf="$name"
             lang=en
             shell="$login"
@@ -188,13 +189,17 @@ jobs:
             # Each launch starts at the config's size, not where the last one left its window.
             defaults delete local.upaa 2>/dev/null || true
             check=
+            app=build/upaa.app
             if [ "$name" = update ]; then
               check="-u UPAA_NO_UPDATE_CHECK"
+              app="$dir/installed/upaa.app"
+              mkdir -p "$dir/installed"
+              ditto build/upaa.app "$app"
               defaults write local.upaa updateCheck.latestTag v99.0.0
               defaults write local.upaa updateCheck.lastChecked -date "$(date -u '+%Y-%m-%d %H:%M:%S +0000')"
             fi
             sudo dscl . -create "/Users/$USER" UserShell "$shell"
-            env $check SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" build/upaa.app/Contents/MacOS/upaa -AppleLanguages "($lang)" &
+            env $check SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" "$app/Contents/MacOS/upaa" -AppleLanguages "($lang)" &
             pid=$!
             swift "$dir/window.swift" "$pid" wait > /dev/null
             sleep 1

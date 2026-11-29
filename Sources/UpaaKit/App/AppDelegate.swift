@@ -18,10 +18,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var watchers: [DispatchSourceFileSystemObject] = []
     /// Points Cmd-+ and Cmd-− added to the config's size.
     private var zoom = 0.0
-    /// A newer version's notice (UpdateCheck), shown in every window's toolbar until Later is pressed.
+    /// A newer version's tag (UpdateCheck), its notice shown in every window's toolbar until Later is pressed.
     private var update: String? {
         didSet { windows.forEach { $0.update = update } }
     }
+    /// The update is installed and upaa is quitting to open again: the restart was asked about already.
+    private var restarting = false
     private var fontSize: Double { min(Config.fontSizes.upperBound, max(Config.fontSizes.lowerBound, config.fontSize + zoom)) }
 
     private var scale: Double { Double(NSScreen.main?.backingScaleFactor ?? 2) }
@@ -59,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Cmd-Q asks first while a program runs in one of the panes.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let running = windows.flatMap(\.running)
-        guard !running.isEmpty else { return .terminateNow }
+        guard !restarting, !running.isEmpty else { return .terminateNow }
         let alert = TabbedWindow.alert(String(localized: "Quit upaa?"), button: String(localized: "Quit"), running: running)
         return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
     }
@@ -82,6 +84,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Later, in the update notice: no window shows it again until the next launch.
     @objc func hideUpdate(_ sender: Any?) {
         update = nil
+    }
+
+    /// Update and Restart, in the update notice. It asks first, since the restart ends every pane's program, then
+    /// installs the release and opens upaa again. A failed install says why and leaves upaa running as it was.
+    @objc func installUpdate(_ sender: Any?) {
+        guard let tag = update else { return }
+        let running = windows.flatMap(\.running)
+        let title = String(localized: "Update and Restart")
+        let alert = TabbedWindow.alert(String(localized: "Update and restart upaa?"), button: title, running: running)
+        if running.isEmpty {
+            alert.informativeText = String(localized: "Every tab closes, and upaa opens again in the new version.")
+        }
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let button = sender as? NSButton
+        button?.isEnabled = false
+        button?.title = String(localized: "Updating…")
+        UpdateCheck.install(tag) { [weak self] failure in
+            guard let failure else {
+                self?.restarting = true
+                UpdateCheck.relaunch()
+                return NSApp.terminate(nil)
+            }
+            button?.isEnabled = true
+            button?.title = title
+            let alert = NSAlert()
+            alert.messageText = String(localized: "The update failed")
+            alert.informativeText = failure
+            alert.runModal()
+        }
     }
 
     /// Cmd-,.

@@ -99,6 +99,12 @@
 "%@ is available (current %@)" = "%1$@ が出ています（いまは %2$@）";
 "Update Available" = "アップデートがあります";
 "Later" = "あとで";
+"Update and Restart" = "アップデートして再起動";
+"Update and restart upaa?" = "upaa をアップデートして再起動しますか？";
+"Every tab closes, and upaa opens again in the new version." = "すべてのタブが閉じて、新しい版の upaa が開きます。";
+"Updating…" = "アップデート中…";
+"The update failed" = "アップデートできませんでした";
+"The installer stopped without saying why." = "インストーラーが理由を出さずに止まりました。";
 "Copied" = "コピーしました";
 
 /* What in the config could not be used (footer and Settings) */
