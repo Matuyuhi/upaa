@@ -46,6 +46,9 @@ chmod +x "$APP/Contents/Resources/bin/upaa"
 mkdir -p "$APP/Contents/Resources" build/shaders
 xcrun -sdk macosx metal -c Shaders/terminal.metal -mmacosx-version-min=13.0 -o build/shaders/terminal.air
 xcrun -sdk macosx metallib build/shaders/terminal.air -o "$APP/Contents/Resources/default.metallib"
+# A release binary leaves out its local symbols, which makes it about a quarter smaller (#97). A crash report then shows
+# fewer function names. The linker's -x leaves much more in, so strip it here, before it is signed.
+[ "$CONFIG" = debug ] || strip -x "$APP/Contents/MacOS/upaa"
 codesign --force --sign - "$APP"
 
 echo "$APP"

@@ -38,8 +38,6 @@ record app_kib "$(du -sk "$app" | cut -f1)"
 ditto -c -k --keepParent "$app" "$out/upaa.zip"
 record zip_kib "$(kib "$out/upaa.zip")"
 record binary_kib "$(kib "$bin")"
-strip -x -o "$out/upaa-stripped" "$bin"
-record binary_stripped_kib "$(kib "$out/upaa-stripped")"
 record core_lib_kib "$(kib zig-out/lib/libupaacore.a)"
 record metallib_kib "$(kib "$app/Contents/Resources/default.metallib")"
 
