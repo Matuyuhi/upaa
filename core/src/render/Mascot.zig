@@ -7,13 +7,22 @@ const std = @import("std");
 const Atlas = @import("../font/Atlas.zig");
 const Face = @import("../font/Face.zig");
 const Cell = @import("Cell.zig").Cell;
+const Frame = @import("Frame.zig");
 
 pub const width = 39;
 pub const height = 18;
 /// Columns between the picture and the right edge. The bottom of the picture (the body) is cut off by the bottom edge.
 const right_margin = 2;
-/// How much of the picture's color shows over the background, out of 20.
+/// The whole that strength and light_shade are parts of.
+const parts = 20;
+/// How much of the picture's color shows over a dark background, out of parts.
 const strength = 7;
+/// The same over a light background. More, as the same step in brightness shows less near white.
+const light_strength = 9;
+/// Over a light background, the picture is first darkened to this much of its color, out of parts, so that its
+/// lightest parts stand out from the background as well as its shadows, and the lights and shadows stay in their order.
+/// The eyes and mouth are gaps in the picture, so they show the background in both.
+const light_shade = 14;
 
 /// When the greeting started (milliseconds on the monotonic clock).
 greeted_ms: u64,
@@ -143,10 +152,14 @@ fn braille(bits: u8) [3]u8 {
 }
 
 fn faint(color: [3]u8, background: [4]u8) [4]u8 {
+    const dark = Frame.isDark(background);
+    const shown: i32 = if (dark) strength else light_strength;
+    const shade: i32 = if (dark) parts else light_shade;
     var out = background;
     for (color, out[0..3]) |c, *o| {
         const bg: i32 = o.*;
-        o.* = @intCast(bg + @divTrunc((@as(i32, c) - bg) * strength, 20));
+        const shaded = @divTrunc(@as(i32, c) * shade, parts);
+        o.* = @intCast(bg + @divTrunc((shaded - bg) * shown, parts));
     }
     return out;
 }
@@ -232,6 +245,18 @@ test "rests with the mouth closed at the end of a loop when nothing happens, and
     try std.testing.expect(m.shown(rest_at + 600_000).next_ms > 0);
     try std.testing.expect(m.shown(rest_at + 600_000 + rest_after_ms - 1).next_ms > 0);
     try std.testing.expectEqual(rest, m.shown(rest_at + 600_000 + rest_after_ms + loop));
+}
+
+test "the lights and shadows stand out in their order over dark and light backgrounds" {
+    // The lightest and darkest colors of the pictures.
+    const light = [3]u8{ 246, 244, 250 };
+    const shadow = [3]u8{ 118, 112, 158 };
+    const black = [4]u8{ 0x18, 0x18, 0x1c, 255 };
+    try std.testing.expect(faint(shadow, black)[0] > black[0]);
+    try std.testing.expect(faint(light, black)[0] > faint(shadow, black)[0]);
+    const white = [4]u8{ 255, 255, 255, 255 };
+    try std.testing.expect(faint(light, white)[0] < white[0]);
+    try std.testing.expect(faint(shadow, white)[0] < faint(light, white)[0]);
 }
 
 test "drawn only into blank cells, at the bottom right" {
