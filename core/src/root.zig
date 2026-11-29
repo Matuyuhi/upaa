@@ -46,8 +46,13 @@ export fn upaa_config_free(config: *Config) void {
 
 /// The terminal's default background in light or dark mode, as 0xRRGGBB.
 export fn upaa_config_background(config: *const Config, dark: bool) u32 {
-    const rgb = config.defaultBackground(dark);
-    return @as(u32, rgb.r) << 16 | @as(u32, rgb.g) << 8 | rgb.b;
+    return Config.rgbHex(config.defaultBackground(dark));
+}
+
+/// The colors a terminal gets in light or dark mode, as 0xRRGGBB, into out. false when they cannot be read.
+export fn upaa_config_colors(config: *const Config, dark: bool, out: *Config.Colors) bool {
+    out.* = config.colors(dark) orelse return false;
+    return true;
 }
 
 export fn upaa_config_values(config: *const Config) Config.Values {

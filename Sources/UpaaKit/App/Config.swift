@@ -17,10 +17,14 @@ final class Config {
     let rows: Int
     /// Whether the axolotl is drawn behind the text.
     let mascot: Bool
-    /// The lines that could not be read, in the user's language.
-    let problems: [String]
+    /// The lines that could not be read, each with its key (empty when the line has none) and in the user's language.
+    let problems: [(key: String, text: String)]
     /// Whether the app opens the socket that the upaa command reaches it through from a pane (RemoteControl).
     let remoteControl: Bool
+    /// Whether the app checks once a day for a newer release (UpdateCheck).
+    let autoUpdate: Bool
+    /// Whether the file names a foreground or a background, instead of following light and dark mode.
+    let customColors: Bool
 
     /// With no text, every setting is the default. Snapshots use this, so the baseline images do not depend on the user's file.
     init(text: String = "") {
@@ -35,14 +39,16 @@ final class Config {
         rows = Int(values.window_height)
         mascot = values.mascot
         remoteControl = values.remote_control
+        autoUpdate = values.auto_update
+        customColors = values.custom_colors
         problems = UnsafeBufferPointer(start: values.problems, count: values.problem_count).map { problem in
             let line = Int(problem.line)
             let start = Int(problem.key_start), end = start + Int(problem.key_len)
             let key = end <= bytes.count ? String(decoding: bytes[start..<end], as: UTF8.self) : ""
             switch Int(problem.kind) {
-            case UPAA_CONFIG_UNKNOWN_KEY: return String(localized: "config line \(line): unknown key \"\(key)\"")
-            case UPAA_CONFIG_INVALID_VALUE: return String(localized: "config line \(line): invalid value for \"\(key)\"")
-            default: return String(localized: "config line \(line): expected key = value")
+            case UPAA_CONFIG_UNKNOWN_KEY: return (key, String(localized: "config line \(line): unknown key \"\(key)\""))
+            case UPAA_CONFIG_INVALID_VALUE: return (key, String(localized: "config line \(line): invalid value for \"\(key)\""))
+            default: return (key, String(localized: "config line \(line): expected key = value"))
             }
         }
     }
@@ -53,12 +59,24 @@ final class Config {
 
     /// The font sizes the file takes; font_sizes in core/src/Config.zig is the same.
     static let fontSizes: ClosedRange<Double> = 4...200
+    /// The cells window-width and window-height take; window_widths and window_heights in core/src/Config.zig are the same.
+    static let windowWidths = 10...1000
+    static let windowHeights = 4...1000
 
     var fontFamilies: [String] { fontFamily.components(separatedBy: "\n") }
 
     /// The terminal's default background in light or dark mode, as 0xRRGGBB.
     func background(dark: Bool) -> UInt32 {
         upaa_config_background(handle, dark)
+    }
+
+    /// The colors a terminal gets in light or dark mode, as 0xRRGGBB: the file's, and design A3's where it names none.
+    /// nil when they cannot be read.
+    func colors(dark: Bool) -> (foreground: UInt32, background: UInt32, palette: [UInt32])? {
+        var colors = UpaaConfigColors()
+        guard upaa_config_colors(handle, dark, &colors) else { return nil }
+        let palette = withUnsafeBytes(of: colors.palette) { Array($0.bindMemory(to: UInt32.self)) }
+        return (colors.foreground, colors.background, palette)
     }
 
     /// Whether the background the file names is dark, or nil if it names none (the two modes' backgrounds differ).
@@ -84,30 +102,32 @@ final class Config {
         return Config(text: String(decoding: data, as: UTF8.self))
     }
 
-    /// Puts font-family lines (the font, then its fallbacks) and a font-size line in the user's file.
-    static func saveFont(families: [String], size: Double) throws {
-        try save(families.map { "font-family = \"\($0)\"" } + ["font-size = \(String(format: "%g", size))"],
-                 keys: ["font-family", "font-size"])
-    }
-
-    static func saveMascot(_ on: Bool) throws {
-        try save(["mascot = \(on)"], keys: ["mascot"])
-    }
-
-    /// Puts the given lines in the user's file, where its first line with one of the keys was, in place of all of
-    /// them. Every other line stays as it is. A link to the file is followed.
-    private static func save(_ new: [String], keys: Set<String>) throws {
+    /// Puts a `key = value` line for each value in the user's file, where its first line with the key was, in place of
+    /// all of them; no values takes them out. For palette, only the lines of the given entry. Every other line stays as
+    /// it is. A link to the file is followed.
+    static func save(_ key: String, _ values: [String], entry: Int? = nil) throws {
         let url = fileURL.resolvingSymlinksInPath()
         var lines = (try? String(contentsOf: url, encoding: .utf8))?.components(separatedBy: "\n") ?? []
         if lines.last == "" { lines.removeLast() }
-        func hasKey(_ line: String) -> Bool {
-            let key = line.split(separator: "=", maxSplits: 1).first?.trimmingCharacters(in: .whitespaces)
-            return key.map { keys.contains($0) } ?? false
+        func matches(_ line: String) -> Bool {
+            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.first == key else { return false }
+            // A palette line's value is the entry, then = and the color.
+            return entry.map { parts.count == 2 && parts[1].split(separator: "=").first?.trimmingCharacters(in: .whitespaces) == String($0) } ?? true
         }
-        let at = lines.firstIndex(where: hasKey) ?? lines.count
-        lines.removeAll(where: hasKey)
-        lines.insert(contentsOf: new, at: at)
+        let at = lines.firstIndex(where: matches) ?? lines.count
+        lines.removeAll(where: matches)
+        lines.insert(contentsOf: values.map { "\(key) = \($0)" }, at: at)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    /// The user's file, made empty first if there is none, so that an editor can open it.
+    static func ensureFile() throws -> URL {
+        let url = fileURL.resolvingSymlinksInPath()
+        guard !FileManager.default.fileExists(atPath: url.path) else { return url }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: url)
+        return url
     }
 }
