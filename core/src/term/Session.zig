@@ -110,6 +110,8 @@ pub const Options = struct {
     cwd: ?[*:0]const u8 = null,
     /// upaa's startup files for the login shell, as for Pty.spawn.
     integration_dir: ?[*:0]const u8 = null,
+    /// Output to show before the shell's, as VT sequences: the screen of a closed tab opened again (history).
+    screen: []const u8 = "",
     callbacks: Callbacks = .{},
 };
 
@@ -130,6 +132,8 @@ pub fn create(opts: Options) !*Session {
     // The library default (10,000 bytes) keeps only a few hundred lines of scrollback.
     var scrollback: usize = 10 * 1024 * 1024;
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &scrollback);
+    // Before the shell starts, so that its first prompt comes below.
+    vt.ghostty_terminal_vt_write(terminal, opts.screen.ptr, opts.screen.len);
 
     var key_encoder: vt.GhosttyKeyEncoder = null;
     if (vt.ghostty_key_encoder_new(null, &key_encoder) != vt.GHOSTTY_SUCCESS) return error.OutOfMemory;
@@ -548,6 +552,36 @@ pub fn newText(self: *Session, out: []u8) usize {
     return @min(n, out.len);
 }
 
+/// The rows that history keeps at most, from the bottom; with the 10 MiB scrollback that create sets, the start of a
+/// long scrollback is left out without formatting it.
+const history_rows = 5000;
+
+/// The screen and the scrollback above it (the alternate screen alone while a full-screen program shows it), as VT
+/// sequences with their styles and hyperlinks and wrapped lines joined, for a closed tab opened again (Options.screen).
+/// Of the last history_rows rows, as many whole lines from the end as fit in out. Returns how much it wrote.
+pub fn history(self: *Session, out: []u8) usize {
+    self.lock();
+    defer self.unlock();
+
+    var cols: u16 = 0;
+    var rows: u16 = 0;
+    var total: usize = 0;
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_COLS, &cols);
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ROWS, &rows);
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_TOTAL_ROWS, &total);
+    const first: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_SCREEN, .value = .{ .coordinate = .{ .x = 0, .y = std.math.lossyCast(u32, total -| history_rows) } } };
+    var range = std.mem.zeroes(vt.GhosttySelection);
+    if (vt.ghostty_terminal_grid_ref(self.terminal, first, &range.start) != vt.GHOSTTY_SUCCESS) return 0;
+    if (vt.ghostty_terminal_grid_ref(self.terminal, activePoint(cols - 1, rows - 1), &range.end) != vt.GHOSTTY_SUCCESS) return 0;
+    const n = self.format(&range, out, .vt) orelse return 0;
+    if (n <= out.len) return n;
+    // Cut off at the start: the cut line goes, and each line after it starts with its own style.
+    const line = std.mem.indexOf(u8, out, "\r\n") orelse return 0;
+    const kept = out.len - line - 2;
+    std.mem.copyForwards(u8, out[0..kept], out[line + 2 ..]);
+    return kept;
+}
+
 /// The selected text, written to out. Returns the full length; 0 if nothing is selected.
 pub fn selectionText(self: *Session, out: []u8) ?usize {
     self.lock();
@@ -630,7 +664,7 @@ fn cellIndex(px: f64, padding: u32, cell: u32, count: u32) u32 {
 
 /// Writes the text inside selection to out, and returns its full length. The caller holds the lock.
 /// plain: each row its own line, and what does not fit in out cut off at the end.
-/// vt: with its styles and hyperlinks, wrapped lines joined, and what does not fit cut off at the start.
+/// vt: with its styles and hyperlinks, wrapped lines joined, each line ending in \r\n, and what does not fit cut off at the start.
 fn format(self: *Session, selection: *const vt.GhosttySelection, out: []u8, comptime as: enum { plain, vt }) ?usize {
     var formatter: vt.GhosttyFormatter = null;
     if (vt.ghostty_formatter_terminal_new(null, &formatter, self.terminal) != vt.GHOSTTY_SUCCESS) return null;
@@ -639,8 +673,12 @@ fn format(self: *Session, selection: *const vt.GhosttySelection, out: []u8, comp
     if (as == .vt) {
         var emit: vt.GhosttyFormatterFormat = vt.GHOSTTY_FORMATTER_FORMAT_VT;
         var unwrap = true;
+        // Not the palette, which the default adds: written into another terminal (history), it would hold that
+        // terminal's colors and leave them out of a switch between light and dark mode.
+        var extras: vt.GhosttyFormatterExtras = vt.GHOSTTY_FORMATTER_EXTRA_STYLE | vt.GHOSTTY_FORMATTER_EXTRA_HYPERLINK;
         _ = vt.ghostty_formatter_set(formatter, vt.GHOSTTY_FORMATTER_OPT_EMIT, &emit);
         _ = vt.ghostty_formatter_set(formatter, vt.GHOSTTY_FORMATTER_OPT_UNWRAP, &unwrap);
+        _ = vt.ghostty_formatter_set(formatter, vt.GHOSTTY_FORMATTER_OPT_EXTRAS, &extras);
     }
 
     var buf: [*c]u8 = null;
@@ -1093,6 +1131,34 @@ test "newText joins a wrapped address, keeps a hyperlink's target, and next time
     n = self.newText(&text);
     try std.testing.expect(std.mem.indexOf(u8, text[0..n], "upaa-second") != null);
     try std.testing.expect(std.mem.indexOf(u8, text[0..n], "long/path") == null);
+}
+
+test "history keeps the screen with its colors, cut at a line, and a new session shows it before the shell's output" {
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 3 }, .command = "printf 'upaa-old-1\\n\\033[31mupaa-red\\033[0m\\nupaa-old-3\\n'; read _" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("upaa-old-3", &out);
+
+    var screen: [4096]u8 = undefined;
+    const n = self.history(&screen);
+    // The first line went up into the scrollback, and still comes; the red one keeps its color.
+    try std.testing.expect(std.mem.indexOf(u8, screen[0..n], "upaa-old-1") != null);
+    try std.testing.expect(std.mem.indexOf(u8, screen[0..n], "upaa-red") != null);
+    try std.testing.expect(std.mem.indexOf(u8, screen[0..n], "\x1b[") != null);
+
+    // What does not fit leaves out whole lines from the start.
+    const line = std.mem.lastIndexOf(u8, screen[0..std.mem.indexOf(u8, screen[0..n], "upaa-old-3").?], "\r\n").?;
+    var short: [4096]u8 = undefined;
+    const m = self.history(short[0 .. n - line + 1]);
+    try std.testing.expect(std.mem.indexOf(u8, short[0..m], "upaa-old-3") != null);
+    try std.testing.expect(std.mem.indexOf(u8, short[0..m], "upaa-red") == null);
+
+    const again = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "echo upaa-new; read _", .screen = screen[0..n] });
+    defer again.destroy();
+    try again.waitForText("upaa-new", &out);
+    const text = again.plainText(&out) orelse return error.FormatFailed;
+    const old = std.mem.indexOf(u8, out[0..text], "upaa-old-3") orelse return error.Missing;
+    try std.testing.expect(old < std.mem.indexOf(u8, out[0..text], "upaa-new").?);
 }
 
 test "mouse events go to programs that ask for them" {

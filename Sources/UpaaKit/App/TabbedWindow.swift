@@ -33,12 +33,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     private let window: NSWindow
-    /// Makes a terminal whose shell starts in the given directory.
-    private let makeTerminal: (String?) -> TerminalView?
+    /// Makes a terminal whose shell starts in the given directory, below the given screen (VT sequences).
+    private let makeTerminal: (String?, [UInt8]) -> TerminalView?
     private var tabs: [Tab] = []
     private var selected = 0
-    /// Closed tabs, the last closed at the end: where each was in the order and its focused pane's directory.
-    private var closed: [(index: Int, cwd: String)] = []
+    /// Closed tabs of every window, for Cmd-Shift-T and File > Recent Tabs.
+    private let closed: ClosedTabs
     /// The window closed (its last tab closed, or the window itself).
     var onClose: (() -> Void)?
     private var timer: Timer?
@@ -107,8 +107,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let problemSymbolSize: CGFloat = 10
 
     /// background is the card's color: the terminal's default background, as translucent as the config says.
-    init(window: NSWindow, first: TerminalView, background: NSColor, makeTerminal: @escaping (String?) -> TerminalView?) {
+    init(window: NSWindow, first: TerminalView, background: NSColor, closed: ClosedTabs,
+         makeTerminal: @escaping (String?, [UInt8]) -> TerminalView?) {
         self.window = window
+        self.closed = closed
         self.makeTerminal = makeTerminal
         tabList = TabList(background: background)
         super.init()
@@ -483,12 +485,23 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if openTab(after: tabs[selected].focus) == nil { NSSound.beep() }
     }
 
-    /// Cmd-Shift-T. Opens the last closed tab again in its place, with a new shell in its directory; the program that
-    /// ran in it and its scrollback are gone.
+    /// Cmd-Shift-T. Opens the last closed tab again in its place, with a new shell in its directory below the screen it
+    /// had; the program that ran in it is gone.
     @objc func reopenClosedTab(_ sender: Any?) {
-        guard let last = closed.popLast(), let terminal = makeTerminal(last.cwd) else { return NSSound.beep() }
+        reopen(nil)
+    }
+
+    /// An item of File > Recent Tabs, whose represented object is the tab's id.
+    @objc func reopenRecentTab(_ sender: NSMenuItem) {
+        reopen(sender.representedObject as? UUID)
+    }
+
+    private func reopen(_ id: UUID?) {
+        guard let taken = closed.take(id), let terminal = makeTerminal(taken.tab.cwd, taken.screen) else {
+            return NSSound.beep()
+        }
         watch(terminal)
-        let index = min(last.index, tabs.count)
+        let index = min(taken.tab.index, tabs.count)
         tabs.insert(Tab(terminal), at: index)
         select(index)
     }
@@ -575,8 +588,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         panelSwitchItem?.selectedIndex = panel.isCollapsed ? -1 : links.isHidden ? 0 : 1
     }
 
-    /// View > Changes Panel and Links Panel have a checkmark while their view shows.
+    /// View > Changes Panel and Links Panel have a checkmark while their view shows. Reopen Closed Tab is off with none.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(reopenClosedTab(_:)) { return !closed.tabs.isEmpty }
         if item.action == #selector(toggleSidePanel(_:)) || item.action == #selector(toggleLinksPanel(_:)) {
             let shown = item.action == #selector(toggleLinksPanel(_:)) ? links : changes
             item.state = !panel.isCollapsed && !shown.isHidden ? .on : .off
@@ -636,7 +650,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Opens a tab to the right of the pane's, in the pane's directory, and returns its pane.
     func openTab(after pane: TerminalView) -> TerminalView? {
         guard let index = tabs.firstIndex(where: { pane.isDescendant(of: $0.top) }),
-              let terminal = makeTerminal(pane.session.cwd) else { return nil }
+              let terminal = makeTerminal(pane.session.cwd, []) else { return nil }
         watch(terminal)
         tabs.insert(Tab(terminal), at: index + 1)
         select(index + 1)
@@ -646,7 +660,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Puts a new pane to the right of the pane (or below it), selecting its tab first, and returns the new pane.
     func split(_ pane: TerminalView, vertical: Bool) -> TerminalView? {
         guard let index = tabs.firstIndex(where: { pane.isDescendant(of: $0.top) }),
-              let terminal = makeTerminal(pane.session.cwd) else { return nil }
+              let terminal = makeTerminal(pane.session.cwd, []) else { return nil }
         if index != selected { select(index) }
         let tab = tabs[index]
         watch(terminal)
@@ -720,7 +734,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// A tab whose shell has exited has no directory to open again in, and is not kept for Cmd-Shift-T.
     private func closeTab(at index: Int) {
-        if let cwd = tabs[index].focus.session.cwd { closed.append((index, cwd)) }
+        let tab = tabs[index]
+        if let cwd = tab.focus.session.cwd {
+            closed.add(title: name(of: tab), cwd: cwd, index: index, screen: tab.focus.session.history())
+        }
         tabs[index].top.removeFromSuperview()
         tabs.remove(at: index)
         guard !tabs.isEmpty else { return window.close() }

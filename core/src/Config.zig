@@ -28,6 +28,9 @@ remote_control: bool = false,
 /// Whether the app checks once a day for a newer release (auto-update = check), or not (off). Ghostty's key; upaa only
 /// checks and tells, so Ghostty's download is not taken.
 auto_update: bool = true,
+/// How many days a closed tab's screen is kept on disk for File > Recent Tabs (closed-tab-retention = 7d); 0 keeps none
+/// on disk (none), and the tabs are listed only until upaa quits.
+closed_tab_days: u16 = 1,
 /// null takes design A3's color for light or dark mode (Theme).
 foreground: ?vt.GhosttyColorRgb = null,
 background: ?vt.GhosttyColorRgb = null,
@@ -62,6 +65,7 @@ pub const Values = extern struct {
     auto_update: bool,
     /// Whether the file names a foreground or a background, instead of following light and dark mode.
     custom_colors: bool,
+    closed_tab_days: u16,
 };
 
 /// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
@@ -106,6 +110,7 @@ pub fn values(config: *const Config) Values {
         .remote_control = config.remote_control,
         .auto_update = config.auto_update,
         .custom_colors = config.foreground != null or config.background != null,
+        .closed_tab_days = config.closed_tab_days,
     };
 }
 
@@ -198,15 +203,22 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         if (!(opacity >= 0 and opacity <= 1)) return error.InvalidValue;
         config.background_opacity = opacity;
     } else if (std.mem.eql(u8, key, "window-width")) {
-        config.window_width = try cells(value, window_widths);
+        config.window_width = try whole(value, window_widths);
     } else if (std.mem.eql(u8, key, "window-height")) {
-        config.window_height = try cells(value, window_heights);
+        config.window_height = try whole(value, window_heights);
     } else if (std.mem.eql(u8, key, "mascot")) {
         config.mascot = try boolean(value);
     } else if (std.mem.eql(u8, key, "remote-control")) {
         config.remote_control = try boolean(value);
     } else if (std.mem.eql(u8, key, "auto-update")) {
         if (std.mem.eql(u8, value, "check")) config.auto_update = true else if (std.mem.eql(u8, value, "off")) config.auto_update = false else return error.InvalidValue;
+    } else if (std.mem.eql(u8, key, "closed-tab-retention")) {
+        if (std.mem.eql(u8, value, "none")) {
+            config.closed_tab_days = 0;
+            return;
+        }
+        if (!std.mem.endsWith(u8, value, "d")) return error.InvalidValue;
+        config.closed_tab_days = try whole(value[0 .. value.len - 1], closed_tab_days);
     } else if (std.mem.eql(u8, key, "foreground")) {
         config.foreground = try color(value);
     } else if (std.mem.eql(u8, key, "background")) {
@@ -224,8 +236,11 @@ const font_sizes = .{ .min = 4, .max = 200 };
 /// The cells a window-width or window-height line takes. Config.swift's windowWidths and windowHeights are the same.
 const window_widths = .{ .min = 10, .max = 1000 };
 const window_heights = .{ .min = 4, .max = 1000 };
+/// The days a closed-tab-retention line takes. Config.swift's closedTabDays is the same.
+const closed_tab_days = .{ .min = 1, .max = 365 };
 
-fn cells(value: []const u8, range: anytype) error{InvalidValue}!u16 {
+/// A whole number in range, such as a window's cells.
+fn whole(value: []const u8, range: anytype) error{InvalidValue}!u16 {
     const n = std.fmt.parseInt(u16, value, 10) catch return error.InvalidValue;
     return if (n >= range.min and n <= range.max) n else error.InvalidValue;
 }
@@ -328,6 +343,15 @@ test "the update check is on unless the file turns it off" {
     const v = parse("auto-update = off\nauto-update = download").values();
     try std.testing.expect(!v.auto_update);
     try std.testing.expectEqual(@as(usize, 1), v.problem_count);
+}
+
+test "closed tabs are kept a day unless the file says how many days, or none" {
+    try std.testing.expectEqual(@as(u16, 1), parse("").values().closed_tab_days);
+    try std.testing.expectEqual(@as(u16, 7), parse("closed-tab-retention = 7d").values().closed_tab_days);
+    try std.testing.expectEqual(@as(u16, 0), parse("closed-tab-retention = none").values().closed_tab_days);
+    const bad = parse("closed-tab-retention = 7d\nclosed-tab-retention = 7\nclosed-tab-retention = 0d\nclosed-tab-retention = 366d");
+    try std.testing.expectEqual(@as(u16, 7), bad.values().closed_tab_days);
+    try std.testing.expectEqual(@as(usize, 3), bad.values().problem_count);
 }
 
 test "remote control is off unless the file turns it on" {

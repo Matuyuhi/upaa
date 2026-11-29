@@ -25,6 +25,8 @@ final class Config {
     let autoUpdate: Bool
     /// Whether the file names a foreground or a background, instead of following light and dark mode.
     let customColors: Bool
+    /// How many days a closed tab's screen is kept on disk for File > Recent Tabs; 0 keeps none on disk (ClosedTabs).
+    let closedTabDays: Int
 
     /// With no text, every setting is the default. Snapshots use this, so the baseline images do not depend on the user's file.
     init(text: String = "") {
@@ -41,6 +43,7 @@ final class Config {
         remoteControl = values.remote_control
         autoUpdate = values.auto_update
         customColors = values.custom_colors
+        closedTabDays = Int(values.closed_tab_days)
         problems = UnsafeBufferPointer(start: values.problems, count: values.problem_count).map { problem in
             let line = Int(problem.line)
             let start = Int(problem.key_start), end = start + Int(problem.key_len)
@@ -62,6 +65,8 @@ final class Config {
     /// The cells window-width and window-height take; window_widths and window_heights in core/src/Config.zig are the same.
     static let windowWidths = 10...1000
     static let windowHeights = 4...1000
+    /// The days closed-tab-retention takes; closed_tab_days in core/src/Config.zig is the same.
+    static let closedTabDays = 1...365
 
     var fontFamilies: [String] { fontFamily.components(separatedBy: "\n") }
 
