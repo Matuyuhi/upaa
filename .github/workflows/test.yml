@@ -447,7 +447,7 @@ jobs:
               printf '\e[32m●\e[0m Opened a pull request for review:\n'
               printf '  https://github.com/Matuyuhi/upaa/pull/104\n'
               printf '  Notes: https://www.notion.so/upaa-notes-01234567\n\n' ;;
-            tabs-0) cd ~/upaa; git log --color --format='%C(yellow)%h%C(reset) %<(70,trunc)%s' -14 ;;
+            tabs-0) cd ~/upaa; git log --no-merges --color --format='%C(yellow)%h%C(reset) %<(70,trunc)%s' -14 ;;
             tabs-1) cd ~/upaa/Sources/UpaaKit; ls ;;
             tabs-2) cd ~/upaa/core/src; ls ;;
           esac
