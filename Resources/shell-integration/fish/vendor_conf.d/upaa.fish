@@ -20,12 +20,8 @@ function __upaa_prompt --on-event fish_prompt --on-event fish_cancel --on-event 
     printf '\e]7385;jobs=%s\a\e]133;A;redraw=1\a' (count (jobs --group 2>/dev/null))
 end
 
-# The count no longer holds once a command runs or fish ends: the command may replace fish (exec bash, which keeps its
-# pid), and a shell after it may not report. -1 has upaa look at the terminal's processes until the next prompt (#94).
+# The count no longer holds once a command runs: it may replace fish (exec bash, which keeps its pid), and the shell
+# after it may not report. -1 has upaa look at the terminal's processes until the next prompt (#94).
 function __upaa_output --on-event fish_preexec
     printf '\e]7385;jobs=-1\a\e]133;C\a'
-end
-
-function __upaa_exit --on-event fish_exit
-    printf '\e]7385;jobs=-1\a'
 end

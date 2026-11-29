@@ -911,8 +911,9 @@ test "fish with upaa's startup file reports its jobs, but not the ones it disown
     try self.waitForPrograms("\n");
     self.write("kill (jobs -p); wait\n");
     try self.waitForPrograms("");
-    self.write("sleep 30 &\n");
-    try self.waitForPrograms("\n");
+    // fish will not exec while it has jobs, so this one is disowned, and found on the terminal after the exec.
+    self.write("sleep 30 & disown\n");
+    try self.waitForPrograms("");
     self.write("exec /bin/sh\n");
     try self.waitForPrograms("sleep\n");
 }

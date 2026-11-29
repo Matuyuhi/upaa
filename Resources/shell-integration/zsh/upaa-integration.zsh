@@ -26,8 +26,8 @@ _upaa_precmd() {
 
 _upaa_preexec() {
   builtin emulate -L zsh
-  # The count no longer holds once the command runs: it may replace the shell (exec bash, which keeps its pid) or end
-  # it, and a shell after it may not report. -1 has upaa look at the terminal's processes until the next prompt (#94).
+  # The count no longer holds once the command runs: it may replace the shell (exec bash, which keeps its pid), and
+  # the shell after it may not report. -1 has upaa look at the terminal's processes until the next prompt (#94).
   builtin print -n '\e]7385;jobs=-1\a'
   # Other preexec hooks and the command see PS1 without the marks.
   [[ $PS1 != "$_upaa_marked_ps1" ]] || PS1=$_upaa_ps1
@@ -36,12 +36,5 @@ _upaa_preexec() {
 
 builtin zmodload zsh/parameter
 typeset -ga precmd_functions preexec_functions
-typeset -ga zshexit_functions
 precmd_functions+=(_upaa_precmd)
 preexec_functions+=(_upaa_preexec)
-# A shell that ran this one, such as bash, may not report its own jobs.
-zshexit_functions+=(_upaa_jobs_unknown)
-
-_upaa_jobs_unknown() {
-  builtin print -n '\e]7385;jobs=-1\a'
-}
