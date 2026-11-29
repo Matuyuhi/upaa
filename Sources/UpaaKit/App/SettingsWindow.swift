@@ -147,8 +147,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         select(problems.first.map { Page.of($0.key) } ?? .general)
         window.center()
         appearance = window.observe(\.effectiveAppearance) { [weak self] _, _ in
-            guard let self else { return }
-            self.show(config: self.config, problems: self.problems)
+            self?.showColors()
         }
     }
 
@@ -184,14 +183,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         fallbacks.arrangedSubviews.forEach { $0.removeFromSuperview() }
         config.fontFamilies.dropFirst().forEach(addFallbackRow)
 
-        let colors = config.colors(dark: window?.effectiveAppearance.isDark ?? false)
         colorMode.selectedSegment = config.customColors ? 1 : 0
         for well in [foregroundWell, backgroundWell] { well.isEnabled = config.customColors }
-        if let colors {
-            foregroundWell.color = NSColor(rgb: colors.foreground)
-            backgroundWell.color = NSColor(rgb: colors.background)
-            for (well, rgb) in zip(paletteWells, colors.palette) { well.color = NSColor(rgb: rgb) }
-        }
         opacitySlider.doubleValue = config.backgroundOpacity
         opacityLabel.stringValue = config.backgroundOpacity.formatted(.percent.precision(.fractionLength(0)))
 
@@ -199,6 +192,16 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         widthStepper.integerValue = config.cols
         heightField.integerValue = config.rows
         heightStepper.integerValue = config.rows
+        showColors()
+    }
+
+    /// The colors for light or dark mode, whichever the window is in, in the wells and the preview.
+    private func showColors() {
+        if let colors = config.colors(dark: window?.effectiveAppearance.isDark ?? false) {
+            foregroundWell.color = NSColor(rgb: colors.foreground)
+            backgroundWell.color = NSColor(rgb: colors.background)
+            for (well, rgb) in zip(paletteWells, colors.palette) { well.color = NSColor(rgb: rgb) }
+        }
         showPreview()
     }
 
