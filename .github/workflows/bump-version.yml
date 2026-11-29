@@ -27,6 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      # Read releases (gh release view), and change milestones
+      contents: read
       issues: write
     steps:
       - name: Name the open milestone after the next version

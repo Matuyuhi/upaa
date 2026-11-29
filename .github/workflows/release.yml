@@ -181,7 +181,7 @@ jobs:
             [ "$result" = success ] || { echo "$check: $result"; exit 1; }
             gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state=success -f context="$check" --silent
           done
-          git push origin HEAD:main
+          git push origin HEAD:main || { echo "main moved while releasing. The run for the new commit releases instead"; exit 1; }
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
   release:
@@ -253,6 +253,7 @@ jobs:
   bump-version:
     needs: release
     permissions:
+      contents: read
       issues: write
     uses: ./.github/workflows/bump-version.yml
     with:
