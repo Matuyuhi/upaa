@@ -371,15 +371,18 @@ jobs:
           swift "$dir/window.swift" "$pid" wait > /dev/null
           sleep 1
           menu="menu bar item 2 of menu bar 1 of (first process whose unix id is $pid)"
-          # A click that opens a menu waits for the menu to close, so this one does not wait for its answer.
-          osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-            -e 'ignoring application responses' -e "tell application \"System Events\" to click $menu" -e 'end ignoring' ||
-            echo "could not open the app menu"
-          sleep 1
+          osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" ||
+            echo "could not bring upaa to the front"
+          # A click that opens a menu returns only once the menu closes, so it runs in the background while the menu is
+          # photographed, and Escape closes the menu.
+          osascript -e "tell application \"System Events\" to click $menu" &
+          opener=$!
+          sleep 2
           # The top left of the screen, where the app menu opens.
           screencapture -x -R 0,0,520,360 "$dir/licenses-menu.png" || true
-          osascript -e 'tell application "System Events" to key code 53' \
-            -e "tell application \"System Events\" to click menu item \"Licenses\" of menu 1 of $menu" || echo "could not click Licenses"
+          osascript -e 'tell application "System Events" to key code 53' || echo "could not press Escape"
+          wait "$opener" || echo "could not open the app menu"
+          osascript -e "tell application \"System Events\" to click menu item \"Licenses\" of menu 1 of $menu" || echo "could not click Licenses"
           sleep 2
           id="$(swift "$dir/window.swift" "$pid")"
           [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/licenses.png"

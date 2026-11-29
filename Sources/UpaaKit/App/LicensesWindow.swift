@@ -166,9 +166,11 @@ final class LicensesWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     /// bottom where the source is and a button that opens it.
     private func makeDetail() -> NSView {
         heading.font = .systemFont(ofSize: SettingsWindow.headingSize, weight: .semibold)
-        let top = NSStackView(views: [heading, detail])
-        top.alignment = .firstBaseline
-        top.spacing = SettingsWindow.spacing
+        let title = NSStackView(views: [heading, detail])
+        title.alignment = .firstBaseline
+        title.spacing = SettingsWindow.spacing
+        // In a stack of its own, as Settings' heading is, so the line sits in the middle of the heading's height.
+        let top = NSStackView(views: [title])
         top.edgeInsets = NSEdgeInsets(top: 0, left: SettingsWindow.margin, bottom: 0, right: SettingsWindow.margin)
 
         textScroll.drawsBackground = false
