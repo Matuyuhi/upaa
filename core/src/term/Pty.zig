@@ -62,11 +62,9 @@ const Integration = struct { name: []const u8, value: [:0]const u8 };
 /// Where the shell's startup files find the user's own value of the integration's variable: this and the name.
 const user_value_prefix = "UPAA_";
 
-/// fish's own data directories, used when XDG_DATA_DIRS is unset or empty.
-const fish_default_data_dirs = "/usr/local/share:/usr/share";
-
-/// zsh reads ZDOTDIR/.zshenv first. fish loads fish/vendor_conf.d from each directory in
-/// XDG_DATA_DIRS, so upaa's goes first, before the user's or else fish's default ones. null for other shells.
+/// zsh reads ZDOTDIR/.zshenv first. fish loads fish/vendor_conf.d from each directory in XDG_DATA_DIRS, so upaa's goes
+/// first, before the user's. Without the user's, it is the only one: fish then adds its own vendor directories, as it
+/// does when XDG_DATA_DIRS is unset. null for other shells.
 fn integrationFor(arena: std.mem.Allocator, shell: [*:0]const u8, dir: []const u8) error{OutOfMemory}!?Integration {
     const full = std.mem.span(shell);
     const base = if (std.mem.lastIndexOfScalar(u8, full, '/')) |i| full[i + 1 ..] else full;
@@ -74,8 +72,11 @@ fn integrationFor(arena: std.mem.Allocator, shell: [*:0]const u8, dir: []const u
         return .{ .name = "ZDOTDIR", .value = try std.fmt.allocPrintSentinel(arena, "{s}/zsh", .{dir}, 0) };
     if (std.mem.eql(u8, base, "fish")) {
         const old: ?[*:0]const u8 = c.getenv("XDG_DATA_DIRS");
-        const rest = if (old != null and old.?[0] != 0) std.mem.span(old.?) else fish_default_data_dirs;
-        return .{ .name = "XDG_DATA_DIRS", .value = try std.fmt.allocPrintSentinel(arena, "{s}:{s}", .{ dir, rest }, 0) };
+        const value = if (old != null and old.?[0] != 0)
+            try std.fmt.allocPrintSentinel(arena, "{s}:{s}", .{ dir, std.mem.span(old.?) }, 0)
+        else
+            try arena.dupeZ(u8, dir);
+        return .{ .name = "XDG_DATA_DIRS", .value = value };
     }
     return null;
 }
@@ -262,7 +263,7 @@ test "fish is pointed at upaa's directory before the user's data directories, wh
 
     _ = c.unsetenv("XDG_DATA_DIRS");
     const fish = (try integrationFor(arena.allocator(), "/opt/homebrew/bin/fish", "/upaa")).?;
-    try std.testing.expectEqualStrings("/upaa:" ++ fish_default_data_dirs, fish.value);
+    try std.testing.expectEqualStrings("/upaa", fish.value);
 
     _ = c.setenv("XDG_DATA_DIRS", "/mine", 1);
     const env = try childEnv(arena.allocator(), (try integrationFor(arena.allocator(), "fish", "/upaa")).?);

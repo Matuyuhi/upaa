@@ -399,7 +399,7 @@ pub fn running(self: *Session, out: []u8) isize {
 }
 
 /// The programs that closing the session would end, each name followed by '\n' (empty when it cannot be read): the
-/// one in the foreground, or else the shell's jobs. A shell that reports its jobs (zsh with upaa's startup files) gives
+/// one in the foreground, or else the shell's jobs. A shell that reports its jobs (zsh or fish with upaa's startup files) gives
 /// one empty name for each; for any other, they are the processes on the terminal, as Pty.programs. Returns the
 /// length written.
 pub fn programs(self: *Session, out: []u8) usize {
@@ -789,7 +789,7 @@ test "a fish prompt that fills the width is drawn once after the width changes, 
     try skipUnless("command -v fish >/dev/null");
     try expectPromptsLeftByResizes("XDG_CONFIG_HOME=\"$PWD/tests\" exec fish -i", true);
     try expectPromptsLeftByResizes(
-        "XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration:/usr/local/share:/usr/share\" exec fish -i",
+        "XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i",
         false,
     );
 }
@@ -886,6 +886,24 @@ test "zsh with upaa's startup files reports its jobs, but not the ones it disown
     self.write("sleep 30 &\n");
     try self.waitForPrograms("\n");
     self.write("kill %1; wait\n");
+    try self.waitForPrograms("");
+}
+
+test "fish with upaa's startup file reports its jobs, but not the ones it disowned" {
+    try skipUnless("command -v fish >/dev/null");
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = "XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i",
+    });
+    defer self.destroy();
+    var out: [8192]u8 = undefined;
+    try self.waitForPrompt(80, &out);
+    try self.waitForPrograms("");
+    self.write("sleep 3 & disown; echo disowned-(math 1+1)\n");
+    try self.waitForText("disowned-2", &out);
+    self.write("sleep 30 &\n");
+    try self.waitForPrograms("\n");
+    self.write("kill (jobs -p); wait\n");
     try self.waitForPrograms("");
 }
 
