@@ -69,6 +69,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let changes = ChangesPanel()
     private let links = LinksPanel()
     private var panel: NSSplitViewItem!
+    /// Whether the right panel was collapsed at the last resize, to tell when dragging its divider opens it.
+    private var panelWasCollapsed = true
     /// The focused pane's branch, from the last read of the changes.
     private var branch: String?
 
@@ -401,6 +403,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// again, they fade out and go back.
     @objc private func placeTabs(_ notification: Notification) {
         showPanelSwitch()
+        // While the panel was collapsed only the branch was read, so a panel that opens reads what it shows.
+        if panelWasCollapsed, !panel.isCollapsed { readPanels() }
+        panelWasCollapsed = panel.isCollapsed
         guard let toolbar = window.toolbar else { return }
         let top = columns.splitViewItems[0].isCollapsed
         let shown = toolbar.items.contains { $0.itemIdentifier == Self.tabsItem }
@@ -538,7 +543,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     private func togglePanel(links: Bool) {
-        if !panel.isCollapsed, self.links.isHidden == !links {
+        let opening = panel.isCollapsed
+        let closing = !opening && self.links.isHidden == !links
+        if closing {
             panel.animator().isCollapsed = true
         } else {
             // Switching views in the open panel fades one into the other.
@@ -553,7 +560,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             panel.animator().isCollapsed = false
         }
         showPanelSwitch()
-        readPanels()
+        // A panel that opens reads in placeTabs, and one that closes needs nothing new.
+        if !opening, !closing { readPanels() }
     }
 
     // MARK: Tabs and panes
@@ -786,7 +794,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             .filter { listed.insert($0.address).inserted }.reversed()
         links.show(Array(shown))
         guard window.occlusionState.contains(.visible) else { return }
-        changes.refresh(directory: tabs[selected].focus.session.cwd)
+        changes.refresh(directory: tabs[selected].focus.session.cwd, full: !panel.isCollapsed && !changes.isHidden)
     }
 
     // MARK: Layout
