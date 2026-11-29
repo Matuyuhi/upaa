@@ -1,5 +1,6 @@
 import AppKit
 import Metal
+import CoreText
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var config = Config.load()
@@ -50,6 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.makeKeyAndOrderFront(nil)
         }
         watchConfig()
+        // A font installed or removed while upaa runs can change the fallbacks, so the glyphs are drawn again.
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name(kCTFontManagerRegisteredFontsChangedNotification as String), object: nil,
+            queue: .main) { [weak self] _ in self?.reloadFont() }
         remote.windows = { [weak self] in self?.windows ?? [] }
         remote.enabled = config.remoteControl
         if config.autoUpdate { checkForUpdate(opening: true) }
@@ -203,7 +208,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         config = new
         if checkNow { checkForUpdate(opening: false) }
         if !config.autoUpdate { update = nil }
-        fontFamily = config.fontFamily
         remote.enabled = config.remoteControl
         for terminal in terminals.allObjects {
             terminal.session.config = config
@@ -219,6 +223,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 views += view.subviews
             }
         }
+        reloadFont()
+    }
+
+    /// Finds the config's font again (it may be installed by now) and puts it in every terminal.
+    private func reloadFont() {
+        fontFamily = config.fontFamily
         fontMissing = false
         applyFont()
         for window in windows { window.problems = problems.map(\.text) }
