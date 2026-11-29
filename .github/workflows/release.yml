@@ -212,7 +212,7 @@ jobs:
           TITLE: ${{ needs.release.result == 'success' && format('{0} の版上げが止まっています', needs.milestone.outputs.version)
             || format('{0} のリリースが止まっています', needs.milestone.outputs.version || '次の版') }}
           REASON: ${{ needs.milestone.outputs.reason
-            || needs.release.result == 'success' && 'The release went out, but bump-version.yml failed, so main is not on the next version yet and the milestones may be unchanged.'
+            || needs.release.result == 'success' && 'The release went out, but bump-version.yml failed, so main or the milestones may not be on the next version. See the run for which.'
             || 'A step failed. See the run for why.' }}
         run: |
           body="$(printf '%s\n\nRun: %s' "$REASON" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
