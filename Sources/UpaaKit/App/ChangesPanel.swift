@@ -147,13 +147,16 @@ final class ChangesPanel: NSView {
 
     /// One line of the diff, diffLineHeight high as in the design. A line wider than the panel wraps, as the panel is too narrow to
     /// scroll sideways through, and goes on under its text: past the +, - or space in front and its own indentation, up
-    /// to a third of the narrowest panel, so a deep one still leaves room for the text.
+    /// to a third of the narrowest panel, so a deep one still leaves room for the text. It wraps at any character: at word
+    /// breaks, an indented line whose first word does not fit would break after its indentation and leave its first row
+    /// empty (#75).
     private static func diffLine(_ line: Substring) -> NSView {
         let font = NSFont.monospacedSystemFont(ofSize: diffFontSize, weight: .regular)
         let lead = line.hasPrefix("@@") ? "" : line.prefix(1) + line.dropFirst().prefix { $0 == " " || $0 == "\t" }
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = diffLineHeight
         style.maximumLineHeight = diffLineHeight
+        style.lineBreakMode = .byCharWrapping
         style.headIndent = min(NSAttributedString(string: String(lead), attributes: [.font: font]).size().width,
                                Chrome.sidePanelWidth / 3)
         let label = WrappingLabel(wrappingLabelWithString: "")
