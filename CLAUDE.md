@@ -38,6 +38,7 @@ Do not proceed by just piling on code. Avoid increasing the amount of code itsel
 - When a problem occurs, do not stack workarounds. Identify the cause and fix it at the source. If a workaround must go in before the cause is identified, consult first.
 - Remove code that is no longer needed because the premise changed, in the same change.
 - Reports of changes state how many lines were added and how many were removed.
+- Outside tests, a number gets a name, even if that adds lines: a size, padding, radius, color, duration, interval, timeout, limit or threshold. A value used in more than one file is one constant (design tokens in `Chrome`, the font-size range in `Config.swift` and `core/src/Config.zig`); one used in one place is a named constant near its use. Left as they are: 0, 1, -1 and 2 where the meaning is obvious, indices, data tables (keymap, mascot frames), and stack buffer sizes.
 
 ## Pull requests and merging
 
