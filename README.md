@@ -12,10 +12,6 @@
 
 The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and terminal emulation is handled by [libghostty-vt](https://lib.ghostty.org/vt/).
 
-![upaa with tabs in the sidebar and a split pane](docs/images/light.png)
-
-![upaa with a dark color scheme and the changes panel showing a diff](docs/images/dark.png)
-
 Cmd-J shows the files changed in the current repository and their diffs, and Shift-Cmd-J lists the links the session printed.
 
 ![The changes panel and the links panel opening beside a session](docs/images/panels.gif)
