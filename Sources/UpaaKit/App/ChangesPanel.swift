@@ -147,7 +147,9 @@ final class ChangesPanel: NSView {
 
     /// One line of the diff, diffLineHeight high as in the design. A line wider than the panel wraps, as the panel is too narrow to
     /// scroll sideways through, and goes on under its text: past the +, - or space in front and its own indentation, up
-    /// to a third of the narrowest panel, so a deep one still leaves room for the text.
+    /// to a third of the narrowest panel, so a deep one still leaves room for the text. The spaces of that lead do not break,
+    /// so an indented line whose first word does not fit after them breaks inside the word, not after the spaces, which
+    /// would leave its first row empty (#75). Tabs in it still break.
     private static func diffLine(_ line: Substring) -> NSView {
         let font = NSFont.monospacedSystemFont(ofSize: diffFontSize, weight: .regular)
         let lead = line.hasPrefix("@@") ? "" : line.prefix(1) + line.dropFirst().prefix { $0 == " " || $0 == "\t" }
@@ -158,7 +160,8 @@ final class ChangesPanel: NSView {
                                Chrome.sidePanelWidth / 3)
         let label = WrappingLabel(wrappingLabelWithString: "")
         // The extra height of a line goes above its text, so the text moves up by half of it to sit in the middle.
-        let text = NSMutableAttributedString(string: String(line), attributes: [
+        let shown = lead.replacingOccurrences(of: " ", with: "\u{00A0}") + line.dropFirst(lead.count)
+        let text = NSMutableAttributedString(string: shown, attributes: [
             .font: font, .paragraphStyle: style, .baselineOffset: (diffLineHeight - font.ascender + font.descender) / 2,
             .foregroundColor: line.hasPrefix("@@") ? NSColor.secondaryLabelColor : .labelColor,
         ])
