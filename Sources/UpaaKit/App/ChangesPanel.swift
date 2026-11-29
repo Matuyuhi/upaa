@@ -20,8 +20,8 @@ final class ChangesPanel: NSView {
         var diff: [Substring]
     }
 
-    /// After each read: the branch (nil outside a git repository or on a detached HEAD), and how many files have changed.
-    var onUpdate: ((_ branch: String?, _ changes: Int) -> Void)?
+    /// After each read: the branch (nil outside a git repository or on a detached HEAD).
+    var onUpdate: ((_ branch: String?) -> Void)?
 
     private var state: State?
     private var selectedPath: String?
@@ -79,7 +79,7 @@ final class ChangesPanel: NSView {
     }
 
     private func apply(_ new: State?) {
-        onUpdate?(new?.branch, new?.files.count ?? 0)
+        onUpdate?(new?.branch)
         guard new != state else { return }
         state = new
         show(new)
@@ -105,7 +105,8 @@ final class ChangesPanel: NSView {
                 inset: Chrome.noteInset)
             return
         }
-        add(Chrome.label(([String(localized: "Changes")] + [state.branch].compactMap { $0 }).joined(separator: " · "),
+        // The count stands in for a badge on the toolbar button, which a button in a group cannot show.
+        add(Chrome.label(([String(localized: "Changes \(state.files.count)")] + [state.branch].compactMap { $0 }).joined(separator: " · "),
                          size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), inset: Chrome.noteInset)
         if state.files.isEmpty {
             add(Chrome.label(String(localized: "No changes"), size: Chrome.text, color: .secondaryLabelColor),

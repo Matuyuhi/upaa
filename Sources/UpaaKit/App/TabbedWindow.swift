@@ -12,7 +12,7 @@ import AppKit
 /// Behind them all is one card of the terminal's background color, translucent over a color gradient; the terminal
 /// draws no background of its own and runs up under the toolbar, its text below it.
 /// The menu actions reach this object through the responder chain, as the window's delegate.
-final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
+final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation {
     private final class Tab {
         /// The terminal, or the split view that holds the tab's panes.
         var top: NSView
@@ -144,13 +144,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
             guard let self, index != self.selected else { return }
             self.select(index)
         }
-        changes.onUpdate = { [weak self] branch, count in
+        changes.onUpdate = { [weak self] branch in
             guard let self else { return }
-            // A mark on the right panel's button that the focused pane's repository has changes (macOS 26 and later).
-            if #available(macOS 26.0, *) {
-                let item = self.window.toolbar?.items.first { $0.itemIdentifier == Self.panelButton }
-                item?.badge = count > 0 ? .count(count) : nil
-            }
             guard branch != self.branch else { return }
             self.branch = branch
             self.refresh()
@@ -338,10 +333,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private static let findButton = NSToolbarItem.Identifier("find")
     private static let panelEdge = NSToolbarItem.Identifier("panelEdge")
     private static let panelButton = NSToolbarItem.Identifier("panel")
-    private static let linksButton = NSToolbarItem.Identifier("links")
+    private static let panelSwitch = NSToolbarItem.Identifier("panelSwitch")
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tabsEdge, .flexibleSpace, Self.splitRight, Self.splitDown, Self.findButton, Self.panelEdge, Self.panelButton, Self.linksButton]
+        [Self.tabsEdge, .flexibleSpace, Self.splitRight, Self.splitDown, Self.findButton, Self.panelEdge, Self.panelSwitch, Self.panelButton]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -358,8 +353,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         case Self.splitRight: return button(identifier, "rectangle.split.2x1", String(localized: "Split Right (⌘D)"), #selector(splitRight(_:)))
         case Self.splitDown: return button(identifier, "rectangle.split.1x2", String(localized: "Split Down (⇧⌘D)"), #selector(splitDown(_:)))
         case Self.findButton: return button(identifier, "magnifyingglass", String(localized: "Find (⌘F)"), #selector(showFindBar(_:)))
-        case Self.panelButton: return button(identifier, "sidebar.right", String(localized: "Changes Panel (⌘J)"), #selector(toggleSidePanel(_:)))
-        case Self.linksButton: return button(identifier, "link", String(localized: "Links Panel (⇧⌘J)"), #selector(toggleLinksPanel(_:)))
+        case Self.panelButton: return button(identifier, "sidebar.right", String(localized: "Show or Hide Right Panel"), #selector(togglePanel(_:)))
+        case Self.panelSwitch:
+            // The changes and the links, one group in one glass capsule; the shown view's is selected (design A3, section 4).
+            let names = [String(localized: "Changes Panel (⌘J)"), String(localized: "Links Panel (⇧⌘J)")]
+            let item = NSToolbarItemGroup(
+                itemIdentifier: identifier,
+                images: zip(["plus.forwardslash.minus", "link"], names).map { NSImage(systemSymbolName: $0, accessibilityDescription: $1) ?? NSImage() },
+                selectionMode: .selectOne, labels: names, target: self, action: #selector(switchPanel(_:)))
+            for (sub, name) in zip(item.subitems, names) { sub.toolTip = name }
+            item.selectedIndex = -1
+            return item
         case Self.newTabButton: return button(identifier, "plus", String(localized: "New Tab (⌘T)"), #selector(newTab(_:)))
         case Self.tabsItem:
             let item = NSToolbarItem(itemIdentifier: identifier)
@@ -387,6 +391,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// the toolbar beside the traffic lights, in place of the window's title, the tabs widening from nothing; shown
     /// again, they fade out and go back.
     @objc private func placeTabs(_ notification: Notification) {
+        showPanelSwitch()
         guard let toolbar = window.toolbar else { return }
         let top = columns.splitViewItems[0].isCollapsed
         let shown = toolbar.items.contains { $0.itemIdentifier == Self.tabsItem }
@@ -498,6 +503,34 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         togglePanel(links: true)
     }
 
+    /// The toolbar's panel button: hides the panel, or shows it with the view it last had.
+    @objc private func togglePanel(_ sender: Any?) {
+        togglePanel(links: !links.isHidden)
+    }
+
+    private var panelSwitchItem: NSToolbarItemGroup? {
+        window.toolbar?.items.first { $0.itemIdentifier == Self.panelSwitch } as? NSToolbarItemGroup
+    }
+
+    /// The changes and links buttons: shows that view, or hides the panel if it shows it.
+    @objc private func switchPanel(_ sender: NSToolbarItemGroup) {
+        togglePanel(links: sender.selectedIndex == 1)
+    }
+
+    /// Selects the shown view's button, or neither with the panel hidden, its divider dragged shut too.
+    private func showPanelSwitch() {
+        panelSwitchItem?.selectedIndex = panel.isCollapsed ? -1 : links.isHidden ? 0 : 1
+    }
+
+    /// View > Changes Panel and Links Panel have a checkmark while their view shows.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleSidePanel(_:)) || item.action == #selector(toggleLinksPanel(_:)) {
+            let shown = item.action == #selector(toggleLinksPanel(_:)) ? links : changes
+            item.state = !panel.isCollapsed && !shown.isHidden ? .on : .off
+        }
+        return true
+    }
+
     private func togglePanel(links: Bool) {
         if !panel.isCollapsed, self.links.isHidden == !links {
             panel.animator().isCollapsed = true
@@ -513,6 +546,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
             changes.isHidden = links
             panel.animator().isCollapsed = false
         }
+        showPanelSwitch()
         readPanels()
     }
 
@@ -661,10 +695,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         let shown = tabs[selected].panes.flatMap(\.session.links).sorted { $0.seen < $1.seen }
             .filter { listed.insert($0.address).inserted }.reversed()
         links.show(Array(shown))
-        if #available(macOS 26.0, *) {
-            let item = window.toolbar?.items.first { $0.itemIdentifier == Self.linksButton }
-            item?.badge = shown.isEmpty ? nil : .count(shown.count)
-        }
         guard window.occlusionState.contains(.visible) else { return }
         changes.refresh(directory: tabs[selected].focus.session.cwd)
     }
