@@ -159,10 +159,12 @@ jobs:
               print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
           }
           SWIFT
-          for name in default config top tabs reopen recent find ja changes links dark close close-ja update; do
+          for name in default config top tabs split reopen recent find ja changes links dark close close-ja update; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one prints a line, for its dot of new output.
             # tabs: no config file, with a second tab (Cmd-T) showing /etc/shells in less, whose screen is the same on every run, while the first one prints a line, for its dot of new output.
+            # split: no config file, with a second tab (Cmd-T) split right (Cmd-D), so that the one mascot of the window shows
+            # in its right pane only.
             # reopen: no config file, with a second tab (Cmd-T) moved to /usr and listing it in color, closed (Cmd-W) and
             # opened again (Cmd-Shift-T), so its screen shows above the new shell.
             # recent: no config file, with two tabs closed and File > Recent Tabs open; the whole screen, for the menu.
@@ -181,7 +183,7 @@ jobs:
             lang=en
             shell="$login"
             case "$name" in close*) shell=/bin/zsh ;; esac
-            case "$name" in top | tabs | reopen | recent | find | changes | links | close) conf=default ;; esac
+            case "$name" in top | tabs | split | reopen | recent | find | changes | links | close) conf=default ;; esac
             if [ "$name" = ja ]; then conf=config; lang=ja; fi
             if [ "$name" = close-ja ] || [ "$name" = update ]; then conf=default; lang=ja; fi
             if [ "$name" = dark ]; then
@@ -228,6 +230,13 @@ jobs:
                 -e 'tell application "System Events" to key code 36' || echo "could not press Cmd-T, run less"
               # The tab list reads the programs every 3 seconds.
               sleep 5
+            fi
+            if [ "$name" = split ]; then
+              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+                -e 'tell application "System Events" to keystroke "t" using command down' \
+                -e 'delay 1' \
+                -e 'tell application "System Events" to keystroke "d" using command down' || echo "could not press Cmd-T, Cmd-D"
+              sleep 3
             fi
             if [ "$name" = reopen ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \

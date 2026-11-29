@@ -859,7 +859,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     // MARK: Layout
 
     /// Brings the tab list, the panes and the window's title up to date.
-    private func refresh() {
+    func refresh() {
         let tab = tabs[selected]
         let titles = tabs.map(name(of:))
         window.title = titles[selected]
@@ -873,6 +873,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         host.needsLayout = true
         let panes = tab.panes
         for pane in panes { pane.alphaValue = panes.count == 1 || pane === tab.focus ? 1 : Chrome.inactivePaneAlpha }
+        // One mascot in the window, whatever its tabs and splits (#144): in the tab's last pane, at the window's
+        // bottom-right corner, where a single pane has it.
+        for pane in panes { pane.setMascot(pane.session.config?.mascot == true && pane === panes.last) }
         showSize()
     }
 
