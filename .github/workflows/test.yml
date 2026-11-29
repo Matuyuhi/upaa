@@ -673,6 +673,7 @@ jobs:
           config|With a config file
           top|Tabs along the top (Cmd-B), the first with new output
           tabs|A second tab running less, the first with new output
+          split|A second tab split right (Cmd-D), the mascot in its right pane only
           reopen|A closed tab opened again in /usr below its screen (Cmd-Shift-T)
           recent|File > Recent Tabs with two closed tabs
           find|Find (Cmd-F)
