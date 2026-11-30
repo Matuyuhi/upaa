@@ -1031,7 +1031,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let titles = tabs.map(name(of:))
         window.title = titles[selected]
         window.subtitle = [place(of: tab), branch ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-        tabList.show(zip(titles, tabs).map { (title: $0, detail: detail(of: $1), unseen: $1.unseen) },
+        tabList.show(zip(titles, tabs).map { (title: $0, detail: detail(of: $1), dot: dot(of: $1)) },
                      selected: selected)
         tabStrip.show(zip(tabs, titles).map { (id: ObjectIdentifier($0), title: $1, unseen: $0.unseen) },
                       selected: selected)
@@ -1075,6 +1075,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         let parts = claude.map { [$0, place(of: tab)] } ?? [place(of: tab), tab.focus.session.running ?? Self.shell]
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// What the tab list's dot says to VoiceOver: why the tab has it (#169), nil without one. Claude Code that has
+    /// gone back to work since it finished still finished a turn that was not seen.
+    private func dot(of tab: Tab) -> String? {
+        guard tab.unseen else { return nil }
+        return switch tab.claude {
+        case nil: String(localized: "New output")
+        case .asking?: String(localized: "Claude is waiting")
+        case .idle?, .working?: String(localized: "Claude finished")
+        }
     }
 
     /// A Claude Code tab gets the dot once its turn ends, or it starts to ask for an answer, while another tab is shown,
