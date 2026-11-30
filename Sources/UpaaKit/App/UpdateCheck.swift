@@ -165,8 +165,8 @@ final class UpdateNotice: NSViewController {
         for view in [title, detail] + buttons {
             view.widthAnchor.constraint(equalToConstant: Self.textWidth).isActive = true
         }
-        // A stack keeps its insets across its axis only loosely, so the sheet took the text's width with none at the
-        // sides. The sheet is as wide as the text and both insets.
+        // Without a width of its own, the sheet came out as wide as the text, with no inset at the sides (seen on the
+        // Mac); it is as wide as the text and both insets.
         stack.widthAnchor.constraint(equalToConstant: Self.textWidth + Self.insets.left + Self.insets.right).isActive = true
         view = stack
     }
