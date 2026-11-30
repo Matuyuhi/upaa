@@ -85,6 +85,9 @@
 
 /* Changes panel */
 "Open in Editor" = "エディタで開く";
+"Whole Diff" = "全体の差分";
+"Click a line to open the file there" = "行をクリックすると、ファイルのその行を開きます";
+"Showing the first %lld lines" = "最初の %lld 行だけを表示しています";
 "Not a git repository" = "git のリポジトリではありません";
 "Changes" = "変更";
 "Changes %lld" = "変更 %lld";
@@ -199,6 +202,9 @@
 "Closed Tabs" = "閉じたタブ";
 "Keep closed tabs for" = "閉じたタブを残す期間";
 "Until upaa Quits" = "upaa を終了するまで";
+"Open files in" = "ファイルを開くアプリ";
+"Default App" = "既定のアプリ";
+"A click on a line of a diff opens the file at that line in Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs. The default app opens the file only." = "差分の行をクリックすると、Zed、Visual Studio Code、Cursor、Xcode、JetBrains の IDE ではファイルのその行を開きます。既定のアプリではファイルを開くだけです。";
 "File > Recent Tabs lists them, and opening one again shows its screen and scrollback above a new shell. The screens are saved in your Caches folder, readable only by you; Until upaa Quits saves nothing." = "ファイル > 最近閉じたタブ に並び、開き直すと新しいシェルの上にそのときの画面とスクロールバックが出ます。画面はあなただけが読めるキャッシュフォルダーに保存されます。「upaa を終了するまで」では何も保存しません。";
 "Usage (⌥⌘J)" = "使用量 (⌥⌘J)";
 "Usage" = "使用量";

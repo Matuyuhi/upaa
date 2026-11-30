@@ -32,6 +32,8 @@ final class Config {
     let customColors: Bool
     /// How many days a closed tab's screen is kept on disk for File > Recent Tabs; 0 keeps none on disk (ClosedTabs).
     let closedTabDays: Int
+    /// The bundle identifier of the app the Changes panel opens files in; empty is the Mac's default app (Editor).
+    let editor: String
 
     /// With no text, every setting is the default. Snapshots use this, so the baseline images do not depend on the user's file.
     init(text: String = "") {
@@ -50,6 +52,7 @@ final class Config {
         autoUpdate = values.auto_update
         customColors = values.custom_colors
         closedTabDays = Int(values.closed_tab_days)
+        editor = String(cString: values.editor)
         problems = UnsafeBufferPointer(start: values.problems, count: values.problem_count).map { problem in
             let line = Int(problem.line)
             let start = Int(problem.key_start), end = start + Int(problem.key_len)
