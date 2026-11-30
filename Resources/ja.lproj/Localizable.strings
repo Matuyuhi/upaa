@@ -18,6 +18,13 @@
 "Choose Folder…" = "フォルダーを選ぶ…";
 "Reopen Closed Tab" = "閉じたタブを開き直す";
 "Reopen Claude Sessions from Last Time" = "前回の Claude セッションを開き直す";
+"Open Past Claude Session…" = "過去の Claude セッションを開く…";
+"Search Titles and Folders" = "タイトルとフォルダーで絞り込む";
+"Title" = "タイトル";
+"Folder" = "フォルダー";
+"Last Used" = "最後に使った日時";
+"Untitled" = "タイトルなし";
+"Open" = "開く";
 "Reopen Claude Sessions from Last Time (%lld)" = "前回の Claude セッションを開き直す（%lld 件）";
 "Split Right" = "縦に分割";
 "Split Down" = "横に分割";
