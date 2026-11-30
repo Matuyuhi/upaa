@@ -80,18 +80,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             queue: .main) { [weak self] _ in self?.reloadFont() }
         remote.windows = { [weak self] in self?.windows ?? [] }
         remote.enabled = config.remoteControl
-        if config.autoUpdate { checkForUpdate(opening: true) }
+        if config.autoUpdate { checkForUpdate() }
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// With opening (the check at launch), the notice opens by itself once, in the window in front; otherwise, and
-    /// after that, from the toolbar's button.
-    private func checkForUpdate(opening: Bool) {
-        UpdateCheck.run { [weak self] in
-            self?.update = $0
-            guard opening else { return }
-            (NSApp.orderedWindows.first { $0.delegate is TabbedWindow }?.delegate as? TabbedWindow)?.showUpdate(nil)
-        }
+    /// The notice opens only from the toolbar's button, also after the check at launch: as a sheet, it would keep the
+    /// terminal from the keyboard until it is answered (#187).
+    private func checkForUpdate() {
+        UpdateCheck.run { [weak self] in self?.update = $0 }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -238,7 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The check turned on in Settings shows only the toolbar's button; turned off, no window tells of an update.
         let checkNow = new.autoUpdate && !config.autoUpdate
         config = new
-        if checkNow { checkForUpdate(opening: false) }
+        if checkNow { checkForUpdate() }
         if !config.autoUpdate { update = nil }
         remote.enabled = config.remoteControl
         closedTabs.days = config.closedTabDays

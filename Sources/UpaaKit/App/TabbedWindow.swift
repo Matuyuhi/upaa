@@ -84,7 +84,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     var update: String? {
         didSet {
             guard update != oldValue else { return }
-            if popover?.contentViewController is UpdatePopover { popover?.close() }
+            if let notice = updateNotice { window.contentViewController?.dismiss(notice) }
             show(Self.updateButton, update != nil)
         }
     }
@@ -103,15 +103,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             toolbar.insertItem(withItemIdentifier: button, at: at)
         }
     }
-    /// The update notice or the usage, under its toolbar button.
+    /// The usage, under its toolbar button.
     private var popover: NSPopover?
+    /// The update notice's sheet while it shows.
+    private var updateNotice: UpdateNotice? {
+        window.contentViewController?.presentedViewControllers?.lazy.compactMap { $0 as? UpdateNotice }.first
+    }
     /// File > Open Past Claude Session's sheet while it shows, which goes with the window if the window closes first.
     private var pastSessions: PastSessions?
-    private var popoverButton: NSToolbarItem.Identifier?
-    /// The click whose press closed the popover, and the popover's button: it closes on any press outside it, its
-    /// button's too, and that click's release on the same button, which runs the button's action, leaves it closed
-    /// instead of opening it again. A release on the other button opens that one's.
-    private var closingClick: (number: Int, button: NSToolbarItem.Identifier?)?
+    /// The click whose press closed the popover: it closes on any press outside it, its button's too, and that click's
+    /// release on the button, which runs the button's action, leaves it closed instead of opening it again.
+    private var closingClick: Int?
     /// The usage's popover, while the tabs are along the top: its width, and the most height it takes before its rows
     /// scroll. Its height otherwise follows the rows'.
     private static let usagePopover = (width: CGFloat(260), maxHeight: CGFloat(420))
@@ -520,22 +522,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if hostEdges[0].constant != edge { hostEdges.forEach { $0.animator().constant = edge } }
     }
 
-    /// The toolbar's update button: the notice, in a popover under the button (on macOS 13, under the toolbar). Pressed
-    /// again, it closes the popover.
+    /// The toolbar's update button: the notice, in a sheet under the title bar (#187), the same with the tabs on the side
+    /// or along the top. Its Later closes it.
     @objc func showUpdate(_ sender: Any?) {
-        guard let update else { return }
-        togglePopover(under: Self.updateButton) { UpdatePopover(tag: update) }
+        guard let update, updateNotice == nil else { return }
+        window.contentViewController?.presentAsSheet(UpdateNotice(tag: update))
     }
 
     /// Shows a popover under the toolbar button (on macOS 13, under the toolbar), or closes the one shown.
     private func togglePopover(under identifier: NSToolbarItem.Identifier, _ content: () -> NSViewController) {
-        // The other button's popover gives way to this one's.
-        if let popover, popover.isShown {
-            popover.close()
-            if popoverButton == identifier { return }
-        }
-        if let event = NSApp.currentEvent, event.type == .leftMouseUp, let closingClick, event.eventNumber == closingClick.number,
-           closingClick.button == identifier { return }
+        if let popover, popover.isShown { return popover.close() }
+        if let event = NSApp.currentEvent, event.type == .leftMouseUp, event.eventNumber == closingClick { return }
         guard let item = window.toolbar?.items.first(where: { $0.itemIdentifier == identifier }) else { return }
         let popover = NSPopover()
         popover.behavior = .transient
@@ -547,11 +544,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             popover.show(relativeTo: window.contentLayoutRect, of: window.contentView!, preferredEdge: .maxY)
         }
         self.popover = popover
-        popoverButton = identifier
     }
 
     func popoverWillClose(_ notification: Notification) {
-        closingClick = NSApp.currentEvent.flatMap { $0.type == .leftMouseDown ? ($0.eventNumber, popoverButton) : nil }
+        closingClick = NSApp.currentEvent.flatMap { $0.type == .leftMouseDown ? $0.eventNumber : nil }
     }
 
     /// The usage in the popover, while it shows.
