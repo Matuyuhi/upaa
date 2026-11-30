@@ -19,27 +19,29 @@ final class PastSessions: NSObject, NSTableViewDataSource, NSTableViewDelegate, 
     private var all: [ClaudeCode.Past] = []
     private var shown: [ClaudeCode.Past] = []
     private let onOpen: (ClaudeCode.Past) -> Void
-    /// Nothing else keeps the sheet's controller while it shows.
-    private var keep: PastSessions?
+    /// The sheet has ended, so its owner can let it go.
+    private let onClose: () -> Void
 
-    /// Shows the sheet on window, leaving out the sessions running; onOpen gets the one picked.
-    static func show(on window: NSWindow, running: Set<String>, onOpen: @escaping (ClaudeCode.Past) -> Void) {
-        let sheet = PastSessions(onOpen: onOpen)
-        sheet.keep = sheet
-        window.beginSheet(sheet.sheet)
+    /// Shows the sheet on window, leaving out the sessions running; onOpen gets the one picked. The owner keeps it until
+    /// onClose.
+    init(on window: NSWindow, running: Set<String>, onOpen: @escaping (ClaudeCode.Past) -> Void,
+         onClose: @escaping () -> Void) {
+        self.onOpen = onOpen
+        self.onClose = onClose
+        super.init()
+        build()
+        window.beginSheet(sheet)
         // Reading the transcripts takes a moment, off the main thread.
-        DispatchQueue.global(qos: .userInitiated).async {
-            let found = ClaudeCode.pastSessions(limit: limit).filter { !running.contains($0.session) }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let found = ClaudeCode.pastSessions(limit: Self.limit).filter { !running.contains($0.session) }
             DispatchQueue.main.async {
-                sheet.all = found
-                sheet.narrow()
+                self?.all = found
+                self?.narrow()
             }
         }
     }
 
-    private init(onOpen: @escaping (ClaudeCode.Past) -> Void) {
-        self.onOpen = onOpen
-        super.init()
+    private func build() {
         search.placeholderString = String(localized: "Search Titles and Folders")
         search.delegate = self
 
@@ -60,7 +62,7 @@ final class PastSessions: NSObject, NSTableViewDataSource, NSTableViewDelegate, 
         table.dataSource = self
         table.delegate = self
         table.target = self
-        table.doubleAction = #selector(open)
+        table.doubleAction = #selector(openClicked)
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
@@ -108,9 +110,14 @@ final class PastSessions: NSObject, NSTableViewDataSource, NSTableViewDelegate, 
         onOpen(past)
     }
 
+    /// A double click opens the row clicked; one on the header or below the rows opens nothing.
+    @objc private func openClicked() {
+        if shown.indices.contains(table.clickedRow) { open() }
+    }
+
     @objc private func close() {
         sheet.sheetParent?.endSheet(sheet)
-        keep = nil
+        onClose()
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int {
