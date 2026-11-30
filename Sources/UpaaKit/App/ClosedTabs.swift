@@ -17,6 +17,8 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         let closed: Date
         /// Where it was in its window's order.
         let index: Int
+        /// The Claude Code session that ran in it, resumed when it opens again (#146).
+        let claude: String?
     }
 
     /// The most tabs kept.
@@ -63,8 +65,8 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
     }
 
     /// Keeps a tab that has just closed.
-    func add(title: String, cwd: String, index: Int, screen: [UInt8]) {
-        let tab = Tab(id: UUID(), title: title, cwd: cwd, closed: Date(), index: index)
+    func add(title: String, cwd: String, index: Int, screen: [UInt8], claude: String?) {
+        let tab = Tab(id: UUID(), title: title, cwd: cwd, closed: Date(), index: index, claude: claude)
         tabs.insert(tab, at: 0)
         if days == 0 || !write(tab, screen: screen) { screens[tab.id] = Data(screen) }
         prune()
@@ -144,12 +146,10 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
             menu.addItem(withTitle: String(localized: "No Closed Tabs"), action: nil, keyEquivalent: "").isEnabled = false
             return
         }
-        let home = NSHomeDirectory()
         for tab in tabs {
             let item = NSMenuItem(title: tab.title, action: #selector(TabbedWindow.reopenRecentTab(_:)), keyEquivalent: "")
             item.representedObject = tab.id
-            let place = tab.cwd.hasPrefix(home) ? "~" + tab.cwd.dropFirst(home.count) : tab.cwd
-            let detail = "  \(place) · \(tab.closed.formatted(.relative(presentation: .named)))"
+            let detail = "  \(Chrome.place(tab.cwd)) · \(tab.closed.formatted(.relative(presentation: .named)))"
             let title = NSMutableAttributedString(string: tab.title, attributes: [.font: NSFont.menuFont(ofSize: 0)])
             title.append(NSAttributedString(string: detail, attributes: [
                 .font: NSFont.menuFont(ofSize: 0), .foregroundColor: NSColor.secondaryLabelColor,

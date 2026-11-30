@@ -103,6 +103,12 @@ enum Chrome {
         return NSStackView(views: [label, NSView(), close])
     }
 
+    /// A directory as shown, with ~ for home.
+    static func place(_ directory: String) -> String {
+        let home = NSHomeDirectory()
+        return directory == home || directory.hasPrefix(home + "/") ? "~" + directory.dropFirst(home.count) : directory
+    }
+
     static func label(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, mono: Bool = false,
                       color: NSColor = .labelColor) -> NSTextField {
         let label = NSTextField(labelWithString: text)

@@ -12,6 +12,10 @@
 "File" = "ファイル";
 "New Window" = "新規ウインドウ";
 "New Tab" = "新規タブ";
+"New Claude Tab" = "新規 Claude タブ";
+"New Claude Tab In" = "Claude タブを開く場所";
+"No Recent Folders" = "最近のフォルダーはありません";
+"Choose Folder…" = "フォルダーを選ぶ…";
 "Reopen Closed Tab" = "閉じたタブを開き直す";
 "Split Right" = "縦に分割";
 "Split Down" = "横に分割";
