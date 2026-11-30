@@ -20,6 +20,9 @@ struct ClaudeCode {
     let directory: String?
     /// The session to resume it with (#146); nil until it has a transcript, which its first message starts.
     let session: String?
+    /// Its transcript and how much of it was read for directory (whole lines), so the next read takes only what was
+    /// added (#161).
+    private let read: (transcript: URL, size: UInt64)?
 
     /// ~/.claude, or CLAUDE_CONFIG_DIR.
     private static let config = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"]
@@ -29,6 +32,20 @@ struct ClaudeCode {
     private static let transcriptTail = (first: 64 << 10, most: 4 << 20)
     /// The folder in a transcript's entry, as Claude Code writes it (JSON with no spaces).
     private static let folderField = try! NSRegularExpression(pattern: #""cwd":("(?:[^"\\]|\\.)*")"#)
+    /// The title Claude Code gives a session after its first reply, written again now and then as the session goes on.
+    private static let titleField = try! NSRegularExpression(pattern: #""aiTitle":("(?:[^"\\]|\\.)*")"#)
+    /// The last message sent, which stands for the title of a session that has none (a short one).
+    private static let promptField = try! NSRegularExpression(pattern: #""lastPrompt":("(?:[^"\\]|\\.)*")"#)
+
+    /// A session used before, for File > Open Past Claude Session (#148).
+    struct Past {
+        let session: String
+        /// Claude Code's title, or else the last message sent; "" with neither.
+        let title: String
+        /// Where it was started.
+        let folder: String
+        let used: Date
+    }
 
     private struct File: Decodable {
         let status: String?
@@ -37,8 +54,9 @@ struct ClaudeCode {
         let cwd: String?
     }
 
-    /// nil when the process with this ID is not Claude Code, or its file cannot be read.
-    init?(pid: Int32) {
+    /// nil when the process with this ID is not Claude Code, or its file cannot be read. With the read before (last),
+    /// only what its transcript got since is read: most of the time nothing, while Claude Code waits.
+    init?(pid: Int32, after last: ClaudeCode? = nil) {
         let url = Self.config.appendingPathComponent("sessions/\(pid).json")
         guard let data = try? Data(contentsOf: url), let file = try? JSONDecoder().decode(File.self, from: data)
         else { return nil }
@@ -48,8 +66,13 @@ struct ClaudeCode {
         case "waiting": status = .asking
         default: status = .idle
         }
-        let transcript = file.sessionId.flatMap { Self.transcript(session: $0, started: file.cwd) }
-        directory = transcript.flatMap(Self.lastFolder) ?? file.cwd
+        // The same session as before (not one /clear or /resume started) goes on in the same transcript.
+        let earlier = last.flatMap { $0.pid == pid && $0.session == file.sessionId ? $0 : nil }
+        let transcript = earlier?.read?.transcript
+            ?? file.sessionId.flatMap { Self.transcript(session: $0, started: file.cwd) }
+        let found = transcript.flatMap { Self.lastFolder(in: $0, after: earlier?.read?.size ?? 0) }
+        read = transcript.flatMap { url in found.map { (transcript: url, size: $0.size) } }
+        directory = found?.folder ?? earlier?.directory ?? file.cwd
         session = transcript == nil ? nil : file.sessionId
     }
 
@@ -78,6 +101,42 @@ struct ClaudeCode {
         return folders
     }
 
+    /// The sessions used before, newest first, at most limit, each started in a folder that still exists.
+    static func pastSessions(limit: Int) -> [Past] {
+        let root = config.appendingPathComponent("projects")
+        let projects = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        var all: [(name: String, url: URL, used: Date)] = []
+        for project in projects {
+            all += transcripts(in: project).map { (project.lastPathComponent, $0.url, $0.used) }
+        }
+        all.sort { $0.used > $1.used }
+        var found: [Past] = []
+        for transcript in all where found.count < limit {
+            let session = transcript.url.deletingPathExtension().lastPathComponent
+            guard UUID(uuidString: session) != nil, let started = firstFolder(in: transcript.url) else { continue }
+            let folder = project(started, named: transcript.name)
+            guard FileManager.default.fileExists(atPath: folder) else { continue }
+            found.append(Past(session: session, title: title(in: transcript.url), folder: folder, used: transcript.used))
+        }
+        return found
+    }
+
+    /// The newest title in a transcript, or else the last message sent: near its end, or else near its start.
+    private static func title(in transcript: URL) -> String {
+        guard let handle = try? FileHandle(forReadingFrom: transcript) else { return "" }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        let length = UInt64(transcriptTail.first)
+        try? handle.seek(toOffset: size > length ? size - length : 0)
+        let tail = String(decoding: (try? handle.readToEnd()) ?? Data(), as: UTF8.self)
+        try? handle.seek(toOffset: 0)
+        let head = String(decoding: (try? handle.read(upToCount: transcriptTail.first)) ?? Data(), as: UTF8.self)
+        for field in [titleField, promptField] {
+            if let title = value(of: field, in: tail, last: true) ?? value(of: field, in: head, last: true) { return title }
+        }
+        return ""
+    }
+
     /// A project's transcripts, newest first.
     private static func transcripts(in project: URL) -> [(url: URL, used: Date)] {
         let key = URLResourceKey.contentModificationDateKey
@@ -94,7 +153,7 @@ struct ClaudeCode {
         guard let handle = try? FileHandle(forReadingFrom: transcript) else { return nil }
         defer { try? handle.close() }
         let data = (try? handle.read(upToCount: transcriptTail.first)) ?? Data()
-        return folder(in: String(decoding: data, as: UTF8.self), last: false)
+        return value(of: folderField, in: String(decoding: data, as: UTF8.self), last: false)
     }
 
     /// The folder Claude Code named a project after: the folder or one above it, such as the repository of a worktree a
@@ -114,9 +173,9 @@ struct ClaudeCode {
         String(folder.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
     }
 
-    /// The folder in the first or the last entry of text that has one.
-    private static func folder(in text: String, last: Bool) -> String? {
-        let matches = folderField.matches(in: text, range: NSRange(text.startIndex..., in: text))
+    /// The string in the first or the last entry of text that has the field.
+    private static func value(of field: NSRegularExpression, in text: String, last: Bool) -> String? {
+        let matches = field.matches(in: text, range: NSRange(text.startIndex..., in: text))
         guard let match = last ? matches.last : matches.first, let range = Range(match.range(at: 1), in: text)
         else { return nil }
         return try? JSONSerialization.jsonObject(with: Data(text[range].utf8), options: .fragmentsAllowed) as? String
@@ -124,20 +183,29 @@ struct ClaudeCode {
 
     /// Claude Code moves into a worktree, or to another folder with cd, for its tools only: neither its process's folder
     /// nor its status file changes. Each entry of its transcript, projects/<folder it was started in>/<session>.jsonl,
-    /// has the folder it was written in, so the last one is where it works now.
-    private static func lastFolder(in url: URL) -> String? {
+    /// has the folder it was written in, so the last one is where it works now. Only what follows after (how much was
+    /// read before) is read; its folder is nil when that part has none. How much is read now, up to its last whole line,
+    /// or nil if it cannot be read.
+    private static func lastFolder(in url: URL, after: UInt64) -> (folder: String?, size: UInt64)? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         guard let size = try? handle.seekToEnd() else { return nil }
-        var length = transcriptTail.first
-        while true {
-            let start = size > UInt64(length) ? size - UInt64(length) : 0
-            guard (try? handle.seek(toOffset: start)) != nil, let data = try? handle.readToEnd() else { return nil }
+        // A transcript shorter than before was written again, so all of it is new.
+        let from = after <= size ? after : 0
+        var length = UInt64(transcriptTail.first)
+        var read = from
+        while from < size {
+            let start = max(from, size > length ? size - length : 0)
+            guard (try? handle.seek(toOffset: start)) != nil, let data = try? handle.read(upToCount: Int(size - start))
+            else { return nil }
+            // A line Claude Code is still writing is read again next time, whole, so its folder is not cut in two.
+            read = data.lastIndex(of: UInt8(ascii: "\n")).map { start + UInt64($0 - data.startIndex) + 1 } ?? from
             let text = String(decoding: data, as: UTF8.self)
-            if let folder = folder(in: text, last: true) { return folder }
-            guard start > 0, length < transcriptTail.most else { return nil }
+            if let folder = value(of: folderField, in: text, last: true) { return (folder, read) }
+            guard start > from, length < UInt64(transcriptTail.most) else { break }
             length *= 2
         }
+        return (nil, read)
     }
 
     /// A name too long for projectName is shortened, so only when no folder has that name is the file looked for in
