@@ -146,12 +146,10 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
             menu.addItem(withTitle: String(localized: "No Closed Tabs"), action: nil, keyEquivalent: "").isEnabled = false
             return
         }
-        let home = NSHomeDirectory()
         for tab in tabs {
             let item = NSMenuItem(title: tab.title, action: #selector(TabbedWindow.reopenRecentTab(_:)), keyEquivalent: "")
             item.representedObject = tab.id
-            let place = tab.cwd.hasPrefix(home) ? "~" + tab.cwd.dropFirst(home.count) : tab.cwd
-            let detail = "  \(place) · \(tab.closed.formatted(.relative(presentation: .named)))"
+            let detail = "  \(Chrome.place(tab.cwd)) · \(tab.closed.formatted(.relative(presentation: .named)))"
             let title = NSMutableAttributedString(string: tab.title, attributes: [.font: NSFont.menuFont(ofSize: 0)])
             title.append(NSAttributedString(string: detail, attributes: [
                 .font: NSFont.menuFont(ofSize: 0), .foregroundColor: NSColor.secondaryLabelColor,

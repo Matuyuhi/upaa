@@ -836,14 +836,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         refresh()
     }
 
-    /// A tab whose shell has exited has no directory to open again in, and is not kept for Cmd-Shift-T. It keeps the
-    /// session of the Claude Code in its focused pane, or else in its first pane that has one, read while it still runs.
+    /// A tab whose shell has exited has no directory to open again in, and is not kept for Cmd-Shift-T. What is kept is
+    /// its focused pane, or else its first pane running a Claude Code with a session, read while it still runs: the
+    /// session resumes in that pane's directory, where it was started.
     private func closeTab(at index: Int) {
         let tab = tabs[index]
-        if let cwd = tab.focus.session.cwd {
-            let claude = ([tab.focus] + tab.panes).lazy
-                .compactMap { $0.session.foreground.flatMap(ClaudeCode.init(pid:))?.session }.first
-            closed.add(title: name(of: tab), cwd: cwd, index: index, screen: tab.focus.session.history(), claude: claude)
+        let claude = ([tab.focus] + tab.panes).lazy.compactMap { pane in
+            pane.session.foreground.flatMap(ClaudeCode.init(pid:))?.session.map { (pane: pane, session: $0) }
+        }.first
+        let pane = claude?.pane ?? tab.focus
+        if let cwd = pane.session.cwd {
+            closed.add(title: name(of: tab), cwd: cwd, index: index, screen: pane.session.history(), claude: claude?.session)
         }
         tabs[index].top.removeFromSuperview()
         tabs.remove(at: index)
@@ -1039,9 +1042,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// The focused pane's directory, with ~ for home.
     private func place(of tab: Tab) -> String {
-        let place = tab.directory(of: tab.focus) ?? ""
-        let home = NSHomeDirectory()
-        return place.hasPrefix(home) ? "~" + place.dropFirst(home.count) : place
+        Chrome.place(tab.directory(of: tab.focus) ?? "")
     }
 }
 

@@ -12,10 +12,8 @@ final class ClaudeFolders: NSObject, NSMenuDelegate {
         if folders.isEmpty {
             menu.addItem(withTitle: String(localized: "No Recent Folders"), action: nil, keyEquivalent: "").isEnabled = false
         }
-        let home = NSHomeDirectory()
         for folder in folders {
-            let title = folder.hasPrefix(home) ? "~" + folder.dropFirst(home.count) : folder
-            menu.addItem(withTitle: title, action: #selector(TabbedWindow.newClaudeTab(_:)), keyEquivalent: "")
+            menu.addItem(withTitle: Chrome.place(folder), action: #selector(TabbedWindow.newClaudeTab(_:)), keyEquivalent: "")
                 .representedObject = folder
         }
         menu.addItem(.separator())
