@@ -92,11 +92,13 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             self.reloading = true
             self.table.moveRow(at: from, to: to)
             self.reloading = false
+            self.showClose()
         }
         table.onMoved = { [weak self] from, to in
             guard let self else { return }
             if from != to { self.onMove?(from, to) }
             if let pending = self.pending { self.show(pending.items, selected: pending.selected) }
+            self.showClose()
         }
         table.menu = NSMenu()
         table.menu?.delegate = self
@@ -302,6 +304,16 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         }
         table.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false)
         reloading = false
+    }
+
+    /// Shows the close button on the row under the pointer only. A row's own tracking sees the pointer move, not rows
+    /// moving under it, so a drag and its drop left the button on the row it was on before (#191).
+    private func showClose() {
+        guard let window = view.window else { return }
+        let under = table.row(at: table.convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        table.enumerateAvailableRowViews { rowView, row in
+            (rowView.view(atColumn: 0) as? Row)?.close.isHidden = row != under
+        }
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { PillRow() }
