@@ -247,6 +247,12 @@ final class Clickable: NSView {
                                        owner: self))
     }
 
+    /// VoiceOver's press, where the view is made a button.
+    override func accessibilityPerformPress() -> Bool {
+        onClick?()
+        return onClick != nil
+    }
+
     override func mouseEntered(with event: NSEvent) { hovered = true }
     override func mouseExited(with event: NSEvent) { hovered = false }
     /// A Control-click on a row with a menu goes on to NSView, which shows the menu, as a right click does.

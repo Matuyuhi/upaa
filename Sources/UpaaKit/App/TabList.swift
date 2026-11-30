@@ -39,9 +39,9 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     private static let rowInset: CGFloat = 4
     private static let dotSpacing: CGFloat = 6
     private static let lineSpacing: CGFloat = 1
-    /// The row of tools at the bottom (M5): its padding and its square buttons. Its first button lines up with the
-    /// heading's text.
-    private static let tools = (padding: CGFloat(8), button: CGFloat(32))
+    /// The row of tools at the bottom (M5): its padding, its square buttons and their symbols (the design's icons are
+    /// 16 px). The first button's edge lines up with the heading's text.
+    private static let tools = (padding: CGFloat(8), button: CGFloat(32), symbol: CGFloat(15))
     /// The design's glass color (A3, 7) over the ground.
     private static let glass = NSColor(name: nil) {
         $0.isDark ? NSColor(red: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: 0.45) : NSColor(white: 1, alpha: 0.5)
@@ -100,11 +100,15 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             plus,
         ])
         gaugeSymbol.contentTintColor = .secondaryLabelColor
+        gaugeSymbol.symbolConfiguration = .init(pointSize: Self.tools.symbol, weight: .regular)
         let inset = (Self.tools.button - gaugeSymbol.intrinsicContentSize.width) / 2
         let vertical = (Self.tools.button - gaugeSymbol.intrinsicContentSize.height) / 2
         gauge = Clickable(cornerRadius: Chrome.rowRadius, selected: false, [gaugeSymbol],
                           padding: NSEdgeInsets(top: vertical, left: inset, bottom: vertical, right: inset))
         gauge.toolTip = String(localized: "Usage (⌥⌘J)")
+        gauge.setAccessibilityElement(true)
+        gauge.setAccessibilityRole(.button)
+        gauge.setAccessibilityLabel(String(localized: "Usage"))
         gauge.onClick = { _ = NSApp.sendAction(#selector(TabbedWindow.toggleUsagePanel(_:)), to: nil, from: nil) }
         let tools = NSView()
         let toolsLine = Fill(Chrome.line)
