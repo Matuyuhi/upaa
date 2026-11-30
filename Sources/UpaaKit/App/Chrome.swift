@@ -169,6 +169,10 @@ final class Fill: NSView {
     var color: NSColor {
         didSet { needsDisplay = true }
     }
+    /// A line around the fill, as wide as the design draws lines, or none.
+    var edge: NSColor? {
+        didSet { needsDisplay = true }
+    }
 
     init(_ color: NSColor, cornerRadius: CGFloat = 0) {
         self.color = color
@@ -196,6 +200,8 @@ final class Fill: NSView {
             layer.add(fade, forKey: "color")
         }
         layer.backgroundColor = new
+        layer.borderColor = edge?.cgColor
+        layer.borderWidth = edge == nil ? 0 : Chrome.lineWidth
     }
 }
 

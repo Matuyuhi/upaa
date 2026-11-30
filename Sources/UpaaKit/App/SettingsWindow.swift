@@ -100,12 +100,19 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private static let rowPadding = NSEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
     private static let rowMinHeight: CGFloat = 40
     static let spacing: CGFloat = 8
+    /// The space between the bottom bar's sentence and the config file's place, one space's width.
+    private static let noteSpacing: CGFloat = 3
     private static let boxRadius: CGFloat = 10
     /// A group's box, faint on the window's background (the mockup's --group).
     private static let groupFill = NSColor(name: nil) {
         $0.isDark ? NSColor(white: 1, alpha: 0.06) : NSColor(white: 1, alpha: 0.55)
     }
     private static let previewPadding: CGFloat = 12
+    /// The box of what could not be used, as the mockup draws it: its padding, and the design's orange (dark mode's,
+    /// in both modes) as a faint fill and as its edge.
+    private static let bannerPadding = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+    /// The box's fill and edge: the design's orange, faint.
+    private static let bannerAlpha = (fill: CGFloat(0.14), edge: CGFloat(0.4))
     /// The preview's sample: a prompt, then Japanese beside Latin letters that look alike, to see their widths.
     private static let previewText = "~/upaa ❯ zig build -Doptimize=ReleaseFast\n日本語 と English 0O 1lI {}[]"
     private static let fontWidth: CGFloat = 220
@@ -115,7 +122,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     /// The palette's entries shown, the 16 that programs name most (the rest are written in the file), in rows of 8.
     private static let paletteShown = 16
     private static let paletteColumns = 8
-    private static let paletteWellSize = NSSize(width: 32, height: 22)
+    private static let paletteWellHeight: CGFloat = 22
     /// Font sizes are shown to a tenth of a point.
     private static let sizeFractionDigits = 1
     /// The days the retention menu offers; 0 keeps closed tabs until upaa quits. Another value in the file is added.
@@ -259,6 +266,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         return cell
     }
 
+    /// The chosen page shows in a gray pill, as the window's tab list does, not in the accent color.
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { GrayRow() }
+
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard let page = Page(rawValue: sidebar.selectedRow), page != self.page || pageScroll.documentView == nil else { return }
         select(page)
@@ -287,8 +297,14 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         pageScroll.autohidesScrollers = true
 
         let saved = (Config.fileURL.path as NSString).abbreviatingWithTildeInPath
-        let note = Chrome.label(String(localized: "Changes take effect right away · \(saved)"), size: Chrome.smallText,
-                                color: .secondaryLabelColor)
+        // The sentence stays whole; where the bar is narrow, the file's place is shortened instead.
+        let sentence = Chrome.label(String(localized: "Changes take effect right away ·"), size: Chrome.smallText,
+                                    color: .secondaryLabelColor)
+        sentence.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let place = Chrome.label(saved, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
+        place.lineBreakMode = .byTruncatingTail
+        let note = NSStackView(views: [sentence, place])
+        note.spacing = Self.noteSpacing
         let open = NSButton(title: String(localized: "Open Config File"), target: self, action: #selector(openFile(_:)))
         open.controlSize = .small
         let restore = NSButton(title: String(localized: "Restore Defaults…"), target: self, action: #selector(restoreDefaults(_:)))
@@ -317,10 +333,21 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private func makePage(_ page: Page, _ groups: [NSView]) -> NSView {
         let text = NSTextField(wrappingLabelWithString: "")
         text.font = .systemFont(ofSize: Chrome.text)
+        text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let warning = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)!)
         warning.contentTintColor = Chrome.warning
-        let banner = NSStackView(views: [warning, text])
-        banner.alignment = .top
+        let open = NSButton(title: String(localized: "Open"), target: self, action: #selector(openFile(_:)))
+        open.controlSize = .small
+        let content = NSStackView(views: [warning, text, open])
+        // The sign and the button stay by the first line when the text runs to more.
+        content.alignment = .top
+        content.spacing = Self.spacing
+        content.edgeInsets = Self.bannerPadding
+        // An orange box, as the mockup draws a line that could not be read.
+        let banner = Fill(Chrome.warning.withAlphaComponent(Self.bannerAlpha.fill), cornerRadius: Self.boxRadius)
+        banner.edge = Chrome.warning.withAlphaComponent(Self.bannerAlpha.edge)
+        banner.addSubview(content)
+        content.pin(to: banner)
         banners[page] = (banner, text)
         let stack = FlippedStack(views: [banner] + groups)
         stack.orientation = .vertical
@@ -578,21 +605,29 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             control.label.widthAnchor.constraint(equalToConstant: Self.numberWidth).isActive = true
         }
 
-        let swatches = NSGridView(views: stride(from: 0, to: paletteWells.count, by: Self.paletteColumns).map { start in
-            paletteWells[start..<min(start + Self.paletteColumns, paletteWells.count)].enumerated().map { offset, well in
-                well.widthAnchor.constraint(equalToConstant: Self.paletteWellSize.width).isActive = true
-                well.heightAnchor.constraint(equalToConstant: Self.paletteWellSize.height).isActive = true
+        // Rows of paletteColumns columns of one width, each as wide as the row allows (the mockup's grid).
+        let swatchRow = NSStackView(views: stride(from: 0, to: paletteWells.count, by: Self.paletteColumns).map { start in
+            let wells = paletteWells[start..<min(start + Self.paletteColumns, paletteWells.count)]
+            let row = NSStackView(views: wells.enumerated().map { offset, well in
+                well.heightAnchor.constraint(equalToConstant: Self.paletteWellHeight).isActive = true
                 let number = Chrome.label("\(start + offset)", size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
                 let entry = NSStackView(views: [well, number])
                 entry.orientation = .vertical
                 entry.spacing = Self.groupPartSpacing / 2
+                well.widthAnchor.constraint(equalTo: entry.widthAnchor).isActive = true
                 return entry as NSView
-            }
+            })
+            row.distribution = .fillEqually
+            row.spacing = Self.spacing
+            return row
         })
-        swatches.rowSpacing = Self.spacing
-        swatches.columnSpacing = Self.spacing
-        let swatchRow = NSStackView(views: [swatches])
+        swatchRow.orientation = .vertical
+        swatchRow.spacing = Self.spacing
         swatchRow.edgeInsets = Self.rowPadding
+        for row in swatchRow.arrangedSubviews {
+            row.widthAnchor.constraint(equalTo: swatchRow.widthAnchor,
+                                       constant: -Self.rowPadding.left - Self.rowPadding.right).isActive = true
+        }
 
         return makePage(.colors, [
             Self.group(nil, [
@@ -788,5 +823,13 @@ private final class Grip: NSImageView {
         NSCursor.pop()
         if moved { onDrop?() }
         moved = false
+    }
+}
+
+/// A sidebar row whose selection stays gray, as a list's does while it does not have the keyboard.
+private final class GrayRow: NSTableRowView {
+    override var isEmphasized: Bool {
+        get { false }
+        set {}
     }
 }

@@ -330,10 +330,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private func terminalArea() -> NSViewController {
         let space = NSView()
         space.setContentHuggingPriority(.init(1), for: .horizontal)
+        // The keys are a reminder, so where the footer is narrow they give way first, then the problem.
+        let keys = Chrome.label(String(localized: "⌘D Split · ⌘F Find · ⌘B Tabs"), size: Chrome.smallText,
+                                color: .secondaryLabelColor)
+        keys.lineBreakMode = .byTruncatingTail
+        keys.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         let footer = NSStackView(views: [
             Chrome.label(Self.shell, size: Chrome.smallText, color: .secondaryLabelColor), sizeLabel,
-            Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), space, problemButton,
-            Chrome.label(String(localized: "⌘D Split · ⌘F Find · ⌘B Tabs"), size: Chrome.smallText, color: .secondaryLabelColor),
+            Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), space, problemButton, keys,
         ])
         footer.spacing = Self.footerSpacing
         problemButton.isBordered = false
@@ -824,7 +828,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             parent = split
             parent.insertArrangedSubview(terminal, at: parent.arrangedSubviews.firstIndex(of: pane)! + 1)
         } else {
-            parent = NSSplitView()
+            parent = PaneSplit()
             parent.isVertical = vertical
             parent.dividerStyle = .thin
             replace(pane, with: parent, in: tab)
@@ -1132,6 +1136,26 @@ private final class Host: NSView {
                 pane.topInset = touchesTop ? covered : 0
             }
         }
+    }
+}
+
+/// The split between a tab's panes (A3, 6): a line of the design's color, kept below the toolbar, and short of the
+/// ends of the panes beside it.
+private final class PaneSplit: NSSplitView {
+    /// How far a line between panes side by side stops short of their top and bottom (A3, 6).
+    private static let lineInset: CGFloat = 6
+
+    override var dividerColor: NSColor { Chrome.line }
+
+    override func drawDivider(in rect: NSRect) {
+        var line = rect
+        if isVertical, let window {
+            // The part of the window that no toolbar covers.
+            line = rect.intersection(convert(window.contentLayoutRect, from: nil)).insetBy(dx: 0, dy: Self.lineInset)
+        }
+        guard !line.isEmpty else { return }
+        dividerColor.setFill()
+        line.fill()
     }
 }
 
