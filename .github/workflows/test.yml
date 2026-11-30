@@ -695,9 +695,10 @@ jobs:
   # A changed picture does not fail anything: a change to how upaa looks is often the point of the pull request.
   # A separate job, so the job that builds and runs the pull request's code keeps a read-only token.
   # A pull request from a fork never gets write access, so it is skipped there.
+  # It posts what screens took even when unit failed, which a matrix's result does not tell apart.
   screenshots-comment:
     needs: [changes, mac]
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(needs.changes.outputs.parts, 'screens')
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(needs.changes.outputs.parts, 'screens') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -717,7 +718,7 @@ jobs:
           # just before the push and the comment, as a newer run may have finished meanwhile.
           current() { [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }; }
           current
-          gh run download "$GITHUB_RUN_ID" --name launch-screenshots --dir shots
+          gh run download "$GITHUB_RUN_ID" --name launch-screenshots --dir shots || { echo "screens kept no pictures"; exit 0; }
           # main's pictures: those of the commit this pull request was tested on, or else the latest ones of main.
           runs="$(gh api "repos/$GH_REPO/actions/artifacts?name=launch-screenshots&per_page=100" --paginate \
             --jq ".artifacts[] | select(.expired | not) | select(.workflow_run.head_repository_id == .workflow_run.repository_id)
