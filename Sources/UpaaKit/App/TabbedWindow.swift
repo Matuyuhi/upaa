@@ -27,8 +27,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// The Claude Code that needs the user most, nil without one.
         var claude: ClaudeStatus? { claudes.values.map(\.status).max() }
         /// A pane's directory: where its Claude Code works (a worktree, or a folder it moved to), else the shell's. The
-        /// changes, the branch, the place shown, and new tabs and panes follow it.
-        func directory(of pane: TerminalView) -> String? { claudes[ObjectIdentifier(pane)]?.directory ?? pane.session.cwd }
+        /// changes, the branch, the place shown, and new tabs and panes follow it. Claude Code is read every few seconds,
+        /// so one that has since quit no longer counts.
+        func directory(of pane: TerminalView) -> String? {
+            claudes[ObjectIdentifier(pane)].flatMap { $0.pid == pane.session.foreground ? $0.directory : nil }
+                ?? pane.session.cwd
+        }
         /// Whether the upaa command may read, type into and close its panes; set in the tab's menu.
         var access = RemoteAccess.ask
 
@@ -849,12 +853,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     // MARK: The upaa command (RemoteControl)
 
-    /// Every pane with its tab's place, and whether it has the keyboard.
-    var panes: [(pane: TerminalView, tab: Int, focused: Bool)] {
-        var panes: [(pane: TerminalView, tab: Int, focused: Bool)] = []
+    /// Every pane with its tab's place, whether it has the keyboard, and its directory as the tabs show it.
+    var panes: [(pane: TerminalView, tab: Int, focused: Bool, directory: String?)] {
+        var panes: [(pane: TerminalView, tab: Int, focused: Bool, directory: String?)] = []
         for (index, tab) in tabs.enumerated() {
             for pane in tab.panes {
-                panes.append((pane: pane, tab: index, focused: window.isKeyWindow && index == selected && pane === tab.focus))
+                panes.append((pane: pane, tab: index, focused: window.isKeyWindow && index == selected && pane === tab.focus,
+                              directory: tab.directory(of: pane)))
             }
         }
         return panes

@@ -244,7 +244,7 @@ final class RemoteControl {
                 let session = entry.pane.session
                 let size = entry.pane.gridSize
                 let fields = [String(session.pid), String(number + 1), String(entry.tab + 1), entry.focused ? "*" : "-",
-                              session.cwd ?? "", session.running ?? "", session.title ?? "", "\(size.cols)x\(size.rows)"]
+                              entry.directory ?? "", session.running ?? "", session.title ?? "", "\(size.cols)x\(size.rows)"]
                 lines += fields.map { field in
                     field.isEmpty ? "-" : field.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ")
                 }.joined(separator: "\t") + "\n"

@@ -13,6 +13,8 @@ enum ClaudeStatus: Comparable {
 
 /// A Claude Code running in a pane: what it is doing, and the folder it works in.
 struct ClaudeCode {
+    /// Its process, so a pane can tell whether it is still the program in its foreground.
+    let pid: Int32
     let status: ClaudeStatus
     /// Where it works now, which can differ from the shell's folder (#158); nil if unknown.
     let directory: String?
@@ -38,6 +40,7 @@ struct ClaudeCode {
         let url = Self.config.appendingPathComponent("sessions/\(pid).json")
         guard let data = try? Data(contentsOf: url), let file = try? JSONDecoder().decode(File.self, from: data)
         else { return nil }
+        self.pid = pid
         switch file.status {
         case "busy": status = .working
         case "waiting": status = .asking
@@ -71,15 +74,17 @@ struct ClaudeCode {
     }
 
     /// The folder for a project is named after the folder it was started in, with each character other than an ASCII
-    /// letter or digit made "-". A name too long for that is shortened, so the folder is otherwise looked for by the file.
+    /// letter or digit made "-". A name too long for that is shortened, so only when no folder has that name is the
+    /// file looked for in each: a session with no message yet has no transcript, and is then read every few seconds.
     private static func transcript(session: String, started: String?) -> URL? {
         let projects = config.appendingPathComponent("projects")
         let name = "\(session).jsonl"
         let exists = { (url: URL) in FileManager.default.fileExists(atPath: url.path) }
         if let started {
             let folder = String(started.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
-            let url = projects.appendingPathComponent(folder).appendingPathComponent(name)
-            if exists(url) { return url }
+            let named = projects.appendingPathComponent(folder)
+            let url = named.appendingPathComponent(name)
+            if exists(named) { return exists(url) ? url : nil }
         }
         return (try? FileManager.default.contentsOfDirectory(at: projects, includingPropertiesForKeys: nil))?
             .lazy.map { $0.appendingPathComponent(name) }.first(where: exists)
