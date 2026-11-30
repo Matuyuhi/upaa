@@ -28,9 +28,6 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     private(set) var showsUsage = false
     /// The most of the tab list's height the usage takes. Rows beyond it scroll.
     private static let usageMaxFraction: CGFloat = 1 / 2
-    /// The usage sits in from the list's sides as the right panel's views do in it, so that its text lines up with
-    /// the heading's.
-    private static let usageInset: CGFloat = 8
     /// Sizes from the design (M5): a row, the heading over the rows and its insets, and the spaces in a row.
     private static let rowHeight: CGFloat = 40
     private static let heading = (height: CGFloat(24), left: CGFloat(16), right: CGFloat(12), below: CGFloat(2))
@@ -147,8 +144,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             line.trailingAnchor.constraint(equalTo: section.trailingAnchor),
             line.heightAnchor.constraint(equalToConstant: Chrome.lineWidth),
             usage.topAnchor.constraint(equalTo: line.bottomAnchor),
-            usage.leadingAnchor.constraint(equalTo: section.leadingAnchor, constant: Self.usageInset),
-            usage.trailingAnchor.constraint(equalTo: section.trailingAnchor, constant: -Self.usageInset),
+            usage.leadingAnchor.constraint(equalTo: section.leadingAnchor, constant: Chrome.sideInset),
+            usage.trailingAnchor.constraint(equalTo: section.trailingAnchor, constant: -Chrome.sideInset),
             usage.bottomAnchor.constraint(equalTo: section.bottomAnchor),
         ])
         self.view = view

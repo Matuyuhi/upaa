@@ -19,6 +19,9 @@ enum Chrome {
     /// A right-panel row's corner (A3, 5), and how far a heading or note sits in from the rows' edges.
     static let rowRadius: CGFloat = 9
     static let noteInset: CGFloat = 6
+    /// How far a panel's views sit in from its sides: the right panel's, and the usage under the tab list, so that
+    /// their text lines up with the tab list's heading.
+    static let sideInset: CGFloat = 8
     /// The selected row's faint shadow.
     static let pillShadow = (y: CGFloat(-1), radius: CGFloat(1.5), opacity: Float(0.12))
     /// How far the pointer goes with the button down before a press on a tab becomes a drag.

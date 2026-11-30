@@ -101,8 +101,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// How far the tab list can be dragged, and the right panel widened.
     private static let tabListWidths = (min: CGFloat(180), max: CGFloat(360))
     private static let sidePanelMaxWidth: CGFloat = 480
-    /// The right panel's views inside its sides.
-    private static let sidePanelInset: CGFloat = 8
     /// What the traffic lights and the toolbar's buttons take of the window's width, beside the tabs along the top.
     private static let toolbarButtonsWidth: CGFloat = 376
     /// Design A3 puts the text this far from the window's edges while the tabs are along the top.
@@ -142,9 +140,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         links.isHidden = true
         if #available(macOS 14.0, *) {
-            panel = NSSplitViewItem(inspectorWithViewController: Self.controller(sides, inset: Self.sidePanelInset))
+            panel = NSSplitViewItem(inspectorWithViewController: Self.controller(sides, inset: Chrome.sideInset))
         } else {
-            panel = NSSplitViewItem(viewController: Self.controller(sides, inset: Self.sidePanelInset))
+            panel = NSSplitViewItem(viewController: Self.controller(sides, inset: Chrome.sideInset))
             panel.canCollapse = true
         }
         panel.minimumThickness = Chrome.sidePanelWidth
