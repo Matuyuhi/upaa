@@ -92,6 +92,9 @@ public enum UpaaApp {
         return arguments[index + 1]
     }
 
+    /// Kept here, since a menu does not keep its delegate.
+    private static let claudeFolders = ClaudeFolders()
+
     /// recentTabs fills File > Recent Tabs as it opens.
     private static func makeMainMenu(recentTabs: NSMenuDelegate) -> NSMenu {
         let mainMenu = NSMenu()
@@ -122,6 +125,10 @@ public enum UpaaApp {
         fileItem.submenu = NSMenu(title: String(localized: "File"))
         fileItem.submenu?.addItem(withTitle: String(localized: "New Window"), action: #selector(AppDelegate.newWindow(_:)), keyEquivalent: "n")
         fileItem.submenu?.addItem(withTitle: String(localized: "New Tab"), action: #selector(TabbedWindow.newTab(_:)), keyEquivalent: "t")
+        fileItem.submenu?.addItem(withTitle: String(localized: "New Claude Tab"), action: #selector(TabbedWindow.newClaudeTab(_:)), keyEquivalent: "")
+        let claudeMenu = NSMenu(title: String(localized: "New Claude Tab In"))
+        claudeMenu.delegate = claudeFolders
+        fileItem.submenu?.addItem(withTitle: String(localized: "New Claude Tab In"), action: nil, keyEquivalent: "").submenu = claudeMenu
         fileItem.submenu?.addItem(withTitle: String(localized: "Reopen Closed Tab"), action: #selector(TabbedWindow.reopenClosedTab(_:)), keyEquivalent: "T")
         let recentMenu = NSMenu(title: String(localized: "Recent Tabs"))
         recentMenu.delegate = recentTabs

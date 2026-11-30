@@ -527,8 +527,32 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if openTab(after: tabs[selected].focus) == nil { NSSound.beep() }
     }
 
+    /// Opens a tab as newTab does, or in the folder of an item of File > New Claude Tab In, and starts Claude Code in it
+    /// (#146).
+    @objc func newClaudeTab(_ sender: Any?) {
+        openClaudeTab(in: (sender as? NSMenuItem)?.representedObject as? String)
+    }
+
+    /// File > New Claude Tab In > Choose Folder.
+    @objc func chooseClaudeFolder(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.beginSheetModal(for: window) { [weak self] in
+            if $0 == .OK, let folder = panel.url?.path { self?.openClaudeTab(in: folder) }
+        }
+    }
+
+    private func openClaudeTab(in folder: String?) {
+        guard let terminal = openTab(after: tabs[selected].focus, in: folder) else { return NSSound.beep() }
+        terminal.session.write(ClaudeCode.command() + Self.enter)
+    }
+
+    /// Typed after a command for the shell, as the Return key sends it. The shell reads it once it has started.
+    private static let enter = "\r"
+
     /// Cmd-Shift-T. Opens the last closed tab again in its place, with a new shell in its directory below the screen it
-    /// had; the program that ran in it is gone.
+    /// had; the program that ran in it is gone, except Claude Code, whose session the shell resumes.
     @objc func reopenClosedTab(_ sender: Any?) {
         reopen(nil)
     }
@@ -546,6 +570,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let index = min(taken.tab.index, tabs.count)
         tabs.insert(Tab(terminal), at: index)
         select(index)
+        if let claude = taken.tab.claude { terminal.session.write(ClaudeCode.command(resuming: claude) + Self.enter) }
     }
 
     /// Closes the focused pane, and the tab with its last pane, asking first while it runs a program.
@@ -726,10 +751,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tabs.first { terminal.isDescendant(of: $0.top) }
     }
 
-    /// Opens a tab to the right of the pane's, in the pane's directory, and returns its pane.
-    func openTab(after pane: TerminalView) -> TerminalView? {
+    /// Opens a tab to the right of the pane's, in the given directory or else the pane's, and returns its pane.
+    func openTab(after pane: TerminalView, in directory: String? = nil) -> TerminalView? {
         guard let index = tabs.firstIndex(where: { pane.isDescendant(of: $0.top) }),
-              let terminal = makeTerminal(tabs[index].directory(of: pane), []) else { return nil }
+              let terminal = makeTerminal(directory ?? tabs[index].directory(of: pane), []) else { return nil }
         watch(terminal)
         tabs.insert(Tab(terminal), at: index + 1)
         select(index + 1)
@@ -811,11 +836,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         refresh()
     }
 
-    /// A tab whose shell has exited has no directory to open again in, and is not kept for Cmd-Shift-T.
+    /// A tab whose shell has exited has no directory to open again in, and is not kept for Cmd-Shift-T. It keeps the
+    /// session of the Claude Code in its focused pane, or else in its first pane that has one, read while it still runs.
     private func closeTab(at index: Int) {
         let tab = tabs[index]
         if let cwd = tab.focus.session.cwd {
-            closed.add(title: name(of: tab), cwd: cwd, index: index, screen: tab.focus.session.history())
+            let claude = ([tab.focus] + tab.panes).lazy
+                .compactMap { $0.session.foreground.flatMap(ClaudeCode.init(pid:))?.session }.first
+            closed.add(title: name(of: tab), cwd: cwd, index: index, screen: tab.focus.session.history(), claude: claude)
         }
         tabs[index].top.removeFromSuperview()
         tabs.remove(at: index)
