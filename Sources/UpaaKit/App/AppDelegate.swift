@@ -31,14 +31,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var update: String? {
         didSet { windows.forEach { $0.update = update } }
     }
-    /// The Claude Code sessions running in the panes at the last quit, and those not opened again before it (#147),
-    /// until they are opened again: their button shows in every window's toolbar meanwhile.
+    /// The Claude Code sessions running in the panes when upaa last quit (or stopped), and those not opened again
+    /// before it (#147), until they are opened again: their button shows in every window's toolbar meanwhile.
     private var lastClaudeSessions = AppDelegate.loadClaudeSessions() {
         didSet { windows.forEach { $0.lastClaudeSessions = lastClaudeSessions.count } }
     }
     /// Those being opened again, one at a time, not opened yet.
     private var reopening: [(session: String, cwd: String)] = []
-    private static let claudeSessionsKey = "claude-sessions-at-quit"
+    /// Rewritten as the panes are read, so that a crash leaves them too (keepClaudeSessions).
+    private static let claudeSessionsKey = "claude-sessions"
+    /// The most sessions kept: those not opened again add up from one launch to the next.
+    private static let claudeSessionsLimit = 20
+    /// Set once the sessions are kept at quit: AppKit closes the windows after that, which is not closing them by hand.
+    private var quitting = false
     /// Between two of those tabs opening. Opened together, their Claude Codes start their MCP servers at once, and an
     /// app that several of them launch (Xcode, for xcrun mcpbridge) answers all but the first with a "not responding"
     /// dialog.
@@ -66,6 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.makeKeyAndOrderFront(nil)
         }
         watchConfig()
+        Timer.scheduledTimer(withTimeInterval: TabbedWindow.readInterval, repeats: true) { [weak self] _ in
+            self?.keepClaudeSessions()
+        }
         // A font installed or removed while upaa runs can change the fallbacks, so the glyphs are drawn again.
         NotificationCenter.default.addObserver(
             forName: NSNotification.Name(kCTFontManagerRegisteredFontsChangedNotification as String), object: nil,
@@ -88,8 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         remote.enabled = false
-        // With no window left, the last one kept them as it closed.
-        if !windows.isEmpty { keepClaudeSessions() }
+        keepClaudeSessions()
+        quitting = true
         if let window = NSApp.orderedWindows.first(where: { $0.delegate is TabbedWindow }) { TabbedWindow.saveFrame(of: window) }
         if restartingWith != nil { UpdateCheck.relaunch() }
     }
@@ -299,12 +307,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 closed: closedTabs) {
             [weak self] cwd, screen in self?.makeTerminal(cwd: cwd, screen: screen)
         }
-        tabs.onClose = { [weak self, weak tabs, weak window] in
-            // Closing the last window quits, by when its panes are gone; with Settings open it does not, and the
-            // Claude Codes closed with it were ended on purpose.
-            let quits = !NSApp.windows.contains { $0.isVisible && $0 !== window }
-            if quits, self?.windows.count == 1 { self?.keepClaudeSessions() }
+        // The Claude Codes in a window closed were ended on purpose, as in a tab closed, also when it was the last.
+        tabs.onClose = { [weak self, weak tabs] in
             self?.windows.removeAll { $0 === tabs }
+            self?.keepClaudeSessions()
         }
         tabs.problems = problems.map(\.text)
         tabs.update = update
@@ -328,7 +334,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A folder gone since (a worktree removed) has no conversation to resume in.
         reopening = lastClaudeSessions.filter { !running.contains($0.session) && FileManager.default.fileExists(atPath: $0.cwd) }
         lastClaudeSessions = []
-        UserDefaults.standard.removeObject(forKey: Self.claudeSessionsKey)
         if reopening.isEmpty { NSSound.beep() }
         reopenNext(in: window)
     }
@@ -349,12 +354,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Keeps the Claude Code sessions running in the panes for the next launch, read while they still run, with those
-    /// offered or being opened but not opened yet, so a quit does not drop them.
+    /// Keeps the Claude Code sessions running in the panes for the next launch, with those offered or being opened but
+    /// not opened yet, newest first. It runs as the panes are read, when a window closes and at quit, so the next launch
+    /// offers what ran last however upaa stopped; a session whose tab or window was closed is dropped.
     private func keepClaudeSessions() {
+        guard !quitting else { return }
         let running = windows.flatMap(\.claudeSessions)
-        let kept = running + (reopening + lastClaudeSessions).filter { left in !running.contains { $0.session == left.session } }
-        UserDefaults.standard.set(kept.map { ["session": $0.session, "cwd": $0.cwd] }, forKey: Self.claudeSessionsKey)
+        let left = (reopening + lastClaudeSessions).filter { left in !running.contains { $0.session == left.session } }
+        let kept = (running + left).prefix(Self.claudeSessionsLimit).map { ["session": $0.session, "cwd": $0.cwd] }
+        guard UserDefaults.standard.array(forKey: Self.claudeSessionsKey) as? [[String: String]] != kept else { return }
+        UserDefaults.standard.set(kept, forKey: Self.claudeSessionsKey)
     }
 
     /// A terminal view with its own shell, started in cwd (nil for the home directory) below screen (VT sequences).

@@ -128,8 +128,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let toolbarButtonsWidth: CGFloat = 376
     /// Design A3 puts the text this far from the window's edges while the tabs are along the top.
     private static let topTabsTextInset: CGFloat = 18
-    /// How often the tabs and the panel read the panes' directories, programs, files and links.
-    private static let readInterval: TimeInterval = 3
+    /// How often the tabs and the panel read the panes' directories, programs, files and links, and the app keeps the
+    /// Claude Code sessions read (AppDelegate.keepClaudeSessions).
+    static let readInterval: TimeInterval = 3
     /// The footer (A3, 2): the space between its parts and the problem button's symbol.
     private static let footerSpacing: CGFloat = 14
     private static let problemSymbolSize: CGFloat = 10
@@ -569,9 +570,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         terminal.session.write(ClaudeCode.command(resuming: session) + Self.enter)
     }
 
-    /// The Claude Code sessions running in the panes, with each pane's directory, where it was started, read now.
+    /// The Claude Code sessions running in the panes, as last read, with each pane's directory, where it was started.
     var claudeSessions: [(session: String, cwd: String)] {
-        tabs.flatMap(\.panes).compactMap(Self.claude(in:))
+        tabs.flatMap { tab in
+            tab.panes.compactMap { pane in
+                guard let claude = tab.claudes[ObjectIdentifier(pane)], claude.pid == pane.session.foreground,
+                      let session = claude.session, let cwd = pane.session.cwd else { return nil }
+                return (session, cwd)
+            }
+        }
     }
 
     /// The session of the Claude Code running in the pane, once it has one, and the pane's directory.
