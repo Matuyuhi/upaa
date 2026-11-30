@@ -132,7 +132,7 @@ final class ChangesPanel: NSView {
         if let root = state?.root { refresh(directory: root) }
     }
 
-    /// Opens the selected file at its first changed line.
+    /// Opens the selected file at its first changed line (the button shows only for one file's diff).
     @objc private func openInEditor() {
         guard let path = state?.selected else { return NSSound.beep() }
         openFile(path, line: state?.diff.first { $0.file == path && "+-".contains($0.text.first ?? " ") }?.line)
@@ -161,6 +161,8 @@ final class ChangesPanel: NSView {
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         diffRows = nil
         buttons.isHidden = state?.selected == nil
+        // In the whole diff no file is picked out, so a click on a line opens it.
+        openButton.isHidden = state?.whole == true
         wholeButton.state = state?.whole == true ? .on : .off
         guard let state else {
             add(Chrome.panelHeading(Chrome.label(String(localized: "Not a git repository"), size: Chrome.smallText,

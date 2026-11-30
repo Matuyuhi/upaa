@@ -10,7 +10,7 @@ const vt = @import("ghostty");
 
 /// The font, then its fallbacks, one per line, as in Ghostty: each font-family line after the first adds a fallback,
 /// and an empty one starts the list again. NUL-terminated. The last byte is never written.
-font_family: [513]u8 = fixed("Menlo"),
+font_family: [text_capacity]u8 = fixed("Menlo"),
 /// Whether a font-family line has been read, so that the next one adds a fallback instead of replacing the default.
 font_family_named: bool = false,
 /// Points.
@@ -38,7 +38,7 @@ auto_update: bool = true,
 closed_tab_days: u16 = 1,
 /// The bundle identifier of the app the Changes panel opens files in (editor = dev.zed.Zed), NUL-terminated; empty is
 /// the Mac's default app for the file. The last byte is never written.
-editor: [513]u8 = @splat(0),
+editor: [text_capacity]u8 = @splat(0),
 /// null takes design A3's color for light or dark mode (Theme).
 foreground: ?vt.GhosttyColorRgb = null,
 background: ?vt.GhosttyColorRgb = null,
@@ -252,6 +252,8 @@ const font_sizes = .{ .min = 4, .max = 200 };
 /// The cells a window-width or window-height line takes. Config.swift's windowWidths and windowHeights are the same.
 const window_widths = .{ .min = 10, .max = 1000 };
 const window_heights = .{ .min = 4, .max = 1000 };
+/// The bytes of a text setting (font-family's fonts, editor), its closing NUL included.
+const text_capacity = 513;
 /// The days a closed-tab-retention line takes.
 const retention_days = .{ .min = 1, .max = 365 };
 
@@ -294,8 +296,8 @@ fn fail(config: *Config, line: usize, kind: Problem.Kind, key_start: usize, key_
     config.problem_count += 1;
 }
 
-fn fixed(comptime text: []const u8) [513]u8 {
-    var out: [513]u8 = @splat(0);
+fn fixed(comptime text: []const u8) [text_capacity]u8 {
+    var out: [text_capacity]u8 = @splat(0);
     @memcpy(out[0..text.len], text);
     return out;
 }
