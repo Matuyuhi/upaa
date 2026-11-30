@@ -42,6 +42,8 @@ final class PastSessions: NSObject, NSTableViewDataSource, NSTableViewDelegate, 
     }
 
     private func build() {
+        // Kept by this object, so a close by AppKit (its window closing first) does not release it again.
+        sheet.isReleasedWhenClosed = false
         search.placeholderString = String(localized: "Search Titles and Folders")
         search.delegate = self
 
