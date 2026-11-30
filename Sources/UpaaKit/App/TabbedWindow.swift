@@ -105,6 +105,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
     /// The update notice or the usage, under its toolbar button.
     private var popover: NSPopover?
+    /// File > Open Past Claude Session's sheet while it shows, which goes with the window if the window closes first.
+    private var pastSessions: PastSessions?
     private var popoverButton: NSToolbarItem.Identifier?
     /// The click whose press closed the popover, and the popover's button: it closes on any press outside it, its
     /// button's too, and that click's release on the same button, which runs the button's action, leaves it closed
@@ -562,6 +564,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         panel.beginSheetModal(for: window) { [weak self] in
             if $0 == .OK, let folder = panel.url?.path { self?.openClaudeTab(in: folder) }
         }
+    }
+
+    /// The past sessions as a sheet on this window, leaving out those running; the one picked opens in a new tab (#148).
+    /// One sheet at a time.
+    func showPastClaudeSessions(running: Set<String>) {
+        guard pastSessions == nil else { return NSSound.beep() }
+        pastSessions = PastSessions(on: window, running: running, onOpen: { [weak self] in
+            self?.openClaudeTab(in: $0.folder, resuming: $0.session)
+        }, onClose: { [weak self] in self?.pastSessions = nil })
     }
 
     /// Opens a tab in the folder, or else the focused pane's, and starts Claude Code in it, resuming the session if given.
