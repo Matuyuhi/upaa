@@ -59,6 +59,7 @@
 "New output" = "新しい出力";
 "Claude is working" = "Claude 作業中";
 "Claude is waiting" = "Claude 返事待ち";
+"Claude finished" = "Claude 完了";
 "Split Right (⌘D)" = "縦に分割 (⌘D)";
 "Split Down (⇧⌘D)" = "横に分割 (⇧⌘D)";
 "Changes Panel (⌘J)" = "変更パネル (⌘J)";

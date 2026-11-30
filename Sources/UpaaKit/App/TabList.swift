@@ -1,6 +1,6 @@
 import AppKit
 
-/// The window's sidebar: a source list of the tabs, each with its name, a dot while it has output not seen yet, and
+/// The window's sidebar: a source list of the tabs, each with its name, a dot while it has news not seen yet, and
 /// the directory and program of its focused pane under them (design M5), under a heading with the buttons for a new
 /// Claude tab and a new tab, and over the design's row of tools, which opens the AI tools' usage and Settings (#157). The list's look, selection and hover are
 /// AppKit's own. A row shows a close button while the pointer is on it, the middle button closes it too, and a row can
@@ -99,6 +99,10 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         gauge = Self.tool(gaugeSymbol, String(localized: "Usage"), String(localized: "Usage (⌥⌘J)")) {
             _ = NSApp.sendAction(#selector(TabbedWindow.toggleUsagePanel(_:)), to: nil, from: nil)
         }
+        // A toggle, so that VoiceOver says whether the usage shows (#170): it does not read a button's selected state.
+        gauge.setAccessibilityRole(.checkBox)
+        gauge.setAccessibilitySubrole(.toggle)
+        gauge.setAccessibilityValue(false)
         let settingsSymbol = NSImageView(image: NSImage(systemSymbolName: "gearshape", accessibilityDescription: String(localized: "Settings"))!)
         let settings = Self.tool(settingsSymbol, String(localized: "Settings"), String(localized: "Settings (⌘,)")) {
             _ = NSApp.sendAction(#selector(AppDelegate.showSettings(_:)), to: nil, from: nil)
@@ -218,7 +222,9 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     func toggleUsage() {
         showsUsage.toggle()
         gauge.isOn = showsUsage
-        gauge.setAccessibilitySelected(showsUsage)
+        gauge.setAccessibilityValue(showsUsage)
+        // VoiceOver reads the new value only when told it changed.
+        NSAccessibility.post(element: gauge!, notification: .valueChanged)
         gaugeSymbol.contentTintColor = showsUsage ? .labelColor : .secondaryLabelColor
         fitUsage(usage.contentHeight)
     }
@@ -251,7 +257,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         ])
     }
 
-    typealias Item = (title: String, detail: String, unseen: Bool)
+    /// dot is what the row's dot says to VoiceOver, nil without a dot.
+    typealias Item = (title: String, detail: String, dot: String?)
 
     /// While a row is being dragged, the rows stay as the drag left them, and the last ones shown come once it ends.
     func show(_ items: [Item], selected: Int) {
@@ -276,9 +283,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         let title = Chrome.label(item.title, size: Chrome.largeText)
         let line = NSStackView(views: [title])
         line.spacing = Self.dotSpacing
-        if item.unseen {
-            let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill",
-                                                 accessibilityDescription: String(localized: "New output"))!)
+        if let description = item.dot {
+            let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill", accessibilityDescription: description)!)
             dot.symbolConfiguration = .init(pointSize: Chrome.dotSize, weight: .regular)
             dot.contentTintColor = .controlAccentColor
             line.addArrangedSubview(dot)
