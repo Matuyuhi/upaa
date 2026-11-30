@@ -924,17 +924,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// A Claude Code tab gets the dot once its turn ends while another tab is shown, not for its output (watch), so the
-    /// output before Claude Code was first read does not count. With Claude Code in several panes, any one's turn
-    /// ending counts, even while another works.
+    /// A Claude Code tab gets the dot once its turn ends, or it starts to ask for an answer, while another tab is shown,
+    /// not for its output (watch), so the output before Claude Code was first read does not count. With Claude Code in
+    /// several panes, any one's change counts, even while another works.
     private func readClaude() {
         for tab in tabs {
             let now = Dictionary(uniqueKeysWithValues: tab.panes.compactMap { pane in
                 pane.session.foreground.flatMap(ClaudeStatus.init(pid:)).map { (ObjectIdentifier(pane), $0) }
             })
             if tab.claudes.isEmpty, !now.isEmpty { tab.unseen = false }
-            let ended = now.contains { $0.value == .idle && (tab.claudes[$0.key] ?? .idle) != .idle }
-            if ended, tab !== tabs[selected] { tab.unseen = true }
+            let needsUser = now.contains { $0.value != .working && $0.value != (tab.claudes[$0.key] ?? .idle) }
+            if needsUser, tab !== tabs[selected] { tab.unseen = true }
             tab.claudes = now
         }
     }
