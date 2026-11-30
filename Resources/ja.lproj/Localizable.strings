@@ -150,7 +150,7 @@
 "rows" = "行";
 "The size of windows opened from now on. Open windows keep theirs." = "これから開くウインドウの大きさです。今開いているウインドウは変わりません。";
 
-/* Update check (the toolbar's button and its popover) */
+/* Update check (the toolbar's button and its sheet) */
 "%@ is available" = "%@ が出ています";
 "You have %@. Updating opens upaa again." = "いまは %@ です。アップデートすると upaa を開き直します。";
 "You have %@." = "いまは %@ です。";
