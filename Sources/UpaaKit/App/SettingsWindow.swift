@@ -268,6 +268,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         return cell
     }
 
+    /// The chosen page shows in a gray pill, as the window's tab list does, not in the accent color.
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { GrayRow() }
+
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard let page = Page(rawValue: sidebar.selectedRow), page != self.page || pageScroll.documentView == nil else { return }
         select(page)
@@ -820,5 +823,13 @@ private final class Grip: NSImageView {
         NSCursor.pop()
         if moved { onDrop?() }
         moved = false
+    }
+}
+
+/// A sidebar row whose selection stays gray, as a list's does while it does not have the keyboard.
+private final class GrayRow: NSTableRowView {
+    override var isEmphasized: Bool {
+        get { false }
+        set {}
     }
 }
