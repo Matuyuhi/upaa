@@ -83,13 +83,24 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// of its own after the title, apart from the buttons that act on the panes.
     var update: String? {
         didSet {
-            guard update != oldValue, let toolbar = window.toolbar else { return }
+            guard update != oldValue else { return }
             if popover?.contentViewController is UpdatePopover { popover?.close() }
-            let index = toolbar.items.firstIndex { $0.itemIdentifier == Self.updateButton }
-            if update == nil, let index { toolbar.removeItem(at: index) }
-            if update != nil, index == nil, let at = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
-                toolbar.insertItem(withItemIdentifier: Self.updateButton, at: at)
-            }
+            show(Self.updateButton, update != nil)
+        }
+    }
+    /// How many Claude Code sessions the last quit left to open again (#147). The toolbar has a button that opens them
+    /// while there are any, beside the update's.
+    var lastClaudeSessions = 0 {
+        didSet { if lastClaudeSessions != oldValue { show(Self.lastClaudeButton, lastClaudeSessions > 0) } }
+    }
+
+    /// Puts a button of its own after the title into the toolbar, or takes it out.
+    private func show(_ button: NSToolbarItem.Identifier, _ shown: Bool) {
+        guard let toolbar = window.toolbar else { return }
+        let index = toolbar.items.firstIndex { $0.itemIdentifier == button }
+        if !shown, let index { toolbar.removeItem(at: index) }
+        if shown, index == nil, let at = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
+            toolbar.insertItem(withItemIdentifier: button, at: at)
         }
     }
     /// The update notice or the usage, under its toolbar button.
@@ -380,6 +391,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let panelButton = NSToolbarItem.Identifier("panel")
     private static let panelSwitch = NSToolbarItem.Identifier("panelSwitch")
     private static let updateButton = NSToolbarItem.Identifier("update")
+    private static let lastClaudeButton = NSToolbarItem.Identifier("lastClaude")
     private static let usageButton = NSToolbarItem.Identifier("usage")
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -387,7 +399,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [Self.tabsItem, Self.newTabButton, Self.updateButton, Self.usageButton]
+        toolbarDefaultItemIdentifiers(toolbar) + [Self.tabsItem, Self.newTabButton, Self.updateButton, Self.lastClaudeButton,
+                                                  Self.usageButton]
     }
 
     /// The two edges follow the dividers, so the title starts at the tab list's edge and the panel button sits over
@@ -415,6 +428,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             return item
         case Self.updateButton:
             return button(identifier, "arrow.down.circle", String(localized: "Update Available"), #selector(showUpdate(_:)))
+        case Self.lastClaudeButton:
+            // Its action goes to the app, which keeps the sessions; the window pressed is the key one.
+            let item = button(identifier, "arrow.counterclockwise.circle",
+                              String(localized: "Reopen \(lastClaudeSessions) Claude Sessions from Last Time"),
+                              #selector(AppDelegate.reopenLastClaudeSessions(_:)))
+            item.target = nil
+            return item
         case Self.newTabButton: return button(identifier, "plus", String(localized: "New Tab (⌘T)"), #selector(newTab(_:)))
         case Self.usageButton:
             return button(identifier, "gauge.with.dots.needle.33percent", String(localized: "Usage (⌥⌘J)"), #selector(toggleUsagePanel(_:)))
@@ -543,9 +563,22 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
     }
 
-    private func openClaudeTab(in folder: String?) {
+    /// Opens a tab in the folder, or else the focused pane's, and starts Claude Code in it, resuming the session if given.
+    func openClaudeTab(in folder: String?, resuming session: String? = nil) {
         guard let terminal = openTab(after: tabs[selected].focus, in: folder) else { return NSSound.beep() }
-        terminal.session.write(ClaudeCode.command() + Self.enter)
+        terminal.session.write(ClaudeCode.command(resuming: session) + Self.enter)
+    }
+
+    /// The Claude Code sessions running in the panes, with each pane's directory, where it was started, read now.
+    var claudeSessions: [(session: String, cwd: String)] {
+        tabs.flatMap(\.panes).compactMap(Self.claude(in:))
+    }
+
+    /// The session of the Claude Code running in the pane, once it has one, and the pane's directory.
+    private static func claude(in pane: TerminalView) -> (session: String, cwd: String)? {
+        guard let cwd = pane.session.cwd, let session = pane.session.foreground.flatMap(ClaudeCode.init(pid:))?.session
+        else { return nil }
+        return (session, cwd)
     }
 
     /// Typed after a command for the shell, as the Return key sends it. The shell reads it once it has started.
@@ -841,10 +874,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// runs, so the session resumes in that pane's directory, where it was started; with none, the focused pane.
     private func closeTab(at index: Int) {
         let tab = tabs[index]
-        let claude = ([tab.focus] + tab.panes).lazy.compactMap { pane -> (pane: TerminalView, cwd: String, session: String)? in
-            guard let cwd = pane.session.cwd,
-                  let session = pane.session.foreground.flatMap(ClaudeCode.init(pid:))?.session else { return nil }
-            return (pane, cwd, session)
+        let claude = ([tab.focus] + tab.panes).lazy.compactMap { pane in
+            Self.claude(in: pane).map { (pane: pane, cwd: $0.cwd, session: $0.session) }
         }.first
         if let (pane, cwd) = claude.map({ ($0.pane, $0.cwd) }) ?? tab.focus.session.cwd.map({ (tab.focus, $0) }) {
             closed.add(title: name(of: tab), cwd: cwd, index: index, screen: pane.session.history(), claude: claude?.session)

@@ -17,6 +17,8 @@
 "No Recent Folders" = "最近のフォルダーはありません";
 "Choose Folder…" = "フォルダーを選ぶ…";
 "Reopen Closed Tab" = "閉じたタブを開き直す";
+"Reopen Claude Sessions from Last Time" = "前回の Claude セッションを開き直す";
+"Reopen %lld Claude Sessions from Last Time" = "前回の Claude セッションを %lld 件開き直す";
 "Split Right" = "縦に分割";
 "Split Down" = "横に分割";
 "Close" = "閉じる";
