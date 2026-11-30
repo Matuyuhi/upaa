@@ -105,6 +105,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
     /// The update notice or the usage, under its toolbar button.
     private var popover: NSPopover?
+    /// File > Open Past Claude Session's sheet while it shows, which goes with the window if the window closes first.
+    private var pastSessions: PastSessions?
     private var popoverButton: NSToolbarItem.Identifier?
     /// The click whose press closed the popover, and the popover's button: it closes on any press outside it, its
     /// button's too, and that click's release on the same button, which runs the button's action, leaves it closed
@@ -339,10 +341,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private func terminalArea() -> NSViewController {
         let space = NSView()
         space.setContentHuggingPriority(.init(1), for: .horizontal)
+        // The keys are a reminder, so where the footer is narrow they give way first, then the problem.
+        let keys = Chrome.label(String(localized: "⌘D Split · ⌘F Find · ⌘B Tabs"), size: Chrome.smallText,
+                                color: .secondaryLabelColor)
+        keys.lineBreakMode = .byTruncatingTail
+        keys.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         let footer = NSStackView(views: [
             Chrome.label(Self.shell, size: Chrome.smallText, color: .secondaryLabelColor), sizeLabel,
-            Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), space, problemButton,
-            Chrome.label(String(localized: "⌘D Split · ⌘F Find · ⌘B Tabs"), size: Chrome.smallText, color: .secondaryLabelColor),
+            Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), space, problemButton, keys,
         ])
         footer.spacing = Self.footerSpacing
         problemButton.isBordered = false
@@ -575,6 +581,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
     }
 
+    /// The past sessions as a sheet on this window, leaving out those running; the one picked opens in a new tab (#148).
+    /// One sheet at a time.
+    func showPastClaudeSessions(running: Set<String>) {
+        guard pastSessions == nil else { return NSSound.beep() }
+        pastSessions = PastSessions(on: window, running: running, onOpen: { [weak self] in
+            self?.openClaudeTab(in: $0.folder, resuming: $0.session)
+        }, onClose: { [weak self] in self?.pastSessions = nil })
+    }
+
     /// Opens a tab in the folder, or else the focused pane's, and starts Claude Code in it, resuming the session if given.
     func openClaudeTab(in folder: String?, resuming session: String? = nil) {
         guard let terminal = openTab(after: tabs[selected].focus, in: folder) else { return NSSound.beep() }
@@ -594,7 +609,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// The session of the Claude Code running in the pane, once it has one, and the pane's directory.
     private static func claude(in pane: TerminalView) -> (session: String, cwd: String)? {
-        guard let cwd = pane.session.cwd, let session = pane.session.foreground.flatMap(ClaudeCode.init(pid:))?.session
+        guard let cwd = pane.session.cwd, let session = pane.session.foreground.flatMap({ ClaudeCode(pid: $0) })?.session
         else { return nil }
         return (session, cwd)
     }
@@ -824,7 +839,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             parent = split
             parent.insertArrangedSubview(terminal, at: parent.arrangedSubviews.firstIndex(of: pane)! + 1)
         } else {
-            parent = NSSplitView()
+            parent = PaneSplit()
             parent.isVertical = vertical
             parent.dividerStyle = .thin
             replace(pane, with: parent, in: tab)
@@ -933,7 +948,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tab.top.translatesAutoresizingMaskIntoConstraints = true
         tab.top.autoresizingMask = []
         host.addSubview(tab.top)
+        // A new tab is laid out and fitted now rather than at the window's next layout, so it never shows without its
+        // grid, and its shell, started at the config's size, is resized at once (#166).
         host.needsLayout = true
+        host.layoutSubtreeIfNeeded()
+        for pane in terminals(in: tab.top) where pane.gridSize == (0, 0) { pane.fitGrid() }
     }
 
     // MARK: The upaa command (RemoteControl)
@@ -1011,16 +1030,21 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Reads the git state of the focused pane's directory, for the panel, the change count and the branch; and what
     /// every pane printed, for the links. A pane in a tab not shown is read too, so each link has the time it came.
     private func readPanels() {
-        for pane in tabs.flatMap(\.panes) { pane.session.readLinks() }
-        // The selected tab's links, newest first. One printed in two panes is listed once, from when it first came.
-        var listed = Set<String>()
-        let shown = tabs[selected].panes.flatMap(\.session.links).sorted { $0.seen < $1.seen }
-            .filter { listed.insert($0.address).inserted }.reversed()
-        links.show(Array(shown))
+        for pane in tabs.flatMap(\.panes) { pane.session.readLinks { [weak self] in self?.showLinks() } }
+        showLinks()
         guard window.occlusionState.contains(.visible) else { return }
         changes.refresh(directory: tabs[selected].directory(of: tabs[selected].focus), full: !panel.isCollapsed && !changes.isHidden)
         tabList.readUsage()
         usageInPopover?.refresh()
+    }
+
+    /// The selected tab's links, newest first. One printed in two panes is listed once, from when it first came.
+    private func showLinks() {
+        guard selected < tabs.count else { return }
+        var listed = Set<String>()
+        let shown = tabs[selected].panes.flatMap(\.session.links).sorted { $0.seen < $1.seen }
+            .filter { listed.insert($0.address).inserted }.reversed()
+        links.show(Array(shown))
     }
 
     // MARK: Layout
@@ -1031,7 +1055,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let titles = tabs.map(name(of:))
         window.title = titles[selected]
         window.subtitle = [place(of: tab), branch ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-        tabList.show(zip(titles, tabs).map { (title: $0, detail: detail(of: $1), unseen: $1.unseen) },
+        tabList.show(zip(titles, tabs).map { (title: $0, detail: detail(of: $1), dot: dot(of: $1)) },
                      selected: selected)
         tabStrip.show(zip(tabs, titles).map { (id: ObjectIdentifier($0), title: $1, unseen: $0.unseen) },
                       selected: selected)
@@ -1077,13 +1101,25 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    /// What the tab list's dot says to VoiceOver: why the tab has it (#169), nil without one. Claude Code that has
+    /// gone back to work since it finished still finished a turn that was not seen.
+    private func dot(of tab: Tab) -> String? {
+        guard tab.unseen else { return nil }
+        return switch tab.claude {
+        case nil: String(localized: "New output")
+        case .asking?: String(localized: "Claude is waiting")
+        case .idle?, .working?: String(localized: "Claude finished")
+        }
+    }
+
     /// A Claude Code tab gets the dot once its turn ends, or it starts to ask for an answer, while another tab is shown,
     /// not for its output (watch), so the output before Claude Code was first read does not count. With Claude Code in
     /// several panes, any one's change counts, even while another works.
     private func readClaude() {
         for tab in tabs {
             let now = Dictionary(uniqueKeysWithValues: tab.panes.compactMap { pane in
-                pane.session.foreground.flatMap(ClaudeCode.init(pid:)).map { (ObjectIdentifier(pane), $0) }
+                let id = ObjectIdentifier(pane)
+                return pane.session.foreground.flatMap { ClaudeCode(pid: $0, after: tab.claudes[id]) }.map { (id, $0) }
             })
             if tab.claudes.isEmpty, !now.isEmpty { tab.unseen = false }
             let needsUser = now.contains {
@@ -1115,6 +1151,26 @@ private final class Host: NSView {
                 pane.topInset = touchesTop ? covered : 0
             }
         }
+    }
+}
+
+/// The split between a tab's panes (A3, 6): a line of the design's color, kept below the toolbar, and short of the
+/// ends of the panes beside it.
+private final class PaneSplit: NSSplitView {
+    /// How far a line between panes side by side stops short of their top and bottom (A3, 6).
+    private static let lineInset: CGFloat = 6
+
+    override var dividerColor: NSColor { Chrome.line }
+
+    override func drawDivider(in rect: NSRect) {
+        var line = rect
+        if isVertical, let window {
+            // The part of the window that no toolbar covers.
+            line = rect.intersection(convert(window.contentLayoutRect, from: nil)).insetBy(dx: 0, dy: Self.lineInset)
+        }
+        guard !line.isEmpty else { return }
+        dividerColor.setFill()
+        line.fill()
     }
 }
 

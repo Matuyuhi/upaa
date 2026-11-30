@@ -3,8 +3,8 @@ import AppKit
 /// Sizes and colors of upaa's own views, from the design's mockup (M5: tabs, splits and search).
 enum Chrome {
     static let footerHeight: CGFloat = 26
-    /// The tab list's width when the window opens.
-    static let tabPanelWidth: CGFloat = 224
+    /// The tab list's width when the window opens: the design's card (M5, 224) and its margin from the window's edge.
+    static let tabPanelWidth: CGFloat = 232
     /// The right panel's narrowest width.
     static let sidePanelWidth: CGFloat = 340
     static let inactivePaneAlpha: CGFloat = 0.6
@@ -31,7 +31,7 @@ enum Chrome {
     /// The size a view starts with before its constraints size it. AppKit needs some size to lay it out first.
     static let startSize = NSSize(width: 600, height: 400)
 
-    /// The selected file. In light mode the panel's glass comes out nearly white, so the design's white pill is lost on
+    /// The selected file, and the selected tab in the tab list. In light mode the panel's glass comes out nearly white, so the design's white pill is lost on
     /// it; a faint gray stands in.
     static let pill = NSColor(name: nil) { $0.isDark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.07) }
     /// A row under the pointer, and one held down, as AppKit's own buttons show them.
@@ -169,6 +169,10 @@ final class Fill: NSView {
     var color: NSColor {
         didSet { needsDisplay = true }
     }
+    /// A line around the fill, as wide as the design draws lines, or none.
+    var edge: NSColor? {
+        didSet { needsDisplay = true }
+    }
 
     init(_ color: NSColor, cornerRadius: CGFloat = 0) {
         self.color = color
@@ -196,6 +200,8 @@ final class Fill: NSView {
             layer.add(fade, forKey: "color")
         }
         layer.backgroundColor = new
+        layer.borderColor = edge?.cgColor
+        layer.borderWidth = edge == nil ? 0 : Chrome.lineWidth
     }
 }
 
@@ -351,5 +357,14 @@ final class Backdrop: NSView {
         CATransaction.commit()
         // The window's shadow follows what it shows, so it is made again for the new opacity.
         window?.invalidateShadow()
+    }
+}
+
+/// A list's row whose selection stays gray, as a list's does while it does not have the keyboard: the settings'
+/// sidebar and the tab list.
+class GrayRow: NSTableRowView {
+    override var isEmphasized: Bool {
+        get { false }
+        set {}
     }
 }
