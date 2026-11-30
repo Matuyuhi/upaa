@@ -39,9 +39,11 @@ jobs:
     outputs:
       parts: ${{ steps.pick.outputs.parts }}
     steps:
+      # The whole history for the diff, without file contents, which the ci-screenshots branch is full of.
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Pick the jobs
         id: pick
@@ -50,13 +52,14 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          # Without renames, a file moved lists both its old and new paths, so moving one out of Sources/ is not skipped.
           # Files that neither the app nor this workflow's jobs read. Other workflows test what they change themselves.
           others='^(\.github/|\.claude/|docs/|README\.md$|CLAUDE\.md$|\.gitignore$|install\.sh$|scripts/measure\.sh$)'
           # Except these, which change how the jobs below run.
           workflow='^\.github/workflows/(test\.yml|actions\.lock)$'
           # Files only the unit job reads.
           unit_only='^(tests/|scripts/test\.sh$)'
-          if [ "$EVENT" = workflow_dispatch ] || ! files="$(git diff --name-only "$BASE...$HEAD")"; then
+          if [ "$EVENT" = workflow_dispatch ] || ! files="$(git diff --name-only --no-renames "$BASE...$HEAD")"; then
             parts='["unit","screens"]'
           else
             printf 'changed:\n%s\n' "$files"
