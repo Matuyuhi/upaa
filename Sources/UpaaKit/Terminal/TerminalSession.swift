@@ -225,10 +225,12 @@ final class TerminalSession {
     /// Adds the web addresses printed since the previous call to links.
     func readLinks() {
         // The text since the previous call, as VT sequences so that hyperlinks come with it. Of more than fits, the
-        // newest part.
-        var out = [UInt8](repeating: 0, count: Room.printed)
-        let n = upaa_session_new_text(handle, &out, out.count)
-        Links.add(Links.find(in: String(decoding: out.prefix(n), as: UTF8.self)), to: &links, now: Date())
+        // newest part. Most reads have nothing, so the room is not filled in beforehand.
+        let out = [UInt8](unsafeUninitializedCapacity: Room.printed) { room, count in
+            count = upaa_session_new_text(handle, room.baseAddress!, room.count)
+        }
+        guard !out.isEmpty else { return }
+        Links.add(Links.find(in: String(decoding: out, as: UTF8.self)), to: &links, now: Date())
     }
 
     /// true if the screen has changed since the previous call.

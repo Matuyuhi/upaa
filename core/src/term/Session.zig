@@ -28,6 +28,9 @@ thread: std.Thread,
 stop_pipe: [2]c_int,
 /// Calls on_wakeup only when the screen change has not been reported yet. takeDirty resets it.
 dirty: std.atomic.Value(bool) = .init(false),
+/// The program printed since the last call of newText, which has nothing to read otherwise. Set at first, for the
+/// screen a session starts with.
+printed: std.atomic.Value(bool) = .init(true),
 callbacks: Callbacks,
 /// The find bar's search through the screen and the scrollback. null while the find bar is closed.
 search: vt.GhosttySearch = null,
@@ -520,25 +523,34 @@ pub fn plainText(self: *Session, out: []u8) ?usize {
 
 /// The text printed since the last call, for the links panel: as VT sequences, so that hyperlinks (OSC 8) come with
 /// it, with wrapped lines joined. The first call gives the scrollback and the screen; each later one gives what
-/// scrolled up into the scrollback since the call before, and the screen again. On the alternate screen (full-screen
-/// programs) it is that screen alone. Writes as much of the end of the text as fits in out; returns how much it wrote.
+/// scrolled up into the scrollback since the call before, and the screen again; nothing if nothing was printed. Of
+/// more than history_rows rows, the last ones, so a pane printing a long log does not hold the lock for all of it
+/// (#88). On the alternate screen (full-screen programs) it is that screen alone. Writes as much of the end of the
+/// text as fits in out; returns how much it wrote.
 pub fn newText(self: *Session, out: []u8) usize {
+    if (!self.printed.swap(false, .acq_rel)) return 0;
     self.lock();
     defer self.unlock();
 
     var cols: u16 = 0;
     var rows: u16 = 0;
+    var total: usize = 0;
     var screen: vt.GhosttyTerminalScreen = vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
     _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_COLS, &cols);
     _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ROWS, &rows);
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_TOTAL_ROWS, &total);
     _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
     const primary = screen == vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
 
+    // From the mark, or the last history_rows rows if fewer. The mark has no value once its row is dropped from the
+    // scrollback (or cleared).
+    var first = std.math.lossyCast(u32, total -| history_rows);
+    var mark: vt.GhosttyPointCoordinate = undefined;
+    if (primary and self.link_mark != null and vt.ghostty_tracked_grid_ref_point(self.link_mark, vt.GHOSTTY_POINT_TAG_SCREEN, &mark) == vt.GHOSTTY_SUCCESS)
+        first = @max(first, mark.y);
+    const top: vt.GhosttyPoint = if (primary) .{ .tag = vt.GHOSTTY_POINT_TAG_SCREEN, .value = .{ .coordinate = .{ .x = 0, .y = first } } } else activePoint(0, 0);
     var range = std.mem.zeroes(vt.GhosttySelection);
-    // The mark has no value once its row is dropped from the scrollback (or cleared), and then it all comes again.
-    const marked = primary and self.link_mark != null and vt.ghostty_tracked_grid_ref_snapshot(self.link_mark, &range.start) == vt.GHOSTTY_SUCCESS;
-    const top: vt.GhosttyPoint = if (primary) .{ .tag = vt.GHOSTTY_POINT_TAG_SCREEN, .value = .{ .coordinate = .{ .x = 0, .y = 0 } } } else activePoint(0, 0);
-    if (!marked and vt.ghostty_terminal_grid_ref(self.terminal, top, &range.start) != vt.GHOSTTY_SUCCESS) return 0;
+    if (vt.ghostty_terminal_grid_ref(self.terminal, top, &range.start) != vt.GHOSTTY_SUCCESS) return 0;
     if (vt.ghostty_terminal_grid_ref(self.terminal, activePoint(cols - 1, rows - 1), &range.end) != vt.GHOSTTY_SUCCESS) return 0;
     const n = self.format(&range, out, .vt) orelse 0;
 
@@ -552,8 +564,8 @@ pub fn newText(self: *Session, out: []u8) usize {
     return @min(n, out.len);
 }
 
-/// The rows that history keeps at most, from the bottom; with the 10 MiB scrollback that create sets, the start of a
-/// long scrollback is left out without formatting it.
+/// The rows that history and newText read at most, from the bottom; with the 10 MiB scrollback that create sets, the
+/// start of a long scrollback is left out without formatting it.
 const history_rows = 5000;
 
 /// The screen and the scrollback above it (the alternate screen alone while a full-screen program shows it), as VT
@@ -709,6 +721,7 @@ fn feed(self: *Session, bytes: []const u8) void {
     self.lock();
     vt.ghostty_terminal_vt_write(self.terminal, bytes.ptr, bytes.len);
     self.unlock();
+    self.printed.store(true, .release);
 
     if (!self.dirty.swap(true, .acq_rel)) {
         if (self.callbacks.on_wakeup) |f| f(self.callbacks.userdata);
@@ -1130,7 +1143,7 @@ test "the find bar's search finds the matches in view and moves between them" {
     try std.testing.expectEqual(@as(usize, 0), self.findCount(&selected));
 }
 
-test "newText joins a wrapped address, keeps a hyperlink's target, and next time leaves out what scrolled up before" {
+test "newText joins a wrapped address, keeps a hyperlink's target, next time leaves out what scrolled up before, and then gives nothing" {
     // 20 columns, so the address wraps, and 3 rows, so the first lines go up into the scrollback.
     const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 3 }, .command = "printf 'see https://example.com/a/long/path\\n\\033]8;;https://example.com/b\\033\\\\label\\033]8;;\\033\\\\\\n'; echo upaa-first; read _; echo upaa-second; read _" });
     defer self.destroy();
@@ -1147,6 +1160,8 @@ test "newText joins a wrapped address, keeps a hyperlink's target, and next time
     n = self.newText(&text);
     try std.testing.expect(std.mem.indexOf(u8, text[0..n], "upaa-second") != null);
     try std.testing.expect(std.mem.indexOf(u8, text[0..n], "long/path") == null);
+    // Nothing printed since.
+    try std.testing.expectEqual(@as(usize, 0), self.newText(&text));
 }
 
 test "history keeps the screen with its colors, cut at a line, and a new session shows it before the shell's output" {
