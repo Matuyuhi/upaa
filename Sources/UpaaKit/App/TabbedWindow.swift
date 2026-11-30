@@ -143,6 +143,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         self.makeTerminal = makeTerminal
         tabList = TabList(config: config)
         super.init()
+        changes.editor = { config().editor }
 
         // The window was made to fit the terminal; the parts around it are added here.
         let terminalSize = window.contentRect(forFrameRect: window.frame).size

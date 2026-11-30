@@ -96,6 +96,9 @@ palette = 1=#f38ba8
 mascot = false
 # how long closed tabs and their screens are kept for File > Recent Tabs: none (until upaa quits) or 1d to 365d (default 1d)
 closed-tab-retention = 7d
+# the app the changes panel opens files in, by bundle ID (default: the Mac's default app for the file);
+# Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs open at the clicked line of the diff
+editor = dev.zed.Zed
 ```
 
 Colors are `#rrggbb`, `#rgb` or an X11 name. Without `foreground`, `background` and palette 2 to 5, the colors follow light and dark mode. A line that cannot be read keeps the default, and is shown at the bottom of the window and in Settings until the file is fixed. Changes take effect when the file is saved, except the window size, which is for new windows.

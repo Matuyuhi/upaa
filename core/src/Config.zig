@@ -36,6 +36,9 @@ auto_update: bool = true,
 /// How many days a closed tab's screen is kept on disk for File > Recent Tabs (closed-tab-retention = 7d); 0 keeps none
 /// on disk (none), and the tabs are listed only until upaa quits.
 closed_tab_days: u16 = 1,
+/// The bundle identifier of the app the Changes panel opens files in (editor = dev.zed.Zed), NUL-terminated; empty is
+/// the Mac's default app for the file. The last byte is never written.
+editor: [513]u8 = @splat(0),
 /// null takes design A3's color for light or dark mode (Theme).
 foreground: ?vt.GhosttyColorRgb = null,
 background: ?vt.GhosttyColorRgb = null,
@@ -72,6 +75,7 @@ pub const Values = extern struct {
     /// Whether the file names a foreground or a background, instead of following light and dark mode.
     custom_colors: bool,
     closed_tab_days: u16,
+    editor: [*:0]const u8,
 };
 
 /// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
@@ -118,6 +122,7 @@ pub fn values(config: *const Config) Values {
         .auto_update = config.auto_update,
         .custom_colors = config.foreground != null or config.background != null,
         .closed_tab_days = config.closed_tab_days,
+        .editor = config.editor[0 .. config.editor.len - 1 :0].ptr,
     };
 }
 
@@ -226,6 +231,10 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         }
         if (!std.mem.endsWith(u8, value, "d")) return error.InvalidValue;
         config.closed_tab_days = try whole(value[0 .. value.len - 1], retention_days);
+    } else if (std.mem.eql(u8, key, "editor")) {
+        if (value.len >= config.editor.len) return error.InvalidValue;
+        config.editor = @splat(0);
+        @memcpy(config.editor[0..value.len], value);
     } else if (std.mem.eql(u8, key, "foreground")) {
         config.foreground = try color(value);
     } else if (std.mem.eql(u8, key, "background")) {
@@ -351,6 +360,15 @@ test "settings, and the lines that cannot be read" {
     const many = parse(&lines);
     try std.testing.expectEqual(@as(usize, 32), many.values().problem_count);
     try std.testing.expectEqual(Problem{ .line = 32, .key_start = 0, .key_len = 0, .kind = .not_key_value }, many.problems[31]);
+}
+
+test "editor names an app, and the last line wins" {
+    const none = parse("");
+    try std.testing.expectEqualStrings("", std.mem.span(none.values().editor));
+    const two = parse("editor = dev.zed.Zed\neditor = com.google.android.studio");
+    try std.testing.expectEqualStrings("com.google.android.studio", std.mem.span(two.values().editor));
+    const cleared = parse("editor = dev.zed.Zed\neditor =");
+    try std.testing.expectEqualStrings("", std.mem.span(cleared.values().editor));
 }
 
 test "the update check is on unless the file turns it off" {

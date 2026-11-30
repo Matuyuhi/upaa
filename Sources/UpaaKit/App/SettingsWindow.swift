@@ -30,7 +30,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
         var keys: Set<String> {
             switch self {
-            case .general: return ["mascot", "auto-update", "closed-tab-retention"]
+            case .general: return ["mascot", "auto-update", "closed-tab-retention", "editor"]
             case .font: return ["font-family", "font-size"]
             case .colors: return ["foreground", "background", "palette", "background-opacity", "background-gradient"]
             case .window: return ["window-width", "window-height"]
@@ -59,6 +59,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private let updateSwitch = NSSwitch()
     /// How many days closed tabs are kept, each item's tag; 0 until upaa quits.
     private let retentionButton = NSPopUpButton()
+    /// The app the Changes panel opens files in, each item's represented object its bundle identifier; "" the default app.
+    private let editorButton = NSPopUpButton()
 
     private let preview = NSTextField(wrappingLabelWithString: "")
     private let previewBox = Fill(.clear, cornerRadius: SettingsWindow.boxRadius)
@@ -191,6 +193,18 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             retentionButton.lastItem?.tag = days
         }
         retentionButton.selectItem(withTag: config.closedTabDays)
+        editorButton.removeAllItems()
+        let installed = Editor.installed
+        var editors: [(id: String, name: String)] = [("", String(localized: "Default App"))] + installed
+        // An app the file names that is not on this Mac shows as its bundle identifier.
+        if !config.editor.isEmpty, !installed.contains(where: { $0.id == config.editor }) {
+            editors.append((config.editor, config.editor))
+        }
+        for editor in editors {
+            editorButton.addItem(withTitle: editor.name)
+            editorButton.lastItem?.representedObject = editor.id
+        }
+        editorButton.selectItem(at: editors.firstIndex { $0.id == config.editor } ?? 0)
 
         Self.select(config.fontFamilies.first, in: fontButton)
         sizeField.doubleValue = config.fontSize
@@ -401,6 +415,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         updateSwitch.action = #selector(updateChanged(_:))
         retentionButton.target = self
         retentionButton.action = #selector(retentionChanged(_:))
+        editorButton.target = self
+        editorButton.action = #selector(editorChanged(_:))
         return makePage(.general, [
             Self.group(String(localized: "Mascot"), [
                 Self.row(String(localized: "Show the axolotl behind the text"),
@@ -415,6 +431,12 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             ], note: String(localized: """
                 File > Recent Tabs lists them, and opening one again shows its screen and scrollback above a new shell. \
                 The screens are saved in your Caches folder, readable only by you; Until upaa Quits saves nothing.
+                """)),
+            Self.group(String(localized: "Changes"), [
+                Self.row(String(localized: "Open files in"), [editorButton]),
+            ], note: String(localized: """
+                A click on a line of a diff opens the file at that line in Zed, Visual Studio Code, Cursor, Xcode and \
+                JetBrains IDEs. The default app opens the file only.
                 """)),
         ])
     }
@@ -438,6 +460,11 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     @objc private func retentionChanged(_ sender: NSPopUpButton) {
         let days = sender.selectedTag()
         save("closed-tab-retention", [days == 0 ? "none" : "\(days)d"], nil)
+    }
+
+    @objc private func editorChanged(_ sender: NSPopUpButton) {
+        let id = sender.selectedItem?.representedObject as? String ?? ""
+        save("editor", id.isEmpty ? [] : [id], nil)
     }
 
     // MARK: Font
