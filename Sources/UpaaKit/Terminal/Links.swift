@@ -24,11 +24,12 @@ enum Links {
             trimmed(plain[Range($0.range, in: plain)!])
         }
         let targets = hyperlink.matches(in: text, range: all).map { text[Range($0.range(at: 1), in: text)!] }
+        // A log can print the same address thousands of times, so each is looked at once.
+        var seen = Set<Substring>()
         var found: [String] = []
-        for candidate in written + targets {
+        for candidate in written + targets where seen.insert(candidate).inserted {
             let address = String(candidate)
-            guard URL(string: address)?.host?.isEmpty == false, !found.contains(address) else { continue }
-            found.append(address)
+            if URL(string: address)?.host?.isEmpty == false { found.append(address) }
         }
         return found
     }
