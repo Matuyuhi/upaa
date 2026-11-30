@@ -39,9 +39,9 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     private static let rowInset: CGFloat = 4
     private static let dotSpacing: CGFloat = 6
     private static let lineSpacing: CGFloat = 1
-    /// The row of tools at the bottom (M5): its padding, its square buttons and their symbols (the design's icons are
-    /// 16 px). The first button's edge lines up with the heading's text.
-    private static let tools = (padding: CGFloat(8), button: CGFloat(32), symbol: CGFloat(15))
+    /// The row of tools at the bottom (M5): its padding, its square buttons and their symbols, as the design's 16 px
+    /// icons. The first button's edge lines up with the heading's text.
+    private static let tools = (padding: CGFloat(8), button: CGFloat(32), symbol: CGFloat(16))
     /// The design's glass color (A3, 7) over the ground.
     private static let glass = NSColor(name: nil) {
         $0.isDark ? NSColor(red: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: 0.45) : NSColor(white: 1, alpha: 0.5)
@@ -186,6 +186,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     func toggleUsage() {
         showsUsage.toggle()
         gauge.isOn = showsUsage
+        gauge.setAccessibilitySelected(showsUsage)
         gaugeSymbol.contentTintColor = showsUsage ? .labelColor : .secondaryLabelColor
         fitUsage(usage.contentHeight)
     }
