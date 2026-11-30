@@ -34,6 +34,9 @@ enum Chrome {
     /// A row under the pointer, and one held down, as AppKit's own buttons show them.
     static let hover = NSColor(name: nil) { $0.isDark ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 0, alpha: 0.04) }
     static let pressed = NSColor(name: nil) { $0.isDark ? NSColor(white: 1, alpha: 0.2) : NSColor(white: 0, alpha: 0.11) }
+    /// A line between two parts of a panel (A3, 7: line), as wide as the design draws it.
+    static let line = NSColor(name: nil) { $0.isDark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.12) }
+    static let lineWidth: CGFloat = 0.5
     /// How long a row's change of color takes.
     static let animation: TimeInterval = 0.2
     /// Something in the config that could not be used (the design's orange).
@@ -95,31 +98,6 @@ enum Chrome {
         close.contentTintColor = .secondaryLabelColor
         close.toolTip = String(localized: "Close Panel")
         return NSStackView(views: [label, NSView(), close])
-    }
-
-    /// Liquid Glass behind content where macOS has it (26 and later). Before that, the window's own blur. Returns the
-    /// glass, content pinned inside it, and whether it is Liquid Glass.
-    static func glass(_ content: NSView, cornerRadius: CGFloat) -> (view: NSView, liquid: Bool) {
-        let glass: NSView
-        let liquid: Bool
-        if #available(macOS 26.0, *) {
-            let effect = NSGlassEffectView()
-            effect.cornerRadius = cornerRadius
-            effect.contentView = content
-            (glass, liquid) = (effect, true)
-        } else {
-            let effect = NSVisualEffectView()
-            effect.material = .popover
-            effect.blendingMode = .withinWindow
-            effect.state = .active
-            effect.wantsLayer = true
-            effect.layer?.cornerRadius = cornerRadius
-            effect.layer?.masksToBounds = true
-            effect.addSubview(content)
-            (glass, liquid) = (effect, false)
-        }
-        content.pin(to: glass)
-        return (glass, liquid)
     }
 
     static func label(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, mono: Bool = false,

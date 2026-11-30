@@ -94,12 +94,13 @@ enum Usage {
             tool.limits.append(Limit(name: String(localized: "Month"), usedPercent: whole - left,
                                      resets: (month["resetsAt"] as? Double).map(Date.init(timeIntervalSince1970:))))
         }
-        // Some plans have a short window and a weekly one instead.
+        // Some plans have a short window and a weekly one instead. The names are the app-server's (RateLimitWindow in
+        // codex-rs/app-server-protocol, v2), and resetsAt is in seconds since 1970, as individualLimit's is.
         for key in ["primary", "secondary"] {
-            guard let window = limits[key] as? [String: Any], let used = window["used_percent"] as? Double else { continue }
-            let week = (window["window_minutes"] as? Double ?? 0) >= minutesInWeek
+            guard let window = limits[key] as? [String: Any], let used = window["usedPercent"] as? Double else { continue }
+            let week = (window["windowDurationMins"] as? Double ?? 0) >= minutesInWeek
             tool.limits.append(Limit(name: week ? String(localized: "Week") : String(localized: "5h"), usedPercent: used,
-                                     resets: (window["resets_in_seconds"] as? Double).map(Date().addingTimeInterval)))
+                                     resets: (window["resetsAt"] as? Double).map(Date.init(timeIntervalSince1970:))))
         }
         return tool
     }
@@ -136,6 +137,7 @@ enum Usage {
     // MARK: Reading
 
     private static let session = URLSession(configuration: .ephemeral)
+    private static let httpOK = 200
 
     /// A GET's body as JSON, or why there is none.
     private static func get(_ address: String, _ headers: [String: String]) -> (json: Any?, problem: String) {
@@ -145,7 +147,7 @@ enum Usage {
         let done = DispatchSemaphore(value: 0)
         session.dataTask(with: request) { data, response, error in
             let status = (response as? HTTPURLResponse)?.statusCode
-            if status == 200, let data {
+            if status == httpOK, let data {
                 result = (try? JSONSerialization.jsonObject(with: data), String(localized: "Unrecognized answer"))
             } else {
                 result = (nil, status.map { String(localized: "HTTP \($0)") } ?? error?.localizedDescription ?? result.1)

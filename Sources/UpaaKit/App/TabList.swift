@@ -28,8 +28,6 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     private(set) var showsUsage = false
     /// The most of the tab list's height the usage takes. Rows beyond it scroll.
     private static let usageMaxFraction: CGFloat = 1 / 2
-    /// The usage's card of glass: its space from the list's sides and bottom, and its corner.
-    private static let usageCard = (inset: CGFloat(8), radius: CGFloat(16))
     /// Sizes from the design (M5): a row, the heading over the rows and its insets, and the spaces in a row.
     private static let rowHeight: CGFloat = 40
     private static let heading = (height: CGFloat(24), left: CGFloat(16), right: CGFloat(12), below: CGFloat(2))
@@ -108,13 +106,22 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         let view = NSView(frame: NSRect(x: 0, y: 0, width: Chrome.tabPanelWidth, height: Chrome.startSize.height))
         view.wantsLayer = true
         view.layer?.masksToBounds = true
-        let card = Chrome.glass(usage, cornerRadius: Self.usageCard.radius).view
-        for subview in [ground, heading, scroll, card] {
+        // The usage shares the sidebar's glass under a line, as the design's tools at the bottom of the tab panel do
+        // (M5): glass is not laid on the sidebar's glass. Its view clips, so the line goes with it as it slides down.
+        let section = NSView()
+        section.wantsLayer = true
+        section.layer?.masksToBounds = true
+        let line = Fill(Chrome.line)
+        for part in [line, usage] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            section.addSubview(part)
+        }
+        for subview in [ground, heading, scroll, section] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
         // Below the required, so that the most it takes wins in a short window.
-        usageHeight = card.heightAnchor.constraint(equalToConstant: 0)
+        usageHeight = section.heightAnchor.constraint(equalToConstant: 0)
         usageHeight.priority = .defaultHigh
         usage.onResize = { [weak self] height in self?.fitUsage(height) }
         // The safe area keeps the heading below the traffic lights and the toolbar.
@@ -126,12 +133,20 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: Self.heading.below),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: card.topAnchor),
-            card.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Self.usageCard.inset),
-            card.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Self.usageCard.inset),
-            card.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Self.usageCard.inset),
+            scroll.bottomAnchor.constraint(equalTo: section.topAnchor),
+            section.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            section.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            section.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             usageHeight,
-            card.heightAnchor.constraint(lessThanOrEqualTo: view.heightAnchor, multiplier: Self.usageMaxFraction),
+            section.heightAnchor.constraint(lessThanOrEqualTo: view.heightAnchor, multiplier: Self.usageMaxFraction),
+            line.topAnchor.constraint(equalTo: section.topAnchor),
+            line.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: section.trailingAnchor),
+            line.heightAnchor.constraint(equalToConstant: Chrome.lineWidth),
+            usage.topAnchor.constraint(equalTo: line.bottomAnchor),
+            usage.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+            usage.trailingAnchor.constraint(equalTo: section.trailingAnchor),
+            usage.bottomAnchor.constraint(equalTo: section.bottomAnchor),
         ])
         self.view = view
     }
@@ -142,9 +157,9 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         fitUsage(usage.contentHeight)
     }
 
-    /// Slides the usage to its rows' height while it shows, as they change, or to 0 while it is hidden.
+    /// Slides the usage to its rows' height and its line while it shows, as they change, or to 0 while it is hidden.
     private func fitUsage(_ height: CGFloat) {
-        let target = showsUsage ? height : 0
+        let target = showsUsage ? height + Chrome.lineWidth : 0
         guard usageHeight.constant != target else { return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Chrome.animation

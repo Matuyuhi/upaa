@@ -157,7 +157,8 @@ jobs:
           cat > "$HOME/.local/bin/codex" <<'SH'
           #!/bin/sh
           read -r _; echo '{"jsonrpc":"2.0","id":1,"result":{}}'
-          read -r _; echo '{"jsonrpc":"2.0","id":2,"result":{"rateLimits":{"primary":{"used_percent":42,"window_minutes":300,"resets_in_seconds":7800},"secondary":{"used_percent":76,"window_minutes":10080,"resets_in_seconds":302400}}}}'
+          now=$(date +%s)
+          read -r _; echo '{"jsonrpc":"2.0","id":2,"result":{"rateLimits":{"primary":{"usedPercent":42,"windowDurationMins":300,"resetsAt":'$((now + 7800))'},"secondary":{"usedPercent":76,"windowDurationMins":10080,"resetsAt":'$((now + 302400))'}}}}'
           SH
           chmod +x "$HOME/.local/bin/codex"
           # Prints where the largest window owned by the given process is (the terminal's, not a popover's, which is on
