@@ -1,8 +1,8 @@
 import AppKit
 
 /// The window's sidebar: a source list of the tabs, each with its name, a dot while it has output not seen yet, and
-/// the directory and program of its focused pane under them (design M5), under a heading with the button for a new
-/// tab, and over the design's row of tools, which opens the AI tools' usage. The list's look, selection and hover are
+/// the directory and program of its focused pane under them (design M5), under a heading with the buttons for a new
+/// Claude tab and a new tab, and over the design's row of tools, which opens the AI tools' usage and Settings (#157). The list's look, selection and hover are
 /// AppKit's own. A row shows a close button while the pointer is on it, the middle button closes it too, and a row can
 /// be dragged to another place, as the tabs along the top can. AppKit's sidebar glass shows what is behind the window,
 /// not upaa's gradient, so the sidebar lays the window's ground (the gradient and the card, lined up with the
@@ -40,7 +40,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     private static let dotSpacing: CGFloat = 6
     private static let lineSpacing: CGFloat = 1
     /// The row of tools at the bottom (M5): its padding, its square buttons and their symbols, as the design's 16 px
-    /// icons. The first button's edge lines up with the heading's text.
+    /// icons. The buttons are spread over the row, each in the middle of an equal part, as in the design.
     private static let tools = (padding: CGFloat(8), button: CGFloat(32), symbol: CGFloat(16))
     /// The design's glass color (A3, 7) over the ground.
     private static let glass = NSColor(name: nil) {
@@ -89,30 +89,38 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     }
 
     override func loadView() {
-        // The plus button's action goes up the responder chain to the window's TabbedWindow.
-        let plus = NSButton(image: NSImage(systemSymbolName: "plus", accessibilityDescription: String(localized: "New Tab"))!,
-                            target: nil, action: #selector(TabbedWindow.newTab(_:)))
-        plus.isBordered = false
-        plus.contentTintColor = .secondaryLabelColor
-        plus.toolTip = String(localized: "New Tab (⌘T)")
+        // The heading's buttons' actions go up the responder chain to the window's TabbedWindow.
         let heading = NSStackView(views: [
             Chrome.label(String(localized: "Tabs"), size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), NSView(),
-            plus,
+            Self.headingButton("sparkles", String(localized: "New Claude Tab"), String(localized: "New Claude Tab"),
+                               #selector(TabbedWindow.newClaudeTab(_:))),
+            Self.headingButton("plus", String(localized: "New Tab"), String(localized: "New Tab (⌘T)"), #selector(TabbedWindow.newTab(_:))),
         ])
-        gaugeSymbol.contentTintColor = .secondaryLabelColor
-        gaugeSymbol.symbolConfiguration = .init(pointSize: Self.tools.symbol, weight: .regular)
-        let inset = (Self.tools.button - gaugeSymbol.intrinsicContentSize.width) / 2
-        let vertical = (Self.tools.button - gaugeSymbol.intrinsicContentSize.height) / 2
-        gauge = Clickable(cornerRadius: Chrome.rowRadius, selected: false, [gaugeSymbol],
-                          padding: NSEdgeInsets(top: vertical, left: inset, bottom: vertical, right: inset))
-        gauge.toolTip = String(localized: "Usage (⌥⌘J)")
-        gauge.setAccessibilityElement(true)
-        gauge.setAccessibilityRole(.button)
-        gauge.setAccessibilityLabel(String(localized: "Usage"))
-        gauge.onClick = { _ = NSApp.sendAction(#selector(TabbedWindow.toggleUsagePanel(_:)), to: nil, from: nil) }
+        gauge = Self.tool(gaugeSymbol, String(localized: "Usage"), String(localized: "Usage (⌥⌘J)")) {
+            _ = NSApp.sendAction(#selector(TabbedWindow.toggleUsagePanel(_:)), to: nil, from: nil)
+        }
+        let settingsSymbol = NSImageView(image: NSImage(systemSymbolName: "gearshape", accessibilityDescription: String(localized: "Settings"))!)
+        let settings = Self.tool(settingsSymbol, String(localized: "Settings"), String(localized: "Settings (⌘,)")) {
+            _ = NSApp.sendAction(#selector(AppDelegate.showSettings(_:)), to: nil, from: nil)
+        }
+        let row = NSStackView(views: [gauge!, settings].map { button in
+            let part = NSView()
+            button.translatesAutoresizingMaskIntoConstraints = false
+            part.addSubview(button)
+            NSLayoutConstraint.activate([
+                button.centerXAnchor.constraint(equalTo: part.centerXAnchor),
+                button.topAnchor.constraint(equalTo: part.topAnchor),
+                button.bottomAnchor.constraint(equalTo: part.bottomAnchor),
+                button.widthAnchor.constraint(equalToConstant: Self.tools.button),
+                button.heightAnchor.constraint(equalToConstant: Self.tools.button),
+            ])
+            return part
+        })
+        row.distribution = .fillEqually
+        row.spacing = 0
         let tools = NSView()
         let toolsLine = Fill(Chrome.line)
-        for part in [toolsLine, gauge!] {
+        for part in [toolsLine, row] {
             part.translatesAutoresizingMaskIntoConstraints = false
             tools.addSubview(part)
         }
@@ -163,11 +171,10 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             toolsLine.leadingAnchor.constraint(equalTo: tools.leadingAnchor),
             toolsLine.trailingAnchor.constraint(equalTo: tools.trailingAnchor),
             toolsLine.heightAnchor.constraint(equalToConstant: Chrome.lineWidth),
-            gauge.topAnchor.constraint(equalTo: toolsLine.bottomAnchor, constant: Self.tools.padding),
-            gauge.bottomAnchor.constraint(equalTo: tools.bottomAnchor, constant: -Self.tools.padding),
-            gauge.leadingAnchor.constraint(equalTo: tools.leadingAnchor, constant: Self.heading.left),
-            gauge.widthAnchor.constraint(equalToConstant: Self.tools.button),
-            gauge.heightAnchor.constraint(equalToConstant: Self.tools.button),
+            row.topAnchor.constraint(equalTo: toolsLine.bottomAnchor, constant: Self.tools.padding),
+            row.bottomAnchor.constraint(equalTo: tools.bottomAnchor, constant: -Self.tools.padding),
+            row.leadingAnchor.constraint(equalTo: tools.leadingAnchor, constant: Self.tools.padding),
+            row.trailingAnchor.constraint(equalTo: tools.trailingAnchor, constant: -Self.tools.padding),
             usageHeight,
             section.heightAnchor.constraint(lessThanOrEqualTo: view.heightAnchor, multiplier: Self.usageMaxFraction),
             line.topAnchor.constraint(equalTo: section.topAnchor),
@@ -180,6 +187,31 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             usage.bottomAnchor.constraint(equalTo: section.bottomAnchor),
         ])
         self.view = view
+    }
+
+    /// A borderless button of the heading, whose action goes up the responder chain.
+    private static func headingButton(_ symbol: String, _ name: String, _ tip: String, _ action: Selector) -> NSButton {
+        let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: name)!, target: nil, action: action)
+        button.isBordered = false
+        button.contentTintColor = .secondaryLabelColor
+        button.toolTip = tip
+        return button
+    }
+
+    /// A square button of the row of tools, its symbol in the middle.
+    private static func tool(_ symbol: NSImageView, _ name: String, _ tip: String, onClick: @escaping () -> Void) -> Clickable {
+        symbol.contentTintColor = .secondaryLabelColor
+        symbol.symbolConfiguration = .init(pointSize: tools.symbol, weight: .regular)
+        let inset = (tools.button - symbol.intrinsicContentSize.width) / 2
+        let vertical = (tools.button - symbol.intrinsicContentSize.height) / 2
+        let button = Clickable(cornerRadius: Chrome.rowRadius, selected: false, [symbol],
+                               padding: NSEdgeInsets(top: vertical, left: inset, bottom: vertical, right: inset))
+        button.toolTip = tip
+        button.setAccessibilityElement(true)
+        button.setAccessibilityRole(.button)
+        button.setAccessibilityLabel(name)
+        button.onClick = onClick
+        return button
     }
 
     /// Slides the usage up from the row of tools, or back down.
