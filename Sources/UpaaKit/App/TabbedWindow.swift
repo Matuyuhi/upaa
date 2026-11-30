@@ -77,7 +77,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     var update: String? {
         didSet {
             guard update != oldValue, let toolbar = window.toolbar else { return }
-            updatePopover?.close()
+            if popover?.contentViewController is UpdatePopover { popover?.close() }
             let index = toolbar.items.firstIndex { $0.itemIdentifier == Self.updateButton }
             if update == nil, let index { toolbar.removeItem(at: index) }
             if update != nil, index == nil, let at = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
@@ -85,10 +85,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             }
         }
     }
-    private var updatePopover: NSPopover?
-    /// The click whose press closed the notice: it closes on any press outside it, the update button's too, and that
-    /// click's release, which runs the button's action, leaves it closed instead of opening it again.
-    private var updateClosingClick: Int?
+    /// The update notice or the usage, under its toolbar button.
+    private var popover: NSPopover?
+    private var popoverButton: NSToolbarItem.Identifier?
+    /// The click whose press closed the popover, and the popover's button: it closes on any press outside it, its
+    /// button's too, and that click's release on the same button, which runs the button's action, leaves it closed
+    /// instead of opening it again. A release on the other button opens that one's.
+    private var closingClick: (number: Int, button: NSToolbarItem.Identifier?)?
+    /// The usage's popover, while the tabs are along the top: its width, and the most height it takes before its rows
+    /// scroll. Its height otherwise follows the rows'.
+    private static let usagePopover = (width: CGFloat(260), maxHeight: CGFloat(420))
     private let changes = ChangesPanel()
     private let links = LinksPanel()
     private var panel: NSSplitViewItem!
@@ -100,10 +106,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// How far the tab list can be dragged, and the right panel widened.
     private static let tabListWidths = (min: CGFloat(180), max: CGFloat(360))
     private static let sidePanelMaxWidth: CGFloat = 480
-    /// The right panel's views inside its sides.
-    private static let sidePanelInset: CGFloat = 8
     /// What the traffic lights and the toolbar's buttons take of the window's width, beside the tabs along the top.
-    private static let toolbarButtonsWidth: CGFloat = 340
+    private static let toolbarButtonsWidth: CGFloat = 376
     /// Design A3 puts the text this far from the window's edges while the tabs are along the top.
     private static let topTabsTextInset: CGFloat = 18
     /// How often the tabs and the panel read the panes' directories, programs, files and links.
@@ -141,9 +145,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         links.isHidden = true
         if #available(macOS 14.0, *) {
-            panel = NSSplitViewItem(inspectorWithViewController: Self.controller(sides, inset: Self.sidePanelInset))
+            panel = NSSplitViewItem(inspectorWithViewController: Self.controller(sides, inset: Chrome.sideInset))
         } else {
-            panel = NSSplitViewItem(viewController: Self.controller(sides, inset: Self.sidePanelInset))
+            panel = NSSplitViewItem(viewController: Self.controller(sides, inset: Chrome.sideInset))
             panel.canCollapse = true
         }
         panel.minimumThickness = Chrome.sidePanelWidth
@@ -369,13 +373,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let panelButton = NSToolbarItem.Identifier("panel")
     private static let panelSwitch = NSToolbarItem.Identifier("panelSwitch")
     private static let updateButton = NSToolbarItem.Identifier("update")
+    private static let usageButton = NSToolbarItem.Identifier("usage")
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [Self.tabsEdge, .flexibleSpace, Self.splitRight, Self.splitDown, Self.findButton, Self.panelEdge, Self.panelSwitch, Self.panelButton]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [Self.tabsItem, Self.newTabButton, Self.updateButton]
+        toolbarDefaultItemIdentifiers(toolbar) + [Self.tabsItem, Self.newTabButton, Self.updateButton, Self.usageButton]
     }
 
     /// The two edges follow the dividers, so the title starts at the tab list's edge and the panel button sits over
@@ -404,6 +409,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         case Self.updateButton:
             return button(identifier, "arrow.down.circle", String(localized: "Update Available"), #selector(showUpdate(_:)))
         case Self.newTabButton: return button(identifier, "plus", String(localized: "New Tab (⌘T)"), #selector(newTab(_:)))
+        case Self.usageButton:
+            return button(identifier, "gauge.with.dots.needle.33percent", String(localized: "Usage (⌥⌘J)"), #selector(toggleUsagePanel(_:)))
         case Self.tabsItem:
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.view = tabStrip
@@ -438,6 +445,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let top = columns.splitViewItems[0].isCollapsed
         let shown = toolbar.items.contains { $0.itemIdentifier == Self.tabsItem }
         if top, !shown {
+            // The usage goes in the toolbar too, at the start of the buttons that the tab list had no room for.
+            if let space = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
+                toolbar.insertItem(withItemIdentifier: Self.usageButton, at: space + 1)
+            }
             toolbar.insertItem(withItemIdentifier: Self.newTabButton, at: 1)
             toolbar.insertItem(withItemIdentifier: Self.tabsItem, at: 1)
             window.titleVisibility = .hidden
@@ -450,7 +461,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                 self.tabStrip.animator().alphaValue = 0
             }) { [weak self] in
                 guard let self, !self.columns.splitViewItems[0].isCollapsed else { return }
-                for identifier in [Self.tabsItem, Self.newTabButton] {
+                if self.usageInPopover != nil { self.popover?.close() }
+                for identifier in [Self.tabsItem, Self.newTabButton, Self.usageButton] {
                     if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == identifier }) { toolbar.removeItem(at: index) }
                 }
                 self.tabStrip.alphaValue = 1
@@ -465,23 +477,40 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The toolbar's update button: the notice, in a popover under the button (on macOS 13, under the toolbar). Pressed
     /// again, it closes the popover.
     @objc func showUpdate(_ sender: Any?) {
-        if let updatePopover, updatePopover.isShown { return updatePopover.close() }
-        if let event = NSApp.currentEvent, event.type == .leftMouseUp, event.eventNumber == updateClosingClick { return }
-        guard let update, let item = window.toolbar?.items.first(where: { $0.itemIdentifier == Self.updateButton }) else { return }
+        guard let update else { return }
+        togglePopover(under: Self.updateButton) { UpdatePopover(tag: update) }
+    }
+
+    /// Shows a popover under the toolbar button (on macOS 13, under the toolbar), or closes the one shown.
+    private func togglePopover(under identifier: NSToolbarItem.Identifier, _ content: () -> NSViewController) {
+        // The other button's popover gives way to this one's.
+        if let popover, popover.isShown {
+            popover.close()
+            if popoverButton == identifier { return }
+        }
+        if let event = NSApp.currentEvent, event.type == .leftMouseUp, let closingClick, event.eventNumber == closingClick.number,
+           closingClick.button == identifier { return }
+        guard let item = window.toolbar?.items.first(where: { $0.itemIdentifier == identifier }) else { return }
         let popover = NSPopover()
         popover.behavior = .transient
         popover.delegate = self
-        popover.contentViewController = UpdatePopover(tag: update)
+        popover.contentViewController = content()
         if #available(macOS 14.0, *) {
             popover.show(relativeTo: item)
         } else {
             popover.show(relativeTo: window.contentLayoutRect, of: window.contentView!, preferredEdge: .maxY)
         }
-        updatePopover = popover
+        self.popover = popover
+        popoverButton = identifier
     }
 
     func popoverWillClose(_ notification: Notification) {
-        updateClosingClick = NSApp.currentEvent.flatMap { $0.type == .leftMouseDown ? $0.eventNumber : nil }
+        closingClick = NSApp.currentEvent.flatMap { $0.type == .leftMouseDown ? ($0.eventNumber, popoverButton) : nil }
+    }
+
+    /// The usage in the popover, while it shows.
+    private var usageInPopover: UsagePanel? {
+        popover?.isShown == true ? popover?.contentViewController?.view as? UsagePanel : nil
     }
 
     // MARK: Menu actions
@@ -575,6 +604,30 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         togglePanel(links: true)
     }
 
+    /// Option-Cmd-J, and the usage buttons: shows or hides the AI tools' usage, under the tab list, or with the tabs
+    /// along the top in a popover under the toolbar's button.
+    @objc func toggleUsagePanel(_ sender: Any?) {
+        if columns.splitViewItems[0].isCollapsed {
+            togglePopover(under: Self.usageButton) {
+                let content = NSViewController()
+                let usage = UsagePanel(frame: NSRect(origin: .zero, size: NSSize(width: Self.usagePopover.width,
+                                                                                  height: Self.usagePopover.maxHeight)),
+                                       closable: false)
+                usage.onResize = { [weak self, weak content] height in
+                    let size = NSSize(width: Self.usagePopover.width, height: min(height, Self.usagePopover.maxHeight))
+                    content?.preferredContentSize = size
+                    if let popover = self?.popover, popover.contentViewController === content { popover.contentSize = size }
+                }
+                content.view = usage
+                usage.onResize?(usage.contentHeight)
+                return content
+            }
+        } else {
+            tabList.toggleUsage()
+        }
+        readPanels()
+    }
+
     /// The toolbar's panel button, and the ✕ in the panel's heading: hides the panel, or shows it with the view it last had.
     @objc func togglePanel(_ sender: Any?) {
         togglePanel(links: !links.isHidden)
@@ -602,12 +655,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         item.selectedIndex = panelSwitchIndex
     }
 
-    /// View > Changes Panel and Links Panel have a checkmark while their view shows. Reopen Closed Tab is off with none.
+    /// View > Changes Panel and Links Panel have a checkmark while their view shows, and Usage while it shows under the
+    /// tabs. Reopen Closed Tab is off with none.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(reopenClosedTab(_:)) { return !closed.tabs.isEmpty }
         if item.action == #selector(toggleSidePanel(_:)) || item.action == #selector(toggleLinksPanel(_:)) {
             let shown = item.action == #selector(toggleLinksPanel(_:)) ? links : changes
             item.state = !panel.isCollapsed && !shown.isHidden ? .on : .off
+        }
+        if item.action == #selector(toggleUsagePanel(_:)) {
+            let shown = columns.splitViewItems[0].isCollapsed ? usageInPopover != nil : tabList.showsUsage
+            item.state = shown ? .on : .off
         }
         return true
     }
@@ -868,6 +926,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         links.show(Array(shown))
         guard window.occlusionState.contains(.visible) else { return }
         changes.refresh(directory: tabs[selected].focus.session.cwd, full: !panel.isCollapsed && !changes.isHidden)
+        tabList.readUsage()
+        usageInPopover?.refresh()
     }
 
     // MARK: Layout

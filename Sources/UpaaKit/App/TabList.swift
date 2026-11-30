@@ -22,10 +22,11 @@ enum TabDot {
 
 /// The window's sidebar: a source list of the tabs, each with its name, a dot while it has output not seen yet, and
 /// the directory and program of its focused pane under them (design M5), under a heading with the button for a new
-/// tab. The list's look, selection and hover are AppKit's own. A row shows a close button while the pointer is on it,
-/// the middle button closes it too, and a row can be dragged to another place, as the tabs along the top can. AppKit's
-/// sidebar glass shows what is behind the window, not upaa's gradient, so the sidebar lays the window's ground (the
-/// gradient and the card, lined up with the window's) under a pane of the design's glass color.
+/// tab, and over the design's row of tools, which opens the AI tools' usage. The list's look, selection and hover are
+/// AppKit's own. A row shows a close button while the pointer is on it, the middle button closes it too, and a row can
+/// be dragged to another place, as the tabs along the top can. AppKit's sidebar glass shows what is behind the window,
+/// not upaa's gradient, so the sidebar lays the window's ground (the gradient and the card, lined up with the
+/// window's) under a pane of the design's glass color.
 final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
     /// A row was picked by the user.
     var onSelect: ((Int) -> Void)?
@@ -41,12 +42,26 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     private var reloading = false
     private let ground: Backdrop
     private var groundPinned = false
+    /// The AI tools' usage, which comes up from the row of tools.
+    private let usage = UsagePanel(frame: .zero, closable: true)
+    /// The row of tools' button for the usage, on while it shows, and its symbol, in the text's color while it is on.
+    private var gauge: Clickable!
+    private let gaugeSymbol = NSImageView(image: NSImage(systemSymbolName: "gauge.with.dots.needle.33percent",
+                                                         accessibilityDescription: String(localized: "Usage"))!)
+    /// The usage's height: its rows' while it shows, 0 while it is hidden.
+    private var usageHeight: NSLayoutConstraint!
+    private(set) var showsUsage = false
+    /// The most of the tab list's height the usage takes. Rows beyond it scroll.
+    private static let usageMaxFraction: CGFloat = 1 / 2
     /// Sizes from the design (M5): a row, the heading over the rows and its insets, and the spaces in a row.
     private static let rowHeight: CGFloat = 40
     private static let heading = (height: CGFloat(24), left: CGFloat(16), right: CGFloat(12), below: CGFloat(2))
     private static let rowInset: CGFloat = 4
     private static let dotSpacing: CGFloat = 6
     private static let lineSpacing: CGFloat = 1
+    /// The row of tools at the bottom (M5): its padding, its square buttons and their symbols, as the design's 16 px
+    /// icons. The first button's edge lines up with the heading's text.
+    private static let tools = (padding: CGFloat(8), button: CGFloat(32), symbol: CGFloat(16))
     /// The design's glass color (A3, 7) over the ground.
     private static let glass = NSColor(name: nil) {
         $0.isDark ? NSColor(red: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: 0.45) : NSColor(white: 1, alpha: 0.5)
@@ -101,8 +116,26 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         plus.contentTintColor = .secondaryLabelColor
         plus.toolTip = String(localized: "New Tab (⌘T)")
         let heading = NSStackView(views: [
-            Chrome.label(String(localized: "Tabs"), size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), NSView(), plus,
+            Chrome.label(String(localized: "Tabs"), size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), NSView(),
+            plus,
         ])
+        gaugeSymbol.contentTintColor = .secondaryLabelColor
+        gaugeSymbol.symbolConfiguration = .init(pointSize: Self.tools.symbol, weight: .regular)
+        let inset = (Self.tools.button - gaugeSymbol.intrinsicContentSize.width) / 2
+        let vertical = (Self.tools.button - gaugeSymbol.intrinsicContentSize.height) / 2
+        gauge = Clickable(cornerRadius: Chrome.rowRadius, selected: false, [gaugeSymbol],
+                          padding: NSEdgeInsets(top: vertical, left: inset, bottom: vertical, right: inset))
+        gauge.toolTip = String(localized: "Usage (⌥⌘J)")
+        gauge.setAccessibilityElement(true)
+        gauge.setAccessibilityRole(.button)
+        gauge.setAccessibilityLabel(String(localized: "Usage"))
+        gauge.onClick = { _ = NSApp.sendAction(#selector(TabbedWindow.toggleUsagePanel(_:)), to: nil, from: nil) }
+        let tools = NSView()
+        let toolsLine = Fill(Chrome.line)
+        for part in [toolsLine, gauge!] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            tools.addSubview(part)
+        }
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.drawsBackground = false
@@ -112,10 +145,24 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         let view = NSView(frame: NSRect(x: 0, y: 0, width: Chrome.tabPanelWidth, height: Chrome.startSize.height))
         view.wantsLayer = true
         view.layer?.masksToBounds = true
-        for subview in [ground, heading, scroll] {
+        // The usage shares the sidebar's glass under a line, as the design's row of tools does (M5): glass is not laid
+        // on the sidebar's glass. Its view clips, so the line goes with it as it slides down behind the tools.
+        let section = NSView()
+        section.wantsLayer = true
+        section.layer?.masksToBounds = true
+        let line = Fill(Chrome.line)
+        for part in [line, usage] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            section.addSubview(part)
+        }
+        for subview in [ground, heading, scroll, section, tools] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
+        // Below the required, so that the most it takes wins in a short window.
+        usageHeight = section.heightAnchor.constraint(equalToConstant: 0)
+        usageHeight.priority = .defaultHigh
+        usage.onResize = { [weak self] height in self?.fitUsage(height) }
         // The safe area keeps the heading below the traffic lights and the toolbar.
         NSLayoutConstraint.activate([
             heading.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -125,9 +172,58 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: Self.heading.below),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            scroll.bottomAnchor.constraint(equalTo: section.topAnchor),
+            section.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            section.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            section.bottomAnchor.constraint(equalTo: tools.topAnchor),
+            tools.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tools.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            tools.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            toolsLine.topAnchor.constraint(equalTo: tools.topAnchor),
+            toolsLine.leadingAnchor.constraint(equalTo: tools.leadingAnchor),
+            toolsLine.trailingAnchor.constraint(equalTo: tools.trailingAnchor),
+            toolsLine.heightAnchor.constraint(equalToConstant: Chrome.lineWidth),
+            gauge.topAnchor.constraint(equalTo: toolsLine.bottomAnchor, constant: Self.tools.padding),
+            gauge.bottomAnchor.constraint(equalTo: tools.bottomAnchor, constant: -Self.tools.padding),
+            gauge.leadingAnchor.constraint(equalTo: tools.leadingAnchor, constant: Self.heading.left),
+            gauge.widthAnchor.constraint(equalToConstant: Self.tools.button),
+            gauge.heightAnchor.constraint(equalToConstant: Self.tools.button),
+            usageHeight,
+            section.heightAnchor.constraint(lessThanOrEqualTo: view.heightAnchor, multiplier: Self.usageMaxFraction),
+            line.topAnchor.constraint(equalTo: section.topAnchor),
+            line.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: section.trailingAnchor),
+            line.heightAnchor.constraint(equalToConstant: Chrome.lineWidth),
+            usage.topAnchor.constraint(equalTo: line.bottomAnchor),
+            usage.leadingAnchor.constraint(equalTo: section.leadingAnchor, constant: Chrome.sideInset),
+            usage.trailingAnchor.constraint(equalTo: section.trailingAnchor, constant: -Chrome.sideInset),
+            usage.bottomAnchor.constraint(equalTo: section.bottomAnchor),
         ])
         self.view = view
+    }
+
+    /// Slides the usage up from the row of tools, or back down.
+    func toggleUsage() {
+        showsUsage.toggle()
+        gauge.isOn = showsUsage
+        gauge.setAccessibilitySelected(showsUsage)
+        gaugeSymbol.contentTintColor = showsUsage ? .labelColor : .secondaryLabelColor
+        fitUsage(usage.contentHeight)
+    }
+
+    /// Slides the usage to its rows' height and its line while it shows, as they change, or to 0 while it is hidden.
+    private func fitUsage(_ height: CGFloat) {
+        let target = showsUsage ? height + Chrome.lineWidth : 0
+        guard usageHeight.constant != target else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Chrome.animation
+            usageHeight.animator().constant = target
+        }
+    }
+
+    /// Shows the last read of the usage, and reads it again when due, while it shows.
+    func readUsage() {
+        if showsUsage { usage.refresh() }
     }
 
     /// The ground covers the window's content, so that its gradient lines up with the one beside the sidebar.

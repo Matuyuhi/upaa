@@ -19,6 +19,9 @@ enum Chrome {
     /// A right-panel row's corner (A3, 5), and how far a heading or note sits in from the rows' edges.
     static let rowRadius: CGFloat = 9
     static let noteInset: CGFloat = 6
+    /// How far a panel's views sit in from its sides: the right panel's, and the usage under the tab list, so that
+    /// their text lines up with the tab list's heading.
+    static let sideInset: CGFloat = 8
     /// The selected row's faint shadow.
     static let pillShadow = (y: CGFloat(-1), radius: CGFloat(1.5), opacity: Float(0.12))
     /// How far the pointer goes with the button down before a press on a tab becomes a drag.
@@ -34,6 +37,9 @@ enum Chrome {
     /// A row under the pointer, and one held down, as AppKit's own buttons show them.
     static let hover = NSColor(name: nil) { $0.isDark ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 0, alpha: 0.04) }
     static let pressed = NSColor(name: nil) { $0.isDark ? NSColor(white: 1, alpha: 0.2) : NSColor(white: 0, alpha: 0.11) }
+    /// A line between two parts of a panel (A3, 7: line), as wide as the design draws it.
+    static let line = NSColor(name: nil) { $0.isDark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.12) }
+    static let lineWidth: CGFloat = 0.5
     /// How long a row's change of color takes.
     static let animation: TimeInterval = 0.2
     /// Something in the config that could not be used, and a Claude Code waiting for the user (the design's orange).
@@ -84,13 +90,13 @@ enum Chrome {
         return scroll
     }
 
-    /// The right panel's first line, in either view: the label, and a button at the end that closes the panel as the
+    /// A panel's first line: the label, and a button at the end that closes the panel, by default the right panel as the
     /// toolbar's panel button does.
-    static func panelHeading(_ label: NSView) -> NSView {
+    static func panelHeading(_ label: NSView, close action: Selector = #selector(TabbedWindow.togglePanel(_:))) -> NSView {
         let close = NSButton()
         close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Close Panel"))?
             .withSymbolConfiguration(.init(pointSize: closeSymbolSize, weight: .semibold))
-        close.action = #selector(TabbedWindow.togglePanel(_:))
+        close.action = action
         close.isBordered = false
         close.contentTintColor = .secondaryLabelColor
         close.toolTip = String(localized: "Close Panel")
@@ -239,6 +245,12 @@ final class Clickable: NSView {
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
                                        owner: self))
+    }
+
+    /// VoiceOver's press, where the view is made a button.
+    override func accessibilityPerformPress() -> Bool {
+        onClick?()
+        return onClick != nil
     }
 
     override func mouseEntered(with event: NSEvent) { hovered = true }
