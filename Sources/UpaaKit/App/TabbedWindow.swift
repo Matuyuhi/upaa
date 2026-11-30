@@ -836,16 +836,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         refresh()
     }
 
-    /// A tab whose shell has exited has no directory to open again in, and is not kept for Cmd-Shift-T. What is kept is
-    /// its focused pane, or else its first pane running a Claude Code with a session, read while it still runs: the
-    /// session resumes in that pane's directory, where it was started.
+    /// A tab whose shell has exited has no directory to open again in, and is not kept for Cmd-Shift-T. One pane is
+    /// kept: the first running a Claude Code with a session (the focused pane before the others), read while it still
+    /// runs, so the session resumes in that pane's directory, where it was started; with none, the focused pane.
     private func closeTab(at index: Int) {
         let tab = tabs[index]
-        let claude = ([tab.focus] + tab.panes).lazy.compactMap { pane in
-            pane.session.foreground.flatMap(ClaudeCode.init(pid:))?.session.map { (pane: pane, session: $0) }
+        let claude = ([tab.focus] + tab.panes).lazy.compactMap { pane -> (pane: TerminalView, cwd: String, session: String)? in
+            guard let cwd = pane.session.cwd,
+                  let session = pane.session.foreground.flatMap(ClaudeCode.init(pid:))?.session else { return nil }
+            return (pane, cwd, session)
         }.first
-        let pane = claude?.pane ?? tab.focus
-        if let cwd = pane.session.cwd {
+        if let (pane, cwd) = claude.map({ ($0.pane, $0.cwd) }) ?? tab.focus.session.cwd.map({ (tab.focus, $0) }) {
             closed.add(title: name(of: tab), cwd: cwd, index: index, screen: pane.session.history(), claude: claude?.session)
         }
         tabs[index].top.removeFromSuperview()
