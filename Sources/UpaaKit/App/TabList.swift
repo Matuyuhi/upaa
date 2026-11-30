@@ -21,6 +21,19 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     private var reloading = false
     private let ground = Backdrop(frame: .zero)
     private var groundPinned = false
+    /// The AI tools' usage, which comes up from the bottom of the list.
+    private let usage = UsagePanel()
+    /// The glass the usage sits on.
+    private var card: NSView!
+    /// The usage's height while it slides, and while it is hidden (0).
+    private var usageHeight: NSLayoutConstraint!
+    /// Its height once it is up: a share of the list's, so that it follows the window's.
+    private var usageShare: NSLayoutConstraint!
+    private(set) var showsUsage = false
+    /// How much of the tab list's height the usage takes.
+    private static let usageFraction: CGFloat = 1 / 3
+    /// The usage's card of glass: its space from the list's sides and bottom, and its corner.
+    private static let usageCard = (inset: CGFloat(8), radius: CGFloat(16))
     /// Sizes from the design (M5): a row, the heading over the rows and its insets, and the spaces in a row.
     private static let rowHeight: CGFloat = 40
     private static let heading = (height: CGFloat(24), left: CGFloat(16), right: CGFloat(12), below: CGFloat(2))
@@ -82,8 +95,15 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         plus.isBordered = false
         plus.contentTintColor = .secondaryLabelColor
         plus.toolTip = String(localized: "New Tab (⌘T)")
+        let gauge = NSButton(image: NSImage(systemSymbolName: "gauge.with.dots.needle.33percent",
+                                            accessibilityDescription: String(localized: "Usage"))!,
+                             target: nil, action: #selector(TabbedWindow.toggleUsagePanel(_:)))
+        gauge.isBordered = false
+        gauge.contentTintColor = .secondaryLabelColor
+        gauge.toolTip = String(localized: "Usage (⌥⌘J)")
         let heading = NSStackView(views: [
-            Chrome.label(String(localized: "Tabs"), size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), NSView(), plus,
+            Chrome.label(String(localized: "Tabs"), size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), NSView(),
+            gauge, plus,
         ])
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -94,10 +114,14 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         let view = NSView(frame: NSRect(x: 0, y: 0, width: Chrome.tabPanelWidth, height: Chrome.startSize.height))
         view.wantsLayer = true
         view.layer?.masksToBounds = true
-        for subview in [ground, heading, scroll] {
+        let card = Chrome.glass(usage, cornerRadius: Self.usageCard.radius).view
+        self.card = card
+        for subview in [ground, heading, scroll, card] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
+        usageShare = card.heightAnchor.constraint(equalTo: view.heightAnchor, multiplier: Self.usageFraction)
+        usageHeight = card.heightAnchor.constraint(equalToConstant: 0)
         // The safe area keeps the heading below the traffic lights and the toolbar.
         NSLayoutConstraint.activate([
             heading.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -107,9 +131,35 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: Self.heading.below),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            scroll.bottomAnchor.constraint(equalTo: card.topAnchor),
+            card.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Self.usageCard.inset),
+            card.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Self.usageCard.inset),
+            card.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Self.usageCard.inset),
+            usageHeight,
         ])
         self.view = view
+    }
+
+    /// Slides the usage up from the bottom, or back down. It slides at a fixed height, and once up takes its share.
+    func toggleUsage() {
+        showsUsage.toggle()
+        usageShare.isActive = false
+        usageHeight.constant = card.frame.height
+        usageHeight.isActive = true
+        let target = showsUsage ? view.bounds.height * Self.usageFraction : 0
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = Chrome.animation
+            usageHeight.animator().constant = target
+        }, completionHandler: { [weak self] in
+            guard let self, self.showsUsage, self.usageHeight.constant == target else { return }
+            self.usageHeight.isActive = false
+            self.usageShare.isActive = true
+        })
+    }
+
+    /// Shows the last read of the usage, and reads it again when due, while it shows.
+    func readUsage() {
+        if showsUsage { usage.refresh() }
     }
 
     /// The ground covers the window's content, so that its gradient lines up with the one beside the sidebar.

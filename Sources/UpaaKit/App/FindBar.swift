@@ -57,29 +57,14 @@ final class FindBar: NSView, NSTextFieldDelegate {
             entry.heightAnchor.constraint(equalToConstant: Self.controlSize),
         ])
 
-        // Liquid Glass where macOS has it (26 and later). Before that, the window's own blur, with the design's shadow.
-        let glass: NSView
-        if #available(macOS 26.0, *) {
-            let effect = NSGlassEffectView()
-            effect.cornerRadius = Self.cornerRadius
-            effect.contentView = row
-            glass = effect
-        } else {
-            let effect = NSVisualEffectView()
-            effect.material = .popover
-            effect.blendingMode = .withinWindow
-            effect.state = .active
-            effect.wantsLayer = true
-            effect.layer?.cornerRadius = Self.cornerRadius
-            effect.layer?.masksToBounds = true
-            effect.addSubview(row)
-            glass = effect
+        // The blur that stands in for Liquid Glass casts the design's shadow.
+        let (glass, liquid) = Chrome.glass(row, cornerRadius: Self.cornerRadius)
+        if !liquid {
             wantsLayer = true
             layer?.shadowOpacity = Self.shadow.opacity
             layer?.shadowRadius = Self.shadow.radius
             layer?.shadowOffset = CGSize(width: 0, height: Self.shadow.y)
         }
-        row.pin(to: glass)
         addSubview(glass)
         glass.pin(to: self)
     }

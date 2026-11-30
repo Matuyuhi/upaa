@@ -84,17 +84,42 @@ enum Chrome {
         return scroll
     }
 
-    /// The right panel's first line, in either view: the label, and a button at the end that closes the panel as the
+    /// A panel's first line: the label, and a button at the end that closes the panel, by default the right panel as the
     /// toolbar's panel button does.
-    static func panelHeading(_ label: NSView) -> NSView {
+    static func panelHeading(_ label: NSView, close action: Selector = #selector(TabbedWindow.togglePanel(_:))) -> NSView {
         let close = NSButton()
         close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Close Panel"))?
             .withSymbolConfiguration(.init(pointSize: closeSymbolSize, weight: .semibold))
-        close.action = #selector(TabbedWindow.togglePanel(_:))
+        close.action = action
         close.isBordered = false
         close.contentTintColor = .secondaryLabelColor
         close.toolTip = String(localized: "Close Panel")
         return NSStackView(views: [label, NSView(), close])
+    }
+
+    /// Liquid Glass behind content where macOS has it (26 and later). Before that, the window's own blur. Returns the
+    /// glass, content pinned inside it, and whether it is Liquid Glass.
+    static func glass(_ content: NSView, cornerRadius: CGFloat) -> (view: NSView, liquid: Bool) {
+        let glass: NSView
+        let liquid: Bool
+        if #available(macOS 26.0, *) {
+            let effect = NSGlassEffectView()
+            effect.cornerRadius = cornerRadius
+            effect.contentView = content
+            (glass, liquid) = (effect, true)
+        } else {
+            let effect = NSVisualEffectView()
+            effect.material = .popover
+            effect.blendingMode = .withinWindow
+            effect.state = .active
+            effect.wantsLayer = true
+            effect.layer?.cornerRadius = cornerRadius
+            effect.layer?.masksToBounds = true
+            effect.addSubview(content)
+            (glass, liquid) = (effect, false)
+        }
+        content.pin(to: glass)
+        return (glass, liquid)
     }
 
     static func label(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, mono: Bool = false,
