@@ -20,7 +20,8 @@ struct ClaudeCode {
     let directory: String?
     /// The session to resume it with (#146); nil until it has a transcript, which its first message starts.
     let session: String?
-    /// Its transcript and how much of it was read for directory, so the next read takes only what was added (#161).
+    /// Its transcript and how much of it was read for directory (whole lines), so the next read takes only what was
+    /// added (#161).
     private let read: (transcript: URL, size: UInt64)?
 
     /// ~/.claude, or CLAUDE_CONFIG_DIR.
@@ -182,8 +183,9 @@ struct ClaudeCode {
 
     /// Claude Code moves into a worktree, or to another folder with cd, for its tools only: neither its process's folder
     /// nor its status file changes. Each entry of its transcript, projects/<folder it was started in>/<session>.jsonl,
-    /// has the folder it was written in, so the last one is where it works now. Only what follows after (the size read
-    /// before) is read; its folder is nil when that part has none. The transcript's size, or nil if it cannot be read.
+    /// has the folder it was written in, so the last one is where it works now. Only what follows after (how much was
+    /// read before) is read; its folder is nil when that part has none. How much is read now, up to its last whole line,
+    /// or nil if it cannot be read.
     private static func lastFolder(in url: URL, after: UInt64) -> (folder: String?, size: UInt64)? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
@@ -191,16 +193,19 @@ struct ClaudeCode {
         // A transcript shorter than before was written again, so all of it is new.
         let from = after <= size ? after : 0
         var length = UInt64(transcriptTail.first)
+        var read = from
         while from < size {
             let start = max(from, size > length ? size - length : 0)
             guard (try? handle.seek(toOffset: start)) != nil, let data = try? handle.read(upToCount: Int(size - start))
             else { return nil }
+            // A line Claude Code is still writing is read again next time, whole, so its folder is not cut in two.
+            read = data.lastIndex(of: UInt8(ascii: "\n")).map { start + UInt64($0 - data.startIndex) + 1 } ?? from
             let text = String(decoding: data, as: UTF8.self)
-            if let folder = value(of: folderField, in: text, last: true) { return (folder, size) }
+            if let folder = value(of: folderField, in: text, last: true) { return (folder, read) }
             guard start > from, length < UInt64(transcriptTail.most) else { break }
             length *= 2
         }
-        return (nil, size)
+        return (nil, read)
     }
 
     /// A name too long for projectName is shortened, so only when no folder has that name is the file looked for in
