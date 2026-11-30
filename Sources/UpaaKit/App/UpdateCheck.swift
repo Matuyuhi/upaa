@@ -57,11 +57,6 @@ enum UpdateCheck {
         }.resume()
     }
 
-    /// The notice for a newer version's tag.
-    static func message(for tag: String) -> String {
-        String(localized: "\(tag) is available (current \(String(cString: upaa_version())))")
-    }
-
     /// Installs the release tag where this app is, with that release's own install.sh (`upaa update <tag>`,
     /// scripts/upaa-launcher.sh). done gets, on the main thread, nil once it is installed, or else why it was not: the
     /// installer's last line.
@@ -105,14 +100,16 @@ enum UpdateCheck {
     }
 }
 
-/// The update notice, in a popover under the toolbar's update button: the message, Update and Restart (or, where this
-/// copy cannot install a release, the command with a button that copies it), and Later, which takes the button away
-/// until the next launch. The type sizes are the panels' (A3, 1).
-final class UpdatePopover: NSViewController {
-    private static let insets = NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
+/// The update notice, in a sheet under the title bar: which version is out and which one runs, then Update and Restart
+/// (or, where this copy cannot install a release, the command with a button that copies it), and Later, which takes the
+/// toolbar's button away until the next launch. The buttons are stacked to the text's width, as macOS's alerts are
+/// (#187). The type sizes are the panels' (A3, 1).
+final class UpdateNotice: NSViewController {
+    private static let insets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
     private static let spacing: CGFloat = 8
-    /// The message's width. The popover is this wide inside its insets whatever the language, and a longer message
-    /// wraps, instead of the popover taking the width the message measured on one line.
+    /// The space between the text and the buttons.
+    private static let buttonsGap: CGFloat = 16
+    /// The text's width, which the buttons take too. A longer message wraps whatever the language.
     private static let textWidth: CGFloat = 260
     private let tag: String
     private let copyButton = NSButton()
@@ -126,42 +123,49 @@ final class UpdatePopover: NSViewController {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func loadView() {
+        let current = String(cString: upaa_version())
+        let title = NSTextField(wrappingLabelWithString: String(localized: "\(tag) is available"))
+        title.font = .systemFont(ofSize: Chrome.largeText, weight: .semibold)
+        let detail = NSTextField(wrappingLabelWithString: UpdateCheck.canInstall
+            ? String(localized: "You have \(current). Updating opens upaa again.")
+            : String(localized: "You have \(current)."))
+        detail.font = .systemFont(ofSize: Chrome.smallText)
+        detail.textColor = .secondaryLabelColor
         let later = NSButton(title: String(localized: "Later"), target: nil, action: #selector(AppDelegate.hideUpdate(_:)))
-        later.controlSize = .small
-        let text = NSTextField(wrappingLabelWithString: UpdateCheck.message(for: tag))
-        text.font = .systemFont(ofSize: Chrome.largeText, weight: .semibold)
-        text.preferredMaxLayoutWidth = Self.textWidth
-        let views: [NSView]
+        later.keyEquivalent = "\u{1b}"
+        var views: [NSView] = [title, detail]
+        var buttons = [later]
         if UpdateCheck.canInstall {
             let install = NSButton(title: String(localized: "Update and Restart"), target: nil,
                                    action: #selector(AppDelegate.installUpdate(_:)))
-            install.controlSize = .small
-            install.bezelColor = .controlAccentColor
+            install.keyEquivalent = "\r"
             // Opened again while the release is being installed, it shows that instead of a second Update and Restart.
             if (NSApp.delegate as? AppDelegate)?.installingUpdate == true {
                 install.isEnabled = false
                 install.title = String(localized: "Updating…")
             }
-            views = [text, NSStackView(views: [install, later])]
+            buttons.insert(install, at: 0)
         } else {
             copyButton.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: String(localized: "Copy"))
             copyButton.toolTip = String(localized: "Copy")
             copyButton.isBordered = false
             copyButton.target = self
             copyButton.action = #selector(copyCommand(_:))
-            let command = NSStackView(views: [
+            views.append(NSStackView(views: [
                 Chrome.label(UpdateCheck.command, size: Chrome.text, mono: true, color: .secondaryLabelColor), copyButton,
-            ])
-            views = [text, command, later]
+            ]))
         }
+        views += buttons
         let stack = NSStackView(views: views)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = Self.spacing
         stack.edgeInsets = Self.insets
-        text.widthAnchor.constraint(equalToConstant: Self.textWidth).isActive = true
+        stack.setCustomSpacing(Self.buttonsGap, after: views[views.count - buttons.count - 1])
+        for view in [title, detail] + buttons {
+            view.widthAnchor.constraint(equalToConstant: Self.textWidth).isActive = true
+        }
         view = stack
-        preferredContentSize = stack.fittingSize
     }
 
     @objc private func copyCommand(_ sender: Any?) {

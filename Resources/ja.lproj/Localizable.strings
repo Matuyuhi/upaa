@@ -151,7 +151,9 @@
 "The size of windows opened from now on. Open windows keep theirs." = "これから開くウインドウの大きさです。今開いているウインドウは変わりません。";
 
 /* Update check (the toolbar's button and its popover) */
-"%@ is available (current %@)" = "%1$@ が出ています（いまは %2$@）";
+"%@ is available" = "%@ が出ています";
+"You have %@. Updating opens upaa again." = "いまは %@ です。アップデートすると upaa を開き直します。";
+"You have %@." = "いまは %@ です。";
 "Update Available" = "アップデートがあります";
 "Later" = "あとで";
 "Update and Restart" = "アップデートして再起動";
