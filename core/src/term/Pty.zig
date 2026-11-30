@@ -207,12 +207,32 @@ pub fn programs(pty: Pty, out: []u8) usize {
     return n;
 }
 
-/// Terminates the child process, reaps it, and closes the fd.
+/// How long the child has to end after the hangup before it is killed, at least (a shell may write its history first),
+/// and how often it is looked at meanwhile.
+const hangup_grace_ms = 10_000;
+const hangup_poll_ms = 50;
+
+/// Hangs up the child and closes the fd. The child is reaped on a thread of its own, so the caller (the app's main
+/// thread) does not wait for it: a shell was seen to keep running after the hangup (#164).
 pub fn deinit(pty: Pty) void {
     _ = c.kill(pty.child, c.SIGHUP);
     _ = c.close(pty.master);
+    const thread = std.Thread.spawn(.{}, reap, .{pty.child}) catch return reap(pty.child);
+    thread.detach();
+}
+
+/// Waits for the child, and kills it if it is still running after hangup_grace_ms.
+fn reap(child: c.pid_t) void {
     var status: c_int = 0;
-    _ = c.waitpid(pty.child, &status, 0);
+    var waited: u32 = 0;
+    while (c.waitpid(child, &status, c.WNOHANG) == 0) : (waited += hangup_poll_ms) {
+        if (waited >= hangup_grace_ms) {
+            _ = c.kill(child, c.SIGKILL);
+            _ = c.waitpid(child, &status, 0);
+            return;
+        }
+        _ = c.usleep(hangup_poll_ms * 1000);
+    }
 }
 
 fn loginShell() ?[*:0]const u8 {
