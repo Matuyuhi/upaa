@@ -167,14 +167,17 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         let item = items[row]
         let title = Chrome.label(item.title, size: Chrome.largeText)
         let line = NSStackView(views: [title])
+        let detail = NSStackView(views: [Chrome.label(item.detail, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)])
         line.spacing = Self.dotSpacing
+        detail.spacing = Self.dotSpacing
         if let kind = item.dot {
             let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill", accessibilityDescription: kind.label)!)
             dot.symbolConfiguration = .init(pointSize: Chrome.dotSize, weight: .regular)
             dot.contentTintColor = kind.color
-            line.addArrangedSubview(dot)
+            // New output follows the name (M5); what Claude Code is doing leads the line that says it (A3, 2).
+            if kind == .unseen { line.addArrangedSubview(dot) } else { detail.insertArrangedSubview(dot, at: 0) }
         }
-        let stack = NSStackView(views: [line, Chrome.label(item.detail, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)])
+        let stack = NSStackView(views: [line, detail])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = Self.lineSpacing
