@@ -1,5 +1,6 @@
 #!/bin/sh
 # Run the same tests locally and in CI.
+# Temporary line to check the CI path filter.
 #   0. THIRD_PARTY_LICENSES.md lists the libghostty-vt that is fetched
 #   1. Zig tests
 #   2. App build
