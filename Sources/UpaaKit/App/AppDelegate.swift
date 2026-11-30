@@ -222,9 +222,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         closedTabs.days = config.closedTabDays
         for terminal in terminals.allObjects {
             terminal.session.config = config
-            terminal.setMascot(config.mascot)
             terminal.session.setColors(dark: terminal.effectiveAppearance.isDark)
         }
+        // Each window puts the mascot in one of its panes, or in none when it is turned off.
+        windows.forEach { $0.refresh() }
         for window in NSApp.windows where window.delegate is TabbedWindow {
             window.appearance = config.backgroundIsDark.map { NSAppearance(named: $0 ? .darkAqua : .aqua)! }
             // The window's colors come from config when drawn, so draw them again.
@@ -277,11 +278,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             width: Double(renderer.cellSize.width) / scale, height: Double(renderer.cellSize.height) / scale)
         // A background the config names sets light or dark mode for the whole window; otherwise the system's does.
         if let dark = config.backgroundIsDark { window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }
-        let background = NSColor(name: nil) { [weak self] in
-            let config = self?.config ?? Config()
-            return NSColor(rgb: config.background(dark: $0.isDark), alpha: config.backgroundOpacity)
-        }
-        let tabs = TabbedWindow(window: window, first: terminal, background: background, closed: closedTabs) {
+        // The window's ground is drawn as translucent as the config says, over what is behind the window.
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        let tabs = TabbedWindow(window: window, first: terminal, config: { [weak self] in self?.config ?? Config() },
+                                closed: closedTabs) {
             [weak self] cwd, screen in self?.makeTerminal(cwd: cwd, screen: screen)
         }
         tabs.onClose = { [weak self, weak tabs] in self?.windows.removeAll { $0 === tabs } }
@@ -303,8 +304,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   fontFamily = Config().fontFamily
                   return makeCache(device: device)
               }(),
-              // The window's card behind the terminal has its default background, so the terminal draws none.
-              let renderer = Renderer(cache: cache, mascot: config.mascot, backgroundOpacity: 0),
+              // The window's card behind the terminal has its default background, so the terminal draws none. The
+              // window turns the mascot on in one of its panes (TabbedWindow.refresh).
+              let renderer = Renderer(cache: cache, backgroundOpacity: 0),
               let session = TerminalSession(
                   cols: UInt16(config.cols), rows: UInt16(config.rows), cwd: cwd, screen: screen, config: config)
         else { return nil }

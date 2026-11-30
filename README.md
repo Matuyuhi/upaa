@@ -7,6 +7,7 @@
 <p align="center">A terminal emulator for macOS</p>
 
 <p align="center">
+  <a href="https://github.com/Matuyuhi/upaa/releases/latest"><img src="https://img.shields.io/github/v/release/Matuyuhi/upaa" alt="release"></a>
   <a href="https://github.com/Matuyuhi/upaa/actions/workflows/test.yml"><img src="https://github.com/Matuyuhi/upaa/actions/workflows/test.yml/badge.svg" alt="test"></a>
 </p>
 
@@ -84,8 +85,11 @@ window-width = 100
 window-height = 30
 foreground = #cdd6f4
 background = #1e1e2e
-# how much the background covers what is behind the window, 0 to 1 (default 0.8)
-background-opacity = 0.8
+# how much the window's background, gradient included, covers what is behind it, 0 to 1 (default 0.99);
+# at 1 the background is one plain color, without the gradient
+background-opacity = 0.9
+# how much of the gradient shows through the background color, 0 (plain color) to 1 (default 0.2)
+background-gradient = 0.2
 # one of the 256 colors; repeat the line for others
 palette = 1=#f38ba8
 # the axolotl at the bottom right, behind the text (default true)
@@ -115,7 +119,7 @@ sh scripts/test.sh               # run all tests
 | `Shaders/` | Metal shaders |
 | `tests/` | Inputs and reference images for the screenshot tests |
 
-The version lives only in `.version` in `build.zig.zon`. The `release` workflow in GitHub Actions releases once the open milestone, named after the next version, is done: it writes that version into `build.zig.zon`, then creates the tag and the release. Run the `bump-version` workflow with `minor` or `major` to rename the milestone.
+The version lives only in `.version` in `build.zig.zon`. The `release` workflow in GitHub Actions releases once the next milestone, the open one with the lowest version, is done: it writes that version into `build.zig.zon`, then creates the tag and the release. Run the `bump-version` workflow with `minor` or `major` to rename the milestone.
 
 Project conventions are in `CLAUDE.md`. Progress and remaining work are tracked in [Issues](https://github.com/Matuyuhi/upaa/issues).
 

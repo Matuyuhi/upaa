@@ -19,7 +19,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     private let table = Table()
     /// Set while the rows are being replaced, so that the new selection is not taken as the user's.
     private var reloading = false
-    private let ground = Backdrop(frame: .zero)
+    private let ground: Backdrop
     private var groundPinned = false
     /// The AI tools' usage, which comes up from the bottom of the list.
     private let usage = UsagePanel()
@@ -45,12 +45,10 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         $0.isDark ? NSColor(red: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: 0.45) : NSColor(white: 1, alpha: 0.5)
     }
 
-    /// background is the card's color, as in the rest of the window.
-    init(background: NSColor) {
+    /// config is the config the ground is drawn with, as in the rest of the window.
+    init(config: @escaping () -> Config) {
+        ground = Backdrop(frame: .zero, config: config)
         super.init(nibName: nil, bundle: nil)
-        let card = Fill(background)
-        ground.addSubview(card)
-        card.pin(to: ground)
         let glass = Fill(Self.glass)
         ground.addSubview(glass)
         glass.pin(to: ground)
