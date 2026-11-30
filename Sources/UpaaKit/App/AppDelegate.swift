@@ -299,9 +299,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 closed: closedTabs) {
             [weak self] cwd, screen in self?.makeTerminal(cwd: cwd, screen: screen)
         }
-        tabs.onClose = { [weak self, weak tabs] in
-            // Closing the last window quits, by when its panes are gone.
-            if self?.windows.count == 1 { self?.keepClaudeSessions() }
+        tabs.onClose = { [weak self, weak tabs, weak window] in
+            // Closing the last window quits, by when its panes are gone; with Settings open it does not, and the
+            // Claude Codes closed with it were ended on purpose.
+            let quits = !NSApp.windows.contains { $0.isVisible && $0 !== window }
+            if quits, self?.windows.count == 1 { self?.keepClaudeSessions() }
             self?.windows.removeAll { $0 === tabs }
         }
         tabs.problems = problems.map(\.text)
@@ -327,6 +329,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         reopening = lastClaudeSessions.filter { !running.contains($0.session) && FileManager.default.fileExists(atPath: $0.cwd) }
         lastClaudeSessions = []
         UserDefaults.standard.removeObject(forKey: Self.claudeSessionsKey)
+        if reopening.isEmpty { NSSound.beep() }
         reopenNext(in: window)
     }
 
