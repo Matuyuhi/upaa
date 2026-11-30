@@ -26,9 +26,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         var claudes: [ObjectIdentifier: ClaudeCode] = [:]
         /// The Claude Code that needs the user most, nil without one.
         var claude: ClaudeStatus? { claudes.values.map(\.status).max() }
-        /// The focused pane's directory: where its Claude Code works (a worktree, or a folder it moved to), else the
-        /// shell's. The changes, the branch and the place shown follow it.
-        var directory: String? { claudes[ObjectIdentifier(focus)]?.directory ?? focus.session.cwd }
+        /// A pane's directory: where its Claude Code works (a worktree, or a folder it moved to), else the shell's. The
+        /// changes, the branch, the place shown, and new tabs and panes follow it.
+        func directory(of pane: TerminalView) -> String? { claudes[ObjectIdentifier(pane)]?.directory ?? pane.session.cwd }
         /// Whether the upaa command may read, type into and close its panes; set in the tab's menu.
         var access = RemoteAccess.ask
 
@@ -725,7 +725,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Opens a tab to the right of the pane's, in the pane's directory, and returns its pane.
     func openTab(after pane: TerminalView) -> TerminalView? {
         guard let index = tabs.firstIndex(where: { pane.isDescendant(of: $0.top) }),
-              let terminal = makeTerminal(pane.session.cwd, []) else { return nil }
+              let terminal = makeTerminal(tabs[index].directory(of: pane), []) else { return nil }
         watch(terminal)
         tabs.insert(Tab(terminal), at: index + 1)
         select(index + 1)
@@ -735,7 +735,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Puts a new pane to the right of the pane (or below it), selecting its tab first, and returns the new pane.
     func split(_ pane: TerminalView, vertical: Bool) -> TerminalView? {
         guard let index = tabs.firstIndex(where: { pane.isDescendant(of: $0.top) }),
-              let terminal = makeTerminal(pane.session.cwd, []) else { return nil }
+              let terminal = makeTerminal(tabs[index].directory(of: pane), []) else { return nil }
         if index != selected { select(index) }
         let tab = tabs[index]
         watch(terminal)
@@ -928,7 +928,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             .filter { listed.insert($0.address).inserted }.reversed()
         links.show(Array(shown))
         guard window.occlusionState.contains(.visible) else { return }
-        changes.refresh(directory: tabs[selected].directory, full: !panel.isCollapsed && !changes.isHidden)
+        changes.refresh(directory: tabs[selected].directory(of: tabs[selected].focus), full: !panel.isCollapsed && !changes.isHidden)
         tabList.readUsage()
         usageInPopover?.refresh()
     }
@@ -1008,7 +1008,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// The focused pane's directory, with ~ for home.
     private func place(of tab: Tab) -> String {
-        let place = tab.directory ?? ""
+        let place = tab.directory(of: tab.focus) ?? ""
         let home = NSHomeDirectory()
         return place.hasPrefix(home) ? "~" + place.dropFirst(home.count) : place
     }
