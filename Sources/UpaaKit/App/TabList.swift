@@ -190,6 +190,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         showsUsage.toggle()
         gauge.isOn = showsUsage
         gauge.setAccessibilityValue(showsUsage)
+        // VoiceOver reads the new value only when told it changed.
+        NSAccessibility.post(element: gauge!, notification: .valueChanged)
         gaugeSymbol.contentTintColor = showsUsage ? .labelColor : .secondaryLabelColor
         fitUsage(usage.contentHeight)
     }
