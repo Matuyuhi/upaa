@@ -98,6 +98,13 @@ final class TerminalView: MTKView, MTKViewDelegate {
         onResize?()
     }
 
+    /// Takes the grid and draws a frame at once, rather than after resizeDelay, for a pane about to be shown with none.
+    func fitGrid() {
+        guard drawableSize.width > 0 else { return }
+        resizeGrid()
+        draw()
+    }
+
     /// Fits the grid to the cells of a new font (RenderCache.setFont).
     func fontChanged() {
         // The cells' pixel size changed even if the grid did not.

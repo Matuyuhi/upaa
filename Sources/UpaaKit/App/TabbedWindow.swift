@@ -929,7 +929,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tab.top.translatesAutoresizingMaskIntoConstraints = true
         tab.top.autoresizingMask = []
         host.addSubview(tab.top)
+        // A new tab is laid out and fitted now rather than at the window's next layout, so it never shows without its
+        // grid, and its shell, started at the config's size, is resized at once (#166).
         host.needsLayout = true
+        host.layoutSubtreeIfNeeded()
+        for pane in terminals(in: tab.top) where pane.gridSize == (0, 0) { pane.fitGrid() }
     }
 
     // MARK: The upaa command (RemoteControl)
