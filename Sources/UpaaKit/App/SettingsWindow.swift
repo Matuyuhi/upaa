@@ -825,11 +825,3 @@ private final class Grip: NSImageView {
         moved = false
     }
 }
-
-/// A sidebar row whose selection stays gray, as a list's does while it does not have the keyboard.
-private final class GrayRow: NSTableRowView {
-    override var isEmphasized: Bool {
-        get { false }
-        set {}
-    }
-}
