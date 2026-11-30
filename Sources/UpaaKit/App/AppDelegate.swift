@@ -31,11 +31,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var update: String? {
         didSet { windows.forEach { $0.update = update } }
     }
-    /// The Claude Code sessions running in the panes at the last quit (#147), until they are opened again: their
-    /// button shows in every window's toolbar meanwhile.
+    /// The Claude Code sessions running in the panes at the last quit, and those not opened again before it (#147),
+    /// until they are opened again: their button shows in every window's toolbar meanwhile.
     private var lastClaudeSessions = AppDelegate.loadClaudeSessions() {
         didSet { windows.forEach { $0.lastClaudeSessions = lastClaudeSessions.count } }
     }
+    /// Those being opened again, one at a time, not opened yet.
+    private var reopening: [(session: String, cwd: String)] = []
     private static let claudeSessionsKey = "claude-sessions-at-quit"
     /// Between two of those tabs opening. Opened together, their Claude Codes start their MCP servers at once, and an
     /// app that several of them launch (Xcode, for xcrun mcpbridge) answers all but the first with a "not responding"
@@ -86,9 +88,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         remote.enabled = false
-        // The panes' programs still run here, so their status files can still be read.
-        let sessions = windows.flatMap(\.claudeSessions).map { ["session": $0.session, "cwd": $0.cwd] }
-        UserDefaults.standard.set(sessions, forKey: Self.claudeSessionsKey)
+        // With no window left, the last one kept them as it closed.
+        if !windows.isEmpty { keepClaudeSessions() }
         if let window = NSApp.orderedWindows.first(where: { $0.delegate is TabbedWindow }) { TabbedWindow.saveFrame(of: window) }
         if restartingWith != nil { UpdateCheck.relaunch() }
     }
@@ -298,7 +299,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 closed: closedTabs) {
             [weak self] cwd, screen in self?.makeTerminal(cwd: cwd, screen: screen)
         }
-        tabs.onClose = { [weak self, weak tabs] in self?.windows.removeAll { $0 === tabs } }
+        tabs.onClose = { [weak self, weak tabs] in
+            // Closing the last window quits, by when its panes are gone.
+            if self?.windows.count == 1 { self?.keepClaudeSessions() }
+            self?.windows.removeAll { $0 === tabs }
+        }
         tabs.problems = problems.map(\.text)
         tabs.update = update
         tabs.lastClaudeSessions = lastClaudeSessions.count
@@ -318,19 +323,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func reopenLastClaudeSessions(_ sender: Any?) {
         guard let window = (NSApp.keyWindow?.delegate as? TabbedWindow) ?? windows.first else { return NSSound.beep() }
         let running = Set(windows.flatMap(\.claudeSessions).map(\.session))
-        let queue = lastClaudeSessions.filter { !running.contains($0.session) }
+        // A folder gone since (a worktree removed) has no conversation to resume in.
+        reopening = lastClaudeSessions.filter { !running.contains($0.session) && FileManager.default.fileExists(atPath: $0.cwd) }
         lastClaudeSessions = []
         UserDefaults.standard.removeObject(forKey: Self.claudeSessionsKey)
-        openClaude(queue, in: window)
+        reopenNext(in: window)
     }
 
-    private func openClaude(_ queue: [(session: String, cwd: String)], in window: TabbedWindow) {
-        guard let next = queue.first else { return }
-        window.openClaudeTab(in: next.cwd, resuming: next.session)
-        guard queue.count > 1 else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.claudeSessionGap) { [weak self, weak window] in
-            if let self, let window { self.openClaude(Array(queue.dropFirst()), in: window) }
+    /// The window closing before all are open offers the rest again.
+    private func reopenNext(in window: TabbedWindow?) {
+        guard !reopening.isEmpty else { return }
+        guard let window else {
+            lastClaudeSessions = reopening
+            reopening = []
+            return
         }
+        let next = reopening.removeFirst()
+        window.openClaudeTab(in: next.cwd, resuming: next.session)
+        guard !reopening.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.claudeSessionGap) { [weak self, weak window] in
+            self?.reopenNext(in: window)
+        }
+    }
+
+    /// Keeps the Claude Code sessions running in the panes for the next launch, read while they still run, with those
+    /// offered or being opened but not opened yet, so a quit does not drop them.
+    private func keepClaudeSessions() {
+        let running = windows.flatMap(\.claudeSessions)
+        let kept = running + (reopening + lastClaudeSessions).filter { left in !running.contains { $0.session == left.session } }
+        UserDefaults.standard.set(kept.map { ["session": $0.session, "cwd": $0.cwd] }, forKey: Self.claudeSessionsKey)
     }
 
     /// A terminal view with its own shell, started in cwd (nil for the home directory) below screen (VT sequences).

@@ -431,7 +431,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         case Self.lastClaudeButton:
             // Its action goes to the app, which keeps the sessions; the window pressed is the key one.
             let item = button(identifier, "arrow.counterclockwise.circle",
-                              String(localized: "Reopen \(lastClaudeSessions) Claude Sessions from Last Time"),
+                              String(localized: "Reopen Claude Sessions from Last Time (\(lastClaudeSessions))"),
                               #selector(AppDelegate.reopenLastClaudeSessions(_:)))
             item.target = nil
             return item
