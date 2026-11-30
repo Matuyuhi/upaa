@@ -2,11 +2,20 @@ import AppKit
 
 /// The right panel's Changes view: the files changed in the git repository of the focused pane's directory, and the
 /// diff of one of them. A change is anything in the working tree that differs from HEAD (new files included), so it is
-/// every change in the repository, not only what Claude Code made.
+/// every change in the repository, not only what Claude Code made. Whole Diff shows every file's diff in place of
+/// one's, and a click on a line of a diff opens the file at that line in the config's editor (#15).
 final class ChangesPanel: NSView {
     private struct File: Equatable {
         var path: String
         var isNew: Bool
+    }
+
+    private struct DiffLine: Equatable {
+        var text: Substring
+        var file: String
+        /// The line of the file a click opens it at: a removed line's is the line after it. nil for a file's heading
+        /// in the whole diff.
+        var line: Int?
     }
 
     private struct State: Equatable {
@@ -14,22 +23,34 @@ final class ChangesPanel: NSView {
         var branch: String?
         var files: [File]
         var selected: String?
-        var diff: [Substring]
+        var whole: Bool
+        var diff: [DiffLine]
+        /// Whether the diff has more lines than it shows.
+        var cut: Bool
     }
 
     /// After each read: the branch (nil outside a git repository or on a detached HEAD).
     var onUpdate: ((_ branch: String?) -> Void)?
+    /// The config's editor: the bundle identifier of the app files open in (Editor).
+    var editor: () -> String = { "" }
 
     private var state: State?
     private var selectedPath: String?
+    private var whole = false
     private var reading = false
     /// A read asked for while one was running, done once it ends.
     private var queued: (directory: String, full: Bool)?
     private let rows = NSStackView()
+    /// The diff's lines as shown, in the order of state's diff, for a click to find its line.
+    private var diffRows: NSStackView?
     private let openButton = NSButton(title: String(localized: "Open in Editor"), target: nil, action: nil)
+    private let wholeButton = NSButton(title: String(localized: "Whole Diff"), target: nil, action: nil)
+    private let buttons = NSStackView()
 
     /// Shows at most this many lines of a diff, so a huge file does not stall the window.
     private static let maxDiffLines = 400
+    /// The space between the two buttons.
+    private static let buttonGap: CGFloat = 8
     /// Sizes from the design (A3, 5): the space above and below the button, and the diff's box, font and lines.
     private static let buttonSpace = (above: CGFloat(8), below: CGFloat(10))
     /// A file's chip (M5): its padding and corner, which make it a pill, and where the chips sit under the heading.
@@ -48,7 +69,12 @@ final class ChangesPanel: NSView {
 
         openButton.target = self
         openButton.action = #selector(openInEditor)
-        let stack = NSStackView(views: [scroll, openButton])
+        wholeButton.setButtonType(.pushOnPushOff)
+        wholeButton.target = self
+        wholeButton.action = #selector(toggleWhole)
+        buttons.setViews([openButton, wholeButton], in: .center)
+        buttons.spacing = Self.buttonGap
+        let stack = NSStackView(views: [scroll, buttons])
         stack.orientation = .vertical
         stack.spacing = Self.buttonSpace.above
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: Self.buttonSpace.below, right: 0)
@@ -72,9 +98,9 @@ final class ChangesPanel: NSView {
             return
         }
         reading = true
-        let selected = selectedPath
+        let selected = selectedPath, whole = self.whole
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let state = full ? Self.read(directory: directory, selected: selected) : nil
+            let state = full ? Self.read(directory: directory, selected: selected, whole: whole) : nil
             let branch = full ? nil : Self.branch(in: directory)
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -94,21 +120,50 @@ final class ChangesPanel: NSView {
         show(new)
     }
 
+    /// Shows the file's diff, leaving the whole diff.
     private func select(_ path: String) {
         selectedPath = path
+        whole = false
         if let root = state?.root { refresh(directory: root) }
     }
 
+    @objc private func toggleWhole() {
+        whole = wholeButton.state == .on
+        if let root = state?.root { refresh(directory: root) }
+    }
+
+    /// Opens the selected file at its first changed line (the button shows only for one file's diff).
     @objc private func openInEditor() {
-        guard let state, let path = state.selected else { return NSSound.beep() }
-        NSWorkspace.shared.open(URL(fileURLWithPath: state.root).appendingPathComponent(path))
+        guard let path = state?.selected else { return NSSound.beep() }
+        openFile(path, line: state?.diff.first { $0.file == path && "+-".contains($0.text.first ?? " ") }?.line)
+    }
+
+    @objc private func openLine(_ click: NSClickGestureRecognizer) {
+        guard let state, let diffRows else { return }
+        let point = click.location(in: diffRows)
+        guard let index = diffRows.arrangedSubviews.firstIndex(where: { $0.frame.contains(point) }),
+              index < state.diff.count
+        else { return }
+        openFile(state.diff[index].file, line: state.diff[index].line)
+    }
+
+    private func openFile(_ path: String, line: Int?) {
+        guard let root = state?.root else { return NSSound.beep() }
+        let file = URL(fileURLWithPath: root).appendingPathComponent(path)
+        // A deleted file is listed too.
+        guard FileManager.default.fileExists(atPath: file.path) else { return NSSound.beep() }
+        Editor.open(file, line: line, in: editor())
     }
 
     // MARK: Drawing the rows
 
     private func show(_ state: State?) {
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        openButton.isHidden = state?.selected == nil
+        diffRows = nil
+        buttons.isHidden = state?.selected == nil
+        // In the whole diff no file is picked out, so a click on a line opens it.
+        openButton.isHidden = state?.whole == true
+        wholeButton.state = state?.whole == true ? .on : .off
         guard let state else {
             add(Chrome.panelHeading(Chrome.label(String(localized: "Not a git repository"), size: Chrome.smallText,
                                                 color: .secondaryLabelColor)), inset: Chrome.noteInset)
@@ -127,7 +182,8 @@ final class ChangesPanel: NSView {
             // The files, as chips that wrap to the next row (M5).
             let chips = Flow()
             for file in state.files {
-                let selected = file.path == state.selected
+                // In the whole diff no file is picked out.
+                let selected = !state.whole && file.path == state.selected
                 let label = Chrome.label(file.path, size: Chrome.smallText, weight: selected ? .medium : .regular, mono: true,
                                          color: selected ? .labelColor : .secondaryLabelColor)
                 let chip = Clickable(cornerRadius: Self.chip.radius, selected: selected, [label], padding: Self.chip.padding)
@@ -143,12 +199,19 @@ final class ChangesPanel: NSView {
         diff.spacing = 0
         diff.edgeInsets = NSEdgeInsets(top: Self.diffBox.padding, left: 0, bottom: Self.diffBox.padding, right: 0)
         for line in state.diff {
-            diff.addFullWidth(Self.diffLine(line))
+            diff.addFullWidth(Self.diffLine(line.text, heading: line.line == nil))
         }
+        diffRows = diff
         let box = Fill(.textBackgroundColor.withAlphaComponent(Self.diffBox.opacity), cornerRadius: Self.diffBox.radius)
         box.addSubview(diff)
         diff.pin(to: box)
+        box.toolTip = String(localized: "Click a line to open the file there")
+        box.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(openLine(_:))))
         add(box, top: Self.diffBox.above)
+        if state.cut {
+            add(Chrome.label(String(localized: "Showing the first \(Self.maxDiffLines) lines"), size: Chrome.smallText,
+                             color: .secondaryLabelColor), inset: Chrome.noteInset, top: Self.noteGap)
+        }
     }
 
     private func add(_ view: NSView, inset: CGFloat = 0, top: CGFloat = 0) {
@@ -162,9 +225,10 @@ final class ChangesPanel: NSView {
     /// else, as @@ or git's "\ No newline at end of file", has no lead. That lead is an indent, not part of the text,
     /// with the + or - in a label of its own: as text, its spaces were a place to break, so an indented line whose first
     /// word did not fit after them broke there and left its first row empty (#75).
-    private static func diffLine(_ line: Substring) -> NSView {
-        let font = NSFont.monospacedSystemFont(ofSize: diffFontSize, weight: .regular)
-        let lead = line.first.map { "+- ".contains($0) } == true
+    /// A file's heading in the whole diff is its path, in bold.
+    private static func diffLine(_ line: Substring, heading: Bool) -> NSView {
+        let font = NSFont.monospacedSystemFont(ofSize: diffFontSize, weight: heading ? .semibold : .regular)
+        let lead = !heading && line.first.map { "+- ".contains($0) } == true
             ? line.prefix(1) + line.dropFirst().prefix { $0 == " " || $0 == "\t" } : ""
         let height = NSMutableParagraphStyle()
         height.minimumLineHeight = diffLineHeight
@@ -172,7 +236,7 @@ final class ChangesPanel: NSView {
         // The extra height of a line goes above its text, so the text moves up by half of it to sit in the middle.
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font, .paragraphStyle: height, .baselineOffset: (diffLineHeight - font.ascender + font.descender) / 2,
-            .foregroundColor: line.hasPrefix("@@") ? NSColor.secondaryLabelColor : .labelColor,
+            .foregroundColor: line.hasPrefix("@@") && !heading ? NSColor.secondaryLabelColor : .labelColor,
         ]
         let style = height.mutableCopy() as! NSMutableParagraphStyle
         style.headIndent = min(NSAttributedString(string: String(lead), attributes: [.font: font]).size().width,
@@ -185,7 +249,7 @@ final class ChangesPanel: NSView {
                                                          attributes: attributes.merging([.paragraphStyle: style]) { $1 })
         label.isSelectable = false
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let fill = Fill(line.hasPrefix("+") ? Chrome.addedLine : line.hasPrefix("-") ? Chrome.removedLine : .clear)
+        let fill = Fill(heading ? .clear : line.hasPrefix("+") ? Chrome.addedLine : line.hasPrefix("-") ? Chrome.removedLine : .clear)
         fill.addSubview(label)
         label.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -194,7 +258,7 @@ final class ChangesPanel: NSView {
             label.topAnchor.constraint(equalTo: fill.topAnchor),
             label.bottomAnchor.constraint(equalTo: fill.bottomAnchor),
         ])
-        if line.hasPrefix("+") || line.hasPrefix("-") {
+        if !lead.isEmpty, line.hasPrefix("+") || line.hasPrefix("-") {
             let marker = NSTextField(labelWithAttributedString: NSAttributedString(string: String(line.prefix(1)),
                 attributes: attributes.merging([.foregroundColor: line.hasPrefix("+") ? Chrome.added : Chrome.removed]) { $1 }))
             fill.addSubview(marker)
@@ -209,7 +273,7 @@ final class ChangesPanel: NSView {
 
     // MARK: Reading git
 
-    private static func read(directory: String, selected: String?) -> State? {
+    private static func read(directory: String, selected: String?, whole: Bool) -> State? {
         guard let root = git(["rev-parse", "--show-toplevel"], in: directory)?
             .trimmingCharacters(in: .whitespacesAndNewlines), !root.isEmpty
         else { return nil }
@@ -222,15 +286,42 @@ final class ChangesPanel: NSView {
             File(path: String($0), isNew: true)
         }
         let pick = files.first { $0.path == selected } ?? files.first
-        let diff = pick.map { file -> [Substring] in
+        var diff: [DiffLine] = []
+        var cut = false
+        // The whole diff reads the files one at a time until it has enough lines.
+        let shown = whole ? files : pick.map { [$0] } ?? []
+        for file in shown {
+            guard diff.count < maxDiffLines else {
+                cut = true
+                break
+            }
             let text = file.isNew
                 ? git(["diff", "--no-index", "--", "/dev/null", file.path], in: root)
                 : git(["diff", "HEAD", "--", file.path], in: root)
-            // Leave out the header lines before the first hunk.
-            let lines = (text ?? "").split(separator: "\n", omittingEmptySubsequences: false)
-            return Array(lines.drop { !$0.hasPrefix("@@") }.prefix(maxDiffLines))
-        } ?? []
-        return State(root: root, branch: branch, files: files, selected: pick?.path, diff: diff)
+            if whole { diff.append(DiffLine(text: Substring(file.path), file: file.path, line: nil)) }
+            diff += numbered(text ?? "", file: file.path)
+        }
+        return State(root: root, branch: branch, files: files, selected: pick?.path, whole: whole,
+                     diff: Array(diff.prefix(maxDiffLines)), cut: cut || diff.count > maxDiffLines)
+    }
+
+    /// A file's diff from its first hunk on (the header lines before it are left out), each line with the line of the
+    /// file it is at. A hunk's @@ line names where it starts in the file, as +start,count.
+    private static func numbered(_ text: String, file: String) -> [DiffLine] {
+        var next = 1
+        // An empty line is a context line where diff.suppressBlankEmpty is set; only the one after the last newline is not.
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        if lines.last?.isEmpty == true { lines.removeLast() }
+        return lines.drop { !$0.hasPrefix("@@") }.map { line in
+            if line.hasPrefix("@@"),
+               let start = line.split(separator: " ").first(where: { $0.hasPrefix("+") })?.dropFirst().prefix(while: \.isNumber) {
+                next = Int(start) ?? next
+            }
+            // A deleted file's hunk starts at 0.
+            let at = max(next, 1)
+            if line.isEmpty || line.hasPrefix(" ") || line.hasPrefix("+") { next += 1 }
+            return DiffLine(text: line, file: file, line: at)
+        }
     }
 
     /// The branch, or nil outside a git repository or on a detached HEAD (where git prints nothing). A repository with
