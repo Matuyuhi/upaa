@@ -29,6 +29,20 @@ struct ClaudeCode {
     private static let transcriptTail = (first: 64 << 10, most: 4 << 20)
     /// The folder in a transcript's entry, as Claude Code writes it (JSON with no spaces).
     private static let folderField = try! NSRegularExpression(pattern: #""cwd":("(?:[^"\\]|\\.)*")"#)
+    /// The title Claude Code gives a session after its first reply, written again now and then as the session goes on.
+    private static let titleField = try! NSRegularExpression(pattern: #""aiTitle":("(?:[^"\\]|\\.)*")"#)
+    /// The last message sent, which stands for the title of a session that has none (a short one).
+    private static let promptField = try! NSRegularExpression(pattern: #""lastPrompt":("(?:[^"\\]|\\.)*")"#)
+
+    /// A session used before, for File > Open Past Claude Session (#148).
+    struct Past {
+        let session: String
+        /// Claude Code's title, or else the last message sent; "" with neither.
+        let title: String
+        /// Where it was started.
+        let folder: String
+        let used: Date
+    }
 
     private struct File: Decodable {
         let status: String?
@@ -78,6 +92,42 @@ struct ClaudeCode {
         return folders
     }
 
+    /// The sessions used before, newest first, at most limit, each started in a folder that still exists.
+    static func pastSessions(limit: Int) -> [Past] {
+        let root = config.appendingPathComponent("projects")
+        let projects = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        var all: [(name: String, url: URL, used: Date)] = []
+        for project in projects {
+            all += transcripts(in: project).map { (project.lastPathComponent, $0.url, $0.used) }
+        }
+        all.sort { $0.used > $1.used }
+        var found: [Past] = []
+        for transcript in all where found.count < limit {
+            let session = transcript.url.deletingPathExtension().lastPathComponent
+            guard UUID(uuidString: session) != nil, let started = firstFolder(in: transcript.url) else { continue }
+            let folder = project(started, named: transcript.name)
+            guard FileManager.default.fileExists(atPath: folder) else { continue }
+            found.append(Past(session: session, title: title(in: transcript.url), folder: folder, used: transcript.used))
+        }
+        return found
+    }
+
+    /// The newest title in a transcript, or else the last message sent: near its end, or else near its start.
+    private static func title(in transcript: URL) -> String {
+        guard let handle = try? FileHandle(forReadingFrom: transcript) else { return "" }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        let length = UInt64(transcriptTail.first)
+        try? handle.seek(toOffset: size > length ? size - length : 0)
+        let tail = String(decoding: (try? handle.readToEnd()) ?? Data(), as: UTF8.self)
+        try? handle.seek(toOffset: 0)
+        let head = String(decoding: (try? handle.read(upToCount: transcriptTail.first)) ?? Data(), as: UTF8.self)
+        for field in [titleField, promptField] {
+            if let title = value(of: field, in: tail, last: true) ?? value(of: field, in: head, last: true) { return title }
+        }
+        return ""
+    }
+
     /// A project's transcripts, newest first.
     private static func transcripts(in project: URL) -> [(url: URL, used: Date)] {
         let key = URLResourceKey.contentModificationDateKey
@@ -94,7 +144,7 @@ struct ClaudeCode {
         guard let handle = try? FileHandle(forReadingFrom: transcript) else { return nil }
         defer { try? handle.close() }
         let data = (try? handle.read(upToCount: transcriptTail.first)) ?? Data()
-        return folder(in: String(decoding: data, as: UTF8.self), last: false)
+        return value(of: folderField, in: String(decoding: data, as: UTF8.self), last: false)
     }
 
     /// The folder Claude Code named a project after: the folder or one above it, such as the repository of a worktree a
@@ -114,9 +164,9 @@ struct ClaudeCode {
         String(folder.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
     }
 
-    /// The folder in the first or the last entry of text that has one.
-    private static func folder(in text: String, last: Bool) -> String? {
-        let matches = folderField.matches(in: text, range: NSRange(text.startIndex..., in: text))
+    /// The string in the first or the last entry of text that has the field.
+    private static func value(of field: NSRegularExpression, in text: String, last: Bool) -> String? {
+        let matches = field.matches(in: text, range: NSRange(text.startIndex..., in: text))
         guard let match = last ? matches.last : matches.first, let range = Range(match.range(at: 1), in: text)
         else { return nil }
         return try? JSONSerialization.jsonObject(with: Data(text[range].utf8), options: .fragmentsAllowed) as? String
@@ -134,7 +184,7 @@ struct ClaudeCode {
             let start = size > UInt64(length) ? size - UInt64(length) : 0
             guard (try? handle.seek(toOffset: start)) != nil, let data = try? handle.readToEnd() else { return nil }
             let text = String(decoding: data, as: UTF8.self)
-            if let folder = folder(in: text, last: true) { return folder }
+            if let folder = value(of: folderField, in: text, last: true) { return folder }
             guard start > 0, length < transcriptTail.most else { return nil }
             length *= 2
         }

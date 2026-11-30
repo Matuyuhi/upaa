@@ -564,6 +564,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
     }
 
+    /// The past sessions as a sheet on this window, leaving out those running; the one picked opens in a new tab (#148).
+    func showPastClaudeSessions(running: Set<String>) {
+        PastSessions.show(on: window, running: running) { [weak self] in
+            self?.openClaudeTab(in: $0.folder, resuming: $0.session)
+        }
+    }
+
     /// Opens a tab in the folder, or else the focused pane's, and starts Claude Code in it, resuming the session if given.
     func openClaudeTab(in folder: String?, resuming session: String? = nil) {
         guard let terminal = openTab(after: tabs[selected].focus, in: folder) else { return NSSound.beep() }

@@ -326,6 +326,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return saved.compactMap { entry in entry["session"].flatMap { session in entry["cwd"].map { (session, $0) } } }
     }
 
+    /// File > Open Past Claude Session, as a sheet on the key window, leaving out the sessions running in any window.
+    @objc func showPastClaudeSessions(_ sender: Any?) {
+        guard let window = (NSApp.keyWindow?.delegate as? TabbedWindow) ?? windows.first else { return NSSound.beep() }
+        window.showPastClaudeSessions(running: Set(windows.flatMap(\.claudeSessions).map(\.session)))
+    }
+
     /// The toolbar's button for them, and File > Reopen Claude Sessions from Last Time: each opens in a tab of the key
     /// window, one at a time, but for those running again already.
     @objc func reopenLastClaudeSessions(_ sender: Any?) {
