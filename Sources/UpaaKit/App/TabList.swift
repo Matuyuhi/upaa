@@ -41,7 +41,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     private static let card = (margin: CGFloat(8), radius: CGFloat(16))
     private static let cardShadow = (y: CGFloat(-6), blur: CGFloat(20), alpha: CGFloat(0.1))
     private static let rowHeight: CGFloat = 44
-    private static let rowGap: CGFloat = 2
+    fileprivate static let rowGap: CGFloat = 2
     private static let rowsInset: CGFloat = 8
     private static let rowPadding: CGFloat = 10
     private static let heading = (height: CGFloat(22), above: CGFloat(6), below: CGFloat(4), inset: CGFloat(14),
@@ -446,14 +446,9 @@ private final class Row: NSTableCellView {
 
 /// A tab's row as the design draws it: the selected one in a gray pill with its name in semibold, its text in the
 /// label's colors, as in a list that does not have the keyboard.
-private final class PillRow: NSTableRowView {
+private final class PillRow: GrayRow {
     /// The pill's corner (M5).
     private static let radius: CGFloat = 10
-
-    override var isEmphasized: Bool {
-        get { false }
-        set {}
-    }
 
     override var isSelected: Bool {
         didSet { weigh() }
@@ -466,7 +461,9 @@ private final class PillRow: NSTableRowView {
 
     override func drawSelection(in dirtyRect: NSRect) {
         Chrome.pill.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
+        // The row's view takes the space between rows too, which stays clear.
+        let pill = bounds.insetBy(dx: 0, dy: TabList.rowGap / 2)
+        NSBezierPath(roundedRect: pill, xRadius: Self.radius, yRadius: Self.radius).fill()
     }
 
     private func weigh() {
