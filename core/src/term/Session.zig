@@ -528,7 +528,7 @@ pub fn plainText(self: *Session, out: []u8) ?usize {
 /// (#88). On the alternate screen (full-screen programs) it is that screen alone. Writes as much of the end of the
 /// text as fits in out; returns how much it wrote.
 pub fn newText(self: *Session, out: []u8) usize {
-    if (!self.printed.swap(false, .acq_rel)) return 0;
+    if (!self.printed.load(.acquire)) return 0;
     self.lock();
     defer self.unlock();
 
@@ -552,6 +552,8 @@ pub fn newText(self: *Session, out: []u8) usize {
     var range = std.mem.zeroes(vt.GhosttySelection);
     if (vt.ghostty_terminal_grid_ref(self.terminal, top, &range.start) != vt.GHOSTTY_SUCCESS) return 0;
     if (vt.ghostty_terminal_grid_ref(self.terminal, activePoint(cols - 1, rows - 1), &range.end) != vt.GHOSTTY_SUCCESS) return 0;
+    // Under the lock, so what feed writes after this comes next time; if a step above failed, this time is tried again.
+    self.printed.store(false, .release);
     const n = self.format(&range, out, .vt) orelse 0;
 
     if (primary) {
