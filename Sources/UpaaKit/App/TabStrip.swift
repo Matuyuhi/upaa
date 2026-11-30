@@ -39,7 +39,7 @@ final class TabStrip: NSView {
         fatalError("init(coder:) is not used")
     }
 
-    typealias Item = (id: ObjectIdentifier, title: String, dot: TabDot?)
+    typealias Item = (id: ObjectIdentifier, title: String, unseen: Bool)
 
     /// The tabs by their owner's identity, so that one that opens, closes or moves is told from the others. While a
     /// tab is being dragged, the tabs stay as the drag left them, and the last ones shown come once it ends.
@@ -51,7 +51,7 @@ final class TabStrip: NSView {
         var order: [Tab] = items.enumerated().map { index, item in
             let tab = tabs.first { $0.id == item.id && $0.target == 1 } ?? newTab(item.id)
             tab.title = item.title
-            tab.dot = item.dot
+            tab.unseen = item.unseen
             tab.isSelected = index == selected
             return tab
         }
@@ -233,7 +233,7 @@ private final class Tab: NSView {
     var isSelected = false {
         didSet { needsDisplay = true }
     }
-    var dot: TabDot? {
+    var unseen = false {
         didSet { needsDisplay = true }
     }
 
@@ -298,9 +298,9 @@ private final class Tab: NSView {
                                height: height),
                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         // The dot sits dotGap before the centered name, or at the edge of the name's room when the name fills it.
-        if let dot, !hovering {
+        if unseen, !hovering {
             let x = max(Self.nameInset, (bounds.width - ceil(size.width)) / 2) - Self.dotGap - Chrome.dotSize
-            dot.color.setFill()
+            NSColor.controlAccentColor.setFill()
             NSBezierPath(ovalIn: NSRect(x: x, y: (bounds.height - Chrome.dotSize) / 2, width: Chrome.dotSize,
                                         height: Chrome.dotSize)).fill()
         }

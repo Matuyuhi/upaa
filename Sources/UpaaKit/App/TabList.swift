@@ -1,25 +1,5 @@
 import AppKit
 
-/// The dot before a tab's name, in the tab list and along the top.
-enum TabDot {
-    /// A pane wrote to its screen while another tab was shown.
-    case unseen
-    /// Claude Code is working in the tab.
-    case working
-    /// Claude Code asks for an answer, or finished while another tab was shown (A3's orange).
-    case waiting
-
-    var color: NSColor { self == .waiting ? Chrome.warning : .controlAccentColor }
-
-    var label: String {
-        switch self {
-        case .unseen: String(localized: "New output")
-        case .working: String(localized: "Claude is working")
-        case .waiting: String(localized: "Claude is waiting")
-        }
-    }
-}
-
 /// The window's sidebar: a source list of the tabs, each with its name, a dot while it has output not seen yet, and
 /// the directory and program of its focused pane under them (design M5), under a heading with the button for a new
 /// tab, and over the design's row of tools, which opens the AI tools' usage. The list's look, selection and hover are
@@ -239,7 +219,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         ])
     }
 
-    typealias Item = (title: String, detail: String, dot: TabDot?)
+    typealias Item = (title: String, detail: String, unseen: Bool)
 
     /// While a row is being dragged, the rows stay as the drag left them, and the last ones shown come once it ends.
     func show(_ items: [Item], selected: Int) {
@@ -263,17 +243,15 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         let item = items[row]
         let title = Chrome.label(item.title, size: Chrome.largeText)
         let line = NSStackView(views: [title])
-        let detail = NSStackView(views: [Chrome.label(item.detail, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)])
         line.spacing = Self.dotSpacing
-        detail.spacing = Self.dotSpacing
-        if let kind = item.dot {
-            let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill", accessibilityDescription: kind.label)!)
+        if item.unseen {
+            let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill",
+                                                 accessibilityDescription: String(localized: "New output"))!)
             dot.symbolConfiguration = .init(pointSize: Chrome.dotSize, weight: .regular)
-            dot.contentTintColor = kind.color
-            // New output follows the name (M5); what Claude Code is doing leads the line that says it (A3, 2).
-            if kind == .unseen { line.addArrangedSubview(dot) } else { detail.insertArrangedSubview(dot, at: 0) }
+            dot.contentTintColor = .controlAccentColor
+            line.addArrangedSubview(dot)
         }
-        let stack = NSStackView(views: [line, detail])
+        let stack = NSStackView(views: [line, Chrome.label(item.detail, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = Self.lineSpacing
