@@ -19,8 +19,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         var top: NSView
         /// The pane that has (or last had) the keyboard.
         var focus: TerminalView
-        /// A pane wrote to its screen (with Claude Code, its turn ended) while another tab was shown, and the tab has not
-        /// been shown since.
+        /// A pane wrote to its screen (with Claude Code, its turn ended or it started to ask) while another tab was shown,
+        /// and the tab has not been shown since.
         var unseen = false
         /// What the Claude Code in each of its panes is doing; read with the directories and programs.
         var claudes: [ObjectIdentifier: ClaudeStatus] = [:]
