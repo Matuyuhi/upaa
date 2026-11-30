@@ -182,7 +182,8 @@ final class ChangesPanel: NSView {
             // The files, as chips that wrap to the next row (M5).
             let chips = Flow()
             for file in state.files {
-                let selected = file.path == state.selected
+                // In the whole diff no file is picked out.
+                let selected = !state.whole && file.path == state.selected
                 let label = Chrome.label(file.path, size: Chrome.smallText, weight: selected ? .medium : .regular, mono: true,
                                          color: selected ? .labelColor : .secondaryLabelColor)
                 let chip = Clickable(cornerRadius: Self.chip.radius, selected: selected, [label], padding: Self.chip.padding)
@@ -308,14 +309,17 @@ final class ChangesPanel: NSView {
     /// file it is at. A hunk's @@ line names where it starts in the file, as +start,count.
     private static func numbered(_ text: String, file: String) -> [DiffLine] {
         var next = 1
-        return text.split(separator: "\n").drop { !$0.hasPrefix("@@") }.map { line in
+        // An empty line is a context line where diff.suppressBlankEmpty is set; only the one after the last newline is not.
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        if lines.last?.isEmpty == true { lines.removeLast() }
+        return lines.drop { !$0.hasPrefix("@@") }.map { line in
             if line.hasPrefix("@@"),
                let start = line.split(separator: " ").first(where: { $0.hasPrefix("+") })?.dropFirst().prefix(while: \.isNumber) {
                 next = Int(start) ?? next
             }
             // A deleted file's hunk starts at 0.
             let at = max(next, 1)
-            if line.hasPrefix(" ") || line.hasPrefix("+") { next += 1 }
+            if line.isEmpty || line.hasPrefix(" ") || line.hasPrefix("+") { next += 1 }
             return DiffLine(text: line, file: file, line: at)
         }
     }
