@@ -594,7 +594,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// The session of the Claude Code running in the pane, once it has one, and the pane's directory.
     private static func claude(in pane: TerminalView) -> (session: String, cwd: String)? {
-        guard let cwd = pane.session.cwd, let session = pane.session.foreground.flatMap(ClaudeCode.init(pid:))?.session
+        guard let cwd = pane.session.cwd, let session = pane.session.foreground.flatMap { ClaudeCode(pid: $0) }?.session
         else { return nil }
         return (session, cwd)
     }
@@ -1079,7 +1079,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private func readClaude() {
         for tab in tabs {
             let now = Dictionary(uniqueKeysWithValues: tab.panes.compactMap { pane in
-                pane.session.foreground.flatMap(ClaudeCode.init(pid:)).map { (ObjectIdentifier(pane), $0) }
+                let id = ObjectIdentifier(pane)
+                return pane.session.foreground.flatMap { ClaudeCode(pid: $0, after: tab.claudes[id]) }.map { (id, $0) }
             })
             if tab.claudes.isEmpty, !now.isEmpty { tab.unseen = false }
             let needsUser = now.contains {
