@@ -222,15 +222,28 @@ final class TerminalSession {
         return Array(out.prefix(n))
     }
 
-    /// Adds the web addresses printed since the previous call to links.
-    func readLinks() {
+    /// Where the addresses are looked for in what the sessions printed: tens of milliseconds for a long log, which would
+    /// hold up the main thread (#88). One queue, so each session's reads are added in order.
+    private static let linkSearch = DispatchQueue(label: "local.upaa.links", qos: .utility)
+
+    /// Adds the web addresses printed since the previous call to links, then calls found on the main thread. Nothing is
+    /// called if nothing was printed.
+    func readLinks(then found: @escaping () -> Void) {
         // The text since the previous call, as VT sequences so that hyperlinks come with it. Of more than fits, the
         // newest part. Most reads have nothing, so the room is not filled in beforehand.
         let out = [UInt8](unsafeUninitializedCapacity: Room.printed) { room, count in
             count = upaa_session_new_text(handle, room.baseAddress!, room.count)
         }
         guard !out.isEmpty else { return }
-        Links.add(Links.find(in: String(decoding: out, as: UTF8.self)), to: &links, now: Date())
+        let now = Date()
+        Self.linkSearch.async {
+            let addresses = Links.find(in: String(decoding: out, as: UTF8.self))
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                Links.add(addresses, to: &self.links, now: now)
+                found()
+            }
+        }
     }
 
     /// true if the screen has changed since the previous call.

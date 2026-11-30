@@ -594,7 +594,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// The session of the Claude Code running in the pane, once it has one, and the pane's directory.
     private static func claude(in pane: TerminalView) -> (session: String, cwd: String)? {
-        guard let cwd = pane.session.cwd, let session = pane.session.foreground.flatMap { ClaudeCode(pid: $0) }?.session
+        guard let cwd = pane.session.cwd, let session = pane.session.foreground.flatMap({ ClaudeCode(pid: $0) })?.session
         else { return nil }
         return (session, cwd)
     }
@@ -1007,16 +1007,21 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Reads the git state of the focused pane's directory, for the panel, the change count and the branch; and what
     /// every pane printed, for the links. A pane in a tab not shown is read too, so each link has the time it came.
     private func readPanels() {
-        for pane in tabs.flatMap(\.panes) { pane.session.readLinks() }
-        // The selected tab's links, newest first. One printed in two panes is listed once, from when it first came.
-        var listed = Set<String>()
-        let shown = tabs[selected].panes.flatMap(\.session.links).sorted { $0.seen < $1.seen }
-            .filter { listed.insert($0.address).inserted }.reversed()
-        links.show(Array(shown))
+        for pane in tabs.flatMap(\.panes) { pane.session.readLinks { [weak self] in self?.showLinks() } }
+        showLinks()
         guard window.occlusionState.contains(.visible) else { return }
         changes.refresh(directory: tabs[selected].directory(of: tabs[selected].focus), full: !panel.isCollapsed && !changes.isHidden)
         tabList.readUsage()
         usageInPopover?.refresh()
+    }
+
+    /// The selected tab's links, newest first. One printed in two panes is listed once, from when it first came.
+    private func showLinks() {
+        guard selected < tabs.count else { return }
+        var listed = Set<String>()
+        let shown = tabs[selected].panes.flatMap(\.session.links).sorted { $0.seen < $1.seen }
+            .filter { listed.insert($0.address).inserted }.reversed()
+        links.show(Array(shown))
     }
 
     // MARK: Layout
