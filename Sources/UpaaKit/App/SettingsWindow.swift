@@ -111,10 +111,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     /// The box of what could not be used, as the mockup draws it: its padding, and the design's orange (dark mode's,
     /// in both modes) as a faint fill and as its edge.
     private static let bannerPadding = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
-    private static let bannerOrange = NSColor(srgbRed: 1, green: 0x9f / 255, blue: 0x0a / 255, alpha: 1)
+    /// The box's fill and edge: the design's orange, faint.
     private static let bannerAlpha = (fill: CGFloat(0.14), edge: CGFloat(0.4))
-    private static let bannerFill = bannerOrange.withAlphaComponent(bannerAlpha.fill)
-    private static let bannerEdge = bannerOrange.withAlphaComponent(bannerAlpha.edge).cgColor
     /// The preview's sample: a prompt, then Japanese beside Latin letters that look alike, to see their widths.
     private static let previewText = "~/upaa ❯ zig build -Doptimize=ReleaseFast\n日本語 と English 0O 1lI {}[]"
     private static let fontWidth: CGFloat = 220
@@ -304,6 +302,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                                     color: .secondaryLabelColor)
         sentence.setContentCompressionResistancePriority(.required, for: .horizontal)
         let place = Chrome.label(saved, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
+        place.lineBreakMode = .byTruncatingTail
         let note = NSStackView(views: [sentence, place])
         note.spacing = Self.noteSpacing
         let open = NSButton(title: String(localized: "Open Config File"), target: self, action: #selector(openFile(_:)))
@@ -340,12 +339,13 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         let open = NSButton(title: String(localized: "Open"), target: self, action: #selector(openFile(_:)))
         open.controlSize = .small
         let content = NSStackView(views: [warning, text, open])
+        // The sign and the button stay by the first line when the text runs to more.
+        content.alignment = .top
         content.spacing = Self.spacing
         content.edgeInsets = Self.bannerPadding
         // An orange box, as the mockup draws a line that could not be read.
-        let banner = Fill(Self.bannerFill, cornerRadius: Self.boxRadius)
-        banner.layer?.borderWidth = Chrome.lineWidth
-        banner.layer?.borderColor = Self.bannerEdge
+        let banner = Fill(Chrome.warning.withAlphaComponent(Self.bannerAlpha.fill), cornerRadius: Self.boxRadius)
+        banner.edge = Chrome.warning.withAlphaComponent(Self.bannerAlpha.edge)
         banner.addSubview(content)
         content.pin(to: banner)
         banners[page] = (banner, text)
