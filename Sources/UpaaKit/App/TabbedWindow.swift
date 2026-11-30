@@ -256,9 +256,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         Self.keepOnScreen(window)
     }
 
-    /// The window's close button and Cmd-Shift-W ask first while a program runs in one of its panes. Its tabs are
-    /// kept for Cmd-Shift-T as if closed one by one (#167). Quitting closes the windows without calling this, so the
-    /// tabs open at quit are not kept: their Claude Code sessions come back from the toolbar (#147).
+    /// The window's close button asks first while a program runs in one of its panes. Its tabs are kept for
+    /// Cmd-Shift-T as if closed one by one (#167). Quitting closes the windows without calling this, so the tabs open
+    /// at quit are not kept: their Claude Code sessions come back from the toolbar (#147).
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard running.isEmpty else {
             ask(String(localized: "Close this window?"), about: tabs.flatMap(\.panes)) { [weak self] in
