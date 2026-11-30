@@ -207,12 +207,25 @@ pub fn programs(pty: Pty, out: []u8) usize {
     return n;
 }
 
+/// How long closing waits for the child to end after the hangup, and how often it looks. A shell ends at once, but one
+/// was seen to keep running (#164), and the app waits on its main thread, so after this the child is killed.
+const hangup_wait_ms = 1000;
+const hangup_poll_ms = 10;
+
 /// Terminates the child process, reaps it, and closes the fd.
 pub fn deinit(pty: Pty) void {
     _ = c.kill(pty.child, c.SIGHUP);
     _ = c.close(pty.master);
     var status: c_int = 0;
-    _ = c.waitpid(pty.child, &status, 0);
+    var waited: u32 = 0;
+    while (c.waitpid(pty.child, &status, c.WNOHANG) == 0) : (waited += hangup_poll_ms) {
+        if (waited >= hangup_wait_ms) {
+            _ = c.kill(pty.child, c.SIGKILL);
+            _ = c.waitpid(pty.child, &status, 0);
+            return;
+        }
+        _ = c.usleep(hangup_poll_ms * 1000);
+    }
 }
 
 fn loginShell() ?[*:0]const u8 {

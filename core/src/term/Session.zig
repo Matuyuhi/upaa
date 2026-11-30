@@ -888,6 +888,19 @@ fn waitForPrompt(self: *Session, cols: u16, out: []u8) !void {
     try self.waitForText(line[0 .. dashes + 9], out);
 }
 
+test "closing ends a child that ignores the hangup, instead of waiting for it (#164)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "trap '' HUP; echo ready; while :; do sleep 1; done" });
+    var out: [4096]u8 = undefined;
+    try self.waitForText("ready", &out);
+    var start: std.c.timespec = undefined;
+    var end: std.c.timespec = undefined;
+    _ = std.c.clock_gettime(.MONOTONIC, &start);
+    self.destroy();
+    _ = std.c.clock_gettime(.MONOTONIC, &end);
+    // The wait before the kill, and room for a loaded machine.
+    try std.testing.expect(end.sec - start.sec < 3);
+}
+
 test "a program the shell runs in the foreground is told from the shell" {
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "/bin/sh" });
     defer self.destroy();
