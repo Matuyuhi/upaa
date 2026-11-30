@@ -148,11 +148,17 @@ pub fn cwd(pty: Pty, out: []u8) ?[]const u8 {
     return out[0..path.len];
 }
 
+/// The process group in the terminal's foreground when it is not the shell's: a command the shell started, whose
+/// process ID is the group's. null while the shell itself has the terminal.
+pub fn foreground(pty: Pty) ?c.pid_t {
+    const group = c.tcgetpgrp(pty.master);
+    return if (group <= 0 or group == pty.child) null else group;
+}
+
 /// The name of the program in the terminal's foreground when it is not the shell (a command the shell started), copied
 /// into out; "" when its name cannot be read. null while the shell itself has the terminal.
 pub fn running(pty: Pty, out: []u8) ?[]const u8 {
-    const group = c.tcgetpgrp(pty.master);
-    if (group <= 0 or group == pty.child) return null;
+    const group = pty.foreground() orelse return null;
     const n = c.proc_name(group, out.ptr, @intCast(out.len));
     if (n > 0) return out[0..@intCast(n)];
     // proc_name reads only the user's own processes, and a setuid program (top, sudo) runs as root. The kernel's

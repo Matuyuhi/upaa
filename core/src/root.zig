@@ -165,6 +165,12 @@ export fn upaa_session_pid(session: *Session) i32 {
     return session.pty.child;
 }
 
+/// The process ID of the program in the terminal's foreground when it is not the shell, -1 while the shell has the
+/// terminal. Claude Code names its status file by it (#72).
+export fn upaa_session_foreground(session: *Session) i32 {
+    return session.pty.foreground() orelse -1;
+}
+
 /// The program in the terminal's foreground when it is not the shell. Returns its name's length (0 if the name cannot
 /// be read), -1 while the shell has the terminal.
 export fn upaa_session_running(session: *Session, out: [*]u8, cap: usize) isize {

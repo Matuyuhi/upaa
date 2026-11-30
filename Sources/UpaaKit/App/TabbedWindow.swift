@@ -19,8 +19,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         var top: NSView
         /// The pane that has (or last had) the keyboard.
         var focus: TerminalView
-        /// A pane wrote to its screen while another tab was shown, and the tab has not been shown since.
+        /// A pane wrote to its screen (with Claude Code, its turn ended or it started to ask) while another tab was shown,
+        /// and the tab has not been shown since.
         var unseen = false
+        /// What the Claude Code in each of its panes is doing; read with the directories and programs.
+        var claudes: [ObjectIdentifier: ClaudeStatus] = [:]
+        /// The Claude Code that needs the user most, nil without one.
+        var claude: ClaudeStatus? { claudes.values.max() }
         /// Whether the upaa command may read, type into and close its panes; set in the tab's menu.
         var access = RemoteAccess.ask
 
@@ -202,6 +207,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         select(0)
         // The tabs follow the shells' directories and programs, and the panel the files and links, without a signal from any.
         timer = Timer.scheduledTimer(withTimeInterval: Self.readInterval, repeats: true) { [weak self] _ in
+            self?.readClaude()
             self?.refresh()
             self?.readPanels()
         }
@@ -693,7 +699,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         terminal.session.onTitle = { [weak self] in self?.refresh() }
         terminal.onOutput = { [weak self, weak terminal] in
             guard let self, let terminal, let tab = self.tab(of: terminal), tab !== self.tabs[self.selected],
-                  !tab.unseen else { return }
+                  !tab.unseen, tab.claude == nil else { return }
             tab.unseen = true
             self.refresh()
         }
@@ -966,9 +972,31 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// The tab list's second line: the focused pane's directory and the program running in it, or its shell while
-    /// the shell waits for input.
+    /// the shell waits for input. With Claude Code in the tab, what it is doing and then the directory (A3, 2).
     private func detail(of tab: Tab) -> String {
-        [place(of: tab), tab.focus.session.running ?? Self.shell].filter { !$0.isEmpty }.joined(separator: " · ")
+        let claude: String? = switch tab.claude {
+        case .working?: String(localized: "Claude is working")
+        case .asking?: String(localized: "Claude is waiting")
+        case .idle?: "Claude"
+        case nil: nil
+        }
+        let parts = claude.map { [$0, place(of: tab)] } ?? [place(of: tab), tab.focus.session.running ?? Self.shell]
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// A Claude Code tab gets the dot once its turn ends, or it starts to ask for an answer, while another tab is shown,
+    /// not for its output (watch), so the output before Claude Code was first read does not count. With Claude Code in
+    /// several panes, any one's change counts, even while another works.
+    private func readClaude() {
+        for tab in tabs {
+            let now = Dictionary(uniqueKeysWithValues: tab.panes.compactMap { pane in
+                pane.session.foreground.flatMap(ClaudeStatus.init(pid:)).map { (ObjectIdentifier(pane), $0) }
+            })
+            if tab.claudes.isEmpty, !now.isEmpty { tab.unseen = false }
+            let needsUser = now.contains { $0.value != .working && $0.value != (tab.claudes[$0.key] ?? .idle) }
+            if needsUser, tab !== tabs[selected] { tab.unseen = true }
+            tab.claudes = now
+        }
     }
 
     /// The focused pane's directory, with ~ for home.

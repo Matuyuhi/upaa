@@ -178,6 +178,12 @@ final class TerminalSession {
     /// The shell's process ID, which the upaa command names the pane by.
     var pid: Int32 { upaa_session_pid(handle) }
 
+    /// The process ID of the program the shell is running in the foreground, or nil while the shell waits for input.
+    var foreground: Int32? {
+        let pid = upaa_session_foreground(handle)
+        return pid > 0 ? pid : nil
+    }
+
     /// The program the shell is running in the foreground (such as vim or claude), "" if its name cannot be read, or nil
     /// while the shell itself waits for input.
     var running: String? {
