@@ -85,8 +85,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The click whose press closed the popover: it closes on any press outside it, its button's too, and that click's
     /// release, which runs the button's action, leaves it closed instead of opening it again.
     private var closingClick: Int?
-    /// The usage's popover, while the tabs are along the top.
-    private static let usagePopoverSize = NSSize(width: 260, height: 320)
+    /// The usage's popover, while the tabs are along the top: its width, and the most height it takes before its rows
+    /// scroll. Its height otherwise follows the rows'.
+    private static let usagePopover = (width: CGFloat(260), maxHeight: CGFloat(420))
     private let changes = ChangesPanel()
     private let links = LinksPanel()
     private var panel: NSSplitViewItem!
@@ -597,8 +598,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if columns.splitViewItems[0].isCollapsed {
             togglePopover(under: Self.usageButton) {
                 let content = NSViewController()
-                content.view = UsagePanel(frame: NSRect(origin: .zero, size: Self.usagePopoverSize))
-                content.preferredContentSize = Self.usagePopoverSize
+                let usage = UsagePanel(frame: NSRect(origin: .zero, size: NSSize(width: Self.usagePopover.width,
+                                                                                  height: Self.usagePopover.maxHeight)),
+                                       closable: false)
+                usage.onResize = { [weak self, weak content] height in
+                    let size = NSSize(width: Self.usagePopover.width, height: min(height, Self.usagePopover.maxHeight))
+                    content?.preferredContentSize = size
+                    if let popover = self?.popover, popover.contentViewController === content { popover.contentSize = size }
+                }
+                content.view = usage
+                usage.onResize?(usage.contentHeight)
                 return content
             }
         } else {

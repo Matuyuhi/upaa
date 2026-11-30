@@ -4,6 +4,11 @@ import AppKit
 /// with the percent used and the time left until it resets, over a bar as wide as the list.
 final class UsagePanel: NSView {
     private let rows = NSStackView()
+    /// Whether the heading has a close button: under the tab list it does, in a popover, which closes on a click
+    /// outside it as the update notice does, it does not.
+    private let closable: Bool
+    /// Called with the rows' height each time they are made again, so that whatever holds the panel can fit it.
+    var onResize: ((CGFloat) -> Void)?
     /// The space above a tool's name and above each of its limits, and between a limit's line and its bar.
     private static let gap = (tool: CGFloat(10), limit: CGFloat(6), bar: CGFloat(3))
     /// The bar turns orange from this percent used, and red from the next.
@@ -17,7 +22,8 @@ final class UsagePanel: NSView {
         return formatter
     }()
 
-    override init(frame: NSRect) {
+    init(frame: NSRect, closable: Bool) {
+        self.closable = closable
         super.init(frame: frame)
         let scroll = Chrome.scroller(rows)
         addSubview(scroll)
@@ -36,19 +42,28 @@ final class UsagePanel: NSView {
         Usage.read { [weak self] in self?.show() }
     }
 
+    /// The rows' height at the panel's width.
+    var contentHeight: CGFloat {
+        layoutSubtreeIfNeeded()
+        return rows.frame.height
+    }
+
     /// The time left until a reset moves each minute, so the rows are made again on each refresh.
     private func show() {
-        let tools = Usage.tools
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        add(Chrome.panelHeading(Chrome.label(String(localized: "Usage"), size: Chrome.smallText, weight: .semibold,
-                                             color: .secondaryLabelColor), close: #selector(TabbedWindow.toggleUsagePanel(_:))))
-        guard let tools else { return add(note(String(localized: "Reading…")), top: Self.gap.limit) }
-        for tool in tools {
-            add(Chrome.label(tool.name, size: Chrome.text, weight: .semibold), top: Self.gap.tool)
-            if let problem = tool.problem { add(note(problem), top: Self.gap.limit) }
-            if tool.problem == nil, tool.limits.isEmpty { add(note(String(localized: "No limit")), top: Self.gap.limit) }
-            for limit in tool.limits { add(line(limit), top: Self.gap.limit) }
+        let label = Chrome.label(String(localized: "Usage"), size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor)
+        add(closable ? Chrome.panelHeading(label, close: #selector(TabbedWindow.toggleUsagePanel(_:))) : label)
+        if let tools = Usage.tools {
+            for tool in tools {
+                add(Chrome.label(tool.name, size: Chrome.text, weight: .semibold), top: Self.gap.tool)
+                if let problem = tool.problem { add(note(problem), top: Self.gap.limit) }
+                if tool.problem == nil, tool.limits.isEmpty { add(note(String(localized: "No limit")), top: Self.gap.limit) }
+                for limit in tool.limits { add(line(limit), top: Self.gap.limit) }
+            }
+        } else {
+            add(note(String(localized: "Reading…")), top: Self.gap.limit)
         }
+        onResize?(contentHeight)
     }
 
     /// 5h                42% · ↻2h 10m
@@ -62,8 +77,9 @@ final class UsagePanel: NSView {
             Chrome.label(limit.name, size: Chrome.smallText, color: .secondaryLabelColor), NSView(),
             Chrome.label(value, size: Chrome.smallText, mono: true, color: .secondaryLabelColor),
         ])
-        let color: NSColor = limit.usedPercent >= Self.critical ? .systemRed
-            : limit.usedPercent >= Self.warning ? .systemOrange : .systemGreen
+        // The design's red, orange and green (A3, 7).
+        let color = limit.usedPercent >= Self.critical ? Chrome.removed
+            : limit.usedPercent >= Self.warning ? Chrome.warning : Chrome.added
         let line = NSStackView(views: [text, Bar(used: min(max(limit.usedPercent / Self.full, 0), 1), color: color)])
         line.orientation = .vertical
         line.spacing = Self.gap.bar

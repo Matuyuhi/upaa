@@ -22,16 +22,12 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     private let ground: Backdrop
     private var groundPinned = false
     /// The AI tools' usage, which comes up from the bottom of the list.
-    private let usage = UsagePanel()
-    /// The glass the usage sits on.
-    private var card: NSView!
-    /// The usage's height while it slides, and while it is hidden (0).
+    private let usage = UsagePanel(frame: .zero, closable: true)
+    /// The usage's height: its rows' while it shows, 0 while it is hidden.
     private var usageHeight: NSLayoutConstraint!
-    /// Its height once it is up: a share of the list's, so that it follows the window's.
-    private var usageShare: NSLayoutConstraint!
     private(set) var showsUsage = false
-    /// How much of the tab list's height the usage takes.
-    private static let usageFraction: CGFloat = 1 / 3
+    /// The most of the tab list's height the usage takes. Rows beyond it scroll.
+    private static let usageMaxFraction: CGFloat = 1 / 2
     /// The usage's card of glass: its space from the list's sides and bottom, and its corner.
     private static let usageCard = (inset: CGFloat(8), radius: CGFloat(16))
     /// Sizes from the design (M5): a row, the heading over the rows and its insets, and the spaces in a row.
@@ -113,13 +109,14 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         view.wantsLayer = true
         view.layer?.masksToBounds = true
         let card = Chrome.glass(usage, cornerRadius: Self.usageCard.radius).view
-        self.card = card
         for subview in [ground, heading, scroll, card] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
-        usageShare = card.heightAnchor.constraint(equalTo: view.heightAnchor, multiplier: Self.usageFraction)
+        // Below the required, so that the most it takes wins in a short window.
         usageHeight = card.heightAnchor.constraint(equalToConstant: 0)
+        usageHeight.priority = .defaultHigh
+        usage.onResize = { [weak self] height in self?.fitUsage(height) }
         // The safe area keeps the heading below the traffic lights and the toolbar.
         NSLayoutConstraint.activate([
             heading.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -134,25 +131,25 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             card.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Self.usageCard.inset),
             card.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Self.usageCard.inset),
             usageHeight,
+            card.heightAnchor.constraint(lessThanOrEqualTo: view.heightAnchor, multiplier: Self.usageMaxFraction),
         ])
         self.view = view
     }
 
-    /// Slides the usage up from the bottom, or back down. It slides at a fixed height, and once up takes its share.
+    /// Slides the usage up from the bottom, or back down.
     func toggleUsage() {
         showsUsage.toggle()
-        usageShare.isActive = false
-        usageHeight.constant = card.frame.height
-        usageHeight.isActive = true
-        let target = showsUsage ? view.bounds.height * Self.usageFraction : 0
-        NSAnimationContext.runAnimationGroup({ context in
+        fitUsage(usage.contentHeight)
+    }
+
+    /// Slides the usage to its rows' height while it shows, as they change, or to 0 while it is hidden.
+    private func fitUsage(_ height: CGFloat) {
+        let target = showsUsage ? height : 0
+        guard usageHeight.constant != target else { return }
+        NSAnimationContext.runAnimationGroup { context in
             context.duration = Chrome.animation
             usageHeight.animator().constant = target
-        }, completionHandler: { [weak self] in
-            guard let self, self.showsUsage, self.usageHeight.constant == target else { return }
-            self.usageHeight.isActive = false
-            self.usageShare.isActive = true
-        })
+        }
     }
 
     /// Shows the last read of the usage, and reads it again when due, while it shows.
