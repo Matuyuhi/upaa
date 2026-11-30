@@ -130,6 +130,8 @@ public enum UpaaApp {
         claudeMenu.delegate = claudeFolders
         fileItem.submenu?.addItem(withTitle: String(localized: "New Claude Tab In"), action: nil, keyEquivalent: "").submenu = claudeMenu
         fileItem.submenu?.addItem(withTitle: String(localized: "Reopen Closed Tab"), action: #selector(TabbedWindow.reopenClosedTab(_:)), keyEquivalent: "T")
+        fileItem.submenu?.addItem(withTitle: String(localized: "Reopen Claude Sessions from Last Time"),
+                                  action: #selector(AppDelegate.reopenLastClaudeSessions(_:)), keyEquivalent: "")
         let recentMenu = NSMenu(title: String(localized: "Recent Tabs"))
         recentMenu.delegate = recentTabs
         fileItem.submenu?.addItem(withTitle: String(localized: "Recent Tabs"), action: nil, keyEquivalent: "").submenu = recentMenu
