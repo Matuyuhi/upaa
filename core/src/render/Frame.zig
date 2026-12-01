@@ -18,7 +18,8 @@ pub const Info = extern struct {
     rows: u16 = 0,
     background: [4]u8 = .{ 0, 0, 0, 255 },
     atlas_generation: u64 = 0,
-    /// The cell with the cursor. Used as the position for the candidate window. Meaningless when cursor_visible is false.
+    /// The cell with the cursor, the left half when it is on a wide character. Used as the position for the candidate window.
+    /// Meaningless when cursor_visible is false.
     cursor_col: u16 = 0,
     cursor_row: u16 = 0,
     cursor_visible: bool = false,
@@ -65,7 +66,8 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
     const cursor_shown = cursor.visible and cursor.viewport_has_value;
     if (cursor_shown) {
         info.cursor_visible = true;
-        info.cursor_col = cursor.viewport_x;
+        // On the right half of a wide character, the cursor covers the whole character, from its left half.
+        info.cursor_col = if (cursor.wide_tail and cursor.viewport_x > 0) cursor.viewport_x - 1 else cursor.viewport_x;
         info.cursor_row = cursor.viewport_y;
     }
 
@@ -90,12 +92,6 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
             cell.row = row;
             // Selected cells are drawn with foreground and background swapped.
             if (has_selection and col >= selected.start_x and col <= selected.end_x) std.mem.swap([4]u8, &cell.fg, &cell.bg);
-            // Swap foreground and background to draw a block cursor. Distinguishing cursor shapes is not implemented yet.
-            // While composing, the cursor is drawn after the composing string, so it is not drawn here.
-            if (preedit.len == 0 and cursor_shown and cursor.viewport_x == col and cursor.viewport_y == row) {
-                cell.bg = default_fg;
-                cell.fg = default_bg;
-            }
             out[n] = cell;
             n += 1;
         }
@@ -103,10 +99,13 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
 
     // A cell's row and column are determined only when all cells were written.
     const full = n == @as(usize, info.cols) * info.rows;
-    if (full) markMatches(out[0..n], info.cols, matches, default_bg);
-    if (preedit.len > 0 and cursor_shown and full) {
-        const line = out[@as(usize, cursor.viewport_y) * info.cols ..][0..info.cols];
-        overlayPreedit(line, cursor.viewport_x, preedit, face, atlas, default_fg, default_bg);
+    if (full) {
+        const line = if (cursor_shown) out[@as(usize, info.cursor_row) * info.cols ..][0..info.cols] else out[0..0];
+        // The cursor goes under the find bar's matches, the composing string over them.
+        // While composing, the cursor is drawn after the composing string instead.
+        if (cursor_shown and preedit.len == 0) drawCursor(line, info.cursor_col, default_fg, default_bg);
+        markMatches(out[0..n], info.cols, matches, default_bg);
+        if (cursor_shown and preedit.len > 0) overlayPreedit(line, info.cursor_col, preedit, face, atlas, default_fg, default_bg);
     }
 
     info.cell_count = @intCast(n);
@@ -163,9 +162,17 @@ fn overlayPreedit(line: []Cell, start: u16, preedit: []const u8, face: Face, atl
         col += width;
     }
     // The cursor sits right after the composing string.
-    if (col < line.len) {
-        line[col].bg = fg;
-        line[col].fg = bg;
+    drawCursor(line, col, fg, bg);
+}
+
+/// Draws a block cursor at column col of the line, in the default colors swapped, over both halves of a wide character.
+/// Distinguishing cursor shapes is not implemented yet.
+fn drawCursor(line: []Cell, col: usize, fg: [4]u8, bg: [4]u8) void {
+    if (col >= line.len) return;
+    const wide = col + 1 < line.len and line[col + 1].flags & Cell.Flags.wide_tail != 0;
+    for (line[col..][0..if (wide) 2 else 1]) |*cell| {
+        cell.bg = fg;
+        cell.fg = bg;
     }
 }
 
@@ -300,4 +307,63 @@ test "cells carry glyphs, colors and the cursor" {
     try std.testing.expectEqual(a.fg, cells[0].bg);
     try std.testing.expectEqual(a.bg, cells[0].fg);
     try std.testing.expectEqual(a.bg, cells[2].fg);
+}
+
+test "the cursor covers both halves of a wide character" {
+    var terminal: vt.GhosttyTerminal = null;
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_terminal_new(null, &terminal, 6, 1));
+    defer vt.ghostty_terminal_free(terminal);
+    var state: vt.GhosttyRenderState = null;
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_new(null, &state));
+    defer vt.ghostty_render_state_free(state);
+
+    const face = try Face.init("Menlo", 26);
+    defer face.deinit();
+    var atlas = try Atlas.init();
+    defer atlas.deinit();
+    var frame = try Frame.init();
+    defer frame.deinit();
+    var cells: [6]Cell = undefined;
+
+    // "aあb", then the cursor back onto あ (columns 1 and 2), as an input line does on the left arrow key.
+    const input = "aあb\x1b[3D";
+    vt.ghostty_terminal_vt_write(terminal, input.ptr, input.len);
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
+    var info = frame.build(state, face, &atlas, "", &.{}, &cells);
+    const fg = cells[0].fg;
+    const bg = cells[0].bg;
+    try std.testing.expectEqual(@as(u16, 1), info.cursor_col);
+    try std.testing.expectEqual(fg, cells[1].bg);
+    try std.testing.expectEqual(bg, cells[1].fg);
+    try std.testing.expectEqual(fg, cells[2].bg);
+    try std.testing.expectEqual(bg, cells[3].bg);
+
+    // A cursor put on the right half covers the whole character, and the candidate window starts at its left half.
+    const tail = "\x1b[3G";
+    vt.ghostty_terminal_vt_write(terminal, tail.ptr, tail.len);
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
+    info = frame.build(state, face, &atlas, "", &.{}, &cells);
+    try std.testing.expectEqual(@as(u16, 1), info.cursor_col);
+    try std.testing.expectEqual(fg, cells[1].bg);
+    try std.testing.expectEqual(fg, cells[2].bg);
+    try std.testing.expectEqual(bg, cells[0].bg);
+
+    // While composing at column 0, the cursor after the composing string lands on あ and covers it whole.
+    const home = "\r";
+    vt.ghostty_terminal_vt_write(terminal, home.ptr, home.len);
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
+    _ = frame.build(state, face, &atlas, "x", &.{}, &cells);
+    try std.testing.expectEqual(Cell.Flags.underline, cells[0].flags);
+    try std.testing.expectEqual(fg, cells[1].bg);
+    try std.testing.expectEqual(fg, cells[2].bg);
+    try std.testing.expectEqual(bg, cells[3].bg);
+
+    // On a narrow character, the cursor stays one cell wide.
+    const narrow = "\x1b[4G";
+    vt.ghostty_terminal_vt_write(terminal, narrow.ptr, narrow.len);
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
+    _ = frame.build(state, face, &atlas, "", &.{}, &cells);
+    try std.testing.expectEqual(fg, cells[3].bg);
+    try std.testing.expectEqual(bg, cells[2].bg);
+    try std.testing.expectEqual(bg, cells[4].bg);
 }

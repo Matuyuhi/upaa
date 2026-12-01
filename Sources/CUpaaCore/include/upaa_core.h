@@ -265,7 +265,8 @@ typedef struct {
     uint8_t background[4];
     // Incremented every time the atlas image changes. If it differs from last time, the texture is updated.
     uint64_t atlas_generation;
-    // The cell with the cursor. Used as the position for the candidate window. Meaningless when cursor_visible is false.
+    // The cell with the cursor, the left half when it is on a wide character. Used as the position for the candidate window.
+    // Meaningless when cursor_visible is false.
     uint16_t cursor_col;
     uint16_t cursor_row;
     bool cursor_visible;
