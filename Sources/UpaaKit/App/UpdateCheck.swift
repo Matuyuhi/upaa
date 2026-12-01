@@ -63,15 +63,9 @@ enum UpdateCheck {
         }
     }
 
-    /// Asks GitHub for the latest release, whether or not the check runs (About upaa asks this way). done gets, on the
-    /// main thread, its tag, or nil when GitHub could not be asked.
-    static func latest(done: @escaping (String?) -> Void) {
-        fetch { tag, _ in done(tag) }
-    }
-
-    /// Asks GitHub for the latest release and keeps its tag. done gets, on the main thread, that tag (nil when the
-    /// query failed) and the tag kept before it.
-    private static func fetch(done: @escaping (_ tag: String?, _ known: String?) -> Void) {
+    /// Asks GitHub for the latest release and keeps its tag, also while the timer is stopped (About upaa asks this way).
+    /// done gets, on the main thread, that tag (nil when the query failed) and the tag kept before it.
+    static func fetch(done: @escaping (_ tag: String?, _ known: String?) -> Void) {
         let defaults = UserDefaults.standard
         var request = URLRequest(url: latestReleaseURL, timeoutInterval: timeout)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")

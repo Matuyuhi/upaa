@@ -182,16 +182,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.showWindow(nil)
     }
 
-    /// About upaa, the system's panel with a line under the version that says whether a newer one is out. It asks GitHub
-    /// each time it opens, and puts the answer in the panel while it is still open.
+    /// About upaa, the system's panel with a line under the version that says whether a newer one is out. While the check
+    /// is on, it asks GitHub each time it opens, and puts the answer in the panel while it is still open.
     @objc func showAbout(_ sender: Any?) {
-        guard UpdateCheck.enabled else { return NSApp.orderFrontStandardAboutPanel(nil) }
+        guard UpdateCheck.enabled, config.autoUpdate else { return NSApp.orderFrontStandardAboutPanel(nil) }
         showAbout(line: String(localized: "Checking for a new version…"), color: .secondaryLabelColor)
-        let panel = NSApp.keyWindow
-        UpdateCheck.latest { [weak self] tag in
+        // The panel, which the system makes key. upaa's own windows are not panels, so if one is still key, the answer
+        // is not shown rather than opening About again after it was closed.
+        let panel = NSApp.keyWindow as? NSPanel
+        UpdateCheck.fetch { [weak self] tag, known in
             guard let self else { return }
-            // As the toolbar's check does, unless the check is turned off.
-            if let tag, upaa_version_is_newer(tag), config.autoUpdate { update = tag }
+            // As the toolbar's check does: a version already announced is not shown again, so Later keeps it away.
+            if let tag, tag != known, upaa_version_is_newer(tag) { update = tag }
             guard panel?.isVisible == true else { return }
             switch tag {
             case let tag? where upaa_version_is_newer(tag):
