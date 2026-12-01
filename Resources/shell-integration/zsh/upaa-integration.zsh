@@ -6,10 +6,12 @@
 
 _upaa_precmd() {
   builtin emulate -L zsh
-  # Tells upaa how many jobs the shell has, in the background or stopped, with its own OSC 7385, so it asks before
-  # closing the pane would end them. A job disowned with &! or disown, as themes start their daemons (powerlevel10k's
-  # gitstatusd), is not one.
-  builtin print -n "\e]7385;jobs=${#jobstates}\a"
+  # Tells upaa the processes of the shell's jobs, in the background or stopped, with its own OSC 7385, so it asks
+  # before closing the pane would end them, and stops asking when they end before the next prompt (#129). A job
+  # disowned with &! or disown, as themes start their daemons (powerlevel10k's gitstatusd), is not one. Each value of
+  # jobstates is the job's state, its mark, then pid=state for each of its processes.
+  local -a pids=(${${(M)${(s.:.)${(j.:.)jobstates}}:#<->=*}%%=*})
+  builtin print -n "\e]7385;jobs=${(j:,:)pids}\a"
   # Themes such as powerlevel10k set PS1 in their own precmd hook, so this one moves itself to the end. Hooks after
   # it may still replace PS1 for this prompt, so this prompt's start is marked directly.
   if [[ ${precmd_functions[-1]} != _upaa_precmd ]]; then
@@ -26,8 +28,9 @@ _upaa_precmd() {
 
 _upaa_preexec() {
   builtin emulate -L zsh
-  # The count no longer holds once the command runs: it may replace the shell (exec bash, which keeps its pid), and
-  # the shell after it may not report. -1 has upaa look at the terminal's processes until the next prompt (#94).
+  # The list of jobs no longer holds once the command runs: it may replace the shell (exec bash, which keeps its
+  # pid), and the shell after it may not report. -1 has upaa look at the terminal's processes until the next prompt
+  # (#94).
   builtin print -n '\e]7385;jobs=-1\a'
   # Other preexec hooks and the command see PS1 without the marks.
   [[ $PS1 != "$_upaa_marked_ps1" ]] || PS1=$_upaa_ps1

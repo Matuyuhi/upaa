@@ -34,10 +34,12 @@ printed: std.atomic.Value(bool) = .init(true),
 callbacks: Callbacks,
 /// The find bar's search through the screen and the scrollback. null while the find bar is closed.
 search: vt.GhosttySearch = null,
-/// The shell's jobs, in the background or stopped, as upaa's zsh and fish startup files report them at each
-/// prompt with OSC 7385;jobs=N. -1 until the shell reports, as bash never does, and while a command runs, as the
-/// startup files report then.
-jobs: std.atomic.Value(i32) = .init(-1),
+/// The process IDs of the shell's jobs, in the background or stopped, as upaa's zsh and fish startup files report
+/// them at each prompt with OSC 7385;jobs=pid,pid,...: job_pids[0..job_count]. job_count is -1 until the shell
+/// reports, as bash never does, while a command runs, as the startup files report then, and when they do not fit.
+/// Both are read and written with the mutex held.
+job_pids: [max_job_pids]c.pid_t = undefined,
+job_count: i32 = -1,
 /// The top of the screen at the last call of newText, followed as it scrolls up into the scrollback.
 link_mark: vt.GhosttyTrackedGridRef = null,
 
@@ -130,7 +132,7 @@ pub fn create(opts: Options) !*Session {
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_WRITE_PTY, @ptrCast(&onWritePty));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, @ptrCast(&onTitleChanged));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_SEQUENCE, @ptrCast(&onUnknownSequence));
-    var unknown_max: usize = 64;
+    var unknown_max: usize = jobs_sequence_max;
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_MAX_BYTES, &unknown_max);
     // The library default (10,000 bytes) keeps only a few hundred lines of scrollback.
     var scrollback: usize = 10 * 1024 * 1024;
@@ -407,19 +409,28 @@ pub fn running(self: *Session, out: []u8) isize {
 }
 
 /// The programs that closing the session would end, each name followed by '\n' (empty when it cannot be read): the
-/// one in the foreground, or else the shell's jobs. A shell that reports its jobs (zsh or fish with upaa's startup files) gives
-/// one empty name for each; for any other, they are the processes on the terminal, as Pty.programs. Returns the
-/// length written.
+/// one in the foreground, or else the shell's jobs. A shell that reports its jobs (zsh or fish with upaa's startup files)
+/// gives one empty name for each of their processes that has not ended, also when it ended after the last prompt
+/// (#129); for any other, they are the processes on the terminal, as Pty.programs. Returns the length written.
 pub fn programs(self: *Session, out: []u8) usize {
     if (out.len == 0) return 0;
     if (self.pty.running(out[0 .. out.len - 1])) |name| {
         out[name.len] = '\n';
         return name.len + 1;
     }
-    const jobs = self.jobs.load(.monotonic);
-    if (jobs < 0) return self.pty.programs(out);
-    const n = @min(@as(usize, @intCast(jobs)), out.len);
-    @memset(out[0..n], '\n');
+    var pids: [max_job_pids]c.pid_t = undefined;
+    self.lock();
+    const count = self.job_count;
+    if (count > 0) @memcpy(pids[0..@intCast(count)], self.job_pids[0..@intCast(count)]);
+    self.unlock();
+    if (count < 0) return self.pty.programs(out);
+    var n: usize = 0;
+    for (pids[0..@intCast(count)]) |pid| {
+        if (n == out.len) break;
+        if (!self.pty.job(pid)) continue;
+        out[n] = '\n';
+        n += 1;
+    }
     return n;
 }
 
@@ -815,15 +826,42 @@ fn onTitleChanged(_: vt.GhosttyTerminal, userdata: ?*anyopaque) callconv(.c) voi
     if (self.callbacks.on_title) |f| f(self.callbacks.userdata);
 }
 
-/// Takes the count of jobs from upaa's zsh and fish startup files (OSC 7385;jobs=N) and ignores any other sequence.
+/// The most processes of the shell's jobs that upaa follows. A shell with more counts as one that does not report.
+const max_job_pids = 32;
+const jobs_prefix = "7385;jobs=";
+/// The most digits of a process ID on macOS (its PID_MAX is 99999).
+const pid_digits = 5;
+/// The longest sequence the terminal keeps (OSC 7385;jobs=pid,pid,...), room for max_job_pids process IDs and their
+/// commas. A longer one comes cut, and counts as no report.
+const jobs_sequence_max = jobs_prefix.len + max_job_pids * (pid_digits + 1);
+
+/// Takes the process IDs of the jobs from upaa's zsh and fish startup files (OSC 7385;jobs=pid,pid,...) and ignores
+/// any other sequence. Called from inside ghostty_terminal_vt_write, so the mutex is already held.
 fn onUnknownSequence(_: vt.GhosttyTerminal, userdata: ?*anyopaque, sequence: [*c]const vt.GhosttyTerminalUnknownSequence) callconv(.c) void {
     const self: *Session = @ptrCast(@alignCast(userdata orelse return));
     if (sequence.*.tag != vt.GHOSTTY_TERMINAL_UNKNOWN_SEQUENCE_OSC) return;
-    const content = sequence.*.value.osc.content;
-    const prefix = "7385;jobs=";
-    if (content.len <= prefix.len or !std.mem.startsWith(u8, content.ptr[0..content.len], prefix)) return;
-    const jobs = std.fmt.parseInt(i32, content.ptr[prefix.len..content.len], 10) catch return;
-    self.jobs.store(jobs, .monotonic);
+    const osc = sequence.*.value.osc;
+    if (osc.content.len < jobs_prefix.len) return;
+    const content = osc.content.ptr[0..osc.content.len];
+    if (!std.mem.startsWith(u8, content, jobs_prefix)) return;
+    self.job_count = if (osc.truncated) -1 else parseJobs(content[jobs_prefix.len..], &self.job_pids);
+}
+
+/// Writes the process IDs in a list separated by commas into pids, leaving out 0, which fish gives a job's functions
+/// and builtins. Returns how many, or -1 for "-1", which the startup files send while a command runs, and for a list
+/// that does not parse or fit.
+fn parseJobs(list: []const u8, pids: []c.pid_t) i32 {
+    if (std.mem.eql(u8, list, "-1")) return -1;
+    var n: usize = 0;
+    var fields = std.mem.tokenizeScalar(u8, list, ',');
+    while (fields.next()) |field| {
+        const pid = std.fmt.parseInt(c.pid_t, field, 10) catch return -1;
+        if (pid <= 0) continue;
+        if (n == pids.len) return -1;
+        pids[n] = pid;
+        n += 1;
+    }
+    return @intCast(n);
 }
 
 fn waitForText(self: *Session, needle: []const u8, out: []u8) !void {
@@ -1007,6 +1045,10 @@ test "zsh with upaa's startup files reports its jobs, but not the ones it disown
     try self.waitForPrograms("\n");
     self.write("kill %1; wait\n");
     try self.waitForPrograms("");
+    // A job that ends at the prompt is no longer counted, though no new prompt reports it (#129).
+    self.write("sleep 1 &\n");
+    try self.waitForPrograms("\n");
+    try self.waitForPrograms("");
     // A shell that replaces zsh keeps its pid and does not report, so the terminal's processes stand for its jobs (#94).
     self.write("sleep 30 &\n");
     try self.waitForPrograms("\n");
@@ -1030,6 +1072,10 @@ test "fish with upaa's startup file reports its jobs, but not the ones it disown
     try self.waitForPrograms("\n");
     self.write("kill (jobs -p); wait\n");
     try self.waitForPrograms("");
+    // A job that ends at the prompt is no longer counted, though no new prompt reports it (#129).
+    self.write("sleep 1 &\n");
+    try self.waitForPrograms("\n");
+    try self.waitForPrograms("");
     // fish will not exec while it has jobs, so this one is disowned, and found on the terminal after the exec.
     self.write("sleep 30 & disown\n");
     try self.waitForPrograms("");
@@ -1050,10 +1096,24 @@ fn waitForPrograms(self: *Session, expected: []const u8) !void {
     try std.testing.expectEqualStrings(expected, names[0..n]);
 }
 
-test "a count of jobs reported by the shell stands for them" {
-    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '\\033]7385;jobs=2\\007'; read _" });
+test "the jobs reported by the shell stand for them while their processes run" {
+    // The last one, launchd, is no child of the shell, as a process that takes the pid of a job that ended is not.
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = "sleep 5 & a=$!; sleep 0 & printf '\\033]7385;jobs=%s,%s,1\\007' $a $!; read _",
+    });
     defer self.destroy();
-    try self.waitForPrograms("\n\n");
+    try self.waitForPrograms("\n");
+}
+
+test "the jobs the shell reports are read, and a list that does not parse or fit counts as no report" {
+    var pids: [2]c.pid_t = undefined;
+    try std.testing.expectEqual(@as(i32, 0), parseJobs("", &pids));
+    try std.testing.expectEqual(@as(i32, -1), parseJobs("-1", &pids));
+    try std.testing.expectEqual(@as(i32, 2), parseJobs("12,0,34", &pids));
+    try std.testing.expectEqualSlices(c.pid_t, &.{ 12, 34 }, &pids);
+    try std.testing.expectEqual(@as(i32, -1), parseJobs("12,34,56", &pids));
+    try std.testing.expectEqual(@as(i32, -1), parseJobs("12,x", &pids));
 }
 
 fn typeText(self: *Session, text: []const u8) void {
