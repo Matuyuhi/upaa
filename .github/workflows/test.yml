@@ -341,9 +341,15 @@ jobs:
             if [ "$name" = update ] || [ "$name" = clear ] || [ "$name" = usage-top ]; then
               screencapture -x -R "$(swift "$dir/bounds.swift" "$pid")" "$dir/$name.png"
             elif [ "$name" = recent ]; then
-              bar="$(osascript -e "tell application \"System Events\" to get item 2 of (get size of menu bar 1 of (first process whose unix id is $pid))")"
-              IFS=, read -r x y w h <<< "$(swift "$dir/bounds.swift" "$pid")"
-              screencapture -x -R "0,$bar,$((x + w)),$((y + h - bar))" "$dir/$name.png"
+              # The whole screen if the menu bar or the window is not found.
+              bar="$(osascript -e "tell application \"System Events\" to get item 2 of (get size of menu bar 1 of (first process whose unix id is $pid))")" || bar=
+              bounds="$(swift "$dir/bounds.swift" "$pid")" || bounds=
+              if [ -n "$bar" ] && [ -n "$bounds" ]; then
+                IFS=, read -r x y w h <<< "$bounds"
+                screencapture -x -R "0,$bar,$((x + w)),$((y + h - bar))" "$dir/$name.png"
+              else
+                screencapture -x "$dir/$name.png"
+              fi
             else
               screencapture -x -o -l "$id" "$dir/$name.png"
             fi
