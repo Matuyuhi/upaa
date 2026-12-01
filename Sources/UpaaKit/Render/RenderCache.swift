@@ -1,3 +1,4 @@
+import CoreGraphics
 import CUpaaCore
 import Metal
 
@@ -20,6 +21,8 @@ final class RenderCache {
     private var atlasGeneration: UInt64 = 0
     /// Size of one cell (pixels).
     private(set) var cellSize: (width: Int, height: Int)
+    /// Size of one cell in points, the same on every screen.
+    var cellPoints: CGSize { CGSize(width: Double(cellSize.width) / scale, height: Double(cellSize.height) / scale) }
     /// From the top of the cell to the underline, and its thickness (pixels).
     private(set) var underline: SIMD2<Float>
 

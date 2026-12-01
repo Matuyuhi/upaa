@@ -244,6 +244,12 @@ export fn upaa_renderer_free(renderer: *Renderer) void {
     renderer.destroy();
 }
 
+/// Draws with another font from the next frame on, as when the pane moves to a screen of another scale. font must
+/// outlive the renderer.
+export fn upaa_renderer_set_font(renderer: *Renderer, font: *Renderer.Font) void {
+    renderer.font = font;
+}
+
 /// Turns the mascot on (with its greeting) or off.
 export fn upaa_renderer_set_mascot(renderer: *Renderer, on: bool) void {
     renderer.setMascot(on);

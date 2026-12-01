@@ -287,6 +287,9 @@ uint32_t upaa_font_atlas_size(void);
 // font must outlive the renderer. It starts without the mascot (upaa_renderer_set_mascot). NULL on failure.
 UpaaRenderer *upaa_renderer_new(UpaaFont *font);
 void upaa_renderer_free(UpaaRenderer *renderer);
+// Draws with another font from the next frame on, as when the pane moves to a screen of another scale. font must
+// outlive the renderer.
+void upaa_renderer_set_font(UpaaRenderer *renderer, UpaaFont *font);
 // Turns the mascot on (with its greeting) or off. The axolotl is drawn faintly behind the text, in cells nothing else
 // uses.
 void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);
