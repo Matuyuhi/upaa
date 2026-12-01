@@ -30,7 +30,56 @@ jobs:
           gh extension install github/gh-actions-lock
           gh actions-lock --verify
 
-  test:
+  # Picks the Mac jobs the changed files need: unit (scripts/test.sh) and screens (the app launched and photographed).
+  # A pull request is compared with its base, a push to main with the commit before it. A run by hand, or a diff that
+  # cannot be made (a force push), runs both.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.pick.outputs.parts }}
+    steps:
+      # The whole history for the diff, without file contents, which the ci-screenshots branch is full of.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Pick the jobs
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # Without renames, a file moved lists both its old and new paths, so moving one out of Sources/ is not skipped.
+          # Files that neither the app nor this workflow's jobs read. Other workflows test what they change themselves.
+          others='^(\.github/|\.claude/|docs/|README\.md$|CLAUDE\.md$|\.gitignore$|install\.sh$|scripts/measure\.sh$)'
+          # Except these, which change how the jobs below run.
+          workflow='^\.github/workflows/(test\.yml|actions\.lock)$'
+          # Files only the unit job reads.
+          unit_only='^(tests/|scripts/test\.sh$)'
+          if [ "$EVENT" = workflow_dispatch ] || ! files="$(git diff --name-only --no-renames "$BASE...$HEAD")"; then
+            parts='["unit","screens"]'
+          else
+            printf 'changed:\n%s\n' "$files"
+            needed="$( { printf '%s\n' "$files" | grep -vE "$others"; printf '%s\n' "$files" | grep -E "$workflow"; } || true)"
+            parts='[]'
+            [ -z "$needed" ] || parts='["unit"]'
+            [ -z "$(printf '%s\n' "$needed" | grep -vE "$unit_only")" ] || parts='["unit","screens"]'
+          fi
+          echo "jobs: $parts"
+          echo "parts=$parts" >> "$GITHUB_OUTPUT"
+
+  # The Mac jobs, side by side. Each part runs only when changes picked it.
+  mac:
+    needs: changes
+    if: needs.changes.outputs.parts != '[]'
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.changes.outputs.parts) }}
     # Snapshots are compared, so the macOS version is pinned to keep font rendering the same (xcode-27 is macOS 27).
     # When upgrading, look at the failing comparison images before regenerating the baselines (tests/snapshots/).
     runs-on: xcode-27
@@ -62,8 +111,11 @@ jobs:
           # fetch-zig.sh pins the Zig version, so a new Zig starts a cache of its own and never restores another Zig's.
           # The C headers are in the prefix too: the Swift sources' times below are older than the restored precompiled
           # CUpaaCore module, so SwiftPM would not rebuild that module from changed headers.
-          key: build-${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('Sources/CUpaaCore/**') }}-${{ hashFiles('build.zig', 'build.zig.zon', 'Package.swift', 'core/**', 'Sources/**') }}
-          restore-keys: build-${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('Sources/CUpaaCore/**') }}-
+          # screens builds only the app, so it keeps a cache of its own, started from unit's when it has none.
+          key: build-${{ matrix.part == 'screens' && 'screens-' || '' }}${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('Sources/CUpaaCore/**') }}-${{ hashFiles('build.zig', 'build.zig.zon', 'Package.swift', 'core/**', 'Sources/**') }}
+          restore-keys: |
+            build-${{ matrix.part == 'screens' && 'screens-' || '' }}${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('Sources/CUpaaCore/**') }}-
+            build-${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('Sources/CUpaaCore/**') }}-
 
       # SwiftPM rebuilds every file whose modification time changed, and checkout gives each file a new one.
       # Take the time from the file's contents instead, so the restored .build is reused for the files that did not change.
@@ -72,6 +124,7 @@ jobs:
 
       # The fish resize test runs fish from the PATH (core/src/term/Session.zig), and would be skipped without it.
       - name: Install fish
+        if: matrix.part == 'unit'
         run: |
           brew install fish
           fish --version
@@ -90,12 +143,19 @@ jobs:
         run: echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
 
       - name: Test
+        if: matrix.part == 'unit'
         run: sh scripts/test.sh
+
+      # The same build that scripts/test.sh makes.
+      - name: Build
+        if: matrix.part == 'screens'
+        run: CONFIG=release sh scripts/build-app.sh
 
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
       # Only a launch failure, a crash or a missing window fails here; screenshots-comment compares the pictures with main's.
       - name: Launch screenshots
+        if: matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -369,6 +429,7 @@ jobs:
       # disowned, as themes start their daemons (powerlevel10k's gitstatusd), and in an idle bash. Fails if the window
       # stays, and keeps a picture of it, or if zsh did not start the job.
       - name: Close without asking
+        if: matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -410,6 +471,7 @@ jobs:
       # The Settings window (Cmd-,), alone, with the config file above. Pressing keys needs the runner to allow it,
       # so a missing picture does not fail here.
       - name: Settings screenshot
+        if: matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -473,6 +535,7 @@ jobs:
       # The app menu with Licenses in it, and the Licenses window it opens. Clicking the menu needs the runner to allow
       # it, so a missing picture does not fail here.
       - name: Licenses screenshots
+        if: matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -505,6 +568,7 @@ jobs:
       # to close them, when upaa opens one window where the front one was. Two windows are open, the front one moved and
       # resized. Fails if a window comes back elsewhere or at another size.
       - name: Restart
+        if: matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -558,6 +622,7 @@ jobs:
       # The clips take about 70 seconds. A recording once hung until the job's limit (#125), so the step has a limit of
       # its own, a hang only loses the clips, not the test result, and set -x shows the command it stopped on.
       - name: Motion clips
+        if: matrix.part == 'screens'
         timeout-minutes: 5
         continue-on-error: true
         env:
@@ -602,7 +667,7 @@ jobs:
           wait "$pid" || true
 
       - name: Keep the launch screenshots
-        if: always()
+        if: always() && matrix.part == 'screens'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: launch-screenshots
@@ -612,11 +677,26 @@ jobs:
           if-no-files-found: ignore
 
       - name: Keep the exported screens
-        if: failure()
+        if: failure() && matrix.part == 'unit'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: snapshots
           path: build/snapshots
+
+  # The check that the "main PR" ruleset and release.yml wait for, with lockfile. It passes when each job above passed
+  # or was skipped as not needed, so it reports on every commit, also one that changes no file the Mac jobs read.
+  test:
+    needs: [changes, mac]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the jobs
+        env:
+          RESULTS: ${{ needs.changes.result }} ${{ needs.mac.result }}
+        run: |
+          echo "changes, mac: $RESULTS"
+          case " $RESULTS " in *" failure "* | *" cancelled "*) exit 1 ;; esac
 
   # Show the launch screenshots on the pull request next to main's, in one comment edited on each push.
   # gh pr comment --attach refuses the workflow token, so the pictures go on the ci-screenshots branch,
@@ -624,9 +704,10 @@ jobs:
   # A changed picture does not fail anything: a change to how upaa looks is often the point of the pull request.
   # A separate job, so the job that builds and runs the pull request's code keeps a read-only token.
   # A pull request from a fork never gets write access, so it is skipped there.
+  # It posts what screens took even when unit failed, which a matrix's result does not tell apart.
   screenshots-comment:
-    needs: test
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: [changes, mac]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(needs.changes.outputs.parts, 'screens') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -646,7 +727,7 @@ jobs:
           # just before the push and the comment, as a newer run may have finished meanwhile.
           current() { [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }; }
           current
-          gh run download "$GITHUB_RUN_ID" --name launch-screenshots --dir shots
+          gh run download "$GITHUB_RUN_ID" --name launch-screenshots --dir shots || { echo "screens kept no pictures"; exit 0; }
           # main's pictures: those of the commit this pull request was tested on, or else the latest ones of main.
           runs="$(gh api "repos/$GH_REPO/actions/artifacts?name=launch-screenshots&per_page=100" --paginate \
             --jq ".artifacts[] | select(.expired | not) | select(.workflow_run.head_repository_id == .workflow_run.repository_id)
@@ -749,7 +830,7 @@ jobs:
               printf '%s\n\n%s' "Launch screenshots for $SHA. main has no pictures to compare them with." "$all"
             else
               note=
-              [ "${main%% *}" = "$BASE" ] || note=" (the pictures of the base $BASE are not ready, so these are main's latest)"
+              [ "${main%% *}" = "$BASE" ] || note=" (the base $BASE has no pictures yet or skipped them, so these are main's latest)"
               if [ -n "$changed" ]; then
                 printf '%s\n\n%s' "Screens changed from main at ${main%% *} in $SHA$note:" "$changed"
               else
