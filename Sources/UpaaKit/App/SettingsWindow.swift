@@ -30,7 +30,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
         var keys: Set<String> {
             switch self {
-            case .general: return ["mascot", "auto-update", "closed-tab-retention", "editor"]
+            case .general: return ["language", "appearance", "mascot", "auto-update", "closed-tab-retention", "editor"]
             case .font: return ["font-family", "font-size"]
             case .colors: return ["foreground", "background", "palette", "background-opacity", "background-gradient"]
             case .window: return ["window-width", "window-height"]
@@ -55,6 +55,12 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     /// The colors shown are the ones for light or dark mode, whichever the window is in, so a switch shows them again.
     private var appearance: NSKeyValueObservation?
 
+    /// The app's language, each item's represented object its code; "" follows the Mac's.
+    private let languageButton = NSPopUpButton()
+    /// Light or dark mode for the app, or the Mac's, in that order (appearanceChoices).
+    private let appearanceControl = NSSegmentedControl(
+        labels: [String(localized: "System"), String(localized: "Light"), String(localized: "Dark")], trackingMode: .selectOne,
+        target: nil, action: nil)
     private let mascotSwitch = NSSwitch()
     private let updateSwitch = NSSwitch()
     /// How many days closed tabs are kept, each item's tag; 0 until upaa quits.
@@ -127,6 +133,10 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private static let paletteWellHeight: CGFloat = 22
     /// Font sizes are shown to a tenth of a point.
     private static let sizeFractionDigits = 1
+    /// The appearance control's segments, in order: the Mac's mode (nil), then light and dark.
+    private static let appearanceChoices: [NSAppearance.Name?] = [nil, .aqua, .darkAqua]
+    /// The languages the menu offers after the Mac's, by code.
+    private static let languageChoices = Config.languages.values.sorted()
     /// The days the retention menu offers; 0 keeps closed tabs until upaa quits. Another value in the file is added.
     private static let retentionChoices = [0, 1, 7, 30]
     /// NSFontManager's weight for a regular face, from its scale of 0 to 15.
@@ -190,6 +200,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         sidebar.reloadData()
         sidebar.selectRowIndexes([page.rawValue], byExtendingSelection: false)
 
+        languageButton.selectItem(at: config.language.flatMap { Self.languageChoices.firstIndex(of: $0) }.map { $0 + 1 } ?? 0)
+        appearanceControl.selectedSegment = Self.appearanceChoices.firstIndex(of: config.appearance) ?? 0
         mascotSwitch.state = config.mascot ? .on : .off
         updateSwitch.state = config.autoUpdate ? .on : .off
         retentionButton.removeAllItems()
@@ -436,6 +448,17 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     // MARK: General
 
     private func makeGeneral() -> NSView {
+        languageButton.addItem(withTitle: String(localized: "Same as System"))
+        languageButton.lastItem?.representedObject = ""
+        // Each language named in itself (English, 日本語), as macOS's language menus do.
+        for code in Self.languageChoices {
+            languageButton.addItem(withTitle: Locale(identifier: code).localizedString(forLanguageCode: code) ?? code)
+            languageButton.lastItem?.representedObject = code
+        }
+        languageButton.target = self
+        languageButton.action = #selector(languageChanged(_:))
+        appearanceControl.target = self
+        appearanceControl.action = #selector(appearanceChanged(_:))
         mascotSwitch.target = self
         mascotSwitch.action = #selector(mascotChanged(_:))
         updateSwitch.target = self
@@ -445,6 +468,13 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         editorButton.target = self
         editorButton.action = #selector(editorChanged(_:))
         return makePage(.general, [
+            Self.group(String(localized: "Display"), [
+                Self.row(String(localized: "Language"), detail: String(localized: "Changes when upaa is opened again."),
+                         [languageButton]),
+                Self.row(String(localized: "Appearance"),
+                         detail: String(localized: "When you choose the colors, terminal windows follow the background you chose."),
+                         [appearanceControl]),
+            ]),
             Self.group(String(localized: "Mascot"), [
                 Self.row(String(localized: "Show the axolotl behind the text"),
                          detail: String(localized: "It stops while nothing happens."), [mascotSwitch]),
@@ -475,6 +505,17 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         formatter.unitsStyle = .full
         return formatter
     }()
+
+    @objc private func languageChanged(_ sender: NSPopUpButton) {
+        let code = sender.selectedItem?.representedObject as? String ?? ""
+        save("language", code.isEmpty ? [] : [code], nil)
+    }
+
+    /// Light or dark is written to the file; the Mac's mode takes the line out.
+    @objc private func appearanceChanged(_ sender: NSSegmentedControl) {
+        let name = Self.appearanceChoices[sender.selectedSegment]
+        save("appearance", name.map { [$0 == .darkAqua ? "dark" : "light"] } ?? [], nil)
+    }
 
     @objc private func mascotChanged(_ sender: NSSwitch) {
         save("mascot", ["\(sender.state == .on)"], nil)

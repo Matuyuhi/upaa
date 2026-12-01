@@ -39,6 +39,11 @@ closed_tab_days: u16 = 1,
 /// The bundle identifier of the app the Changes panel opens files in (editor = dev.zed.Zed), NUL-terminated; empty is
 /// the Mac's default app for the file. The last byte is never written.
 editor: [text_capacity]u8 = @splat(0),
+/// The language of the app's text, applied when upaa opens (language = system, en or ja).
+language: Language = .system,
+/// Light or dark mode for the app (appearance = system, light or dark). A background the file names still sets the
+/// terminal windows' mode.
+appearance: Appearance = .system,
 /// null takes design A3's color for light or dark mode (Theme).
 foreground: ?vt.GhosttyColorRgb = null,
 background: ?vt.GhosttyColorRgb = null,
@@ -58,6 +63,11 @@ pub const Problem = extern struct {
     pub const Kind = enum(u8) { not_key_value = 0, unknown_key = 1, invalid_value = 2 };
 };
 
+/// Same values as UPAA_LANGUAGE_* in Sources/CUpaaCore.
+pub const Language = enum(u8) { system = 0, en = 1, ja = 2 };
+/// Same values as UPAA_APPEARANCE_* in Sources/CUpaaCore.
+pub const Appearance = enum(u8) { system = 0, light = 1, dark = 2 };
+
 /// What the Swift side reads. Same layout as UpaaConfigValues in Sources/CUpaaCore. The pointers live as long as the Config.
 pub const Values = extern struct {
     font_family: [*:0]const u8,
@@ -76,6 +86,8 @@ pub const Values = extern struct {
     custom_colors: bool,
     closed_tab_days: u16,
     editor: [*:0]const u8,
+    language: Language,
+    appearance: Appearance,
 };
 
 /// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
@@ -123,6 +135,8 @@ pub fn values(config: *const Config) Values {
         .custom_colors = config.foreground != null or config.background != null,
         .closed_tab_days = config.closed_tab_days,
         .editor = config.editor[0 .. config.editor.len - 1 :0].ptr,
+        .language = config.language,
+        .appearance = config.appearance,
     };
 }
 
@@ -235,6 +249,10 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         if (value.len >= config.editor.len) return error.InvalidValue;
         config.editor = @splat(0);
         @memcpy(config.editor[0..value.len], value);
+    } else if (std.mem.eql(u8, key, "language")) {
+        config.language = std.meta.stringToEnum(Language, value) orelse return error.InvalidValue;
+    } else if (std.mem.eql(u8, key, "appearance")) {
+        config.appearance = std.meta.stringToEnum(Appearance, value) orelse return error.InvalidValue;
     } else if (std.mem.eql(u8, key, "foreground")) {
         config.foreground = try color(value);
     } else if (std.mem.eql(u8, key, "background")) {
@@ -379,6 +397,19 @@ test "the update check is on unless the file turns it off" {
     const v = parse("auto-update = off\nauto-update = download").values();
     try std.testing.expect(!v.auto_update);
     try std.testing.expectEqual(@as(usize, 1), v.problem_count);
+}
+
+test "language and appearance follow the system unless the file names one" {
+    try std.testing.expectEqual(Language.system, parse("").values().language);
+    try std.testing.expectEqual(Appearance.system, parse("").values().appearance);
+    const v = parse("language = ja\nappearance = dark").values();
+    try std.testing.expectEqual(Language.ja, v.language);
+    try std.testing.expectEqual(Appearance.dark, v.appearance);
+    const bad = parse("language = fr\nappearance = auto");
+    try std.testing.expectEqual(Language.system, bad.values().language);
+    try std.testing.expectEqual(Appearance.system, bad.values().appearance);
+    try std.testing.expectEqual(@as(u8, 2), bad.problem_count);
+    try std.testing.expectEqual(Problem.Kind.invalid_value, bad.problems[1].kind);
 }
 
 test "closed tabs are kept a day unless the file says how many days, or none" {
