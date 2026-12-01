@@ -551,7 +551,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                     if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == identifier }) { toolbar.removeItem(at: index) }
                 }
                 self.tabStrip.alphaValue = 1
+                // The header fades in where the tabs faded out.
+                self.header.alphaValue = 0
                 toolbar.insertItem(withItemIdentifier: Self.headerItem, at: 1)
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = Chrome.animation
+                    self.header.animator().alphaValue = 1
+                }
             }
         }
         // The terminal keeps its own padding inside the host.
