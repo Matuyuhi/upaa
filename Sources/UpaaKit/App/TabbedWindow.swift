@@ -132,6 +132,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let toolbarButtonsWidth: CGFloat = 376
     /// Design A3 puts the text this far from the window's edges while the tabs are along the top.
     private static let topTabsTextInset: CGFloat = 18
+    /// Whether the tabs were last along the top (the tab list hidden), so that the next window, and the next launch,
+    /// opens the same way (#13), as Finder and Xcode keep their sidebars.
+    private static let tabsOnTopKey = "tabs-on-top"
     /// How often the tabs and the panel read the panes' directories, programs, files and links, and the app keeps the
     /// Claude Code sessions read (AppDelegate.keepClaudeSessions).
     static let readInterval: TimeInterval = 3
@@ -217,13 +220,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
         window.delegate = self
-        // The terminal runs under the toolbar, so the window is taller by the toolbar, and wider by the tab list.
+        // The terminal runs under the toolbar, so the window is taller by the toolbar, and wider by the tab list unless
+        // the tabs are along the top.
+        let top = UserDefaults.standard.bool(forKey: Self.tabsOnTopKey)
         let toolbarHeight = window.frame.height - window.contentLayoutRect.height
         window.setContentSize(NSSize(
-            width: terminalSize.width + Chrome.tabPanelWidth + columns.splitView.dividerThickness,
+            width: terminalSize.width + (top ? 0 : Chrome.tabPanelWidth + columns.splitView.dividerThickness),
             height: terminalSize.height + toolbarHeight + Chrome.footerHeight))
         root.view.layoutSubtreeIfNeeded()
         columns.splitView.setPosition(Chrome.tabPanelWidth, ofDividerAt: 0)
+        sidebar.isCollapsed = top
         windowDidResize(Notification(name: NSWindow.didResizeNotification))
 
         watch(first)
@@ -491,6 +497,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         panelWasCollapsed = panel.isCollapsed
         guard let toolbar = window.toolbar else { return }
         let top = columns.splitViewItems[0].isCollapsed
+        if top != UserDefaults.standard.bool(forKey: Self.tabsOnTopKey) { UserDefaults.standard.set(top, forKey: Self.tabsOnTopKey) }
         let shown = toolbar.items.contains { $0.itemIdentifier == Self.tabsItem }
         if top, !shown {
             // The usage goes in the toolbar too, at the start of the buttons that the tab list had no room for.
