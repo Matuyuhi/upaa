@@ -61,6 +61,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let tabList: TabList
     /// The tabs in the toolbar while the tab list is hidden.
     private let tabStrip = TabStrip()
+    /// The selected tab's name, place and branch in the toolbar, while the tabs are in the tab list.
+    private let header = Header()
     /// The host's left and right edges, moved in from the window's edges while the tabs are along the top.
     private var hostEdges: [NSLayoutConstraint] = []
     /// Holds the selected tab's view.
@@ -94,7 +96,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         didSet { if lastClaudeSessions != oldValue { show(Self.lastClaudeButton, lastClaudeSessions > 0) } }
     }
 
-    /// Puts a button of its own after the title into the toolbar, or takes it out.
+    /// Puts a button of its own after the header into the toolbar, or takes it out.
     private func show(_ button: NSToolbarItem.Identifier, _ shown: Bool) {
         guard let toolbar = window.toolbar else { return }
         let index = toolbar.items.firstIndex { $0.itemIdentifier == button }
@@ -102,6 +104,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if shown, index == nil, let at = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
             toolbar.insertItem(withItemIdentifier: button, at: at)
         }
+        fitHeader()
     }
     /// The usage, under its toolbar button.
     private var popover: NSPopover?
@@ -130,8 +133,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let sidePanelMaxWidth: CGFloat = 480
     /// What the traffic lights and the toolbar's buttons take of the window's width, beside the tabs along the top.
     private static let toolbarButtonsWidth: CGFloat = 376
+    /// What of the terminal's column the header leaves to the toolbar, measured on macOS 26 (#183): its margins and the
+    /// buttons over the column with the right panel hidden and shown, and each button added to them. The toolbar wants
+    /// more than its 8 points between the header and the buttons, or it moves the buttons into its overflow menu; the
+    /// window's own title left 15 in the CI shots, and these leave 22.
+    private static let headerReserve = (panelHidden: CGFloat(252), panelShown: CGFloat(154), button: CGFloat(40))
     /// Design A3 puts the text this far from the window's edges while the tabs are along the top.
     private static let topTabsTextInset: CGFloat = 18
+    /// Whether the tabs were last along the top (the tab list hidden), so that the next window, and the next launch,
+    /// opens the same way (#13), as Finder and Xcode keep their sidebars.
+    private static let tabsOnTopKey = "tabs-on-top"
     /// How often the tabs and the panel read the panes' directories, programs, files and links, and the app keeps the
     /// Claude Code sessions read (AppDelegate.keepClaudeSessions).
     static let readInterval: TimeInterval = 3
@@ -196,6 +207,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tabList.onMenu = tabStrip.onMenu
         NotificationCenter.default.addObserver(self, selector: #selector(placeTabs(_:)),
                                                name: NSSplitView.didResizeSubviewsNotification, object: columns.splitView)
+        // The header follows the terminal's column through each step of a panel opening or closing, which the split
+        // view's own notification does not always reach the end of.
+        let column = columns.splitViewItems[1].viewController.view
+        column.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(fitHeader),
+                                               name: NSView.frameDidChangeNotification, object: column)
         tabList.onSelect = { [weak self] index in
             guard let self, index != self.selected else { return }
             self.select(index)
@@ -209,6 +226,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
         window.styleMask.insert(.fullSizeContentView)
         window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.contentViewController = root
         let toolbar = NSToolbar(identifier: "upaa")
         toolbar.delegate = self
@@ -217,13 +235,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
         window.delegate = self
-        // The terminal runs under the toolbar, so the window is taller by the toolbar, and wider by the tab list.
+        // The terminal runs under the toolbar, so the window is taller by the toolbar, and wider by the tab list unless
+        // the tabs are along the top.
+        let top = UserDefaults.standard.bool(forKey: Self.tabsOnTopKey)
         let toolbarHeight = window.frame.height - window.contentLayoutRect.height
         window.setContentSize(NSSize(
-            width: terminalSize.width + Chrome.tabPanelWidth + columns.splitView.dividerThickness,
+            width: terminalSize.width + (top ? 0 : Chrome.tabPanelWidth + columns.splitView.dividerThickness),
             height: terminalSize.height + toolbarHeight + Chrome.footerHeight))
         root.view.layoutSubtreeIfNeeded()
         columns.splitView.setPosition(Chrome.tabPanelWidth, ofDividerAt: 0)
+        sidebar.isCollapsed = top
         windowDidResize(Notification(name: NSWindow.didResizeNotification))
 
         watch(first)
@@ -241,6 +262,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     func windowDidResize(_ notification: Notification) {
         tabStrip.room = max(0, window.frame.width - Self.toolbarButtonsWidth)
         window.invalidateRestorableState()
+    }
+
+    /// The header gets the terminal's column less the toolbar's buttons over it: all of them while the right panel is
+    /// hidden, else those left of the panel, and the update and last sessions buttons while they show.
+    @objc private func fitHeader() {
+        let column = columns.splitViewItems[1].viewController.view.frame.width
+        let extra = window.toolbar?.items.filter { [Self.updateButton, Self.lastClaudeButton].contains($0.itemIdentifier) }.count ?? 0
+        let buttons = panel.isCollapsed ? Self.headerReserve.panelHidden : Self.headerReserve.panelShown
+        header.room = max(0, column - buttons - CGFloat(extra) * Self.headerReserve.button)
     }
 
     /// The frame kept for the system's saved window (willEncodeRestorableState) is kept again after a move or a resize.
@@ -404,6 +434,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     private static let tabsEdge = NSToolbarItem.Identifier("tabsEdge")
     private static let tabsItem = NSToolbarItem.Identifier("tabs")
+    private static let headerItem = NSToolbarItem.Identifier("header")
     private static let newTabButton = NSToolbarItem.Identifier("newTab")
     private static let splitRight = NSToolbarItem.Identifier("splitRight")
     private static let splitDown = NSToolbarItem.Identifier("splitDown")
@@ -416,7 +447,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let usageButton = NSToolbarItem.Identifier("usage")
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tabsEdge, .flexibleSpace, Self.splitRight, Self.splitDown, Self.findButton, Self.panelEdge, Self.panelSwitch, Self.panelButton]
+        [Self.tabsEdge, Self.headerItem, .flexibleSpace, Self.splitRight, Self.splitDown, Self.findButton, Self.panelEdge, Self.panelSwitch, Self.panelButton]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -424,7 +455,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                                                   Self.usageButton]
     }
 
-    /// The two edges follow the dividers, so the title starts at the tab list's edge and the panel button sits over
+    /// The two edges follow the dividers, so the header starts at the tab list's edge and the panel button sits over
     /// the right panel when it shows.
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
@@ -464,6 +495,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             item.view = tabStrip
             item.label = String(localized: "Tabs")
             return item
+        case Self.headerItem:
+            // Text on no glass of its own, as the title it replaces.
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.view = header
+            item.isBordered = false
+            return item
         default: return nil
         }
     }
@@ -491,15 +528,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         panelWasCollapsed = panel.isCollapsed
         guard let toolbar = window.toolbar else { return }
         let top = columns.splitViewItems[0].isCollapsed
+        if top != UserDefaults.standard.bool(forKey: Self.tabsOnTopKey) { UserDefaults.standard.set(top, forKey: Self.tabsOnTopKey) }
         let shown = toolbar.items.contains { $0.itemIdentifier == Self.tabsItem }
         if top, !shown {
             // The usage goes in the toolbar too, at the start of the buttons that the tab list had no room for.
             if let space = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
                 toolbar.insertItem(withItemIdentifier: Self.usageButton, at: space + 1)
             }
+            // The tabs take the header's place.
+            if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.headerItem }) { toolbar.removeItem(at: index) }
             toolbar.insertItem(withItemIdentifier: Self.newTabButton, at: 1)
             toolbar.insertItem(withItemIdentifier: Self.tabsItem, at: 1)
-            window.titleVisibility = .hidden
         } else if top, tabStrip.alphaValue < 1 {
             // The tab list was hidden again while the tabs faded out.
             tabStrip.animator().alphaValue = 1
@@ -514,7 +553,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                     if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == identifier }) { toolbar.removeItem(at: index) }
                 }
                 self.tabStrip.alphaValue = 1
-                self.window.titleVisibility = .visible
+                // The header fades in where the tabs faded out.
+                self.header.alphaValue = 0
+                toolbar.insertItem(withItemIdentifier: Self.headerItem, at: 1)
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = Chrome.animation
+                    self.header.animator().alphaValue = 1
+                }
             }
         }
         // The terminal keeps its own padding inside the host.
@@ -1050,8 +1095,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     func refresh() {
         let tab = tabs[selected]
         let titles = tabs.map(name(of:))
+        // The title still names the window in the Window menu and Mission Control; the header shows it.
         window.title = titles[selected]
-        window.subtitle = [place(of: tab), branch ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        header.show(name: titles[selected], place: place(of: tab), branch: branch)
         tabList.show(zip(titles, tabs).map { (title: $0, detail: detail(of: $1), dot: dot(of: $1)) },
                      selected: selected)
         tabStrip.show(zip(tabs, titles).map { (id: ObjectIdentifier($0), title: $1, unseen: $0.unseen) },
