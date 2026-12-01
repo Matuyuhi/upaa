@@ -173,6 +173,14 @@ pub fn running(pty: Pty, out: []u8) ?[]const u8 {
     return out[0..len];
 }
 
+/// Whether the process exists and has not ended: a process that ended and waits to be reaped has not.
+pub fn alive(pid: c.pid_t) bool {
+    var mib = [_]c_int{ c.CTL_KERN, c.KERN_PROC, c.KERN_PROC_PID, pid };
+    var info: c.struct_kinfo_proc = undefined;
+    var size: usize = @sizeOf(c.struct_kinfo_proc);
+    return c.sysctl(&mib, mib.len, &info, &size, null, 0) == 0 and size != 0 and info.kp_proc.p_stat != c.SZOMB;
+}
+
 /// The names of the programs on the terminal other than the shell (the one in the foreground, and jobs in the
 /// background or stopped), as Terminal counts them before it closes a window, leaving out gitstatusd, which themes such
 /// as powerlevel10k keep running beside the shell. Each name is followed by '\n', and is empty when it cannot be read;

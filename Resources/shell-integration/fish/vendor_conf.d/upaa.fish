@@ -15,13 +15,15 @@ end
 status is-interactive; or exit
 
 function __upaa_prompt --on-event fish_prompt --on-event fish_cancel --on-event fish_posterror
-    # Tells upaa how many jobs the shell has, running or stopped, with its own OSC 7385 (#62), so it asks before
-    # closing the pane would end them. A job disowned with disown is not one.
-    printf '\e]7385;jobs=%s\a\e]133;A;redraw=1\a' (count (jobs --group 2>/dev/null))
+    # Tells upaa the processes of the shell's jobs, running or stopped, with its own OSC 7385 (#62), so it asks before
+    # closing the pane would end them, and stops asking when they end before the next prompt (#129). A job disowned
+    # with disown is not one.
+    set -l pids (string join , (jobs --pid 2>/dev/null))
+    printf '\e]7385;jobs=%s\a\e]133;A;redraw=1\a' "$pids"
 end
 
-# The count no longer holds once a command runs: it may replace fish (exec bash, which keeps its pid), and the shell
-# after it may not report. -1 has upaa look at the terminal's processes until the next prompt (#94).
+# The list of jobs no longer holds once a command runs: it may replace fish (exec bash, which keeps its pid), and the
+# shell after it may not report. -1 has upaa look at the terminal's processes until the next prompt (#94).
 function __upaa_output --on-event fish_preexec
     printf '\e]7385;jobs=-1\a\e]133;C\a'
 end
