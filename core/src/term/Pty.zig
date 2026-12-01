@@ -173,12 +173,14 @@ pub fn running(pty: Pty, out: []u8) ?[]const u8 {
     return out[0..len];
 }
 
-/// Whether the process exists and has not ended: a process that ended and waits to be reaped has not.
-pub fn alive(pid: c.pid_t) bool {
+/// Whether the process is the shell's child and has not ended (one that ended and waits to be reaped has), as a
+/// process of the shell's jobs is until it ends. Another process that takes its pid after that is not the shell's.
+pub fn job(pty: Pty, pid: c.pid_t) bool {
     var mib = [_]c_int{ c.CTL_KERN, c.KERN_PROC, c.KERN_PROC_PID, pid };
     var info: c.struct_kinfo_proc = undefined;
     var size: usize = @sizeOf(c.struct_kinfo_proc);
-    return c.sysctl(&mib, mib.len, &info, &size, null, 0) == 0 and size != 0 and info.kp_proc.p_stat != c.SZOMB;
+    if (c.sysctl(&mib, mib.len, &info, &size, null, 0) != 0 or size == 0) return false;
+    return info.kp_eproc.e_ppid == pty.child and info.kp_proc.p_stat != c.SZOMB;
 }
 
 /// The names of the programs on the terminal other than the shell (the one in the foreground, and jobs in the

@@ -427,7 +427,7 @@ pub fn programs(self: *Session, out: []u8) usize {
     var n: usize = 0;
     for (pids[0..@intCast(count)]) |pid| {
         if (n == out.len) break;
-        if (!Pty.alive(pid)) continue;
+        if (!self.pty.job(pid)) continue;
         out[n] = '\n';
         n += 1;
     }
@@ -1097,9 +1097,10 @@ fn waitForPrograms(self: *Session, expected: []const u8) !void {
 }
 
 test "the jobs reported by the shell stand for them while their processes run" {
+    // The last one, launchd, is no child of the shell, as a process that takes the pid of a job that ended is not.
     const self = try Session.create(.{
         .size = .{ .cols = 80, .rows = 24 },
-        .command = "sleep 5 & a=$!; sleep 0 & printf '\\033]7385;jobs=%s,%s\\007' $a $!; read _",
+        .command = "sleep 5 & a=$!; sleep 0 & printf '\\033]7385;jobs=%s,%s,1\\007' $a $!; read _",
     });
     defer self.destroy();
     try self.waitForPrograms("\n");
