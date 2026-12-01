@@ -62,7 +62,8 @@ enum UpdateCheck {
             defaults.set(release.tag_name, forKey: latestTagKey)
             // Do not show again a version that a previous query already announced, so Later keeps it away.
             guard release.tag_name != known, upaa_version_is_newer(release.tag_name) else { return }
-            DispatchQueue.main.async { notify(release.tag_name) }
+            // A query still out when stop was called tells nothing, since the check is off.
+            DispatchQueue.main.async { if timer != nil { notify(release.tag_name) } }
         }.resume()
     }
 
