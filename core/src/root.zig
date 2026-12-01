@@ -128,6 +128,12 @@ export fn upaa_session_report_mouse(session: *Session, pointer: *const Session.P
     session.reportMouse(pointer.*);
 }
 
+/// What may be a web address under the pointer: a hyperlink's target, or the word there. Returns the full length (0 for
+/// nothing); anything beyond cap is truncated.
+export fn upaa_session_link_at(session: *Session, pointer: *const Session.Pointer, out: [*]u8, cap: usize) usize {
+    return session.linkAt(pointer.*, out[0..cap]);
+}
+
 /// Pastes text into the shell. Returns 0 pasted, 1 rejected (could run a command; ask, then call with allow_unsafe), 2 failed.
 export fn upaa_session_paste(session: *Session, text: [*]const u8, len: usize, allow_unsafe: bool) u8 {
     return @intFromEnum(session.paste(text[0..len], allow_unsafe));

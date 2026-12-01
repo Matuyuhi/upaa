@@ -613,6 +613,49 @@ pub fn selectAll(self: *Session) void {
         _ = vt.ghostty_terminal_set(self.terminal, vt.GHOSTTY_TERMINAL_OPT_SELECTION, &selection);
 }
 
+/// Where a word ends when looking for a web address under the pointer: spaces, and marks that usually stand around an
+/// address in text (quotes, angle brackets, a table's borders). Not those of the default word boundaries, such as
+/// : / [ ] and the parentheses some addresses hold.
+const link_boundaries = [_]u32{ ' ', '\t', '　', '"', '`', '<', '>', '|', '│' };
+/// Also square brackets, for a word that holds a Markdown link such as [![image](address)](address), so that the word
+/// is the address clicked.
+const markdown_link_boundaries = link_boundaries ++ [_]u32{ '[', ']' };
+
+/// What may be a web address under the pointer, for Cmd-click: the target of a hyperlink (OSC 8) there, or else the
+/// word there, wrapped lines joined, for the caller to find an address in. Writes as much as fits in out; returns the
+/// full length, 0 if there is nothing. A word that holds a Markdown link is cut to the part under the pointer only when
+/// out holds it whole, so with a short out the length can be more than the next call writes.
+pub fn linkAt(self: *Session, p: Pointer, out: []u8) usize {
+    self.lock();
+    defer self.unlock();
+
+    var ref: vt.GhosttyGridRef = undefined;
+    const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_VIEWPORT, .value = .{ .coordinate = pointerCell(p) } };
+    if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return 0;
+
+    var n: usize = 0;
+    switch (vt.ghostty_grid_ref_hyperlink_uri(&ref, out.ptr, out.len, &n)) {
+        vt.GHOSTTY_SUCCESS, vt.GHOSTTY_OUT_OF_SPACE => if (n > 0) return n,
+        else => {},
+    }
+
+    n = self.wordAt(ref, &link_boundaries, out);
+    if (std.mem.indexOf(u8, out[0..@min(n, out.len)], "](") == null) return n;
+    return self.wordAt(ref, &markdown_link_boundaries, out);
+}
+
+/// The word at ref, ending at the given marks, written as linkAt writes it.
+fn wordAt(self: *Session, ref: vt.GhosttyGridRef, boundaries: []const u32, out: []u8) usize {
+    var word = std.mem.zeroes(vt.GhosttyTerminalSelectWordOptions);
+    word.size = @sizeOf(vt.GhosttyTerminalSelectWordOptions);
+    word.ref = ref;
+    word.boundary_codepoints = boundaries.ptr;
+    word.boundary_codepoints_len = boundaries.len;
+    var selection: vt.GhosttySelection = undefined;
+    if (vt.ghostty_terminal_select_word(self.terminal, &word, &selection) != vt.GHOSTTY_SUCCESS) return 0;
+    return self.format(&selection, out, .joined) orelse 0;
+}
+
 /// Feeds a mouse event to the selection gesture and makes its result the terminal's selection.
 /// Returns the autoscroll direction a drag asks for (GhosttySelectionGestureAutoscroll: 0 none, 1 up, 2 down).
 /// The caller sends autoscroll events from a timer while it is not 0.
@@ -630,8 +673,7 @@ pub fn select(self: *Session, p: Pointer) u8 {
     if (vt.ghostty_selection_gesture_event_new(null, &event, kind) != vt.GHOSTTY_SUCCESS) return 0;
     defer vt.ghostty_selection_gesture_event_free(event);
 
-    // The cell under the pointer, clamped to the grid.
-    var cell: vt.GhosttyPointCoordinate = .{ .x = @intCast(cellIndex(p.x, p.padding_left, p.cell_width, p.cols)), .y = cellIndex(p.y, p.padding_top, p.cell_height, p.rows) };
+    var cell = pointerCell(p);
     var ref: vt.GhosttyGridRef = undefined;
     const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_VIEWPORT, .value = .{ .coordinate = cell } };
     const has_ref = vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) == vt.GHOSTTY_SUCCESS;
@@ -670,6 +712,11 @@ pub fn select(self: *Session, p: Pointer) u8 {
     return @intCast(autoscroll);
 }
 
+/// The cell under the pointer, clamped to the grid.
+fn pointerCell(p: Pointer) vt.GhosttyPointCoordinate {
+    return .{ .x = @intCast(cellIndex(p.x, p.padding_left, p.cell_width, p.cols)), .y = cellIndex(p.y, p.padding_top, p.cell_height, p.rows) };
+}
+
 fn cellIndex(px: f64, padding: u32, cell: u32, count: u32) u32 {
     const offset = px - @as(f64, @floatFromInt(padding));
     if (offset <= 0 or cell == 0 or count == 0) return 0;
@@ -678,20 +725,23 @@ fn cellIndex(px: f64, padding: u32, cell: u32, count: u32) u32 {
 
 /// Writes the text inside selection to out, and returns its full length. The caller holds the lock.
 /// plain: each row its own line, and what does not fit in out cut off at the end.
+/// joined: as plain, but wrapped lines joined.
 /// vt: with its styles and hyperlinks, wrapped lines joined, each line ending in \r\n, and what does not fit cut off at the start.
-fn format(self: *Session, selection: *const vt.GhosttySelection, out: []u8, comptime as: enum { plain, vt }) ?usize {
+fn format(self: *Session, selection: *const vt.GhosttySelection, out: []u8, comptime as: enum { plain, joined, vt }) ?usize {
     var formatter: vt.GhosttyFormatter = null;
     if (vt.ghostty_formatter_terminal_new(null, &formatter, self.terminal) != vt.GHOSTTY_SUCCESS) return null;
     defer vt.ghostty_formatter_free(formatter);
     _ = vt.ghostty_formatter_set(formatter, vt.GHOSTTY_FORMATTER_OPT_SELECTION, selection);
+    if (as != .plain) {
+        var unwrap = true;
+        _ = vt.ghostty_formatter_set(formatter, vt.GHOSTTY_FORMATTER_OPT_UNWRAP, &unwrap);
+    }
     if (as == .vt) {
         var emit: vt.GhosttyFormatterFormat = vt.GHOSTTY_FORMATTER_FORMAT_VT;
-        var unwrap = true;
         // Not the palette, which the default adds: written into another terminal (history), it would hold that
         // terminal's colors and leave them out of a switch between light and dark mode.
         var extras: vt.GhosttyFormatterExtras = vt.GHOSTTY_FORMATTER_EXTRA_STYLE | vt.GHOSTTY_FORMATTER_EXTRA_HYPERLINK;
         _ = vt.ghostty_formatter_set(formatter, vt.GHOSTTY_FORMATTER_OPT_EMIT, &emit);
-        _ = vt.ghostty_formatter_set(formatter, vt.GHOSTTY_FORMATTER_OPT_UNWRAP, &unwrap);
         _ = vt.ghostty_formatter_set(formatter, vt.GHOSTTY_FORMATTER_OPT_EXTRAS, &extras);
     }
 
@@ -1095,6 +1145,29 @@ test "mouse gestures select words, ranges and everything" {
     self.selectAll();
     const all = out[0..self.selectionText(&out).?];
     try std.testing.expect(std.mem.indexOf(u8, all, "hello world\nsecond line") != null);
+}
+
+test "linkAt gives a hyperlink's target, or the word under the pointer with a wrapped line joined" {
+    // 20 columns, so the address wraps onto the second row.
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "printf 'see https://example.com/a/long/path\\n\\033]8;;https://example.com/b\\033\\\\label\\033]8;;\\033\\\\ \"quoted\"\\n[a.b](c.d) [::1]\\n'; echo ready; read _" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("ready", &out);
+
+    try std.testing.expectEqualStrings("https://example.com/a/long/path", out[0..self.linkAt(pointerAt(.press, 2, 1, 0), &out)]);
+    try std.testing.expectEqualStrings("https://example.com/a/long/path", out[0..self.linkAt(pointerAt(.press, 6, 0, 0), &out)]);
+    try std.testing.expectEqualStrings("see", out[0..self.linkAt(pointerAt(.press, 1, 0, 0), &out)]);
+    try std.testing.expectEqualStrings("https://example.com/b", out[0..self.linkAt(pointerAt(.press, 2, 2, 0), &out)]);
+    // Not the quote marks around a word.
+    try std.testing.expectEqualStrings("quoted", out[0..self.linkAt(pointerAt(.press, 9, 2, 0), &out)]);
+    // Of a Markdown link, the text or the target, whichever is clicked.
+    try std.testing.expectEqualStrings("a.b", out[0..self.linkAt(pointerAt(.press, 2, 3, 0), &out)]);
+    try std.testing.expectEqualStrings("(c.d)", out[0..self.linkAt(pointerAt(.press, 7, 3, 0), &out)]);
+    // Not elsewhere, where square brackets can be part of an address.
+    try std.testing.expectEqualStrings("[::1]", out[0..self.linkAt(pointerAt(.press, 13, 3, 0), &out)]);
+    // Nothing in an empty cell, and the full length when out is too short.
+    try std.testing.expectEqual(@as(usize, 0), self.linkAt(pointerAt(.press, 15, 4, 0), &out));
+    try std.testing.expectEqual(@as(usize, "https://example.com/b".len), self.linkAt(pointerAt(.press, 2, 2, 0), out[0..0]));
 }
 
 test "paste sends safe text, and holds back text that could run a command" {

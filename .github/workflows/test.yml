@@ -200,12 +200,13 @@ jobs:
           git -C "$repo" add . && git -C "$repo" -c user.name=ci -c user.email=ci@localhost commit -qm base
           printf '%s\n' 'func show() {' '    let panel = ChangesPanel(frame: NSRect(x: 0, y: 0, width: Chrome.sidePanelWidth, height: 400))' \
             '    // 長い行はパネルの幅で折り返し、横にスクロールしなくても最後まで読める。' '    panel.refresh(directory: root)' '}' > "$repo/Sample.swift"
-          # Addresses for the links shot: in sentences and Markdown, one too long for a line, a hyperlink (OSC 8) whose label
+          # Addresses for the links shot: in sentences and Markdown (a badge too: an image in a link), one too long for a line, a hyperlink (OSC 8) whose label
           # is no address, and one printed twice.
           cat > "$dir/links.sh" <<'SH'
           clear
           echo 'Opened https://github.com/Matuyuhi/upaa/pull/70 for review.'
           echo 'It closes [#16](https://github.com/Matuyuhi/upaa/issues/16).'
+          echo 'Badge: [![test](https://github.com/Matuyuhi/upaa/actions/workflows/test.yml/badge.svg)](https://github.com/Matuyuhi/upaa/actions/workflows/test.yml)'
           echo 'Notes: https://www.notion.so/matuyuhi/upaa-design-notes-0123456789abcdef0123456789abcdef'
           echo 'See https://developer.apple.com/documentation/appkit/nssplitviewitem/inspector-with-view-controller-swift.type.method'
           printf '\033]8;;https://github.com/Matuyuhi/upaa/pull/64\033\\%s\033]8;;\033\\\n' 'a hyperlinked label'

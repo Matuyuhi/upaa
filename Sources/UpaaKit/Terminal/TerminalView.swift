@@ -15,6 +15,8 @@ final class TerminalView: MTKView, MTKViewDelegate {
     /// Runs while a selection drag is past the top or bottom edge, scrolling one row per tick.
     private var autoscrollTimer: Timer?
     private var lastDrag: NSEvent?
+    /// The click under way opened a link (Cmd-click), so its drag and release go nowhere.
+    private var openedLink = false
     /// Fires when the mascot's picture changes, or the search has more scrollback to go through, since neither waits
     /// on the screen changing.
     private var redrawTimer: Timer?
@@ -228,6 +230,13 @@ final class TerminalView: MTKView, MTKViewDelegate {
     }
 
     override func mouseDown(with event: NSEvent) {
+        // Before a program that asks for the mouse, which cannot be told of Cmd and so would take it as a plain click.
+        if event.modifierFlags.contains(.command), let link = session.link(at: pointer(UPAA_POINTER_PRESS, event)) {
+            openedLink = true
+            // Once, not again for the second press of a double click.
+            if event.clickCount == 1 { NSWorkspace.shared.open(link) }
+            return
+        }
         if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.left)) }
         let press = pointer(UPAA_POINTER_PRESS, event)
         renderer.pokeMascot(x: press.x, y: press.y)
@@ -236,6 +245,7 @@ final class TerminalView: MTKView, MTKViewDelegate {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if openedLink { return }
         if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_DRAG, event, button: Button.left)) }
         lastDrag = event
         let wantsAutoscroll = session.select(pointer(UPAA_POINTER_DRAG, event))
@@ -253,6 +263,10 @@ final class TerminalView: MTKView, MTKViewDelegate {
 
     override func mouseUp(with event: NSEvent) {
         stopAutoscroll()
+        if openedLink {
+            openedLink = false
+            return
+        }
         if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.left)) }
         _ = session.select(pointer(UPAA_POINTER_RELEASE, event))
         redraw()
