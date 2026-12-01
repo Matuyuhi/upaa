@@ -205,6 +205,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tabList.onMenu = tabStrip.onMenu
         NotificationCenter.default.addObserver(self, selector: #selector(placeTabs(_:)),
                                                name: NSSplitView.didResizeSubviewsNotification, object: columns.splitView)
+        // The header follows the terminal's column through each step of a panel opening or closing, which the split
+        // view's own notification does not always reach the end of.
+        let column = columns.splitViewItems[1].viewController.view
+        column.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(fitHeader),
+                                               name: NSView.frameDidChangeNotification, object: column)
         tabList.onSelect = { [weak self] index in
             guard let self, index != self.selected else { return }
             self.select(index)
@@ -253,13 +259,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The tabs along the top get the window's width less what the traffic lights and the buttons beside them take.
     func windowDidResize(_ notification: Notification) {
         tabStrip.room = max(0, window.frame.width - Self.toolbarButtonsWidth)
-        fitHeader()
         window.invalidateRestorableState()
     }
 
     /// The header gets the terminal's column less the toolbar's buttons over it: all of them while the right panel is
     /// hidden, else those left of the panel, and the update and last sessions buttons while they show.
-    private func fitHeader() {
+    @objc private func fitHeader() {
         let column = columns.splitViewItems[1].viewController.view.frame.width
         let extra = window.toolbar?.items.filter { [Self.updateButton, Self.lastClaudeButton].contains($0.itemIdentifier) }.count ?? 0
         let buttons = panel.isCollapsed ? Self.headerReserve.panelHidden : Self.headerReserve.panelShown
@@ -516,7 +521,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// again, they fade out and go back.
     @objc private func placeTabs(_ notification: Notification) {
         showPanelSwitch()
-        fitHeader()
         // While the panel was collapsed only the branch was read, so a panel that opens reads what it shows.
         if panelWasCollapsed, !panel.isCollapsed { readPanels() }
         panelWasCollapsed = panel.isCollapsed
