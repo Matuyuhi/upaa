@@ -99,13 +99,27 @@ final class TerminalSession {
 
     /// The web address under the pointer, for Cmd-click: a hyperlink's target there, or one written in the word there.
     func link(at pointer: UpaaPointer) -> URL? {
+        address(at: pointer).flatMap(URL.init(string:))
+    }
+
+    /// Underlines the web address that link(at:) gives for the pointer until the next call; nil takes it off.
+    /// Returns that address, and whether what is underlined changed.
+    func underlineLink(at pointer: UpaaPointer?) -> (link: URL?, changed: Bool) {
+        guard var pointer, let address = self.address(at: pointer), let link = URL(string: address) else {
+            return (nil, upaa_session_underline_link(handle, nil, nil, 0))
+        }
+        let bytes = Array(address.utf8)
+        return (link, upaa_session_underline_link(handle, &pointer, bytes, bytes.count))
+    }
+
+    private func address(at pointer: UpaaPointer) -> String? {
         var pointer = pointer
         let n = upaa_session_link_at(handle, &pointer, nil, 0)
         guard n > 0 else { return nil }
         var out = [UInt8](repeating: 0, count: n)
         // Can be shorter than asked for: with the room to read the word whole, the core may take a part of it.
         let written = min(upaa_session_link_at(handle, &pointer, &out, out.count), n)
-        return Links.find(in: String(decoding: out[..<written], as: UTF8.self)).first.flatMap(URL.init(string:))
+        return Links.find(in: String(decoding: out[..<written], as: UTF8.self)).first
     }
 
     /// Feeds a mouse event to text selection. Returns true while a drag past the top or bottom edge wants autoscroll ticks.

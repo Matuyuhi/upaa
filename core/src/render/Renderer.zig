@@ -88,7 +88,7 @@ pub fn buildFrame(self: *Renderer, session: *Session, preedit: []const u8, out: 
     var matches: [512]Session.Match = undefined;
     const update = session.updateRenderState(self.state, &matches) orelse return .{};
     defer _ = vt.ghostty_render_state_clean(self.state);
-    var info = self.build(preedit, matches[0..update.matches], out);
+    var info = self.build(preedit, matches[0..update.matches], update.link, out);
     // The panes have filled the atlas with glyphs, so it starts again with what this screen shows. The other panes
     // draw theirs again in their next frames, which build every cell. What still does not fit stays blank until the
     // next clear, so a screen too big for the atlas, or panes too big for it together, do not clear it on every frame.
@@ -97,7 +97,7 @@ pub fn buildFrame(self: *Renderer, session: *Session, preedit: []const u8, out: 
         if (now - self.font.cleared_ms >= Font.clear_interval_ms) {
             self.font.atlas.clear();
             self.font.cleared_ms = now;
-            info = self.build(preedit, matches[0..update.matches], out);
+            info = self.build(preedit, matches[0..update.matches], update.link, out);
         }
         self.font.atlas.full = false;
     }
@@ -105,10 +105,10 @@ pub fn buildFrame(self: *Renderer, session: *Session, preedit: []const u8, out: 
     return info;
 }
 
-fn build(self: *Renderer, preedit: []const u8, matches: []const Session.Match, out: []Cell) Frame.Info {
+fn build(self: *Renderer, preedit: []const u8, matches: []const Session.Match, link: ?Session.Match, out: []Cell) Frame.Info {
     const face = self.font.face;
     const atlas = &self.font.atlas;
-    var info = self.frame.build(self.state, face, atlas, preedit, matches, out);
+    var info = self.frame.build(self.state, face, atlas, preedit, matches, link, out);
     self.cols = info.cols;
     self.rows = info.rows;
     if (info.cell_count == @as(u32, info.cols) * info.rows) {
