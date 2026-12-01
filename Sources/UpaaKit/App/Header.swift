@@ -10,9 +10,14 @@ final class Header: NSView {
     private let branch = Chrome.label("", size: Chrome.smallText, mono: true)
     private let capsule = Fill(Chrome.pill)
     private let stack: NSStackView
-    /// The toolbar gives the line its own width, down to the name's start and the branch.
-    private var natural: NSLayoutConstraint!
-    private var least: NSLayoutConstraint!
+    /// The toolbar does not narrow an item to fit, so the line is given the room left beside the toolbar's buttons, as
+    /// the tabs along the top are (TabStrip.room): as wide as its parts, down to the name's start and the branch.
+    var room: CGFloat = 0 {
+        didSet { fit() }
+    }
+    private var natural: CGFloat = 0
+    private var least: CGFloat = 0
+    private var width: NSLayoutConstraint!
 
     /// The design's gap between the parts and the capsule's padding (M5: 8, and 1 by 8).
     private static let spacing: CGFloat = 8
@@ -23,6 +28,7 @@ final class Header: NSView {
     init() {
         branch.lineBreakMode = .byClipping
         branch.setContentCompressionResistancePriority(.required, for: .horizontal)
+        chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
         let inCapsule = NSStackView(views: [branch])
         inCapsule.edgeInsets = Self.capsulePadding
         capsule.edge = Chrome.line
@@ -38,14 +44,13 @@ final class Header: NSView {
         super.init(frame: .zero)
         addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        natural = widthAnchor.constraint(lessThanOrEqualToConstant: 0)
-        least = widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+        width = widthAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
-            natural, least,
+            width,
         ])
     }
 
@@ -69,8 +74,13 @@ final class Header: NSView {
         self.place.isHidden = place.isEmpty
         self.branch.stringValue = branch ?? ""
         capsule.isHidden = branch == nil
-        natural.constant = stack.fittingSize.width
-        let parts = [capsule].filter { !$0.isHidden }.map { $0.fittingSize.width + Self.spacing }
-        least.constant = min(natural.constant, Self.leastName + parts.reduce(0, +))
+        natural = stack.fittingSize.width
+        least = min(natural, Self.leastName + (capsule.isHidden ? 0 : capsule.fittingSize.width + Self.spacing))
+        fit()
+    }
+
+    private func fit() {
+        let fitted = max(least, min(natural, room))
+        if width.constant != fitted { width.constant = fitted }
     }
 }

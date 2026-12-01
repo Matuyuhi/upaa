@@ -96,7 +96,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         didSet { if lastClaudeSessions != oldValue { show(Self.lastClaudeButton, lastClaudeSessions > 0) } }
     }
 
-    /// Puts a button of its own after the title into the toolbar, or takes it out.
+    /// Puts a button of its own after the header into the toolbar, or takes it out.
     private func show(_ button: NSToolbarItem.Identifier, _ shown: Bool) {
         guard let toolbar = window.toolbar else { return }
         let index = toolbar.items.firstIndex { $0.itemIdentifier == button }
@@ -104,6 +104,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if shown, index == nil, let at = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
             toolbar.insertItem(withItemIdentifier: button, at: at)
         }
+        fitHeader()
     }
     /// The usage, under its toolbar button.
     private var popover: NSPopover?
@@ -132,6 +133,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let sidePanelMaxWidth: CGFloat = 480
     /// What the traffic lights and the toolbar's buttons take of the window's width, beside the tabs along the top.
     private static let toolbarButtonsWidth: CGFloat = 376
+    /// What of the terminal's column the header leaves to the toolbar, measured on macOS 26 (#183): its margins and the
+    /// buttons over the column with the right panel hidden and shown, and each button added to them.
+    private static let headerReserve = (panelHidden: CGFloat(238), panelShown: CGFloat(140), button: CGFloat(40))
     /// Design A3 puts the text this far from the window's edges while the tabs are along the top.
     private static let topTabsTextInset: CGFloat = 18
     /// Whether the tabs were last along the top (the tab list hidden), so that the next window, and the next launch,
@@ -249,7 +253,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The tabs along the top get the window's width less what the traffic lights and the buttons beside them take.
     func windowDidResize(_ notification: Notification) {
         tabStrip.room = max(0, window.frame.width - Self.toolbarButtonsWidth)
+        fitHeader()
         window.invalidateRestorableState()
+    }
+
+    /// The header gets the terminal's column less the toolbar's buttons over it: all of them while the right panel is
+    /// hidden, else those left of the panel, and the update and last sessions buttons while they show.
+    private func fitHeader() {
+        let column = columns.splitViewItems[1].viewController.view.frame.width
+        let extra = window.toolbar?.items.filter { [Self.updateButton, Self.lastClaudeButton].contains($0.itemIdentifier) }.count ?? 0
+        let buttons = panel.isCollapsed ? Self.headerReserve.panelHidden : Self.headerReserve.panelShown
+        header.room = max(0, column - buttons - CGFloat(extra) * Self.headerReserve.button)
     }
 
     /// The frame kept for the system's saved window (willEncodeRestorableState) is kept again after a move or a resize.
@@ -475,8 +489,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             item.label = String(localized: "Tabs")
             return item
         case Self.headerItem:
+            // Text on no glass of its own, as the title it replaces.
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.view = header
+            item.isBordered = false
             return item
         default: return nil
         }
@@ -500,6 +516,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// again, they fade out and go back.
     @objc private func placeTabs(_ notification: Notification) {
         showPanelSwitch()
+        fitHeader()
         // While the panel was collapsed only the branch was read, so a panel that opens reads what it shows.
         if panelWasCollapsed, !panel.isCollapsed { readPanels() }
         panelWasCollapsed = panel.isCollapsed
