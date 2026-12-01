@@ -35,7 +35,7 @@ jobs:
       - name: Take off the last verdict
         run: |
           gh label create ready-to-merge --color 0e8a16 --description "Claude review found nothing that needs a person" --force
-          gh label create needs-human --color d93f0b --description "Claude review says a person has to look before merging" --force
+          gh label create needs-human --color d93f0b --description "Claude review says a person should look" --force
           for label in ready-to-merge needs-human; do
             gh api -X DELETE "repos/$GH_REPO/issues/$PR/labels/$label" --silent 2>/dev/null || true
           done
