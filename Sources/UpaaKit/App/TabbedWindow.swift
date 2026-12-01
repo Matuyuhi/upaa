@@ -134,8 +134,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// What the traffic lights and the toolbar's buttons take of the window's width, beside the tabs along the top.
     private static let toolbarButtonsWidth: CGFloat = 376
     /// What of the terminal's column the header leaves to the toolbar, measured on macOS 26 (#183): its margins and the
-    /// buttons over the column with the right panel hidden and shown, and each button added to them.
-    private static let headerReserve = (panelHidden: CGFloat(238), panelShown: CGFloat(140), button: CGFloat(40))
+    /// buttons over the column with the right panel hidden and shown, and each button added to them. The toolbar wants
+    /// more than its 8 points between the header and the buttons, or it moves the buttons into its overflow menu; the
+    /// window's own title left 15 in the CI shots, and these leave 22.
+    private static let headerReserve = (panelHidden: CGFloat(252), panelShown: CGFloat(154), button: CGFloat(40))
     /// Design A3 puts the text this far from the window's edges while the tabs are along the top.
     private static let topTabsTextInset: CGFloat = 18
     /// Whether the tabs were last along the top (the tab list hidden), so that the next window, and the next launch,
