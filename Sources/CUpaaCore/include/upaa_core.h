@@ -182,7 +182,8 @@ bool upaa_session_wants_mouse(UpaaSession *session);
 // Sends a mouse event to the program in the format it asked for. A wheel step is a press of button 4 (up) or 5 (down).
 void upaa_session_report_mouse(UpaaSession *session, const UpaaPointer *pointer);
 // What may be a web address under the pointer (UTF-8): the target of a hyperlink (OSC 8) there, or else the word there,
-// wrapped lines joined. Returns the full length (0 for nothing); anything beyond cap is truncated.
+// wrapped lines joined. Returns the full length (0 for nothing); anything beyond cap is truncated. With too small a cap
+// the length can be more than a call with room for it then writes.
 size_t upaa_session_link_at(UpaaSession *session, const UpaaPointer *pointer, uint8_t *out, size_t cap);
 // Pastes text into the shell, framed for the terminal's current mode (bracketed paste when the program asks for it).
 // Returns UPAA_PASTE_REJECTED for text that could run a command by itself (such as a line break outside bracketed

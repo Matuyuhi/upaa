@@ -614,14 +614,17 @@ pub fn selectAll(self: *Session) void {
 }
 
 /// Where a word ends when looking for a web address under the pointer: spaces, and marks that usually stand around an
-/// address in text (quotes, angle and square brackets, a table's borders), so that of a Markdown link such as
-/// [![image](address)](address) the word is the address clicked. Not those of the default word boundaries, such as
-/// : / and the parentheses some addresses hold.
-const link_boundaries = [_]u32{ ' ', '\t', '　', '"', '`', '<', '>', '[', ']', '|', '│' };
+/// address in text (quotes, angle brackets, a table's borders). Not those of the default word boundaries, such as
+/// : / [ ] and the parentheses some addresses hold.
+const link_boundaries = [_]u32{ ' ', '\t', '　', '"', '`', '<', '>', '|', '│' };
+/// Also square brackets, for a word that holds a Markdown link such as [![image](address)](address), so that the word
+/// is the address clicked.
+const markdown_link_boundaries = link_boundaries ++ [_]u32{ '[', ']' };
 
 /// What may be a web address under the pointer, for Cmd-click: the target of a hyperlink (OSC 8) there, or else the
 /// word there, wrapped lines joined, for the caller to find an address in. Writes as much as fits in out; returns the
-/// full length, 0 if there is nothing.
+/// full length, 0 if there is nothing. A word that holds a Markdown link is cut to the part under the pointer only when
+/// out holds it whole, so with a short out the length can be more than the next call writes.
 pub fn linkAt(self: *Session, p: Pointer, out: []u8) usize {
     self.lock();
     defer self.unlock();
@@ -636,11 +639,18 @@ pub fn linkAt(self: *Session, p: Pointer, out: []u8) usize {
         else => {},
     }
 
+    n = self.wordAt(ref, &link_boundaries, out);
+    if (std.mem.indexOf(u8, out[0..@min(n, out.len)], "](") == null) return n;
+    return self.wordAt(ref, &markdown_link_boundaries, out);
+}
+
+/// The word at ref, ending at the given marks, written as linkAt writes it.
+fn wordAt(self: *Session, ref: vt.GhosttyGridRef, boundaries: []const u32, out: []u8) usize {
     var word = std.mem.zeroes(vt.GhosttyTerminalSelectWordOptions);
     word.size = @sizeOf(vt.GhosttyTerminalSelectWordOptions);
     word.ref = ref;
-    word.boundary_codepoints = &link_boundaries;
-    word.boundary_codepoints_len = link_boundaries.len;
+    word.boundary_codepoints = boundaries.ptr;
+    word.boundary_codepoints_len = boundaries.len;
     var selection: vt.GhosttySelection = undefined;
     if (vt.ghostty_terminal_select_word(self.terminal, &word, &selection) != vt.GHOSTTY_SUCCESS) return 0;
     return self.format(&selection, out, .joined) orelse 0;
@@ -1139,7 +1149,7 @@ test "mouse gestures select words, ranges and everything" {
 
 test "linkAt gives a hyperlink's target, or the word under the pointer with a wrapped line joined" {
     // 20 columns, so the address wraps onto the second row.
-    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "printf 'see https://example.com/a/long/path\\n\\033]8;;https://example.com/b\\033\\\\label\\033]8;;\\033\\\\ \"quoted\"\\n[a.b](c.d)\\n'; echo ready; read _" });
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "printf 'see https://example.com/a/long/path\\n\\033]8;;https://example.com/b\\033\\\\label\\033]8;;\\033\\\\ \"quoted\"\\n[a.b](c.d) [::1]\\n'; echo ready; read _" });
     defer self.destroy();
     var out: [4096]u8 = undefined;
     try self.waitForText("ready", &out);
@@ -1153,6 +1163,8 @@ test "linkAt gives a hyperlink's target, or the word under the pointer with a wr
     // Of a Markdown link, the text or the target, whichever is clicked.
     try std.testing.expectEqualStrings("a.b", out[0..self.linkAt(pointerAt(.press, 2, 3, 0), &out)]);
     try std.testing.expectEqualStrings("(c.d)", out[0..self.linkAt(pointerAt(.press, 7, 3, 0), &out)]);
+    // Not elsewhere, where square brackets can be part of an address.
+    try std.testing.expectEqualStrings("[::1]", out[0..self.linkAt(pointerAt(.press, 13, 3, 0), &out)]);
     // Nothing in an empty cell, and the full length when out is too short.
     try std.testing.expectEqual(@as(usize, 0), self.linkAt(pointerAt(.press, 15, 4, 0), &out));
     try std.testing.expectEqual(@as(usize, "https://example.com/b".len), self.linkAt(pointerAt(.press, 2, 2, 0), out[0..0]));
