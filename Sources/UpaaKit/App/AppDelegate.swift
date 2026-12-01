@@ -1,6 +1,7 @@
 import AppKit
 import Metal
 import CoreText
+import CUpaaCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The file's language and light or dark mode are put in place here, before the first text and window.
@@ -33,7 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var closedTabs = ClosedTabs(days: config.closedTabDays)
     /// Points Cmd-+ and Cmd-− added to the config's size.
     private var zoom = 0.0
-    /// A newer version's tag (UpdateCheck), its notice shown in every window's toolbar until Later is pressed.
+    /// A newer version's tag (UpdateCheck), its notice shown in every window's toolbar until Later is pressed or a newer
+    /// one is found.
     private var update: String? {
         didSet { windows.forEach { $0.update = update } }
     }
@@ -91,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The notice opens only from the toolbar's button, also after the check at launch: as a sheet, it would keep the
     /// terminal from the keyboard until it is answered (#187).
     private func checkForUpdate() {
-        UpdateCheck.run { [weak self] in self?.update = $0 }
+        UpdateCheck.start { [weak self] in self?.update = $0 }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -180,6 +182,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.showWindow(nil)
     }
 
+    /// About upaa, the system's panel with a line under the version that says whether a newer one is out. While the check
+    /// is on, it asks GitHub each time it opens, and puts the answer in the panel while it is still open.
+    @objc func showAbout(_ sender: Any?) {
+        guard UpdateCheck.enabled, config.autoUpdate else { return NSApp.orderFrontStandardAboutPanel(nil) }
+        showAbout(line: String(localized: "Checking for a new version…"), color: .secondaryLabelColor)
+        // The panel, which the system makes key. upaa's own windows are not panels, so if one is still key, the answer
+        // is not shown rather than opening About again after it was closed.
+        let panel = NSApp.keyWindow as? NSPanel
+        UpdateCheck.fetch { [weak self] tag, known in
+            guard let self else { return }
+            // As the toolbar's check does: a version already announced is not shown again, so Later keeps it away, and
+            // nothing is shown once the check is turned off.
+            if let tag, tag != known, upaa_version_is_newer(tag), config.autoUpdate { update = tag }
+            guard panel?.isVisible == true else { return }
+            switch tag {
+            case let tag? where upaa_version_is_newer(tag):
+                showAbout(line: String(localized: "\(tag) is available"), color: .systemOrange)
+            case .some: showAbout(line: String(localized: "This is the latest version"), color: .systemGreen)
+            case nil: showAbout(line: String(localized: "Could not check for a new version"), color: .secondaryLabelColor)
+            }
+        }
+    }
+
+    private func showAbout(line: String, color: NSColor) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: line, attributes: [
+            .font: NSFont.systemFont(ofSize: Chrome.smallText), .foregroundColor: color, .paragraphStyle: paragraph,
+        ])])
+    }
+
     /// Licenses, in the app menu.
     @objc func showLicenses(_ sender: Any?) {
         let licenses = licenses ?? LicensesWindow()
@@ -240,7 +273,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         config = new
         NSApp.appearance = config.appearance.flatMap(NSAppearance.init(named:))
         if checkNow { checkForUpdate() }
-        if !config.autoUpdate { update = nil }
+        if !config.autoUpdate {
+            UpdateCheck.stop()
+            update = nil
+        }
         remote.enabled = config.remoteControl
         closedTabs.days = config.closedTabDays
         for terminal in terminals.allObjects {

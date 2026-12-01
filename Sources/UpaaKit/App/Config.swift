@@ -26,7 +26,7 @@ final class Config {
     let problems: [(key: String, text: String)]
     /// Whether the app opens the socket that the upaa command reaches it through from a pane (RemoteControl).
     let remoteControl: Bool
-    /// Whether the app checks once a day for a newer release (UpdateCheck).
+    /// Whether the app checks every hour for a newer release (UpdateCheck).
     let autoUpdate: Bool
     /// Whether the file names a foreground or a background, instead of following light and dark mode.
     let customColors: Bool

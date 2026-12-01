@@ -3,14 +3,15 @@ import CUpaaCore
 
 /// Checks whether a newer version is published on GitHub Releases, and installs it when asked to.
 ///
-/// Queries GitHub at most once a day. Otherwise the previous result is used.
+/// Queries GitHub when started (at launch, or when the check is turned on) and every hour after that while upaa runs,
+/// and each time About upaa opens.
 /// Setting the environment variable UPAA_NO_UPDATE_CHECK makes this do nothing.
 enum UpdateCheck {
     private static let latestReleaseURL = URL(string: "https://api.github.com/repos/Matuyuhi/upaa/releases/latest")!
-    private static let interval: TimeInterval = 24 * 60 * 60
-    /// How long the query may take before it is given up until the next launch.
+    /// How long after a query the next one is made while upaa runs.
+    private static let interval: TimeInterval = 60 * 60
+    /// How long the query may take before it is given up until the next one.
     private static let timeout: TimeInterval = 5
-    private static let lastCheckedKey = "updateCheck.lastChecked"
     private static let latestTagKey = "updateCheck.latestTag"
 
     /// How often the shell that opens upaa again looks whether this process has quit.
@@ -30,30 +31,51 @@ enum UpdateCheck {
             && !FileManager.default.fileExists(atPath: checkout.appendingPathComponent("build.zig.zon").path)
     }
 
-    /// If a newer version is available, passes its tag to notify. notify is called on the main thread.
-    static func run(notify: @escaping (String) -> Void) {
-        guard ProcessInfo.processInfo.environment["UPAA_NO_UPDATE_CHECK"] == nil else { return }
-        let defaults = UserDefaults.standard
+    /// Repeats the query until stop.
+    private static var timer: Timer?
 
-        if let tag = defaults.string(forKey: latestTagKey), upaa_version_is_newer(tag) {
+    /// Whether the check may ask GitHub at all.
+    static var enabled: Bool { ProcessInfo.processInfo.environment["UPAA_NO_UPDATE_CHECK"] == nil }
+
+    /// Passes to notify, on the main thread, the tag of a newer version: the one the previous query found, then each
+    /// newer one that a query finds, now and every interval until stop.
+    static func start(notify: @escaping (String) -> Void) {
+        guard enabled else { return }
+        if let tag = UserDefaults.standard.string(forKey: latestTagKey), upaa_version_is_newer(tag) {
             notify(tag)
         }
+        query(notify: notify)
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in query(notify: notify) }
+    }
 
-        let lastChecked = defaults.object(forKey: lastCheckedKey) as? Date ?? .distantPast
-        guard Date().timeIntervalSince(lastChecked) >= interval else { return }
+    static func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
 
+    private static func query(notify: @escaping (String) -> Void) {
+        fetch { tag, known in
+            // A query still out when stop was called tells nothing, since the check is off. A version that a previous
+            // query already announced is not shown again, so Later keeps it away.
+            guard let tag, timer != nil, tag != known, upaa_version_is_newer(tag) else { return }
+            notify(tag)
+        }
+    }
+
+    /// Asks GitHub for the latest release and keeps its tag, also while the timer is stopped (About upaa asks this way).
+    /// done gets, on the main thread, that tag (nil when the query failed) and the tag kept before it.
+    static func fetch(done: @escaping (_ tag: String?, _ known: String?) -> Void) {
+        let defaults = UserDefaults.standard
         var request = URLRequest(url: latestReleaseURL, timeoutInterval: timeout)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         URLSession.shared.dataTask(with: request) { data, response, _ in
             guard (response as? HTTPURLResponse)?.statusCode == 200, let data,
                   let release = try? JSONDecoder().decode(Release.self, from: data)
-            else { return }
-            defaults.set(Date(), forKey: lastCheckedKey)
+            else { return DispatchQueue.main.async { done(nil, nil) } }
             let known = defaults.string(forKey: latestTagKey)
             defaults.set(release.tag_name, forKey: latestTagKey)
-            // Do not show again a version that the previous result already announced.
-            guard release.tag_name != known, upaa_version_is_newer(release.tag_name) else { return }
-            DispatchQueue.main.async { notify(release.tag_name) }
+            DispatchQueue.main.async { done(release.tag_name, known) }
         }.resume()
     }
 

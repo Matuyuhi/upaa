@@ -30,7 +30,7 @@ window_height: u16 = 24,
 mascot: bool = true,
 /// Whether the app opens the socket that the upaa command reaches it through from a pane (#65).
 remote_control: bool = false,
-/// Whether the app checks once a day for a newer release (auto-update = check), or not (off). Ghostty's key; upaa only
+/// Whether the app checks every hour for a newer release (auto-update = check), or not (off). Ghostty's key; upaa only
 /// checks and tells, so Ghostty's download is not taken.
 auto_update: bool = true,
 /// How many days a closed tab's screen is kept on disk for File > Recent Tabs (closed-tab-retention = 7d); 0 keeps none

@@ -133,7 +133,7 @@
 "Show the axolotl behind the text" = "文字の後ろにウーパールーパーを表示";
 "It stops while nothing happens." = "何もしていない間は止まります。";
 "Updates" = "アップデート";
-"Check for a new version once a day" = "新しい版を1日1回確かめる";
+"Check for a new version every hour" = "新しい版を1時間ごとに確かめる";
 "When there is one, upaa tells you; it does not update by itself." = "見つけたら知らせるだけで、自分では更新しません。";
 "A monospaced font on this Mac." = "Mac に入っている等幅フォントから選びます。";
 "Size" = "サイズ";
@@ -164,6 +164,9 @@
 
 /* Update check (the toolbar's button and its sheet) */
 "%@ is available" = "%@ が出ています";
+"Checking for a new version…" = "新しい版を確かめています…";
+"This is the latest version" = "最新の版です";
+"Could not check for a new version" = "新しい版を確かめられませんでした";
 "You have %@. Updating opens upaa again." = "いまは %@ です。アップデートすると upaa を開き直します。";
 "You have %@." = "いまは %@ です。";
 "Update Available" = "アップデートがあります";
