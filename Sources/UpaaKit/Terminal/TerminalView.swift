@@ -322,11 +322,13 @@ final class TerminalView: MTKView, MTKViewDelegate {
 
     /// Cmd released in another app after Cmd-Tab reaches no window here, so the link is taken off when the window goes.
     @objc private func windowResignedKey() {
-        showLink(command: false)
+        showLink()
     }
 
-    /// While Cmd is held, underlines the link under the pointer and shows the pointing hand over it, as Cmd-click opens it.
-    private func showLink(command: Bool = NSEvent.modifierFlags.contains(.command)) {
+    /// While Cmd is held in the key window, underlines the link under the pointer and shows the pointing hand over it, as
+    /// Cmd-click opens it. Not for Cmd held in another app, whose release does not come here.
+    private func showLink() {
+        let command = NSEvent.modifierFlags.contains(.command) && window?.isKeyWindow == true
         guard command || overLink else { return }
         let location = window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }
         let over = location.flatMap { command && bounds.contains($0) ? $0 : nil }
