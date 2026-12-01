@@ -97,6 +97,16 @@ final class TerminalSession {
         upaa_session_report_mouse(handle, &pointer)
     }
 
+    /// The web address under the pointer, for Cmd-click: a hyperlink's target there, or one written in the word there.
+    func link(at pointer: UpaaPointer) -> URL? {
+        var pointer = pointer
+        let n = upaa_session_link_at(handle, &pointer, nil, 0)
+        guard n > 0 else { return nil }
+        var out = [UInt8](repeating: 0, count: n)
+        _ = upaa_session_link_at(handle, &pointer, &out, out.count)
+        return Links.find(in: String(decoding: out, as: UTF8.self)).first.flatMap(URL.init(string:))
+    }
+
     /// Feeds a mouse event to text selection. Returns true while a drag past the top or bottom edge wants autoscroll ticks.
     func select(_ pointer: UpaaPointer) -> Bool {
         var pointer = pointer
