@@ -241,7 +241,8 @@ jobs:
             # in its right pane only.
             # reopen: no config file, with a second tab (Cmd-T) moved to /usr and listing it in color, closed (Cmd-W) and
             # opened again (Cmd-Shift-T), so its screen shows above the new shell.
-            # recent: no config file, with two tabs closed and File > Recent Tabs open; the whole screen, for the menu.
+            # recent: no config file, with two tabs closed and File > Recent Tabs open; the screen from below the menu bar,
+            # whose clock changes from run to run, to the window's bottom right, for the menus over the window.
             # find: no config file, with a line echoed and the find bar (Cmd-F) looking for a word in it.
             # changes: no config file, in the repository above, with the right panel shown (Cmd-J).
             # links: no config file, with the script above run and the links panel shown (Shift-Cmd-J).
@@ -400,7 +401,15 @@ jobs:
             if [ "$name" = update ] || [ "$name" = clear ] || [ "$name" = usage-top ]; then
               screencapture -x -R "$(swift "$dir/bounds.swift" "$pid")" "$dir/$name.png"
             elif [ "$name" = recent ]; then
-              screencapture -x "$dir/$name.png"
+              # The whole screen if the menu bar or the window is not found.
+              bar="$(osascript -e "tell application \"System Events\" to get item 2 of (get size of menu bar 1 of (first process whose unix id is $pid))")" || bar=
+              bounds="$(swift "$dir/bounds.swift" "$pid")" || bounds=
+              if [ -n "$bar" ] && [ -n "$bounds" ]; then
+                IFS=, read -r x y w h <<< "$bounds"
+                screencapture -x -R "0,$bar,$((x + w)),$((y + h - bar))" "$dir/$name.png"
+              else
+                screencapture -x "$dir/$name.png"
+              fi
             else
               screencapture -x -o -l "$id" "$dir/$name.png"
             fi
@@ -751,7 +760,7 @@ jobs:
           CLIPS
           # A pixel counts as changed when its color moves by more than 20%, which leaves out anti-aliasing,
           # and a screen when over 0.05% of its pixels changed, which leaves out the mascot's gills swaying between poses.
-          changed= unchanged= all=
+          changed= all=
           while IFS='|' read -r name label; do
             if [ ! -f "shots/$name.png" ]; then
               [ ! -f "main/$name.png" ] || changed="$changed### $label: not taken, though main has it"$'\n\n'
@@ -784,7 +793,6 @@ jobs:
               changed="$changed| ![main]($url/main-$name.png) | ![$name]($url/$name.png) | ![difference]($url/diff-$name.png) |"$'\n\n'
             else
               rm "$out/diff-$name.png"
-              unchanged="$unchanged${unchanged:+, }$label"
             fi
           done <<'SHOTS'
           default|Without a config file
@@ -823,13 +831,14 @@ jobs:
             else
               note=
               [ "${main%% *}" = "$BASE" ] || note=" (the base $BASE has no pictures yet or skipped them, so these are main's latest)"
-              printf '%s\n\n' "Launch screenshots for $SHA, compared with main at ${main%% *}$note."
-              printf '%s' "$changed"
-              [ -n "$changed" ] || printf '%s\n\n' 'No screen changed.'
-              [ -z "$unchanged" ] || printf '%s\n\n' "Unchanged: $unchanged."
+              if [ -n "$changed" ]; then
+                printf '%s\n\n%s' "Screens changed from main at ${main%% *} in $SHA$note:" "$changed"
+              else
+                printf '%s\n\n' "No screen changed from main at ${main%% *} in $SHA$note."
+              fi
               printf '<details><summary>%s</summary>\n\n%s</details>\n' 'All screenshots of this pull request' "$all"
             fi
-            [ -z "$clips" ] || printf '<details open><summary>%s</summary>\n\n%s</details>\n' 'Motion clips of this pull request' "$clips"
+            [ -z "$clips" ] || printf '<details><summary>%s</summary>\n\n%s</details>\n' 'Motion clips of this pull request' "$clips"
           } > comment.md
           git init -q store
           cd store
