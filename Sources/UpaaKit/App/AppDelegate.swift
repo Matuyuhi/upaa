@@ -1,6 +1,7 @@
 import AppKit
 import Metal
 import CoreText
+import CUpaaCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The file's language and light or dark mode are put in place here, before the first text and window.
@@ -179,6 +180,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.settings = settings
         settings.showWindow(nil)
+    }
+
+    /// About upaa, the system's panel with a line under the version that says whether a newer one is out. It asks GitHub
+    /// each time it opens, and puts the answer in the panel while it is still open.
+    @objc func showAbout(_ sender: Any?) {
+        guard UpdateCheck.enabled else { return NSApp.orderFrontStandardAboutPanel(nil) }
+        showAbout(line: String(localized: "Checking for a new version…"), color: .secondaryLabelColor)
+        let panel = NSApp.keyWindow
+        UpdateCheck.latest { [weak self] tag in
+            guard let self else { return }
+            // As the toolbar's check does, unless the check is turned off.
+            if let tag, upaa_version_is_newer(tag), config.autoUpdate { update = tag }
+            guard panel?.isVisible == true else { return }
+            switch tag {
+            case let tag? where upaa_version_is_newer(tag):
+                showAbout(line: String(localized: "\(tag) is available"), color: .systemOrange)
+            case .some: showAbout(line: String(localized: "This is the latest version"), color: .systemGreen)
+            case nil: showAbout(line: String(localized: "Could not check for a new version"), color: .secondaryLabelColor)
+            }
+        }
+    }
+
+    private func showAbout(line: String, color: NSColor) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: line, attributes: [
+            .font: NSFont.systemFont(ofSize: Chrome.smallText), .foregroundColor: color, .paragraphStyle: paragraph,
+        ])])
     }
 
     /// Licenses, in the app menu.

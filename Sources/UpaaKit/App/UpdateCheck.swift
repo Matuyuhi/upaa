@@ -3,7 +3,8 @@ import CUpaaCore
 
 /// Checks whether a newer version is published on GitHub Releases, and installs it when asked to.
 ///
-/// Queries GitHub when started (at launch, or when the check is turned on) and every hour after that while upaa runs.
+/// Queries GitHub when started (at launch, or when the check is turned on) and every hour after that while upaa runs,
+/// and each time About upaa opens.
 /// Setting the environment variable UPAA_NO_UPDATE_CHECK makes this do nothing.
 enum UpdateCheck {
     private static let latestReleaseURL = URL(string: "https://api.github.com/repos/Matuyuhi/upaa/releases/latest")!
@@ -33,10 +34,13 @@ enum UpdateCheck {
     /// Repeats the query until stop.
     private static var timer: Timer?
 
+    /// Whether the check may ask GitHub at all.
+    static var enabled: Bool { ProcessInfo.processInfo.environment["UPAA_NO_UPDATE_CHECK"] == nil }
+
     /// Passes to notify, on the main thread, the tag of a newer version: the one the previous query found, then each
     /// newer one that a query finds, now and every interval until stop.
     static func start(notify: @escaping (String) -> Void) {
-        guard ProcessInfo.processInfo.environment["UPAA_NO_UPDATE_CHECK"] == nil else { return }
+        guard enabled else { return }
         if let tag = UserDefaults.standard.string(forKey: latestTagKey), upaa_version_is_newer(tag) {
             notify(tag)
         }
@@ -51,19 +55,33 @@ enum UpdateCheck {
     }
 
     private static func query(notify: @escaping (String) -> Void) {
+        fetch { tag, known in
+            // A query still out when stop was called tells nothing, since the check is off. A version that a previous
+            // query already announced is not shown again, so Later keeps it away.
+            guard let tag, timer != nil, tag != known, upaa_version_is_newer(tag) else { return }
+            notify(tag)
+        }
+    }
+
+    /// Asks GitHub for the latest release, whether or not the check runs (About upaa asks this way). done gets, on the
+    /// main thread, its tag, or nil when GitHub could not be asked.
+    static func latest(done: @escaping (String?) -> Void) {
+        fetch { tag, _ in done(tag) }
+    }
+
+    /// Asks GitHub for the latest release and keeps its tag. done gets, on the main thread, that tag (nil when the
+    /// query failed) and the tag kept before it.
+    private static func fetch(done: @escaping (_ tag: String?, _ known: String?) -> Void) {
         let defaults = UserDefaults.standard
         var request = URLRequest(url: latestReleaseURL, timeoutInterval: timeout)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         URLSession.shared.dataTask(with: request) { data, response, _ in
             guard (response as? HTTPURLResponse)?.statusCode == 200, let data,
                   let release = try? JSONDecoder().decode(Release.self, from: data)
-            else { return }
+            else { return DispatchQueue.main.async { done(nil, nil) } }
             let known = defaults.string(forKey: latestTagKey)
             defaults.set(release.tag_name, forKey: latestTagKey)
-            // Do not show again a version that a previous query already announced, so Later keeps it away.
-            guard release.tag_name != known, upaa_version_is_newer(release.tag_name) else { return }
-            // A query still out when stop was called tells nothing, since the check is off.
-            DispatchQueue.main.async { if timer != nil { notify(release.tag_name) } }
+            DispatchQueue.main.async { done(release.tag_name, known) }
         }.resume()
     }
 
