@@ -120,6 +120,15 @@
 "Restore All does this for every page. Their lines are taken out of the config file, and a copy of the file as it was is kept in %@." = "「すべて戻す」はすべてのページを戻します。設定の行は設定ファイルから消え、元のファイルの写しが %@ に残ります。";
 "Restore This Page" = "このページを戻す";
 "Restore All" = "すべて戻す";
+"Display" = "表示";
+"Language" = "言語";
+"Changes when upaa is opened again." = "upaa を開き直すと切り替わります。";
+"Same as System" = "システムと同じ";
+"Appearance" = "外観";
+"When you choose the colors, terminal windows follow the background you chose." = "色を「自分で選ぶ」ときは、ターミナルのウインドウは選んだ背景に合わせます。";
+"System" = "システム";
+"Light" = "ライト";
+"Dark" = "ダーク";
 "Mascot" = "マスコット";
 "Show the axolotl behind the text" = "文字の後ろにウーパールーパーを表示";
 "It stops while nothing happens." = "何もしていない間は止まります。";

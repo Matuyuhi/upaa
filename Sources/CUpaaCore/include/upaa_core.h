@@ -24,6 +24,10 @@ typedef struct {
     uint8_t kind;
 } UpaaConfigProblem;
 enum { UPAA_CONFIG_NOT_KEY_VALUE = 0, UPAA_CONFIG_UNKNOWN_KEY = 1, UPAA_CONFIG_INVALID_VALUE = 2 };
+// language: the app's text follows the Mac's language, or is English or Japanese.
+enum { UPAA_LANGUAGE_SYSTEM = 0, UPAA_LANGUAGE_EN = 1, UPAA_LANGUAGE_JA = 2 };
+// appearance: the app follows the Mac's light or dark mode, or is always light or dark.
+enum { UPAA_APPEARANCE_SYSTEM = 0, UPAA_APPEARANCE_LIGHT = 1, UPAA_APPEARANCE_DARK = 2 };
 
 typedef struct {
     // The font, then its fallbacks, one per line (one font-family line each). NUL-terminated. Valid while the config lives.
@@ -55,6 +59,10 @@ typedef struct {
     // The bundle identifier of the app the Changes panel opens files in; empty is the Mac's default app for the file.
     // NUL-terminated. Valid while the config lives.
     const char *editor;
+    // UPAA_LANGUAGE_*, applied when the app opens.
+    uint8_t language;
+    // UPAA_APPEARANCE_*. A background the file names still sets the terminal windows' mode.
+    uint8_t appearance;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.

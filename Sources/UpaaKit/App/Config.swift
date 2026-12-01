@@ -1,5 +1,5 @@
+import AppKit
 import CUpaaCore
-import Foundation
 
 /// Settings from $XDG_CONFIG_HOME/upaa/config (~/.config/upaa/config when the variable is unset). Zig parses the text.
 final class Config {
@@ -34,6 +34,12 @@ final class Config {
     let closedTabDays: Int
     /// The bundle identifier of the app the Changes panel opens files in; empty is the Mac's default app (Editor).
     let editor: String
+    /// The language code the app's text is in (language), or nil to follow the Mac's. Applied when upaa opens
+    /// (applyLanguage).
+    let language: String?
+    /// Light or dark mode for the app (appearance), or nil to follow the Mac's. A background the file names still sets
+    /// the terminal windows' mode (backgroundIsDark).
+    let appearance: NSAppearance.Name?
 
     /// With no text, every setting is the default. Snapshots use this, so the baseline images do not depend on the user's file.
     init(text: String = "") {
@@ -53,6 +59,8 @@ final class Config {
         customColors = values.custom_colors
         closedTabDays = Int(values.closed_tab_days)
         editor = String(cString: values.editor)
+        language = Self.languages[Int(values.language)]
+        appearance = Self.appearances[Int(values.appearance)]
         problems = UnsafeBufferPointer(start: values.problems, count: values.problem_count).map { problem in
             let line = Int(problem.line)
             let start = Int(problem.key_start), end = start + Int(problem.key_len)
@@ -74,6 +82,29 @@ final class Config {
     /// The cells window-width and window-height take; window_widths and window_heights in core/src/Config.zig are the same.
     static let windowWidths = 10...1000
     static let windowHeights = 4...1000
+
+    /// language's values, by UPAA_LANGUAGE_*: the codes of the app's localizations.
+    static let languages: [Int: String] = [Int(UPAA_LANGUAGE_EN): "en", Int(UPAA_LANGUAGE_JA): "ja"]
+    /// appearance's values, by UPAA_APPEARANCE_*.
+    static let appearances: [Int: NSAppearance.Name] = [Int(UPAA_APPEARANCE_LIGHT): .aqua, Int(UPAA_APPEARANCE_DARK): .darkAqua]
+
+    /// Puts the file's language before the Mac's for this app, in its own defaults as macOS's per-app language does,
+    /// so that the text is in it from now on. Called before any text is looked up. Back on the Mac's language, the
+    /// entry is taken out only when upaa put it there, so that a language chosen for upaa in System Settings stays.
+    func applyLanguage() {
+        let defaults = UserDefaults.standard
+        if let language {
+            defaults.set([language], forKey: Self.languagesKey)
+            defaults.set(true, forKey: Self.languageSetKey)
+        } else if defaults.bool(forKey: Self.languageSetKey) {
+            defaults.removeObject(forKey: Self.languagesKey)
+            defaults.removeObject(forKey: Self.languageSetKey)
+        }
+    }
+
+    /// The defaults key macOS takes the app's languages from, and the one that says upaa wrote it.
+    private static let languagesKey = "AppleLanguages"
+    private static let languageSetKey = "UpaaLanguageSet"
 
     var fontFamilies: [String] { fontFamily.components(separatedBy: "\n") }
 

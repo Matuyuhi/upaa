@@ -3,7 +3,13 @@ import Metal
 import CoreText
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var config = Config.load()
+    /// The file's language and light or dark mode are put in place here, before the first text and window.
+    private var config: Config = {
+        let config = Config.load()
+        config.applyLanguage()
+        NSApp.appearance = config.appearance.flatMap(NSAppearance.init(named:))
+        return config
+    }()
     private lazy var fontFamily = config.fontFamily
     /// The config's font could not be found, so a terminal kept its font or took the default.
     private var fontMissing = false
@@ -234,6 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The check turned on in Settings shows only the toolbar's button; turned off, no window tells of an update.
         let checkNow = new.autoUpdate && !config.autoUpdate
         config = new
+        NSApp.appearance = config.appearance.flatMap(NSAppearance.init(named:))
         if checkNow { checkForUpdate() }
         if !config.autoUpdate { update = nil }
         remote.enabled = config.remoteControl
