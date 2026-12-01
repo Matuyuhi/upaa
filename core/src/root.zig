@@ -134,6 +134,12 @@ export fn upaa_session_link_at(session: *Session, pointer: *const Session.Pointe
     return session.linkAt(pointer.*, out[0..cap]);
 }
 
+/// Underlines address, the web address found in upaa_session_link_at's text, where it is under the pointer, until the
+/// next call; a null pointer takes it off. Returns whether what is underlined changed.
+export fn upaa_session_underline_link(session: *Session, pointer: ?*const Session.Pointer, address: ?[*]const u8, len: usize) bool {
+    return session.underlineLink(if (pointer) |p| p.* else null, if (address) |a| a[0..len] else "");
+}
+
 /// Pastes text into the shell. Returns 0 pasted, 1 rejected (could run a command; ask, then call with allow_unsafe), 2 failed.
 export fn upaa_session_paste(session: *Session, text: [*]const u8, len: usize, allow_unsafe: bool) u8 {
     return @intFromEnum(session.paste(text[0..len], allow_unsafe));

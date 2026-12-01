@@ -185,6 +185,9 @@ void upaa_session_report_mouse(UpaaSession *session, const UpaaPointer *pointer)
 // wrapped lines joined. Returns the full length (0 for nothing); anything beyond cap is truncated. With too small a cap
 // the length can be more than a call with room for it then writes.
 size_t upaa_session_link_at(UpaaSession *session, const UpaaPointer *pointer, uint8_t *out, size_t cap);
+// Underlines address (UTF-8), the web address found in upaa_session_link_at's text, where it is under the pointer, until
+// the next call; a NULL pointer, or an address not there, takes it off. Returns whether what is underlined changed.
+bool upaa_session_underline_link(UpaaSession *session, const UpaaPointer *pointer, const uint8_t *address, size_t len);
 // Pastes text into the shell, framed for the terminal's current mode (bracketed paste when the program asks for it).
 // Returns UPAA_PASTE_REJECTED for text that could run a command by itself (such as a line break outside bracketed
 // paste) unless allow_unsafe; ask the user, then call again with allow_unsafe.

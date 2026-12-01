@@ -17,6 +17,10 @@ final class TerminalView: MTKView, MTKViewDelegate {
     private var lastDrag: NSEvent?
     /// The click under way opened a link (Cmd-click), so its drag and release go nowhere.
     private var openedLink = false
+    /// Cmd is held over a link, which is underlined, with the pointing hand over it (showLink).
+    private var overLink = false
+    /// Sees Cmd pressed and released while the view is in a window, also when another pane has the keyboard.
+    private var modifierMonitor: Any?
     /// Fires when the mascot's picture changes, or the search has more scrollback to go through, since neither waits
     /// on the screen changing.
     private var redrawTimer: Timer?
@@ -58,14 +62,22 @@ final class TerminalView: MTKView, MTKViewDelegate {
         delegate = self
         session.onWakeup = { [weak self] in
             self?.redraw()
+            // A link may have moved under the pointer, or away from it, with the output.
+            self?.showLink()
             self?.onOutput?()
         }
         session.setColors(dark: effectiveAppearance.isDark)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self))
     }
 
     @available(*, unavailable)
     required init(coder: NSCoder) {
         fatalError("init(coder:) is not used")
+    }
+
+    deinit {
+        modifierMonitor.map(NSEvent.removeMonitor)
     }
 
     // MARK: Drawing
@@ -99,6 +111,8 @@ final class TerminalView: MTKView, MTKViewDelegate {
         session.resize(
             cols: UInt16(clamping: cols), rows: UInt16(clamping: rows),
             cellWidth: renderer.cellSize.width, cellHeight: renderer.cellSize.height)
+        // The text moved to other cells (Cmd-= with Cmd held over a link).
+        showLink()
         onResize?()
     }
 
@@ -133,12 +147,23 @@ final class TerminalView: MTKView, MTKViewDelegate {
     /// A tab that comes back into the window needs a frame, since it was not drawn while it was hidden.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // Taken out of the window (another tab chosen, with Cmd held for Cmd-1), it no longer shows a link.
+        showLink()
         layer?.isOpaque = renderer.backgroundOpacity >= 1
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        modifierMonitor.map(NSEvent.removeMonitor)
+        modifierMonitor = nil
         guard let window else { return }
         followScreenScale()
         NotificationCenter.default.addObserver(
             self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowResignedKey), name: NSWindow.didResignKeyNotification, object: window)
+        modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            self?.showLink()
+            return event
+        }
         redraw()
     }
 
@@ -220,6 +245,7 @@ final class TerminalView: MTKView, MTKViewDelegate {
         }
         session.scroll(rows: -Int(whole))
         redraw()
+        showLink()
     }
 
     // MARK: Selection
@@ -288,6 +314,34 @@ final class TerminalView: MTKView, MTKViewDelegate {
         if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.middle)) }
     }
 
+    override func mouseMoved(with event: NSEvent) {
+        showLink()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        showLink()
+    }
+
+    /// Cmd released in another app after Cmd-Tab reaches no window here, so the link is taken off when the window goes.
+    @objc private func windowResignedKey() {
+        showLink()
+    }
+
+    /// While Cmd is held in the key window, underlines the link under the pointer and shows the pointing hand over it, as
+    /// Cmd-click opens it. Not for Cmd held in another app, whose release does not come here.
+    private func showLink() {
+        let command = NSEvent.modifierFlags.contains(.command) && window?.isKeyWindow == true
+        guard command || overLink else { return }
+        let location = window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }
+        let over = location.flatMap { command && bounds.contains($0) ? $0 : nil }
+        let (link, changed) = session.underlineLink(
+            at: over.map { pointer(UPAA_POINTER_PRESS, at: $0, flags: .command, time: ProcessInfo.processInfo.systemUptime) })
+        if changed { redraw() }
+        guard (link != nil) != overLink else { return }
+        overLink = link != nil
+        (overLink ? NSCursor.pointingHand : NSCursor.arrow).set()
+    }
+
     private func stopAutoscroll() {
         autoscrollTimer?.invalidate()
         autoscrollTimer = nil
@@ -295,16 +349,21 @@ final class TerminalView: MTKView, MTKViewDelegate {
 
     /// The event as a pointer in drawable pixels from the top-left. button is only used when reporting to the program.
     private func pointer(_ kind: Int, _ event: NSEvent, button: UInt8 = 0) -> UpaaPointer {
-        let location = convert(event.locationInWindow, from: nil)
+        pointer(kind, at: convert(event.locationInWindow, from: nil), flags: event.modifierFlags, time: event.timestamp, button: button)
+    }
+
+    /// A pointer at a location in the view, as pointer(_:_:button:) makes one from an event.
+    private func pointer(_ kind: Int, at location: NSPoint, flags: NSEvent.ModifierFlags, time: TimeInterval,
+                         button: UInt8 = 0) -> UpaaPointer {
         let cell = renderer.cellSize
         return UpaaPointer(
             kind: UInt8(kind),
             button: button,
-            mods: Self.mods(event.modifierFlags),
-            rectangle: event.modifierFlags.contains(.option),
+            mods: Self.mods(flags),
+            rectangle: flags.contains(.option),
             x: location.x * scale,
             y: (bounds.height - location.y) * scale,
-            time_ns: UInt64(event.timestamp * Double(NSEC_PER_SEC)),
+            time_ns: UInt64(time * Double(NSEC_PER_SEC)),
             repeat_interval_ns: UInt64(NSEvent.doubleClickInterval * Double(NSEC_PER_SEC)),
             repeat_distance: Double(cell.width),
             cols: UInt32(gridSize.cols), rows: UInt32(gridSize.rows),

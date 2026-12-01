@@ -42,6 +42,8 @@ job_pids: [max_job_pids]c.pid_t = undefined,
 job_count: i32 = -1,
 /// The top of the screen at the last call of newText, followed as it scrolls up into the scrollback.
 link_mark: vt.GhosttyTrackedGridRef = null,
+/// The web address under the pointer while Cmd is held (underlineLink), which the screen underlines.
+underlined_link: ?Match = null,
 
 pub const Callbacks = extern struct {
     userdata: ?*anyopaque = null,
@@ -275,6 +277,8 @@ pub const Match = struct {
 pub const Update = struct {
     /// Matches written.
     matches: usize = 0,
+    /// The web address to underline (underlineLink).
+    link: ?Match = null,
     /// The search has more of the scrollback to go through, so the screen should be drawn again soon.
     searching: bool = false,
 };
@@ -288,6 +292,7 @@ pub fn updateRenderState(self: *Session, state: vt.GhosttyRenderState, matches: 
         defer self.unlock();
         if (vt.ghostty_render_state_begin_update(state, self.terminal) != vt.GHOSTTY_SUCCESS) return null;
         if (self.search != null) update.matches = self.matchesInView(matches);
+        update.link = self.underlined_link;
     }
     if (vt.ghostty_render_state_end_update(state) != vt.GHOSTTY_SUCCESS) return null;
     if (self.search != null) update.searching = self.searchScrollback();
@@ -649,22 +654,109 @@ pub fn linkAt(self: *Session, p: Pointer, out: []u8) usize {
         vt.GHOSTTY_SUCCESS, vt.GHOSTTY_OUT_OF_SPACE => if (n > 0) return n,
         else => {},
     }
-
-    n = self.wordAt(ref, &link_boundaries, out);
-    if (std.mem.indexOf(u8, out[0..@min(n, out.len)], "](") == null) return n;
-    return self.wordAt(ref, &markdown_link_boundaries, out);
+    var selection: vt.GhosttySelection = undefined;
+    return self.linkWord(ref, out, &selection);
 }
 
-/// The word at ref, ending at the given marks, written as linkAt writes it.
-fn wordAt(self: *Session, ref: vt.GhosttyGridRef, boundaries: []const u32, out: []u8) usize {
+/// Underlines address, the web address that the caller found in linkAt's text, where it is under the pointer (or the
+/// whole hyperlink there), until the next call. A null pointer, or an address not there, takes the underline off. Returns whether what is
+/// underlined changed.
+pub fn underlineLink(self: *Session, p: ?Pointer, address: []const u8) bool {
+    self.lock();
+    defer self.unlock();
+    const old = self.underlined_link;
+    self.underlined_link = if (p) |pointer| self.linkSpan(pointer, address) else null;
+    return !std.meta.eql(old, self.underlined_link);
+}
+
+/// Where address is under the pointer, in viewport cells: the cells of the hyperlink (OSC 8) there, or the address's part
+/// of the word there. The caller holds the lock.
+fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
+    var cols: u16 = 0;
+    var rows: u16 = 0;
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_COLS, &cols);
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ROWS, &rows);
+    if (address.len == 0 or cols == 0 or rows == 0) return null;
+    const cell = pointerCell(p);
+    var ref: vt.GhosttyGridRef = undefined;
+    const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_VIEWPORT, .value = .{ .coordinate = cell } };
+    if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return null;
+
+    // A hyperlink: all of it, whatever part of its target the caller took as the address.
+    var uri_len: usize = 0;
+    _ = vt.ghostty_grid_ref_hyperlink_uri(&ref, null, 0, &uri_len);
+    if (uri_len > 0) {
+        // The target, then room to read another cell's, one byte longer so a longer one does not fit and does not
+        // count as the same.
+        const both = alloc.alloc(u8, 2 * uri_len + 1) catch return null;
+        defer alloc.free(both);
+        const target = both[0..uri_len];
+        if (vt.ghostty_grid_ref_hyperlink_uri(&ref, target.ptr, target.len, &uri_len) != vt.GHOSTTY_SUCCESS) return null;
+        const at = @as(usize, cell.y) * cols + cell.x;
+        var first = at;
+        while (first > 0 and self.linksTo(first - 1, cols, target, both[uri_len..])) first -= 1;
+        var last = at;
+        while (last + 1 < @as(usize, cols) * rows and self.linksTo(last + 1, cols, target, both[uri_len..])) last += 1;
+        return cellSpan(first, last, cols);
+    }
+
+    var text: [4096]u8 = undefined;
+    var selection: vt.GhosttySelection = undefined;
+    const n = self.linkWord(ref, &text, &selection);
+    if (n > text.len) return null;
+    const offset = std.mem.indexOf(u8, text[0..n], address) orelse return null;
+    const start = self.inView(&selection.start, rows) orelse return null;
+    const end = self.inView(&selection.end, rows) orelse return null;
+    // Wrapped lines are joined in the text, so the cells run on from row to row.
+    const first = @as(usize, start.y) * cols + start.x + cellWidth(text[0..offset]);
+    const last = (@as(usize, end.y) * cols + end.x) -| cellWidth(text[offset + address.len .. n]);
+    return if (first <= last) cellSpan(first, last, cols) else null;
+}
+
+/// The hyperlink at viewport cell index (counted across the rows) links to target. buf is for reading it, one byte
+/// longer than target. The caller holds the lock.
+fn linksTo(self: *Session, index: usize, cols: u16, target: []const u8, buf: []u8) bool {
+    var ref: vt.GhosttyGridRef = undefined;
+    const coordinate: vt.GhosttyPointCoordinate = .{ .x = @intCast(index % cols), .y = @intCast(index / cols) };
+    const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_VIEWPORT, .value = .{ .coordinate = coordinate } };
+    if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return false;
+    var n: usize = 0;
+    if (vt.ghostty_grid_ref_hyperlink_uri(&ref, buf.ptr, buf.len, &n) != vt.GHOSTTY_SUCCESS) return false;
+    return std.mem.eql(u8, buf[0..n], target);
+}
+
+/// Viewport cells first to last, counted across the rows.
+fn cellSpan(first: usize, last: usize, cols: u16) Match {
+    return .{
+        .start = .{ .x = @intCast(first % cols), .y = @intCast(first / cols) },
+        .end = .{ .x = @intCast(last % cols), .y = @intCast(last / cols) },
+    };
+}
+
+/// How many cells text takes on screen.
+fn cellWidth(text: []const u8) usize {
+    var width: usize = 0;
+    var it = std.unicode.Utf8View.initUnchecked(text).iterator();
+    while (it.nextCodepoint()) |codepoint| width += vt.ghostty_unicode_codepoint_width(codepoint);
+    return width;
+}
+
+/// The word at ref that may hold a web address, written as linkAt writes it, and where it is.
+fn linkWord(self: *Session, ref: vt.GhosttyGridRef, out: []u8, selection: *vt.GhosttySelection) usize {
+    const n = self.wordAt(ref, &link_boundaries, out, selection);
+    if (std.mem.indexOf(u8, out[0..@min(n, out.len)], "](") == null) return n;
+    return self.wordAt(ref, &markdown_link_boundaries, out, selection);
+}
+
+/// The word at ref, ending at the given marks, written as linkAt writes it, and where it is.
+fn wordAt(self: *Session, ref: vt.GhosttyGridRef, boundaries: []const u32, out: []u8, selection: *vt.GhosttySelection) usize {
     var word = std.mem.zeroes(vt.GhosttyTerminalSelectWordOptions);
     word.size = @sizeOf(vt.GhosttyTerminalSelectWordOptions);
     word.ref = ref;
     word.boundary_codepoints = boundaries.ptr;
     word.boundary_codepoints_len = boundaries.len;
-    var selection: vt.GhosttySelection = undefined;
-    if (vt.ghostty_terminal_select_word(self.terminal, &word, &selection) != vt.GHOSTTY_SUCCESS) return 0;
-    return self.format(&selection, out, .joined) orelse 0;
+    if (vt.ghostty_terminal_select_word(self.terminal, &word, selection) != vt.GHOSTTY_SUCCESS) return 0;
+    return self.format(selection, out, .joined) orelse 0;
 }
 
 /// Feeds a mouse event to the selection gesture and makes its result the terminal's selection.
@@ -1228,6 +1320,37 @@ test "linkAt gives a hyperlink's target, or the word under the pointer with a wr
     // Nothing in an empty cell, and the full length when out is too short.
     try std.testing.expectEqual(@as(usize, 0), self.linkAt(pointerAt(.press, 15, 4, 0), &out));
     try std.testing.expectEqual(@as(usize, "https://example.com/b".len), self.linkAt(pointerAt(.press, 2, 2, 0), out[0..0]));
+}
+
+test "underlineLink marks the address under the pointer, across a wrap, in a hyperlink, or within its word" {
+    // The same screen as the linkAt test: the address wraps onto the second row.
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "printf 'see https://example.com/a/long/path\\n\\033]8;;https://example.com/b\\033\\\\label\\033]8;;\\033\\\\ \"quoted\"\\n[a.b](c.d) [::1]\\n'; echo ready; read _" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("ready", &out);
+
+    const span = struct {
+        fn of(x0: u16, y0: u32, x1: u16, y1: u32) ?Match {
+            return .{ .start = .{ .x = x0, .y = y0 }, .end = .{ .x = x1, .y = y1 } };
+        }
+    }.of;
+    try std.testing.expect(self.underlineLink(pointerAt(.press, 6, 0, 0), "https://example.com/a/long/path"));
+    try std.testing.expectEqual(span(4, 0, 14, 1), self.underlined_link);
+    // The same again changes nothing.
+    try std.testing.expect(!self.underlineLink(pointerAt(.press, 2, 1, 0), "https://example.com/a/long/path"));
+    try std.testing.expect(self.underlineLink(pointerAt(.press, 2, 2, 0), "https://example.com/b"));
+    try std.testing.expectEqual(span(0, 2, 4, 2), self.underlined_link);
+    // All of the hyperlink, whatever part of its target the address is.
+    try std.testing.expect(!self.underlineLink(pointerAt(.press, 1, 2, 0), "example.com"));
+    // Only the address, not the parentheses of a Markdown link around it.
+    try std.testing.expect(self.underlineLink(pointerAt(.press, 7, 3, 0), "c.d"));
+    try std.testing.expectEqual(span(6, 3, 8, 3), self.underlined_link);
+    // An address that is not there, and no pointer, take it off.
+    try std.testing.expect(self.underlineLink(pointerAt(.press, 1, 0, 0), "c.d"));
+    try std.testing.expectEqual(@as(?Match, null), self.underlined_link);
+    _ = self.underlineLink(pointerAt(.press, 6, 0, 0), "https://example.com/a/long/path");
+    try std.testing.expect(self.underlineLink(null, ""));
+    try std.testing.expectEqual(@as(?Match, null), self.underlined_link);
 }
 
 test "paste sends safe text, and holds back text that could run a command" {
