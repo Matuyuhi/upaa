@@ -53,11 +53,6 @@ problems: [32]Problem = undefined,
 problem_count: u8 = 0,
 
 /// A line that could not be read. Same layout as UpaaConfigProblem in Sources/CUpaaCore.
-/// Same values as UPAA_LANGUAGE_* in Sources/CUpaaCore.
-pub const Language = enum(u8) { system = 0, en = 1, ja = 2 };
-/// Same values as UPAA_APPEARANCE_* in Sources/CUpaaCore.
-pub const Appearance = enum(u8) { system = 0, light = 1, dark = 2 };
-
 pub const Problem = extern struct {
     line: u32,
     /// Where the line's key is in the text passed to parse, in bytes. Empty for not_key_value.
@@ -67,6 +62,11 @@ pub const Problem = extern struct {
 
     pub const Kind = enum(u8) { not_key_value = 0, unknown_key = 1, invalid_value = 2 };
 };
+
+/// Same values as UPAA_LANGUAGE_* in Sources/CUpaaCore.
+pub const Language = enum(u8) { system = 0, en = 1, ja = 2 };
+/// Same values as UPAA_APPEARANCE_* in Sources/CUpaaCore.
+pub const Appearance = enum(u8) { system = 0, light = 1, dark = 2 };
 
 /// What the Swift side reads. Same layout as UpaaConfigValues in Sources/CUpaaCore. The pointers live as long as the Config.
 pub const Values = extern struct {

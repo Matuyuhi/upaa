@@ -89,22 +89,26 @@ final class Config {
     static let appearances: [Int: NSAppearance.Name] = [Int(UPAA_APPEARANCE_LIGHT): .aqua, Int(UPAA_APPEARANCE_DARK): .darkAqua]
 
     /// Puts the file's language before the Mac's for this app, in its own defaults as macOS's per-app language does,
-    /// so that the text is in it from now on. Called before any text is looked up. Back on the Mac's language, the
-    /// entry is taken out only when upaa put it there, so that a language chosen for upaa in System Settings stays.
+    /// so that the text is in it from now on. Called before any text is looked up. The app's own entry from before (a
+    /// language chosen for upaa in System Settings, or none) is kept aside, and back on the Mac's language it returns.
     func applyLanguage() {
         let defaults = UserDefaults.standard
         if let language {
+            if defaults.object(forKey: Self.languagesBeforeKey) == nil {
+                let own = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?[Self.languagesKey]
+                defaults.set(own ?? [String](), forKey: Self.languagesBeforeKey)
+            }
             defaults.set([language], forKey: Self.languagesKey)
-            defaults.set(true, forKey: Self.languageSetKey)
-        } else if defaults.bool(forKey: Self.languageSetKey) {
-            defaults.removeObject(forKey: Self.languagesKey)
-            defaults.removeObject(forKey: Self.languageSetKey)
+        } else if let before = defaults.array(forKey: Self.languagesBeforeKey) {
+            if before.isEmpty { defaults.removeObject(forKey: Self.languagesKey) } else { defaults.set(before, forKey: Self.languagesKey) }
+            defaults.removeObject(forKey: Self.languagesBeforeKey)
         }
     }
 
-    /// The defaults key macOS takes the app's languages from, and the one that says upaa wrote it.
+    /// The defaults key macOS takes the app's languages from, and the one that keeps the app's own entry from before
+    /// upaa wrote it (empty for none); present only while upaa's language is in place.
     private static let languagesKey = "AppleLanguages"
-    private static let languageSetKey = "UpaaLanguageSet"
+    private static let languagesBeforeKey = "UpaaLanguagesBefore"
 
     var fontFamilies: [String] { fontFamily.components(separatedBy: "\n") }
 
