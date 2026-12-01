@@ -5,19 +5,19 @@ import Metal
 final class Renderer {
     static let pixelFormat = MTLPixelFormat.bgra8Unorm
 
-    /// The font, atlas and pipelines this pane shares with the others.
-    let cache: RenderCache
+    /// The font, atlas and pipelines this pane shares with the others, at the scale of the screen it is on (use).
+    private(set) var cache: RenderCache
     var device: MTLDevice { cache.device }
     /// Size of one cell (pixels).
     var cellSize: (width: Int, height: Int) { cache.cellSize }
     /// Margin around the grid (pixels). x is left and right, y is top and bottom.
-    private(set) var padding: (top: Int, bottom: Int, horizontal: Int)
-    private let topPadding: Int
-    /// Pixels kept free above the text on top of the margin, for chrome that floats over the terminal.
-    /// The background still fills them.
-    var extraTop = 0 {
-        didSet { padding.top = topPadding + extraTop }
+    var padding: (top: Int, bottom: Int, horizontal: Int) {
+        let points = Renderer.paddingPoints
+        return (pixels(points.top + extraTop), pixels(points.bottom), pixels(points.horizontal))
     }
+    /// Points kept free above the text on top of the margin, for chrome that floats over the terminal.
+    /// The background still fills them.
+    var extraTop: Double = 0
 
     /// Margin around the grid (points). The left, right, and bottom margins keep the text from being clipped by the window's rounded corners.
     /// The top margin is smaller because the title bar keeps the text away from the rounded corners.
@@ -44,16 +44,20 @@ final class Renderer {
         self.handle = handle
         self.cache = cache
         self.backgroundOpacity = backgroundOpacity
-        let points = Renderer.paddingPoints
-        padding = (
-            Int((points.top * cache.scale).rounded()), Int((points.bottom * cache.scale).rounded()),
-            Int((points.horizontal * cache.scale).rounded()))
-        topPadding = padding.top
     }
 
     deinit {
         upaa_renderer_free(handle)
     }
+
+    /// Draws with cache from the next frame on: the same font at another screen's scale.
+    func use(_ cache: RenderCache) {
+        upaa_renderer_set_font(handle, cache.handle)
+        self.cache = cache
+    }
+
+    /// Pixels for points at the cache's scale.
+    private func pixels(_ points: Double) -> Int { Int((points * cache.scale).rounded()) }
 
     /// Number of columns and rows that fit in a drawing target of size size (pixels).
     func gridSize(for size: (width: Int, height: Int)) -> (cols: Int, rows: Int) {

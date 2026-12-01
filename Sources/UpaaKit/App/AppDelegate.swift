@@ -55,8 +55,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var restartingWith: Set<String>?
     private var fontSize: Double { min(Config.fontSizes.upperBound, max(Config.fontSizes.lowerBound, config.fontSize + zoom)) }
 
-    private var scale: Double { Double(NSScreen.main?.backingScaleFactor ?? 2) }
-
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The windows open at the last quit are back by now, where they were (restoreWindow), unless the system closes
         // windows on quit. Otherwise one window opens where the last one used was; the config's size is for the first
@@ -265,16 +263,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for window in windows { window.problems = problems.map(\.text) }
     }
 
-    /// Puts the font in every open terminal, and steps every window's size by the new cell.
+    /// Puts the font in every open terminal, which steps its window's size by the new cell (TerminalView.fontChanged).
     private func applyFont() {
         for cache in caches.values where !cache.setFont(name: fontFamily, size: fontSize) {
             fontMissing = true
         }
         for terminal in terminals.allObjects { terminal.fontChanged() }
-        guard let cell = terminals.anyObject?.renderer.cellSize else { return }
-        for window in NSApp.windows where window.delegate is TabbedWindow {
-            window.contentResizeIncrements = NSSize(width: Double(cell.width) / scale, height: Double(cell.height) / scale)
-        }
     }
 
     /// A window sized for the config's columns and rows, with one tab.
@@ -282,6 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let terminal = makeTerminal() else { return nil }
         let renderer = terminal.renderer
         let pixels = renderer.pixelSize(cols: config.cols, rows: config.rows)
+        let scale = renderer.cache.scale
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: NSSize(width: Double(pixels.width) / scale, height: Double(pixels.height) / scale)),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -292,8 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.identifier = NSUserInterfaceItemIdentifier("terminal")
         window.restorationClass = Self.self
         // Make the size change in steps of one cell.
-        window.contentResizeIncrements = NSSize(
-            width: Double(renderer.cellSize.width) / scale, height: Double(renderer.cellSize.height) / scale)
+        window.contentResizeIncrements = renderer.cache.cellPoints
         // A background the config names sets light or dark mode for the whole window; otherwise the system's does.
         if let dark = config.backgroundIsDark { window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }
         // The window's ground is drawn as translucent as the config says, over what is behind the window.
@@ -371,27 +365,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// A terminal view with its own shell, started in cwd (nil for the home directory) below screen (VT sequences).
+    /// It draws at the main screen's scale until it is in a window, then at that window's (TerminalView.cacheForScale).
     private func makeTerminal(cwd: String? = nil, screen: [UInt8] = []) -> TerminalView? {
-        let scale = scale
-        func makeCache(device: MTLDevice) -> RenderCache? {
-            try? RenderCache(device: device, fontName: fontFamily, fontSize: fontSize, scale: scale)
-        }
-        guard let device = MTLCreateSystemDefaultDevice(),
-              let cache = caches[scale] ?? makeCache(device: device) ?? {
-                  fontMissing = true
-                  fontFamily = Config().fontFamily
-                  return makeCache(device: device)
-              }(),
+        guard let cache = cache(scale: Double(NSScreen.main?.backingScaleFactor ?? 2)),
               // The window's card behind the terminal has its default background, so the terminal draws none. The
               // window turns the mascot on in one of its panes (TabbedWindow.refresh).
               let renderer = Renderer(cache: cache, backgroundOpacity: 0),
               let session = TerminalSession(
                   cols: UInt16(config.cols), rows: UInt16(config.rows), cwd: cwd, screen: screen, config: config)
         else { return nil }
-        caches[scale] = cache
         let view = TerminalView(session: session, renderer: renderer)
+        view.cacheForScale = { [weak self] in self?.cache(scale: $0) }
         terminals.add(view)
         return view
+    }
+
+    /// The font, atlas and pipelines for screens of scale, made the first time a pane is on one.
+    private func cache(scale: Double) -> RenderCache? {
+        if let cache = caches[scale] { return cache }
+        func makeCache(device: MTLDevice) -> RenderCache? {
+            try? RenderCache(device: device, fontName: fontFamily, fontSize: fontSize, scale: scale)
+        }
+        guard let device = MTLCreateSystemDefaultDevice(),
+              let cache = makeCache(device: device) ?? {
+                  fontMissing = true
+                  fontFamily = Config().fontFamily
+                  return makeCache(device: device)
+              }()
+        else { return nil }
+        caches[scale] = cache
+        return cache
     }
 }
 

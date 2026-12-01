@@ -27,6 +27,8 @@ final class TerminalView: MTKView, MTKViewDelegate {
     /// The find bar (Cmd-F), floating over the bottom of the pane. Made the first time it opens.
     private var findBar: FindBar?
     private var finding = false
+    /// The shared font at a screen scale (RenderCache), for when the view moves to a screen of another scale.
+    var cacheForScale: ((Double) -> RenderCache?)?
     /// This view took the keyboard (a click on it, or the window choosing it).
     var onFocus: (() -> Void)?
     /// The grid changed size.
@@ -70,7 +72,7 @@ final class TerminalView: MTKView, MTKViewDelegate {
     var topInset: CGFloat = 0 {
         didSet {
             guard topInset != oldValue else { return }
-            renderer.extraTop = Int((topInset * (window?.backingScaleFactor ?? 2)).rounded())
+            renderer.extraTop = topInset
             if drawableSize.width > 0 { mtkView(self, drawableSizeWillChange: drawableSize) }
         }
     }
@@ -105,8 +107,9 @@ final class TerminalView: MTKView, MTKViewDelegate {
         draw()
     }
 
-    /// Fits the grid to the cells of a new font (RenderCache.setFont).
+    /// Fits the grid to the cells of a new font (RenderCache.setFont) or scale, and steps the window's size by them.
     func fontChanged() {
+        window?.contentResizeIncrements = renderer.cache.cellPoints
         // The cells' pixel size changed even if the grid did not.
         gridSize = (0, 0)
         if drawableSize.width > 0 { mtkView(self, drawableSizeWillChange: drawableSize) }
@@ -131,9 +134,25 @@ final class TerminalView: MTKView, MTKViewDelegate {
         layer?.isOpaque = renderer.backgroundOpacity >= 1
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         guard let window else { return }
+        followScreenScale()
         NotificationCenter.default.addObserver(
             self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
         redraw()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        followScreenScale()
+    }
+
+    /// The window is on a screen of another scale than the font was drawn at (a Retina screen and one that is not, or
+    /// the window moving between them), so the glyphs are drawn at its scale, or they would come out larger or smaller
+    /// than the font size.
+    private func followScreenScale() {
+        guard let scale = window.map({ Double($0.backingScaleFactor) }), scale != renderer.cache.scale,
+              let cache = cacheForScale?(scale) else { return }
+        renderer.use(cache)
+        fontChanged()
     }
 
     /// Nothing is drawn while no part of the window shows (hidden, minimized, covered, on another Space), so a frame
