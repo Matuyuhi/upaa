@@ -480,7 +480,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                          detail: String(localized: "It stops while nothing happens."), [mascotSwitch]),
             ]),
             Self.group(String(localized: "Updates"), [
-                Self.row(String(localized: "Check for a new version once a day"),
+                Self.row(String(localized: "Check for a new version every hour"),
                          detail: String(localized: "When there is one, upaa tells you; it does not update by itself."), [updateSwitch]),
             ]),
             Self.group(String(localized: "Closed Tabs"), [

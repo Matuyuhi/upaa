@@ -71,7 +71,7 @@ upaa close --pane 4321
 
 Without `--pane`, a command acts on the pane it runs in. `read`, `send` and `close` follow the tab's setting in its menu (right-click the tab): Allow, Ask Each Time (the default, a sheet in the window) or Deny. The setting is not kept after the tab closes or upaa quits. Remote control is off by default; it only guards against typing into the wrong pane by mistake, not against another program of yours, which could turn it on in the config.
 
-On launch, upaa asks GitHub at most once a day whether a newer release exists. It only tells you; it never updates on its own. Set `UPAA_NO_UPDATE_CHECK=1` to turn the check off.
+On launch and every hour while it runs, upaa asks GitHub whether a newer release exists. It only tells you; it never updates on its own. Set `UPAA_NO_UPDATE_CHECK=1` to turn the check off.
 
 ## Configuration
 

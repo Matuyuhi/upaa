@@ -33,7 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var closedTabs = ClosedTabs(days: config.closedTabDays)
     /// Points Cmd-+ and Cmd-− added to the config's size.
     private var zoom = 0.0
-    /// A newer version's tag (UpdateCheck), its notice shown in every window's toolbar until Later is pressed.
+    /// A newer version's tag (UpdateCheck), its notice shown in every window's toolbar until Later is pressed or a newer
+    /// one is found.
     private var update: String? {
         didSet { windows.forEach { $0.update = update } }
     }
@@ -91,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The notice opens only from the toolbar's button, also after the check at launch: as a sheet, it would keep the
     /// terminal from the keyboard until it is answered (#187).
     private func checkForUpdate() {
-        UpdateCheck.run { [weak self] in self?.update = $0 }
+        UpdateCheck.start { [weak self] in self?.update = $0 }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -240,7 +241,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         config = new
         NSApp.appearance = config.appearance.flatMap(NSAppearance.init(named:))
         if checkNow { checkForUpdate() }
-        if !config.autoUpdate { update = nil }
+        if !config.autoUpdate {
+            UpdateCheck.stop()
+            update = nil
+        }
         remote.enabled = config.remoteControl
         closedTabs.days = config.closedTabDays
         for terminal in terminals.allObjects {
