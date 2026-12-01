@@ -647,8 +647,8 @@ pub fn linkAt(self: *Session, p: Pointer, out: []u8) usize {
     return self.linkWord(ref, out, &selection);
 }
 
-/// Underlines address, the web address that the caller found in linkAt's text, where it is under the pointer, until
-/// the next call. A null pointer, or an address not there, takes the underline off. Returns whether what is
+/// Underlines address, the web address that the caller found in linkAt's text, where it is under the pointer (or the
+/// whole hyperlink there), until the next call. A null pointer, or an address not there, takes the underline off. Returns whether what is
 /// underlined changed.
 pub fn underlineLink(self: *Session, p: ?Pointer, address: []const u8) bool {
     self.lock();
@@ -658,8 +658,8 @@ pub fn underlineLink(self: *Session, p: ?Pointer, address: []const u8) bool {
     return !std.meta.eql(old, self.underlined_link);
 }
 
-/// Where address is under the pointer, in viewport cells: the cells around it that link to it (OSC 8), or its part of
-/// the word there. The caller holds the lock.
+/// Where address is under the pointer, in viewport cells: the cells of the hyperlink (OSC 8) there, or the address's part
+/// of the word there. The caller holds the lock.
 fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
     var cols: u16 = 0;
     var rows: u16 = 0;
@@ -667,22 +667,28 @@ fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
     _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ROWS, &rows);
     if (address.len == 0 or cols == 0 or rows == 0) return null;
     const cell = pointerCell(p);
-    const at = @as(usize, cell.y) * cols + cell.x;
-
-    // One more byte than address, so a longer target does not fit and does not count as the same.
-    const target = alloc.alloc(u8, address.len + 1) catch return null;
-    defer alloc.free(target);
-    if (self.linksTo(at, cols, address, target)) {
-        var first = at;
-        while (first > 0 and self.linksTo(first - 1, cols, address, target)) first -= 1;
-        var last = at;
-        while (last + 1 < @as(usize, cols) * rows and self.linksTo(last + 1, cols, address, target)) last += 1;
-        return cellSpan(first, last, cols);
-    }
-
     var ref: vt.GhosttyGridRef = undefined;
     const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_VIEWPORT, .value = .{ .coordinate = cell } };
     if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return null;
+
+    // A hyperlink: all of it, whatever part of its target the caller took as the address.
+    var n: usize = 0;
+    _ = vt.ghostty_grid_ref_hyperlink_uri(&ref, null, 0, &n);
+    if (n > 0) {
+        // The target, then room to read another cell's, one byte longer so a longer one does not fit and does not
+        // count as the same.
+        const both = alloc.alloc(u8, 2 * n + 1) catch return null;
+        defer alloc.free(both);
+        const target = both[0..n];
+        if (vt.ghostty_grid_ref_hyperlink_uri(&ref, target.ptr, target.len, &n) != vt.GHOSTTY_SUCCESS) return null;
+        const at = @as(usize, cell.y) * cols + cell.x;
+        var first = at;
+        while (first > 0 and self.linksTo(first - 1, cols, target, both[n..])) first -= 1;
+        var last = at;
+        while (last + 1 < @as(usize, cols) * rows and self.linksTo(last + 1, cols, target, both[n..])) last += 1;
+        return cellSpan(first, last, cols);
+    }
+
     var text: [4096]u8 = undefined;
     var selection: vt.GhosttySelection = undefined;
     const n = self.linkWord(ref, &text, &selection);
@@ -1274,6 +1280,8 @@ test "underlineLink marks the address under the pointer, across a wrap, in a hyp
     try std.testing.expect(!self.underlineLink(pointerAt(.press, 2, 1, 0), "https://example.com/a/long/path"));
     try std.testing.expect(self.underlineLink(pointerAt(.press, 2, 2, 0), "https://example.com/b"));
     try std.testing.expectEqual(span(0, 2, 4, 2), self.underlined_link);
+    // All of the hyperlink, whatever part of its target the address is.
+    try std.testing.expect(!self.underlineLink(pointerAt(.press, 1, 2, 0), "example.com"));
     // Only the address, not the parentheses of a Markdown link around it.
     try std.testing.expect(self.underlineLink(pointerAt(.press, 7, 3, 0), "c.d"));
     try std.testing.expectEqual(span(6, 3, 8, 3), self.underlined_link);

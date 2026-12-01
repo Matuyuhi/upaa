@@ -19,6 +19,8 @@ final class TerminalView: MTKView, MTKViewDelegate {
     private var openedLink = false
     /// Cmd is held over a link, which is underlined, with the pointing hand over it (showLink).
     private var overLink = false
+    /// Sees Cmd pressed and released while the view is in a window, also when another pane has the keyboard.
+    private var modifierMonitor: Any?
     /// Fires when the mascot's picture changes, or the search has more scrollback to go through, since neither waits
     /// on the screen changing.
     private var redrawTimer: Timer?
@@ -60,8 +62,8 @@ final class TerminalView: MTKView, MTKViewDelegate {
         delegate = self
         session.onWakeup = { [weak self] in
             self?.redraw()
-            // The underlined link may have moved with the output.
-            if self?.overLink == true { self?.showLink() }
+            // A link may have moved under the pointer, or away from it, with the output.
+            self?.showLink()
             self?.onOutput?()
         }
         session.setColors(dark: effectiveAppearance.isDark)
@@ -72,6 +74,10 @@ final class TerminalView: MTKView, MTKViewDelegate {
     @available(*, unavailable)
     required init(coder: NSCoder) {
         fatalError("init(coder:) is not used")
+    }
+
+    deinit {
+        modifierMonitor.map(NSEvent.removeMonitor)
     }
 
     // MARK: Drawing
@@ -143,10 +149,19 @@ final class TerminalView: MTKView, MTKViewDelegate {
         showLink()
         layer?.isOpaque = renderer.backgroundOpacity >= 1
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        modifierMonitor.map(NSEvent.removeMonitor)
+        modifierMonitor = nil
         guard let window else { return }
         followScreenScale()
         NotificationCenter.default.addObserver(
             self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowResignedKey), name: NSWindow.didResignKeyNotification, object: window)
+        modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            self?.showLink()
+            return event
+        }
         redraw()
     }
 
@@ -305,14 +320,13 @@ final class TerminalView: MTKView, MTKViewDelegate {
         showLink()
     }
 
-    override func flagsChanged(with event: NSEvent) {
-        showLink()
-        super.flagsChanged(with: event)
+    /// Cmd released in another app after Cmd-Tab reaches no window here, so the link is taken off when the window goes.
+    @objc private func windowResignedKey() {
+        showLink(command: false)
     }
 
     /// While Cmd is held, underlines the link under the pointer and shows the pointing hand over it, as Cmd-click opens it.
-    private func showLink() {
-        let command = NSEvent.modifierFlags.contains(.command)
+    private func showLink(command: Bool = NSEvent.modifierFlags.contains(.command)) {
         guard command || overLink else { return }
         let location = window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }
         let over = location.flatMap { command && bounds.contains($0) ? $0 : nil }
