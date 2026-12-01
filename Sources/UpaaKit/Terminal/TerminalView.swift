@@ -111,6 +111,8 @@ final class TerminalView: MTKView, MTKViewDelegate {
         session.resize(
             cols: UInt16(clamping: cols), rows: UInt16(clamping: rows),
             cellWidth: renderer.cellSize.width, cellHeight: renderer.cellSize.height)
+        // The text moved to other cells (Cmd-= with Cmd held over a link).
+        showLink()
         onResize?()
     }
 
