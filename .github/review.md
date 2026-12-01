@@ -2,7 +2,7 @@
 
 How Claude reviews a pull request to upaa. `.github/workflows/review.yml` runs it on every push to a pull request that is not a draft. The project's rules are in `CLAUDE.md`; read it first.
 
-Be strict. Most pull requests here are written by Claude and merged by Claude when this review says no human is needed, so this review is the last look before `main`. When in doubt, report it.
+Be strict. Most pull requests here are written by Claude and merged by Claude without a person looking, so this review is the last look before `main`. When in doubt, report it.
 
 ## What to look for
 
