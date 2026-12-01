@@ -672,20 +672,20 @@ fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
     if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return null;
 
     // A hyperlink: all of it, whatever part of its target the caller took as the address.
-    var n: usize = 0;
-    _ = vt.ghostty_grid_ref_hyperlink_uri(&ref, null, 0, &n);
-    if (n > 0) {
+    var uri_len: usize = 0;
+    _ = vt.ghostty_grid_ref_hyperlink_uri(&ref, null, 0, &uri_len);
+    if (uri_len > 0) {
         // The target, then room to read another cell's, one byte longer so a longer one does not fit and does not
         // count as the same.
-        const both = alloc.alloc(u8, 2 * n + 1) catch return null;
+        const both = alloc.alloc(u8, 2 * uri_len + 1) catch return null;
         defer alloc.free(both);
-        const target = both[0..n];
-        if (vt.ghostty_grid_ref_hyperlink_uri(&ref, target.ptr, target.len, &n) != vt.GHOSTTY_SUCCESS) return null;
+        const target = both[0..uri_len];
+        if (vt.ghostty_grid_ref_hyperlink_uri(&ref, target.ptr, target.len, &uri_len) != vt.GHOSTTY_SUCCESS) return null;
         const at = @as(usize, cell.y) * cols + cell.x;
         var first = at;
-        while (first > 0 and self.linksTo(first - 1, cols, target, both[n..])) first -= 1;
+        while (first > 0 and self.linksTo(first - 1, cols, target, both[uri_len..])) first -= 1;
         var last = at;
-        while (last + 1 < @as(usize, cols) * rows and self.linksTo(last + 1, cols, target, both[n..])) last += 1;
+        while (last + 1 < @as(usize, cols) * rows and self.linksTo(last + 1, cols, target, both[uri_len..])) last += 1;
         return cellSpan(first, last, cols);
     }
 
