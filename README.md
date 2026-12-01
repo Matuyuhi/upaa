@@ -99,7 +99,7 @@ closed-tab-retention = 7d
 # the app the changes panel opens files in, by bundle ID (default: the Mac's default app for the file);
 # Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs open at the clicked line of the diff
 editor = dev.zed.Zed
-# the language of upaa's text: system, en or ja (default system); takes effect when upaa is opened again
+# the language of upaa's text: system, or the code of a language upaa is translated into (default system); takes effect when upaa is opened again
 language = ja
 # light or dark mode: system, light or dark (default system); a background set above still sets the terminal windows' mode
 appearance = dark
