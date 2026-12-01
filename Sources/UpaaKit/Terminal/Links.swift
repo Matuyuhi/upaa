@@ -20,8 +20,10 @@ enum Links {
     static func find(in text: String) -> [String] {
         let all = NSRange(text.startIndex..., in: text)
         let plain = sequence.stringByReplacingMatches(in: text, range: all, withTemplate: "")
-        let written = address.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)).map {
-            trimmed(plain[Range($0.range, in: plain)!])
+        // Brackets can be in an address, so Markdown such as [address](address) or [![image](address)](address) reads
+        // as one; it is two at "](".
+        let written = address.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)).flatMap {
+            plain[Range($0.range, in: plain)!].split(separator: "](").map(trimmed)
         }
         let targets = hyperlink.matches(in: text, range: all).map { text[Range($0.range(at: 1), in: text)!] }
         // A log can print the same address thousands of times, so each is looked at once.
