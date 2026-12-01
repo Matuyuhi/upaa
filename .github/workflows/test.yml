@@ -181,7 +181,8 @@ jobs:
             # in its right pane only.
             # reopen: no config file, with a second tab (Cmd-T) moved to /usr and listing it in color, closed (Cmd-W) and
             # opened again (Cmd-Shift-T), so its screen shows above the new shell.
-            # recent: no config file, with two tabs closed and File > Recent Tabs open; the whole screen, for the menu.
+            # recent: no config file, with two tabs closed and File > Recent Tabs open; the screen from below the menu bar,
+            # whose clock changes from run to run, to the window's bottom right, for the menus over the window.
             # find: no config file, with a line echoed and the find bar (Cmd-F) looking for a word in it.
             # changes: no config file, in the repository above, with the right panel shown (Cmd-J).
             # links: no config file, with the script above run and the links panel shown (Shift-Cmd-J).
@@ -340,7 +341,9 @@ jobs:
             if [ "$name" = update ] || [ "$name" = clear ] || [ "$name" = usage-top ]; then
               screencapture -x -R "$(swift "$dir/bounds.swift" "$pid")" "$dir/$name.png"
             elif [ "$name" = recent ]; then
-              screencapture -x "$dir/$name.png"
+              bar="$(osascript -e "tell application \"System Events\" to get item 2 of (get size of menu bar 1 of (first process whose unix id is $pid))")"
+              IFS=, read -r x y w h <<< "$(swift "$dir/bounds.swift" "$pid")"
+              screencapture -x -R "0,$bar,$((x + w)),$((y + h - bar))" "$dir/$name.png"
             else
               screencapture -x -o -l "$id" "$dir/$name.png"
             fi
@@ -651,26 +654,9 @@ jobs:
           mkdir -p "$out"
           cp shots/*.png "$out/"
           url="https://raw.githubusercontent.com/$GH_REPO/ci-screenshots/$out"
-          # The motion clips, as GIFs that play in the comment, at the window's size and 25 frames a second, with the video
-          # linked for going through it frame by frame. The idle clip plays 4 times as fast, so its 40 seconds take 10.
-          # ffmpeg reads its input from stdin unless told not to, which would take the lines of the list below.
-          clips=
-          while IFS='|' read -r name speed label; do
-            [ -f "shots/$name.mov" ] || continue
-            ffmpeg -nostdin -loglevel error -i "shots/$name.mov" -an -c:v copy -movflags +faststart "$out/$name.mp4" || continue
-            ffmpeg -nostdin -loglevel error -i "shots/$name.mov" -filter_complex \
-              "setpts=PTS/$speed,fps=25,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" "$out/$name.gif" || continue
-            clips="$clips$label ([video]($url/$name.mp4)):"$'\n\n'"![$name]($url/$name.gif)"$'\n\n'
-          done <<'CLIPS'
-          tabs|1|Two tabs added and closed (Cmd-T, Cmd-W)
-          tabs-top|1|The list hidden, a tab added and closed along the top, and the list shown again (Cmd-B)
-          panels|1|The changes panel and the links panel shown and hidden (Cmd-J, Shift-Cmd-J)
-          find|1|The find bar shown and closed (Cmd-F, Escape)
-          idle|4|40 seconds with nothing happening, then a key, at 4x speed
-          CLIPS
           # A pixel counts as changed when its color moves by more than 20%, which leaves out anti-aliasing,
           # and a screen when over 0.05% of its pixels changed, which leaves out the mascot's gills swaying between poses.
-          changed= unchanged= all=
+          changed= all=
           while IFS='|' read -r name label; do
             if [ ! -f "shots/$name.png" ]; then
               [ ! -f "main/$name.png" ] || changed="$changed### $label: not taken, though main has it"$'\n\n'
@@ -703,7 +689,6 @@ jobs:
               changed="$changed| ![main]($url/main-$name.png) | ![$name]($url/$name.png) | ![difference]($url/diff-$name.png) |"$'\n\n'
             else
               rm "$out/diff-$name.png"
-              unchanged="$unchanged${unchanged:+, }$label"
             fi
           done <<'SHOTS'
           default|Without a config file
@@ -736,19 +721,39 @@ jobs:
           licenses-menu|The app menu with Licenses
           licenses|Licenses (upaa > Licenses)
           SHOTS
+          # With no screen changed, the clips are not made, the pictures not kept, and an earlier comment says so.
+          if [ -n "$main" ] && [ -z "$changed" ]; then
+            current
+            gh pr comment "$PR" --edit-last --body "No screen changed from main at ${main%% *} in $SHA." || echo "no earlier comment to update"
+            exit 0
+          fi
+          # The motion clips, as GIFs that play in the comment, at the window's size and 25 frames a second, with the video
+          # linked for going through it frame by frame. The idle clip plays 4 times as fast, so its 40 seconds take 10.
+          # ffmpeg reads its input from stdin unless told not to, which would take the lines of the list below.
+          clips=
+          while IFS='|' read -r name speed label; do
+            [ -f "shots/$name.mov" ] || continue
+            ffmpeg -nostdin -loglevel error -i "shots/$name.mov" -an -c:v copy -movflags +faststart "$out/$name.mp4" || continue
+            ffmpeg -nostdin -loglevel error -i "shots/$name.mov" -filter_complex \
+              "setpts=PTS/$speed,fps=25,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" "$out/$name.gif" || continue
+            clips="$clips$label ([video]($url/$name.mp4)):"$'\n\n'"![$name]($url/$name.gif)"$'\n\n'
+          done <<'CLIPS'
+          tabs|1|Two tabs added and closed (Cmd-T, Cmd-W)
+          tabs-top|1|The list hidden, a tab added and closed along the top, and the list shown again (Cmd-B)
+          panels|1|The changes panel and the links panel shown and hidden (Cmd-J, Shift-Cmd-J)
+          find|1|The find bar shown and closed (Cmd-F, Escape)
+          idle|4|40 seconds with nothing happening, then a key, at 4x speed
+          CLIPS
           {
             if [ -z "$main" ]; then
               printf '%s\n\n%s' "Launch screenshots for $SHA. main has no pictures to compare them with." "$all"
             else
               note=
               [ "${main%% *}" = "$BASE" ] || note=" (the pictures of the base $BASE are not ready, so these are main's latest)"
-              printf '%s\n\n' "Launch screenshots for $SHA, compared with main at ${main%% *}$note."
-              printf '%s' "$changed"
-              [ -n "$changed" ] || printf '%s\n\n' 'No screen changed.'
-              [ -z "$unchanged" ] || printf '%s\n\n' "Unchanged: $unchanged."
+              printf '%s\n\n%s' "Screens changed from main at ${main%% *} in $SHA$note:" "$changed"
               printf '<details><summary>%s</summary>\n\n%s</details>\n' 'All screenshots of this pull request' "$all"
             fi
-            [ -z "$clips" ] || printf '<details open><summary>%s</summary>\n\n%s</details>\n' 'Motion clips of this pull request' "$clips"
+            [ -z "$clips" ] || printf '<details><summary>%s</summary>\n\n%s</details>\n' 'Motion clips of this pull request' "$clips"
           } > comment.md
           git init -q store
           cd store
