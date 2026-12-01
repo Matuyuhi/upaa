@@ -61,6 +61,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let tabList: TabList
     /// The tabs in the toolbar while the tab list is hidden.
     private let tabStrip = TabStrip()
+    /// The selected tab's name, place and branch in the toolbar, while the tabs are in the tab list.
+    private let header = Header()
     /// The host's left and right edges, moved in from the window's edges while the tabs are along the top.
     private var hostEdges: [NSLayoutConstraint] = []
     /// Holds the selected tab's view.
@@ -212,6 +214,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
         window.styleMask.insert(.fullSizeContentView)
         window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.contentViewController = root
         let toolbar = NSToolbar(identifier: "upaa")
         toolbar.delegate = self
@@ -410,6 +413,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     private static let tabsEdge = NSToolbarItem.Identifier("tabsEdge")
     private static let tabsItem = NSToolbarItem.Identifier("tabs")
+    private static let headerItem = NSToolbarItem.Identifier("header")
     private static let newTabButton = NSToolbarItem.Identifier("newTab")
     private static let splitRight = NSToolbarItem.Identifier("splitRight")
     private static let splitDown = NSToolbarItem.Identifier("splitDown")
@@ -422,7 +426,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let usageButton = NSToolbarItem.Identifier("usage")
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tabsEdge, .flexibleSpace, Self.splitRight, Self.splitDown, Self.findButton, Self.panelEdge, Self.panelSwitch, Self.panelButton]
+        [Self.tabsEdge, Self.headerItem, .flexibleSpace, Self.splitRight, Self.splitDown, Self.findButton, Self.panelEdge, Self.panelSwitch, Self.panelButton]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -430,7 +434,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                                                   Self.usageButton]
     }
 
-    /// The two edges follow the dividers, so the title starts at the tab list's edge and the panel button sits over
+    /// The two edges follow the dividers, so the header starts at the tab list's edge and the panel button sits over
     /// the right panel when it shows.
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
@@ -470,6 +474,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             item.view = tabStrip
             item.label = String(localized: "Tabs")
             return item
+        case Self.headerItem:
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.view = header
+            return item
         default: return nil
         }
     }
@@ -504,9 +512,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             if let space = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
                 toolbar.insertItem(withItemIdentifier: Self.usageButton, at: space + 1)
             }
+            // The tabs take the header's place.
+            if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.headerItem }) { toolbar.removeItem(at: index) }
             toolbar.insertItem(withItemIdentifier: Self.newTabButton, at: 1)
             toolbar.insertItem(withItemIdentifier: Self.tabsItem, at: 1)
-            window.titleVisibility = .hidden
         } else if top, tabStrip.alphaValue < 1 {
             // The tab list was hidden again while the tabs faded out.
             tabStrip.animator().alphaValue = 1
@@ -521,7 +530,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                     if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == identifier }) { toolbar.removeItem(at: index) }
                 }
                 self.tabStrip.alphaValue = 1
-                self.window.titleVisibility = .visible
+                toolbar.insertItem(withItemIdentifier: Self.headerItem, at: 1)
             }
         }
         // The terminal keeps its own padding inside the host.
@@ -1057,8 +1066,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     func refresh() {
         let tab = tabs[selected]
         let titles = tabs.map(name(of:))
+        // The title still names the window in the Window menu and Mission Control; the header shows it.
         window.title = titles[selected]
-        window.subtitle = [place(of: tab), branch ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        header.show(name: titles[selected], place: place(of: tab), branch: branch)
         tabList.show(zip(titles, tabs).map { (title: $0, detail: detail(of: $1), dot: dot(of: $1)) },
                      selected: selected)
         tabStrip.show(zip(tabs, titles).map { (id: ObjectIdentifier($0), title: $1, unseen: $0.unseen) },
