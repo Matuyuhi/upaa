@@ -140,6 +140,8 @@ public enum UpaaApp {
         fileItem.submenu?.addItem(withTitle: String(localized: "Split Right"), action: #selector(TabbedWindow.splitRight(_:)), keyEquivalent: "d")
         fileItem.submenu?.addItem(withTitle: String(localized: "Split Down"), action: #selector(TabbedWindow.splitDown(_:)), keyEquivalent: "D")
         fileItem.submenu?.addItem(withTitle: String(localized: "Close"), action: #selector(TabbedWindow.closePane(_:)), keyEquivalent: "w")
+        // The window's close button, which asks first while a program runs and keeps the tabs for Cmd-Shift-T.
+        fileItem.submenu?.addItem(withTitle: String(localized: "Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "W")
         mainMenu.addItem(fileItem)
 
         // The actions go to the first responder (TerminalView).
