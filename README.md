@@ -30,7 +30,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - A links panel with the web addresses the current tab printed, GitHub and Notion first, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal
 - Control of other tabs and panes from a pane with the `upaa` command (see Usage)
 - 16-color, 256-color and 24-bit color, full-width characters, and input methods
-- Selecting text with the mouse (double-click for a word, triple-click for a line, Option-drag for a rectangle), Cmd-C, Cmd-A, and Cmd-V that asks first when the text could run a command
+- Selecting text with the mouse (double-click for a word, triple-click for a line, Option-drag for a rectangle), Cmd-C, Cmd-A, and Cmd-V that asks first when the text could run a command; files dropped from Finder go in as their escaped paths
 - Find through the screen and the scrollback (Cmd-F, Cmd-G, Cmd-Shift-G), with 10 MB of scrollback
 - Mouse input for programs that ask for it (vim with `mouse=a`, htop); hold Shift to select instead
 - Settings (Cmd-,) and a config file for the font, colors and window size (see Configuration)

@@ -69,6 +69,7 @@ final class TerminalView: MTKView, MTKViewDelegate {
         session.setColors(dark: effectiveAppearance.isDark)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
                                        owner: self))
+        registerForDraggedTypes([.fileURL])
     }
 
     @available(*, unavailable)
@@ -381,6 +382,11 @@ final class TerminalView: MTKView, MTKViewDelegate {
 
     @objc func paste(_ sender: Any?) {
         guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return }
+        pasteText(text)
+    }
+
+    /// Pastes text into the shell, asking first when it could run a command by itself.
+    private func pasteText(_ text: String) {
         if session.paste(text, allowUnsafe: false) == .rejected, confirmUnsafePaste(text) {
             _ = session.paste(text, allowUnsafe: true)
         }
@@ -399,6 +405,37 @@ final class TerminalView: MTKView, MTKViewDelegate {
     override func selectAll(_ sender: Any?) {
         session.selectAll()
         redraw()
+    }
+
+    // MARK: Dropping files
+
+    /// Characters a shell reads as more than part of a word. Each gets a backslash in front in a dropped path, as in
+    /// Ghostty, so that the path stays one argument.
+    private static let shellSpecials = Set("\\ ()[]{}<>\"'`!#$&;|*?\t")
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        droppedPaths(sender).isEmpty ? [] : .copy
+    }
+
+    /// Files dropped from Finder (or any app) go in as their paths, escaped and with a space between them, pasted like
+    /// text so that a program in bracketed paste mode (such as Claude Code) sees one paste.
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let paths = droppedPaths(sender)
+        guard !paths.isEmpty else { return false }
+        pasteText(paths.map(Self.shellEscaped).joined(separator: " "))
+        return true
+    }
+
+    private func droppedPaths(_ sender: NSDraggingInfo) -> [String] {
+        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+        return (urls as? [URL] ?? []).map(\.path)
+    }
+
+    private static func shellEscaped(_ path: String) -> String {
+        path.reduce(into: "") { escaped, character in
+            if shellSpecials.contains(character) { escaped.append("\\") }
+            escaped.append(character)
+        }
     }
 
     // MARK: Find
