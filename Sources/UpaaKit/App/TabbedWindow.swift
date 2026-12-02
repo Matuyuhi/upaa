@@ -1099,7 +1099,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         window.title = titles[selected]
         header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: tab.claude == .asking)
         tabList.show(zip(titles, tabs).map {
-            (title: $0, detail: detail(of: $1), dot: dot(of: $1), waiting: $1.claude == .asking)
+            let (lead, rest) = detail(of: $1)
+            return (title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking)
         }, selected: selected)
         tabStrip.show(zip(tabs, titles).map {
             (id: ObjectIdentifier($0), title: $1, unseen: $0.unseen, waiting: $0.claude == .asking)
@@ -1134,16 +1135,22 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// The tab list's second line: the focused pane's directory and the program running in it, or its shell while
-    /// the shell waits for input. With Claude Code in the tab, what it is doing and then the directory (A3, 2).
-    private func detail(of tab: Tab) -> String {
+    /// the shell waits for input. With Claude Code in the tab, what it is doing and then the directory (A3, 2); what it
+    /// is doing is the lead, which the list does not shorten (#235).
+    private func detail(of tab: Tab) -> (lead: String, rest: String) {
+        let separator = " · "
+        let folder = place(of: tab)
         let claude: String? = switch tab.claude {
         case .working?: String(localized: "Claude is working")
         case .asking?: String(localized: "Claude is waiting")
         case .idle?: "Claude"
         case nil: nil
         }
-        let parts = claude.map { [$0, place(of: tab)] } ?? [place(of: tab), tab.focus.session.running ?? Self.shell]
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+        guard let claude else {
+            let parts = [folder, tab.focus.session.running ?? Self.shell]
+            return ("", parts.filter { !$0.isEmpty }.joined(separator: separator))
+        }
+        return (folder.isEmpty ? claude : claude + separator, folder)
     }
 
     /// What the tab list's dot says to VoiceOver: why the tab has it (#169), nil without one. A Claude Code that waits
