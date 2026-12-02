@@ -130,7 +130,7 @@ final class ChangesPanel: NSView {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.reading = false
-                if full { self.apply(state) } else { self.onUpdate?(branch) }
+                if full { self.apply(state, asked: commit) } else { self.onUpdate?(branch) }
                 guard let next = self.queued else { return }
                 self.queued = nil
                 self.refresh(directory: next.directory, full: next.full)
@@ -138,8 +138,12 @@ final class ChangesPanel: NSView {
         }
     }
 
-    private func apply(_ new: State?) {
+    /// asked is the commit the read was for: when it is still the one picked but no longer listed, the pick goes back
+    /// to the working tree, so it does not come back when the branch does. Another repository lists from the start.
+    private func apply(_ new: State?, asked: String? = nil) {
         onUpdate?(new?.branch)
+        if selectedCommit == asked { selectedCommit = new?.commit }
+        if new?.root != state?.root { commitLimit = Self.commitStep }
         guard new != state else { return }
         state = new
         show(new)
@@ -235,7 +239,11 @@ final class ChangesPanel: NSView {
         let rule = Fill(Chrome.line)
         rule.heightAnchor.constraint(equalToConstant: Chrome.lineWidth).isActive = true
         add(rule, inset: Chrome.noteInset, top: Self.chip.above)
-        if !state.files.isEmpty {
+        if state.files.isEmpty, state.commit != nil {
+            // A commit that changes no file, as one made with --allow-empty.
+            add(Chrome.label(String(localized: "No changes"), size: Chrome.text, color: .secondaryLabelColor),
+                inset: Chrome.noteInset, top: Self.chip.above)
+        } else if !state.files.isEmpty {
             // The files, as chips that wrap to the next row (M5).
             let chips = Flow()
             for file in state.files {
