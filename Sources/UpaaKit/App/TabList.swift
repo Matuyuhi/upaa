@@ -289,9 +289,10 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         ])
     }
 
-    /// dot is what the row's dot says to VoiceOver, nil without a dot; waiting makes it orange, for a Claude Code that
-    /// waits for the user (#233).
-    typealias Item = (title: String, detail: String, dot: String?, waiting: Bool)
+    /// The second line is lead and then detail. When the row is too narrow, detail is shortened in the middle first,
+    /// so what Claude Code is doing still shows beside a long folder (#235), and lead only in the narrowest list. dot is what the row's dot says to VoiceOver,
+    /// nil without a dot; waiting makes it orange, for a Claude Code that waits for the user (#233).
+    typealias Item = (title: String, lead: String, detail: String, dot: String?, waiting: Bool)
 
     /// While a row is being dragged, the rows stay as the drag left them, and the last ones shown come once it ends.
     func show(_ items: [Item], selected: Int) {
@@ -334,7 +335,14 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             dot.contentTintColor = item.waiting ? Chrome.warning : .controlAccentColor
             line.addArrangedSubview(dot)
         }
-        let stack = NSStackView(views: [line, Chrome.label(item.detail, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)])
+        let second = NSStackView(views: [item.lead, item.detail].filter { !$0.isEmpty }.map {
+            Chrome.label($0, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
+        })
+        second.spacing = 0
+        if !item.lead.isEmpty {
+            second.arrangedSubviews[0].setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        }
+        let stack = NSStackView(views: [line, second])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = Self.lineSpacing
