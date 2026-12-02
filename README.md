@@ -50,7 +50,8 @@ curl -fsSL https://raw.githubusercontent.com/Matuyuhi/upaa/main/install.sh | sh
 
 ```sh
 upaa            # open the app
-upaa update     # reinstall the latest release
+upaa update     # update to the latest release, where the app is (nothing to do when it is already installed)
+upaa update --force  # install the latest release again
 upaa -v         # or --version
 upaa -h         # or --help: every command
 ```
