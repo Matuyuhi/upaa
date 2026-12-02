@@ -1,8 +1,9 @@
 import AppKit
 
-/// The window's sidebar: a list of the tabs, each with its name, a dot while it has news not seen yet, and
-/// the directory and program of its focused pane under them (design M5), under a heading with the buttons for a new
-/// Claude tab and a new tab, and over the design's row of tools, which opens the AI tools' usage and Settings (#157).
+/// The window's sidebar: a list of the tabs, each with its name, a dot while it has news not seen yet (orange while its
+/// Claude Code waits for the user, #233), and the directory and program of its focused pane under them (design M5),
+/// under a heading with the buttons for a new Claude tab and a new tab, and over the design's row of tools, which opens
+/// the AI tools' usage and Settings (#157).
 /// All of it sits on a card of the design's glass color, in from the window's edges (option 1 of #188), and the
 /// selected row is a gray pill, as the right panel's. A row shows a close button while the pointer is on it, the middle
 /// button closes it too, and a row can be dragged to another place, as the tabs along the top can. AppKit's sidebar
@@ -48,7 +49,6 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
                                   button: CGFloat(22))
     /// The space between a row's text and its close button.
     private static let rowInset: CGFloat = 4
-    private static let dotSpacing: CGFloat = 6
     private static let lineSpacing: CGFloat = 1
     /// The row of tools at the bottom (M5): its padding, its square buttons and their symbols, as the design's 16 px
     /// icons. The buttons are spread over the row, each in the middle of an equal part, as in the design.
@@ -289,8 +289,9 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         ])
     }
 
-    /// dot is what the row's dot says to VoiceOver, nil without a dot.
-    typealias Item = (title: String, detail: String, dot: String?)
+    /// dot is what the row's dot says to VoiceOver, nil without a dot; waiting makes it orange, for a Claude Code that
+    /// waits for the user (#233).
+    typealias Item = (title: String, detail: String, dot: String?, waiting: Bool)
 
     /// While a row is being dragged, the rows stay as the drag left them, and the last ones shown come once it ends.
     func show(_ items: [Item], selected: Int) {
@@ -326,11 +327,11 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         let item = items[row]
         let title = Chrome.label(item.title, size: Chrome.largeText)
         let line = NSStackView(views: [title])
-        line.spacing = Self.dotSpacing
+        line.spacing = Chrome.dotGap
         if let description = item.dot {
             let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill", accessibilityDescription: description)!)
             dot.symbolConfiguration = .init(pointSize: Chrome.dotSize, weight: .regular)
-            dot.contentTintColor = .controlAccentColor
+            dot.contentTintColor = item.waiting ? Chrome.warning : .controlAccentColor
             line.addArrangedSubview(dot)
         }
         let stack = NSStackView(views: [line, Chrome.label(item.detail, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)])
