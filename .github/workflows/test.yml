@@ -290,7 +290,7 @@ jobs:
             # dark: no config file, with the runner switched to dark mode.
             # close, close-ja: no config file, in zsh with upaa's startup files, with a job left in the background and
             # Cmd-W pressed, so the sheet asking whether to close the window shows over it, in English and in Japanese.
-            # waiting: no config file, in Japanese, with the stand-in Claude Code above waiting in the repository above,
+            # waiting: no config file, in English, with the stand-in Claude Code above waiting in the repository above,
             # for the tab list's second line and the header.
             # update: no config file, in Japanese, with the update check's last result a newer version, checked just now
             # so that GitHub is not asked, for the toolbar's update button and its notice. It runs a copy outside the
@@ -299,9 +299,9 @@ jobs:
             lang=en
             shell="$login"
             case "$name" in close*) shell=/bin/zsh ;; esac
-            case "$name" in top | tabs | split | reopen | recent | past | find | changes | links | usage* | close) conf=default ;; esac
+            case "$name" in top | tabs | split | reopen | recent | past | find | changes | links | usage* | close | waiting) conf=default ;; esac
             if [ "$name" = ja ]; then conf=config; lang=ja; fi
-            if [ "$name" = close-ja ] || [ "$name" = update ] || [ "$name" = waiting ]; then conf=default; lang=ja; fi
+            if [ "$name" = close-ja ] || [ "$name" = update ]; then conf=default; lang=ja; fi
             if [ "$name" = dark ]; then
               conf=default
               osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
@@ -870,7 +870,7 @@ jobs:
           close|Cmd-W in zsh with a job in the background
           close-ja|The same in Japanese
           update|A newer version published, in Japanese
-          waiting|Claude Code waiting for an answer, in Japanese
+          waiting|Claude Code waiting for an answer, in a folder with a long path
           close-zsh|Cmd-W in zsh with nothing running left the window open
           close-bash|Cmd-W in bash with nothing running left the window open
           settings|Settings (Cmd-,)

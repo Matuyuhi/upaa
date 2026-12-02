@@ -1136,7 +1136,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// The tab list's second line: the focused pane's directory and the program running in it, or its shell while
     /// the shell waits for input. With Claude Code in the tab, what it is doing and then the directory (A3, 2); what it
-    /// is doing is the lead, which the list does not shorten (#235).
+    /// is doing is the lead, which the list shortens last (#235).
     private func detail(of tab: Tab) -> (lead: String, rest: String) {
         let separator = " · "
         let folder = place(of: tab)

@@ -289,8 +289,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         ])
     }
 
-    /// The second line is lead, shown whole, and then detail, shortened in the middle when the row is too narrow, so
-    /// what Claude Code is doing still shows beside a long folder (#235). dot is what the row's dot says to VoiceOver,
+    /// The second line is lead and then detail. When the row is too narrow, detail is shortened in the middle first,
+    /// so what Claude Code is doing still shows beside a long folder (#235), and lead only in the narrowest list. dot is what the row's dot says to VoiceOver,
     /// nil without a dot; waiting makes it orange, for a Claude Code that waits for the user (#233).
     typealias Item = (title: String, lead: String, detail: String, dot: String?, waiting: Bool)
 
@@ -340,7 +340,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         })
         second.spacing = 0
         if !item.lead.isEmpty {
-            second.arrangedSubviews[0].setContentCompressionResistancePriority(.required, for: .horizontal)
+            second.arrangedSubviews[0].setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         }
         let stack = NSStackView(views: [line, second])
         stack.orientation = .vertical
