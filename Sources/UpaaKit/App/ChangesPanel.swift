@@ -122,10 +122,12 @@ final class ChangesPanel: NSView {
             return
         }
         reading = true
+        // Another repository than the one shown lists from the start.
         let selected = selectedPath, commit = selectedCommit, limit = commitLimit, whole = self.whole
+        let shown = state?.root
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let state = full
-                ? Self.read(directory: directory, selected: selected, commit: commit, limit: limit, whole: whole) : nil
+            let state = full ? Self.read(directory: directory, selected: selected, commit: commit, limit: limit,
+                                         shown: shown, whole: whole) : nil
             let branch = full ? nil : Self.branch(in: directory)
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -139,7 +141,7 @@ final class ChangesPanel: NSView {
     }
 
     /// asked is the commit the read was for: when it is still the one picked but no longer listed, the pick goes back
-    /// to the working tree, so it does not come back when the branch does. Another repository lists from the start.
+    /// to the working tree, so it does not come back when the branch does. Another repository's list starts short again.
     private func apply(_ new: State?, asked: String? = nil) {
         onUpdate?(new?.branch)
         if selectedCommit == asked { selectedCommit = new?.commit }
@@ -364,10 +366,13 @@ final class ChangesPanel: NSView {
 
     // MARK: Reading git
 
-    private static func read(directory: String, selected: String?, commit: String?, limit: Int, whole: Bool) -> State? {
+    /// shown is the repository shown now: limit is for its list, so another one lists commitStep.
+    private static func read(directory: String, selected: String?, commit: String?, limit: Int, shown: String?,
+                             whole: Bool) -> State? {
         guard let root = git(["rev-parse", "--show-toplevel"], in: directory)?
             .trimmingCharacters(in: .whitespacesAndNewlines), !root.isEmpty
         else { return nil }
+        let limit = root == shown ? limit : commitStep
         let branch = Self.branch(in: root)
         // A repository with no commit yet has no HEAD, so only its new files show, and no commits.
         var working = (git(["diff", "HEAD", "--name-only"], in: root) ?? "").split(separator: "\n").map {
