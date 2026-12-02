@@ -19,7 +19,7 @@ enum UpdateCheck {
     /// The app's name, as install.sh names it.
     private static let appName = "upaa.app"
 
-    /// The command that installs the latest release (scripts/upaa-launcher.sh).
+    /// The command that installs the latest release where this app is (scripts/upaa-launcher.sh).
     static let command = "upaa update"
 
     /// Whether this copy can install a release in its own place: one named as install.sh names it, and not the one that

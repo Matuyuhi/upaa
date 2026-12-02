@@ -131,7 +131,7 @@ final class RemoteControl {
     private static let commands = ["list", "focus", "new-tab", "split", "read", "close", "send"]
     private static let usage = """
         usage: upaa
-               upaa update
+               upaa update [--force] [TAG]
                upaa list
                upaa focus [--pane ID]
                upaa new-tab [--pane ID]
