@@ -306,9 +306,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         return true
     }
 
-    /// Keeps every tab for Cmd-Shift-T, the last tab newest, so that each opens again at its place.
+    /// Keeps every tab for Cmd-Shift-T, the last tab newest. The window is gone, so their places in it mean nothing in
+    /// another: each is kept at the first place, so that opened one by one, the newest first, they come back side by
+    /// side at the start of the window, in the order they had (#224).
     private func keepTabs() {
-        for index in tabs.indices { keep(tabs[index], at: index) }
+        for tab in tabs { keep(tab, at: 0) }
     }
 
     /// The programs running in the panes, other than their shells, in the foreground or not.
