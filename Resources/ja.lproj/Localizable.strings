@@ -92,6 +92,9 @@
 "Changes" = "変更";
 "Changes %lld" = "変更 %lld";
 "No changes" = "変更はありません";
+"Working Tree" = "作業中の変更";
+"%lld not committed" = "%lld 件、まだコミットしていません";
+"Earlier Commits…" = "さらに前のコミット…";
 "Close Panel" = "パネルを閉じる";
 
 /* Links panel */

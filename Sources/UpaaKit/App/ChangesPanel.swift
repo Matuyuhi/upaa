@@ -2,12 +2,21 @@ import AppKit
 
 /// The right panel's Changes view: the files changed in the git repository of the focused pane's directory, and the
 /// diff of one of them. A change is anything in the working tree that differs from HEAD (new files included), so it is
-/// every change in the repository, not only what Claude Code made. Whole Diff shows every file's diff in place of
-/// one's, and a click on a line of a diff opens the file at that line in the config's editor (#15).
+/// every change in the repository, not only what Claude Code made. Over the files, the working tree's row and the
+/// latest commits' rows pick what the files and diff are of, so a commit Claude Code made can be read too (#217).
+/// Whole Diff shows every file's diff in place of one's, and a click on a line of a diff opens the file at that line
+/// in the config's editor (#15): the file as it is now, even for a commit's line.
 final class ChangesPanel: NSView {
     private struct File: Equatable {
         var path: String
         var isNew: Bool
+    }
+
+    private struct Commit: Equatable {
+        /// The short hash, which also picks the commit.
+        var hash: String
+        var subject: String
+        var date: Date
     }
 
     private struct DiffLine: Equatable {
@@ -21,6 +30,13 @@ final class ChangesPanel: NSView {
     private struct State: Equatable {
         var root: String
         var branch: String?
+        /// How many files the working tree changes.
+        var changed: Int
+        var commits: [Commit]
+        /// Whether the repository has commits before the ones listed.
+        var more: Bool
+        /// The commit whose files show, or nil for the working tree's.
+        var commit: String?
         var files: [File]
         var selected: String?
         var whole: Bool
@@ -36,6 +52,8 @@ final class ChangesPanel: NSView {
 
     private var state: State?
     private var selectedPath: String?
+    private var selectedCommit: String?
+    private var commitLimit = ChangesPanel.commitStep
     private var whole = false
     private var reading = false
     /// A read asked for while one was running, done once it ends.
@@ -49,6 +67,12 @@ final class ChangesPanel: NSView {
 
     /// Shows at most this many lines of a diff, so a huge file does not stall the window.
     private static let maxDiffLines = 400
+    /// How many commits are listed, and how many more each press of Earlier Commits lists.
+    private static let commitStep = 5
+    /// A commit's row (M5's rows, two lines high): its padding and the space between its two lines, and the HEAD
+    /// capsule's padding.
+    private static let commitRow = (padding: NSEdgeInsets(top: 5, left: 10, bottom: 5, right: 10), gap: CGFloat(2))
+    private static let capsulePadding = NSEdgeInsets(top: 1, left: 7, bottom: 1, right: 7)
     /// The space between the two buttons.
     private static let buttonGap: CGFloat = 8
     /// Sizes from the design (A3, 5): the space above and below the button, and the diff's box, font and lines.
@@ -98,9 +122,10 @@ final class ChangesPanel: NSView {
             return
         }
         reading = true
-        let selected = selectedPath, whole = self.whole
+        let selected = selectedPath, commit = selectedCommit, limit = commitLimit, whole = self.whole
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let state = full ? Self.read(directory: directory, selected: selected, whole: whole) : nil
+            let state = full
+                ? Self.read(directory: directory, selected: selected, commit: commit, limit: limit, whole: whole) : nil
             let branch = full ? nil : Self.branch(in: directory)
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -124,6 +149,17 @@ final class ChangesPanel: NSView {
     private func select(_ path: String) {
         selectedPath = path
         whole = false
+        if let root = state?.root { refresh(directory: root) }
+    }
+
+    /// Shows the commit's files, or the working tree's (nil).
+    private func pick(commit: String?) {
+        selectedCommit = commit
+        if let root = state?.root { refresh(directory: root) }
+    }
+
+    private func listEarlierCommits() {
+        commitLimit += Self.commitStep
         if let root = state?.root { refresh(directory: root) }
     }
 
@@ -170,15 +206,36 @@ final class ChangesPanel: NSView {
             return
         }
         // The count stands in for a badge on the toolbar button, which a button in a group cannot show. With no changes,
-        // the note under the heading says so instead.
-        let count = state.files.isEmpty ? String(localized: "Changes") : String(localized: "Changes \(state.files.count)")
+        // the working tree's row says so instead.
+        let count = state.changed == 0 ? String(localized: "Changes") : String(localized: "Changes \(state.changed)")
         let title = ([count] + [state.branch].compactMap { $0 }).joined(separator: " · ")
         add(Chrome.panelHeading(Chrome.label(title, size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor)),
             inset: Chrome.noteInset)
-        if state.files.isEmpty {
-            add(Chrome.label(String(localized: "No changes"), size: Chrome.text, color: .secondaryLabelColor),
-                inset: Chrome.noteInset, top: Self.noteGap)
-        } else {
+        // The working tree, then the latest commits, the first of which is HEAD (M5 rows).
+        let working = state.changed == 0
+            ? String(localized: "No changes") : String(localized: "\(state.changed) not committed")
+        add(row(String(localized: "Working Tree"), detail: working, selected: state.commit == nil) { [weak self] in
+            self?.pick(commit: nil)
+        }, inset: Self.chip.inset, top: Self.noteGap)
+        let age = RelativeDateTimeFormatter()
+        for (index, commit) in state.commits.enumerated() {
+            let detail = "\(commit.hash) · \(age.localizedString(for: commit.date, relativeTo: Date()))"
+            let selected = state.commit == commit.hash
+            add(row(commit.subject, detail: detail, mono: true, head: index == 0, selected: selected) { [weak self] in
+                self?.pick(commit: commit.hash)
+            }, inset: Self.chip.inset)
+        }
+        if state.more {
+            let earlier = Clickable(cornerRadius: Chrome.rowRadius, selected: false,
+                                    [Chrome.label(String(localized: "Earlier Commits…"), size: Chrome.smallText,
+                                                  color: .secondaryLabelColor)], padding: Self.commitRow.padding)
+            earlier.onClick = { [weak self] in self?.listEarlierCommits() }
+            add(earlier, inset: Self.chip.inset)
+        }
+        let rule = Fill(Chrome.line)
+        rule.heightAnchor.constraint(equalToConstant: Chrome.lineWidth).isActive = true
+        add(rule, inset: Chrome.noteInset, top: Self.chip.above)
+        if !state.files.isEmpty {
             // The files, as chips that wrap to the next row (M5).
             let chips = Flow()
             for file in state.files {
@@ -217,6 +274,32 @@ final class ChangesPanel: NSView {
     private func add(_ view: NSView, inset: CGFloat = 0, top: CGFloat = 0) {
         rows.addFullWidth(view, inset: inset)
         if let previous = rows.arrangedSubviews.dropLast().last { rows.setCustomSpacing(top, after: previous) }
+    }
+
+    /// The working tree's or a commit's row: its name, and under it the detail (a commit's short hash and age), with a
+    /// HEAD capsule at the end of the name for the latest commit.
+    private func row(_ name: String, detail: String, mono: Bool = false, head: Bool = false, selected: Bool,
+                     action: @escaping () -> Void) -> NSView {
+        let title = Chrome.label(name, size: Chrome.text, weight: selected ? .medium : .regular)
+        title.lineBreakMode = .byTruncatingTail
+        let line = NSStackView(views: [title])
+        if head {
+            let capsule = Fill(Chrome.pill, cornerRadius: Chrome.rowRadius)
+            let label = NSStackView(views: [Chrome.label("HEAD", size: Chrome.smallText, mono: true,
+                                                         color: .secondaryLabelColor)])
+            label.edgeInsets = Self.capsulePadding
+            capsule.addSubview(label)
+            label.pin(to: capsule)
+            line.setViews([title, NSView(), capsule], in: .leading)
+        }
+        let row = Clickable(cornerRadius: Chrome.rowRadius, selected: selected,
+                            [line, Chrome.label(detail, size: Chrome.smallText, mono: mono,
+                                                color: .secondaryLabelColor)],
+                            spacing: Self.commitRow.gap, vertical: true, padding: Self.commitRow.padding)
+        let padding = Self.commitRow.padding
+        line.widthAnchor.constraint(equalTo: row.widthAnchor, constant: -padding.left - padding.right).isActive = true
+        row.onClick = action
+        return row
     }
 
     /// One line of the diff, diffLineHeight high as in the design. A line wider than the panel wraps, as the panel is too narrow to
@@ -273,18 +356,37 @@ final class ChangesPanel: NSView {
 
     // MARK: Reading git
 
-    private static func read(directory: String, selected: String?, whole: Bool) -> State? {
+    private static func read(directory: String, selected: String?, commit: String?, limit: Int, whole: Bool) -> State? {
         guard let root = git(["rev-parse", "--show-toplevel"], in: directory)?
             .trimmingCharacters(in: .whitespacesAndNewlines), !root.isEmpty
         else { return nil }
         let branch = Self.branch(in: root)
-        // A repository with no commit yet has no HEAD, so only its new files show.
-        var files = (git(["diff", "HEAD", "--name-only"], in: root) ?? "").split(separator: "\n").map {
+        // A repository with no commit yet has no HEAD, so only its new files show, and no commits.
+        var working = (git(["diff", "HEAD", "--name-only"], in: root) ?? "").split(separator: "\n").map {
             File(path: String($0), isNew: false)
         }
-        files += (git(["ls-files", "--others", "--exclude-standard"], in: root) ?? "").split(separator: "\n").map {
+        working += (git(["ls-files", "--others", "--exclude-standard"], in: root) ?? "").split(separator: "\n").map {
             File(path: String($0), isNew: true)
         }
+        // One more than listed, to know whether there are earlier ones. Fields: short hash, commit time, subject.
+        var commits = (git(["log", "-n", String(limit + 1), "--format=%h%x09%ct%x09%s"], in: root) ?? "")
+            .split(separator: "\n").compactMap { line -> Commit? in
+                let fields = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+                guard fields.count == 3, let time = TimeInterval(fields[1]) else { return nil }
+                return Commit(hash: String(fields[0]), subject: String(fields[2]),
+                              date: Date(timeIntervalSince1970: time))
+            }
+        let more = commits.count > limit
+        commits = Array(commits.prefix(limit))
+        // A commit no longer listed (the branch changed) gives way to the working tree.
+        let commit = commits.first { $0.hash == commit }?.hash
+        // A merge's changes are those from its first parent, as on the branch it was merged into.
+        let inCommit = ["show", "--diff-merges=first-parent", "--format="]
+        let files = commit.map { commit in
+            (git(inCommit + ["--name-only", commit], in: root) ?? "").split(separator: "\n").map {
+                File(path: String($0), isNew: false)
+            }
+        } ?? working
         let pick = files.first { $0.path == selected } ?? files.first
         var diff: [DiffLine] = []
         var cut = false
@@ -295,13 +397,18 @@ final class ChangesPanel: NSView {
                 cut = true
                 break
             }
-            let text = file.isNew
-                ? git(["diff", "--no-index", "--", "/dev/null", file.path], in: root)
-                : git(["diff", "HEAD", "--", file.path], in: root)
+            let text = if let commit {
+                git(inCommit + [commit, "--", file.path], in: root)
+            } else if file.isNew {
+                git(["diff", "--no-index", "--", "/dev/null", file.path], in: root)
+            } else {
+                git(["diff", "HEAD", "--", file.path], in: root)
+            }
             if whole { diff.append(DiffLine(text: Substring(file.path), file: file.path, line: nil)) }
             diff += numbered(text ?? "", file: file.path)
         }
-        return State(root: root, branch: branch, files: files, selected: pick?.path, whole: whole,
+        return State(root: root, branch: branch, changed: working.count, commits: commits, more: more, commit: commit,
+                     files: files, selected: pick?.path, whole: whole,
                      diff: Array(diff.prefix(maxDiffLines)), cut: cut || diff.count > maxDiffLines)
     }
 
