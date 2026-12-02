@@ -76,7 +76,7 @@ On launch, every hour while it runs, and when you open About upaa, upaa asks Git
 
 ## Configuration
 
-upaa reads `~/.config/upaa/config` (or `$XDG_CONFIG_HOME/upaa/config`) at launch. Each line is `key = value`; lines starting with `#` are comments (a `#` later in a line is part of the value). The keys that Ghostty also has, and the color syntax, are Ghostty's, so those lines can be copied from a Ghostty config; only `auto-update = download` is not taken, as upaa only checks.
+upaa reads `~/.config/upaa/config` (or `$XDG_CONFIG_HOME/upaa/config`) at launch. Each line is `key = value`; lines starting with `#` are comments (a `#` later in a line is part of the value). The keys that Ghostty also has, and the color syntax, are Ghostty's, so those lines can be copied from a Ghostty config; only `auto-update = download` is a line that cannot be read, as upaa only checks.
 
 ```
 font-family = JetBrains Mono
