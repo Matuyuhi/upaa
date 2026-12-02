@@ -223,6 +223,31 @@ jobs:
           read -r _; echo '{"jsonrpc":"2.0","id":2,"result":{"rateLimits":{"primary":{"usedPercent":42,"windowDurationMins":300,"resetsAt":'$((now + 7800))'},"secondary":{"usedPercent":76,"windowDurationMins":10080,"resetsAt":'$((now + 302400))'}}}}'
           SH
           chmod +x "$HOME/.local/bin/codex"
+          # For the past shot: three sessions of Claude Code in the repository above, written as Claude Code writes them. The
+          # newest was renamed with /rename after it got its title; the next has its name only in the file Claude Code
+          # keeps beside the transcript, as when the name is in neither end of a long one; the oldest was not renamed. The
+          # list shows the two names and the title.
+          claude="$PWD/$dir/claude"
+          sessions="$claude/projects/$(printf '%s' "$repo" | tr -c 'A-Za-z0-9' -)"
+          mkdir -p "$sessions"
+          # Writes a transcript: the session, the message sent, the title Claude Code gave it, the name given with /rename
+          # (none if empty), and how many hours ago it was used.
+          past() {
+            file="$sessions/$1.jsonl"
+            title='{"type":"ai-title","aiTitle":"%s","sessionId":"%s"}\n'
+            printf '{"type":"user","cwd":"%s","sessionId":"%s","message":{"role":"user","content":"%s"}}\n' "$repo" "$1" "$2" > "$file"
+            printf "$title" "$3" "$1" >> "$file"
+            if [ -n "$4" ]; then
+              printf '{"type":"custom-title","customTitle":"%s","sessionId":"%s"}\n' "$4" "$1" >> "$file"
+              printf "$title" "$3" "$1" >> "$file"
+            fi
+            touch -t "$(date -v-"$5"H +%Y%m%d%H%M)" "$file"
+          }
+          past 11111111-1111-4111-8111-111111111111 'Fix the build' 'Fix the release build' 'Release checklist' 1
+          past 22222222-2222-4222-8222-222222222222 'Tidy the docs' 'Tidy the docs' '' 2
+          mkdir -p "$sessions/22222222-2222-4222-8222-222222222222"
+          echo '{"customTitle":"Docs for 1.0"}' > "$sessions/22222222-2222-4222-8222-222222222222/custom-title.json"
+          past 33333333-3333-4333-8333-333333333333 'Look at the tab list' 'Tab list spacing' '' 3
           # Prints where the largest window owned by the given process is (the terminal's, not a popover's, which is on
           # the same layer), as screencapture -R takes it, for a shot that has to show a popover over the window.
           cat > "$dir/bounds.swift" <<'SWIFT'
@@ -235,7 +260,7 @@ jobs:
               print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
           }
           SWIFT
-          for name in default config plain clear top tabs split reopen recent find ja changes links usage usage-top dark usage-dark close close-ja update; do
+          for name in default config plain clear top tabs split reopen recent past find ja changes links usage usage-top dark usage-dark close close-ja update; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one prints a line, for its dot of new output.
             # tabs: no config file, with a second tab (Cmd-T) showing /etc/shells in less, whose screen is the same on every run, while the first one prints a line, for its dot of new output.
@@ -245,6 +270,7 @@ jobs:
             # opened again (Cmd-Shift-T), so its screen shows above the new shell.
             # recent: no config file, with two tabs closed and File > Recent Tabs open; the screen from below the menu bar,
             # whose clock changes from run to run, to the window's bottom right, for the menus over the window.
+            # past: no config file, with File > Open Past Claude Session showing the sessions above.
             # find: no config file, with a line echoed and the find bar (Cmd-F) looking for a word in it.
             # changes: no config file, in the repository above, with the right panel shown (Cmd-J).
             # links: no config file, with the script above run and the links panel shown (Shift-Cmd-J).
@@ -263,7 +289,7 @@ jobs:
             lang=en
             shell="$login"
             case "$name" in close*) shell=/bin/zsh ;; esac
-            case "$name" in top | tabs | split | reopen | recent | find | changes | links | usage* | close) conf=default ;; esac
+            case "$name" in top | tabs | split | reopen | recent | past | find | changes | links | usage* | close) conf=default ;; esac
             if [ "$name" = ja ]; then conf=config; lang=ja; fi
             if [ "$name" = close-ja ] || [ "$name" = update ]; then conf=default; lang=ja; fi
             if [ "$name" = dark ]; then
@@ -283,6 +309,8 @@ jobs:
               defaults write local.upaa updateCheck.latestTag v99.0.0
               defaults write local.upaa updateCheck.lastChecked -date "$(date -u '+%Y-%m-%d %H:%M:%S +0000')"
             fi
+            # The sessions above, in place of the runner's own Claude Code folder.
+            [ "$name" != past ] || check="CLAUDE_CONFIG_DIR=$claude"
             sudo dscl . -create "/Users/$USER" UserShell "$shell"
             env $check SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" "$app/Contents/MacOS/upaa" -AppleLanguages "($lang)" &
             pid=$!
@@ -352,6 +380,13 @@ jobs:
                 || echo "could not close two tabs and open File > Recent Tabs"
               sleep 2
             fi
+            if [ "$name" = past ]; then
+              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+                -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu item \"Open Past Claude Session…\" of menu 1 of menu bar item \"File\" of menu bar 1" \
+                || echo "could not open File > Open Past Claude Session"
+              # The sessions are read in the background when the sheet shows.
+              sleep 2
+            fi
             if [ "$name" = find ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "echo upaa finds upaa"' \
@@ -400,7 +435,7 @@ jobs:
             esac
             id="$(swift "$dir/window.swift" "$pid")"
             [ -n "$id" ] || { echo "upaa opened no window ($name)"; exit 1; }
-            if [ "$name" = update ] || [ "$name" = clear ] || [ "$name" = usage-top ]; then
+            if [ "$name" = update ] || [ "$name" = clear ] || [ "$name" = usage-top ] || [ "$name" = past ]; then
               screencapture -x -R "$(swift "$dir/bounds.swift" "$pid")" "$dir/$name.png"
             elif [ "$name" = recent ]; then
               # The whole screen if the menu bar or the window is not found.
@@ -806,6 +841,7 @@ jobs:
           split|A second tab split right (Cmd-D), the mascot in its right pane only
           reopen|A closed tab opened again in /usr below its screen (Cmd-Shift-T)
           recent|File > Recent Tabs with two closed tabs
+          past|File > Open Past Claude Session, with two sessions renamed with /rename
           find|Find (Cmd-F)
           ja|In Japanese, with the config file
           changes|Changes panel with lines wider than it (Cmd-J)
