@@ -14,6 +14,8 @@ enum Chrome {
     static let largeText: CGFloat = 13
     /// The dot before a tab's name while it has output not seen yet.
     static let dotSize: CGFloat = 6
+    /// The space between a dot and the words beside it: a tab's name, or the header's "Claude is waiting".
+    static let dotGap: CGFloat = 6
     /// A tab's close button, in the tab list and along the top.
     static let closeSize: CGFloat = 16
     /// A right-panel row's corner (A3, 5), and how far a heading or note sits in from the rows' edges.
@@ -42,7 +44,8 @@ enum Chrome {
     static let lineWidth: CGFloat = 0.5
     /// How long a row's change of color takes.
     static let animation: TimeInterval = 0.2
-    /// Something in the config that could not be used (the design's orange).
+    /// The design's orange: something in the config that could not be used, and a Claude Code waiting for the user
+    /// (#233).
     static let warning = NSColor(name: nil) {
         $0.isDark ? NSColor(srgbRed: 1, green: 0x9f / 255, blue: 0x0a / 255, alpha: 1)
             : NSColor(srgbRed: 0xc4 / 255, green: 0x55 / 255, blue: 0, alpha: 1)

@@ -1097,11 +1097,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let titles = tabs.map(name(of:))
         // The title still names the window in the Window menu and Mission Control; the header shows it.
         window.title = titles[selected]
-        header.show(name: titles[selected], place: place(of: tab), branch: branch)
-        tabList.show(zip(titles, tabs).map { (title: $0, detail: detail(of: $1), dot: dot(of: $1)) },
-                     selected: selected)
-        tabStrip.show(zip(tabs, titles).map { (id: ObjectIdentifier($0), title: $1, unseen: $0.unseen) },
-                      selected: selected)
+        header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: tab.claude == .asking)
+        tabList.show(zip(titles, tabs).map {
+            (title: $0, detail: detail(of: $1), dot: dot(of: $1), waiting: $1.claude == .asking)
+        }, selected: selected)
+        tabStrip.show(zip(tabs, titles).map {
+            (id: ObjectIdentifier($0), title: $1, unseen: $0.unseen, waiting: $0.claude == .asking)
+        }, selected: selected)
 
         // A split or a closed pane can change which panes are along the top.
         host.needsLayout = true
@@ -1144,15 +1146,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// What the tab list's dot says to VoiceOver: why the tab has it (#169), nil without one. Claude Code that has
-    /// gone back to work since it finished still finished a turn that was not seen.
+    /// What the tab list's dot says to VoiceOver: why the tab has it (#169), nil without one. A Claude Code that waits
+    /// for the user has it while it waits, even in the selected tab (#233). Claude Code that has gone back to work
+    /// since it finished still finished a turn that was not seen.
     private func dot(of tab: Tab) -> String? {
+        if tab.claude == .asking { return String(localized: "Claude is waiting") }
         guard tab.unseen else { return nil }
-        return switch tab.claude {
-        case nil: String(localized: "New output")
-        case .asking?: String(localized: "Claude is waiting")
-        case .idle?, .working?: String(localized: "Claude finished")
-        }
+        return tab.claude == nil ? String(localized: "New output") : String(localized: "Claude finished")
     }
 
     /// A Claude Code tab gets the dot once its turn ends, or it starts to ask for an answer, while another tab is shown,

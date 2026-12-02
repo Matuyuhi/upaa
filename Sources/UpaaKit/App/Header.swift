@@ -1,14 +1,16 @@
 import AppKit
 
 /// The toolbar's one line about the selected tab (design M5's header, #183): its name, › and the place, and the branch
-/// in a capsule. When the line has no room, the place gives way first, shortened in the middle; the branch always
-/// shows whole.
+/// in a capsule, and while the tab's Claude Code waits for the user, an orange dot and "Claude is waiting" in another
+/// (#233). When the line has no room, the place gives way first, shortened in the middle; the branch and the waiting
+/// always show whole.
 final class Header: NSView {
     private let name = Chrome.label("", size: Chrome.largeText, weight: .semibold)
     private let chevron = Chrome.label("›", size: Chrome.largeText, color: .secondaryLabelColor)
     private let place = Chrome.label("", size: Chrome.text, mono: true, color: .secondaryLabelColor)
     private let branch = Chrome.label("", size: Chrome.smallText, mono: true)
     private let capsule = Fill(Chrome.pill)
+    private let waiting = Fill(Chrome.pill)
     private let stack: NSStackView
     /// The toolbar does not narrow an item to fit, so the line is given the room left beside the toolbar's buttons, as
     /// the tabs along the top are (TabStrip.room): as wide as its parts, down to the name's start and the branch.
@@ -34,10 +36,21 @@ final class Header: NSView {
         capsule.edge = Chrome.line
         capsule.addSubview(inCapsule)
         inCapsule.pin(to: capsule)
+        let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)!)
+        dot.symbolConfiguration = .init(pointSize: Chrome.dotSize, weight: .regular)
+        dot.contentTintColor = Chrome.warning
+        let says = Chrome.label(String(localized: "Claude is waiting"), size: Chrome.smallText, color: Chrome.warning)
+        says.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let inWaiting = NSStackView(views: [dot, says])
+        inWaiting.spacing = Chrome.dotGap
+        inWaiting.edgeInsets = Self.capsulePadding
+        waiting.edge = Chrome.line
+        waiting.addSubview(inWaiting)
+        inWaiting.pin(to: waiting)
         // The place gives way before the name.
         name.lineBreakMode = .byTruncatingTail
         name.setContentCompressionResistancePriority(.init(NSLayoutConstraint.Priority.defaultLow.rawValue + 1), for: .horizontal)
-        stack = NSStackView(views: [name, chevron, place, capsule])
+        stack = NSStackView(views: [name, chevron, place, capsule, waiting])
         stack.spacing = Self.spacing
         stack.alignment = .centerY
         stack.detachesHiddenViews = true
@@ -62,20 +75,24 @@ final class Header: NSView {
     override func layout() {
         super.layout()
         capsule.layer?.cornerRadius = capsule.bounds.height / 2
+        waiting.layer?.cornerRadius = waiting.bounds.height / 2
     }
 
     /// The toolbar's title bar moves the window from here, as it does from the title it replaces.
     override var mouseDownCanMoveWindow: Bool { true }
 
-    func show(name: String, place: String, branch: String?) {
+    func show(name: String, place: String, branch: String?, waiting: Bool) {
         self.name.stringValue = name
         self.place.stringValue = place
         chevron.isHidden = place.isEmpty
         self.place.isHidden = place.isEmpty
         self.branch.stringValue = branch ?? ""
         capsule.isHidden = branch == nil
+        self.waiting.isHidden = !waiting
         natural = stack.fittingSize.width
-        least = min(natural, Self.leastName + (capsule.isHidden ? 0 : capsule.fittingSize.width + Self.spacing))
+        // The capsules always show whole.
+        let whole = [capsule, self.waiting].filter { !$0.isHidden }.map { $0.fittingSize.width + Self.spacing }
+        least = min(natural, Self.leastName + whole.reduce(0, +))
         fit()
     }
 
