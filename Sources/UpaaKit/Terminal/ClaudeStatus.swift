@@ -32,6 +32,8 @@ struct ClaudeCode {
     private static let transcriptTail = (first: 64 << 10, most: 4 << 20)
     /// The folder in a transcript's entry, as Claude Code writes it (JSON with no spaces).
     private static let folderField = try! NSRegularExpression(pattern: #""cwd":("(?:[^"\\]|\\.)*")"#)
+    /// The name given with /rename, written again now and then as the session goes on.
+    private static let customTitleField = try! NSRegularExpression(pattern: #""customTitle":("(?:[^"\\]|\\.)*")"#)
     /// The title Claude Code gives a session after its first reply, written again now and then as the session goes on.
     private static let titleField = try! NSRegularExpression(pattern: #""aiTitle":("(?:[^"\\]|\\.)*")"#)
     /// The last message sent, which stands for the title of a session that has none (a short one).
@@ -40,11 +42,17 @@ struct ClaudeCode {
     /// A session used before, for File > Open Past Claude Session (#148).
     struct Past {
         let session: String
-        /// Claude Code's title, or else the last message sent; "" with neither.
+        /// The name given with /rename, or else Claude Code's title, or else the last message sent; "" with none.
         let title: String
         /// Where it was started.
         let folder: String
         let used: Date
+    }
+
+    /// The file Claude Code keeps the name given with /rename in, beside the transcript, so the name is found when it is
+    /// in neither end of a long one.
+    private struct Renamed: Decodable {
+        let customTitle: String
     }
 
     private struct File: Decodable {
@@ -121,7 +129,8 @@ struct ClaudeCode {
         return found
     }
 
-    /// The newest title in a transcript, or else the last message sent: near its end, or else near its start.
+    /// The name given with /rename, or else the newest title, or else the last message sent: near the transcript's end, or
+    /// else near its start.
     private static func title(in transcript: URL) -> String {
         guard let handle = try? FileHandle(forReadingFrom: transcript) else { return "" }
         defer { try? handle.close() }
@@ -131,6 +140,13 @@ struct ClaudeCode {
         let tail = String(decoding: (try? handle.readToEnd()) ?? Data(), as: UTF8.self)
         try? handle.seek(toOffset: 0)
         let head = String(decoding: (try? handle.read(upToCount: transcriptTail.first)) ?? Data(), as: UTF8.self)
+        // As Claude Code picks it: the newest name near the end, or else the file beside the transcript, or else near
+        // the start. One taken back (empty) leaves the title.
+        let beside = transcript.deletingPathExtension().appendingPathComponent("custom-title.json")
+        let renamed = value(of: customTitleField, in: tail, last: true)
+            ?? (try? Data(contentsOf: beside)).flatMap { try? JSONDecoder().decode(Renamed.self, from: $0).customTitle }
+            ?? value(of: customTitleField, in: head, last: true)
+        if let renamed, !renamed.isEmpty { return renamed }
         for field in [titleField, promptField] {
             if let title = value(of: field, in: tail, last: true) ?? value(of: field, in: head, last: true) { return title }
         }
