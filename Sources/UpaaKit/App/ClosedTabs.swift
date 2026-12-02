@@ -15,7 +15,8 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         let title: String
         let cwd: String
         let closed: Date
-        /// Where it was in its window's order.
+        /// Where it opens again in the window's order: where it was in its window, or 0 for a tab of a closed window
+        /// (#224).
         let index: Int
         /// The Claude Code session that ran in it, resumed when it opens again (#146).
         let claude: String?

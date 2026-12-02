@@ -292,7 +292,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// The window's close button asks first while a program runs in one of its panes. Its tabs are kept for
-    /// Cmd-Shift-T as if closed one by one (#167). Quitting closes the windows without calling this, so the tabs open
+    /// Cmd-Shift-T, to open again one by one (#167). Quitting closes the windows without calling this, so the tabs open
     /// at quit are not kept: their Claude Code sessions come back from the toolbar (#147).
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard running.isEmpty else {
@@ -661,7 +661,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Typed after a command for the shell, as the Return key sends it. The shell reads it once it has started.
     private static let enter = "\r"
 
-    /// Cmd-Shift-T. Opens the last closed tab again in its place, with a new shell in its directory below the screen it
+    /// Cmd-Shift-T. Opens the last closed tab again at the place it was kept at, with a new shell in its directory below the screen it
     /// had; the program that ran in it is gone, except Claude Code, whose session the shell resumes.
     @objc func reopenClosedTab(_ sender: Any?) {
         reopen(nil)
