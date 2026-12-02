@@ -2,7 +2,8 @@
 # upaa command. It lives at Contents/Resources/bin/upaa in the .app, and the installer links it from a location on PATH.
 #   upaa                          Open the app
 #   upaa update [--force] [<tag>] Install that release (default: the latest) where this app is, with that release's own
-#                                 installer. Does nothing when this app is already that version, unless --force. The
+#                                 installer (in install.sh's default place for a renamed copy or one built in a
+#                                 checkout). Does nothing when this app is already that version, unless --force. The
 #                                 app's Update and Restart runs it with the tag.
 #   upaa <args...>                Pass arguments to the app executable (such as --version)
 set -eu
@@ -33,7 +34,10 @@ case "${1:-}" in
     for arg; do
       case "$arg" in
         --force) force=1 ;;
-        *) tag="$arg" ;;
+        *)
+          [ -z "$tag" ] || fail "usage: upaa update [--force] [<tag>]"
+          tag="$arg"
+          ;;
       esac
     done
     if [ -z "$tag" ]; then
@@ -48,16 +52,21 @@ case "${1:-}" in
       v[0-9]*) ;;
       *) fail "not a release tag: $tag" ;;
     esac
-    installed="v$("$APP/Contents/MacOS/upaa" --version)"
-    if [ "$tag" = "$installed" ] && [ -z "$force" ]; then
-      echo "upaa $installed is already installed (upaa update --force installs it again)"
+    # An app whose executable does not run gives no version, so it is installed again.
+    if [ -z "$force" ] && [ "$tag" = "v$("$APP/Contents/MacOS/upaa" --version 2> /dev/null)" ]; then
+      echo "upaa $tag is already installed (upaa update --force installs it again)"
       exit 0
     fi
     # Fetched first, so that a failed download fails the command instead of running an empty script.
     installer="$(fetch "https://raw.githubusercontent.com/$REPO/$tag/install.sh")"
     UPAA_VERSION="$tag"
-    UPAA_APP_DIR="$(dirname "$APP")"
-    export UPAA_VERSION UPAA_APP_DIR
+    export UPAA_VERSION
+    # Where this app is, as UpdateCheck.canInstall: unless it is named otherwise than install.sh names it, or it is the
+    # one scripts/build-app.sh builds in a checkout, which a release would replace. Then install.sh's default.
+    if [ "${APP##*/}" = upaa.app ] && [ ! -f "$(dirname "$(dirname "$APP")")/build.zig.zon" ]; then
+      UPAA_APP_DIR="$(dirname "$APP")"
+      export UPAA_APP_DIR
+    fi
     printf '%s\n' "$installer" | sh
     ;;
   *)
