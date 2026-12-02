@@ -44,7 +44,7 @@ curl -fsSL https://raw.githubusercontent.com/Matuyuhi/upaa/main/install.sh | sh
 
 - Installs `~/Applications/upaa.app` and `~/.local/bin/upaa`. No administrator rights are needed.
 - The download is verified against its SHA-256 checksum before it is unpacked.
-- To install a specific version, set `UPAA_VERSION=v0.1.0`.
+- To install a specific version, set `UPAA_VERSION=v0.1.0`. To install somewhere else, set `UPAA_APP_DIR` (default `~/Applications`) and `UPAA_BIN_DIR` (default `~/.local/bin`).
 
 ## Usage
 
@@ -72,11 +72,11 @@ upaa close --pane 4321
 
 Without `--pane`, a command acts on the pane it runs in. `read`, `send` and `close` follow the tab's setting in its menu (right-click the tab): Allow, Ask Each Time (the default, a sheet in the window) or Deny. The setting is not kept after the tab closes or upaa quits. Remote control is off by default; it only guards against typing into the wrong pane by mistake, not against another program of yours, which could turn it on in the config.
 
-On launch, every hour while it runs, and when you open About upaa, upaa asks GitHub whether a newer release exists. It only tells you; it never updates on its own. Set `UPAA_NO_UPDATE_CHECK=1` to turn the check off.
+On launch, every hour while it runs, and when you open About upaa, upaa asks GitHub whether a newer release exists. It only tells you; it never updates on its own. Set `auto-update = off` in the config, or `UPAA_NO_UPDATE_CHECK=1` in the environment, to turn the check off.
 
 ## Configuration
 
-upaa reads `~/.config/upaa/config` (or `$XDG_CONFIG_HOME/upaa/config`) at launch. Each line is `key = value`; lines starting with `#` are comments (a `#` later in a line is part of the value). The keys and color syntax are Ghostty's, so these lines can be copied from a Ghostty config.
+upaa reads `~/.config/upaa/config` (or `$XDG_CONFIG_HOME/upaa/config`) at launch. Each line is `key = value`; lines starting with `#` are comments (a `#` later in a line is part of the value). The keys that Ghostty also has, and the color syntax, are Ghostty's, so those lines can be copied from a Ghostty config; only `auto-update = download` is a line that cannot be read, as upaa only checks.
 
 ```
 font-family = JetBrains Mono
@@ -95,6 +95,8 @@ background-gradient = 0.2
 palette = 1=#f38ba8
 # the axolotl at the bottom right, behind the text (default true)
 mascot = false
+# whether upaa checks for a newer release: check or off (default check)
+auto-update = off
 # how long closed tabs and their screens are kept for File > Recent Tabs: none (until upaa quits) or 1d to 365d (default 1d)
 closed-tab-retention = 7d
 # the app the changes panel opens files in, by bundle ID (default: the Mac's default app for the file);
@@ -107,6 +109,17 @@ appearance = dark
 ```
 
 Colors are `#rrggbb`, `#rgb` or an X11 name. Without `foreground`, `background` and palette 2 to 5, the colors follow light and dark mode. A line that cannot be read keeps the default, and is shown at the bottom of the window and in Settings until the file is fixed. Changes take effect when the file is saved, except the window size, which is for new windows, and the language.
+
+## Compatibility
+
+From 1.0, these change only in a new major version:
+
+- The config file: where it is, its `key = value` lines, and the keys and values this README describes. New keys and values may be added.
+- The `upaa` command: the commands and options that `upaa --help` lists, exit code 0 when they are done (another code when they are not), and `upaa list`'s tab-separated columns in their order, with `-` for what is not known. `upaa new-tab` and `upaa split` print the new pane's ID, and `upaa --version` prints the version number alone. New commands, options and columns (at the end of a line) may be added.
+- Where the installer puts upaa, `~/Applications/upaa.app` and `~/.local/bin/upaa`, and its variables `UPAA_VERSION`, `UPAA_APP_DIR` and `UPAA_BIN_DIR`.
+- The environment: `TERM=xterm-256color` and `UPAA_SOCKET` (which the `upaa` command uses) in a pane's shell, and `UPAA_NO_UPDATE_CHECK`, which turns the update check off.
+
+Anything else may change in any release: the look, the keyboard shortcuts, the files upaa keeps under `~/Library`, how the `upaa` command talks to the app, and options of the app's executable that `upaa --help` does not list.
 
 ## Development
 
