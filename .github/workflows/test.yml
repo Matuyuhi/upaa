@@ -248,6 +248,14 @@ jobs:
           mkdir -p "$sessions/22222222-2222-4222-8222-222222222222"
           echo '{"customTitle":"Docs for 1.0"}' > "$sessions/22222222-2222-4222-8222-222222222222/custom-title.json"
           past 33333333-3333-4333-8333-333333333333 'Look at the tab list' 'Tab list spacing' '' 3
+          # For the waiting shot: a stand-in Claude Code that waits for an answer, as Claude Code marks it in its status
+          # file per process, and then stays in the foreground.
+          mkdir -p "$claude/sessions"
+          cat > "$dir/waiting.sh" <<SH
+          echo '{"status":"waiting","waitingFor":"permission prompt"}' > "$claude/sessions/\$\$.json"
+          clear
+          exec sleep 600
+          SH
           # Prints where the largest window owned by the given process is (the terminal's, not a popover's, which is on
           # the same layer), as screencapture -R takes it, for a shot that has to show a popover over the window.
           cat > "$dir/bounds.swift" <<'SWIFT'
@@ -260,7 +268,7 @@ jobs:
               print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
           }
           SWIFT
-          for name in default config plain clear top tabs split reopen recent past find ja changes links usage usage-top dark usage-dark close close-ja update; do
+          for name in default config plain clear top tabs split reopen recent past find ja changes links usage usage-top dark usage-dark close close-ja update waiting; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one prints a line, for its dot of new output.
             # tabs: no config file, with a second tab (Cmd-T) showing /etc/shells in less, whose screen is the same on every run, while the first one prints a line, for its dot of new output.
@@ -282,6 +290,8 @@ jobs:
             # dark: no config file, with the runner switched to dark mode.
             # close, close-ja: no config file, in zsh with upaa's startup files, with a job left in the background and
             # Cmd-W pressed, so the sheet asking whether to close the window shows over it, in English and in Japanese.
+            # waiting: no config file, in English, with the stand-in Claude Code above waiting in the repository above,
+            # for the tab list's second line and the header.
             # update: no config file, in Japanese, with the update check's last result a newer version, checked just now
             # so that GitHub is not asked, for the toolbar's update button and its notice. It runs a copy outside the
             # checkout, as an installed app, so that the notice has Update and Restart in place of the command.
@@ -289,7 +299,7 @@ jobs:
             lang=en
             shell="$login"
             case "$name" in close*) shell=/bin/zsh ;; esac
-            case "$name" in top | tabs | split | reopen | recent | past | find | changes | links | usage* | close) conf=default ;; esac
+            case "$name" in top | tabs | split | reopen | recent | past | find | changes | links | usage* | close | waiting) conf=default ;; esac
             if [ "$name" = ja ]; then conf=config; lang=ja; fi
             if [ "$name" = close-ja ] || [ "$name" = update ]; then conf=default; lang=ja; fi
             if [ "$name" = dark ]; then
@@ -310,7 +320,7 @@ jobs:
               defaults write local.upaa updateCheck.lastChecked -date "$(date -u '+%Y-%m-%d %H:%M:%S +0000')"
             fi
             # The sessions above, in place of the runner's own Claude Code folder.
-            [ "$name" != past ] || check="CLAUDE_CONFIG_DIR=$claude"
+            case "$name" in past | waiting) check="CLAUDE_CONFIG_DIR=$claude" ;; esac
             sudo dscl . -create "/Users/$USER" UserShell "$shell"
             env $check SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" "$app/Contents/MacOS/upaa" -AppleLanguages "($lang)" &
             pid=$!
@@ -425,6 +435,13 @@ jobs:
               # The usage is read in the background when it shows.
               sleep 4 ;;
             esac
+            if [ "$name" = waiting ]; then
+              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+                -e "tell application \"System Events\" to keystroke \"cd $repo && sh $PWD/$dir/waiting.sh\"" \
+                -e 'tell application "System Events" to key code 36' || echo "could not type cd, sh"
+              # Claude Code is read every 3 seconds.
+              sleep 5
+            fi
             case "$name" in close*)
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "sleep 600 &"' \
@@ -853,6 +870,7 @@ jobs:
           close|Cmd-W in zsh with a job in the background
           close-ja|The same in Japanese
           update|A newer version published, in Japanese
+          waiting|Claude Code waiting for an answer, in a folder with a long path
           close-zsh|Cmd-W in zsh with nothing running left the window open
           close-bash|Cmd-W in bash with nothing running left the window open
           settings|Settings (Cmd-,)
