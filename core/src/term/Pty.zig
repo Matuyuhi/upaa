@@ -3,6 +3,7 @@ const Pty = @This();
 
 const std = @import("std");
 const c = @import("posix");
+const version = @import("../version.zig");
 
 /// Parent-side fd. Reads get the child's output; writes become input to the child.
 master: c_int,
@@ -81,17 +82,25 @@ fn integrationFor(arena: std.mem.Allocator, shell: [*:0]const u8, dir: []const u
     return null;
 }
 
-/// The child's environment: this process's, with TERM set, and with the integration's variable set if it is not null,
-/// the old value moved to user_value_prefix and the name. Built before fork, because setenv may allocate.
+/// Set in every child in place of this process's values, which may be those of the terminal that started upaa.
+const terminal_env = [_][:0]const u8{
+    "TERM=xterm-256color",
+    "TERM_PROGRAM=upaa",
+    "TERM_PROGRAM_VERSION=" ++ version.current,
+    "COLORTERM=truecolor",
+};
+
+/// The child's environment: this process's, with terminal_env set, and with the integration's variable set if it is
+/// not null, the old value moved to user_value_prefix and the name. Built before fork, because setenv may allocate.
 fn childEnv(arena: std.mem.Allocator, integration: ?Integration) error{OutOfMemory}![:null]?[*:0]const u8 {
     const environ: [*:null]?[*:0]const u8 = @ptrCast(c._NSGetEnviron().*);
     const count = std.mem.len(environ);
-    // Room for every entry, TERM, the integration's variable and the null at the end.
-    const env = try arena.allocSentinel(?[*:0]const u8, count + 3, null);
+    // Room for every entry, terminal_env, the integration's variable and the null at the end.
+    const env = try arena.allocSentinel(?[*:0]const u8, count + terminal_env.len + 2, null);
     var n: usize = 0;
     for (environ[0..count]) |entry| {
         const s = std.mem.span(entry.?);
-        if (std.mem.startsWith(u8, s, "TERM=")) continue;
+        if (setsTerminalEnv(s)) continue;
         if (integration) |i| {
             if (isVariable(s, i.name)) {
                 env[n] = (try std.fmt.allocPrintSentinel(arena, "{s}{s}", .{ user_value_prefix, s }, 0)).ptr;
@@ -103,14 +112,29 @@ fn childEnv(arena: std.mem.Allocator, integration: ?Integration) error{OutOfMemo
         env[n] = entry;
         n += 1;
     }
-    env[n] = "TERM=xterm-256color";
-    n += 1;
+    for (terminal_env) |entry| {
+        env[n] = entry.ptr;
+        n += 1;
+    }
     if (integration) |i| {
         env[n] = (try std.fmt.allocPrintSentinel(arena, "{s}={s}", .{ i.name, i.value }, 0)).ptr;
         n += 1;
     }
     env[n] = null;
     return env[0..n :null];
+}
+
+/// Whether the environment entry sets one of terminal_env's variables.
+fn setsTerminalEnv(entry: []const u8) bool {
+    for (terminal_env) |own| {
+        if (isVariable(entry, variableName(own))) return true;
+    }
+    return false;
+}
+
+/// The variable an environment entry sets: what comes before its '='.
+fn variableName(entry: []const u8) []const u8 {
+    return entry[0 .. std.mem.indexOfScalar(u8, entry, '=') orelse entry.len];
 }
 
 /// Whether the environment entry sets the variable.
@@ -270,23 +294,32 @@ test "login argv0" {
     try std.testing.expectEqualStrings("-zsh", std.mem.span(loginArgv0("/bin/zsh", &buf)));
 }
 
-test "the child's environment sets TERM and ZDOTDIR once each" {
+test "the child's environment sets terminal_env and ZDOTDIR once each, over this process's values" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    var terms: usize = 0;
+    // As when upaa is started from another terminal. Copied, as setenv may free the old string.
+    const old: ?[:0]u8 = if (c.getenv("TERM_PROGRAM")) |o|
+        try std.fmt.allocPrintSentinel(arena.allocator(), "{s}", .{std.mem.span(o)}, 0)
+    else
+        null;
+    _ = c.setenv("TERM_PROGRAM", "iTerm.app", 1);
+    defer _ = if (old) |o| c.setenv("TERM_PROGRAM", o.ptr, 1) else c.unsetenv("TERM_PROGRAM");
+    var seen: [terminal_env.len]usize = @splat(0);
     var zdotdirs: usize = 0;
     for (try childEnv(arena.allocator(), .{ .name = "ZDOTDIR", .value = "/upaa/zsh" })) |entry| {
         const s = std.mem.span(entry.?);
-        if (std.mem.startsWith(u8, s, "TERM=")) {
-            try std.testing.expectEqualStrings("TERM=xterm-256color", s);
-            terms += 1;
+        for (terminal_env, &seen) |own, *count| {
+            if (isVariable(s, variableName(own))) {
+                try std.testing.expectEqualStrings(own, s);
+                count.* += 1;
+            }
         }
         if (std.mem.startsWith(u8, s, "ZDOTDIR=")) {
             try std.testing.expectEqualStrings("ZDOTDIR=/upaa/zsh", s);
             zdotdirs += 1;
         }
     }
-    try std.testing.expectEqual(@as(usize, 1), terms);
+    for (seen) |count| try std.testing.expectEqual(@as(usize, 1), count);
     try std.testing.expectEqual(@as(usize, 1), zdotdirs);
 }
 

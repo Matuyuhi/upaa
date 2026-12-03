@@ -426,13 +426,12 @@ private final class Table: NSTableView {
 private final class Row: NSTableCellView {
     let close = NSButton()
     var onClose: (() -> Void)?
-    private static let closeSymbolSize: CGFloat = 10
     private static let closeInset: CGFloat = 4
 
     init() {
         super.init(frame: .zero)
         close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Close"))?
-            .withSymbolConfiguration(.init(pointSize: Self.closeSymbolSize, weight: .semibold))
+            .withSymbolConfiguration(.init(pointSize: Chrome.closeSymbolSize, weight: .semibold))
         close.isBordered = false
         close.isHidden = true
         close.contentTintColor = .secondaryLabelColor
