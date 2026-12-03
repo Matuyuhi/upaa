@@ -117,7 +117,7 @@ From 1.0, these change only in a new major version:
 - The config file: where it is, its `key = value` lines, and the keys and values this README describes. New keys and values may be added.
 - The `upaa` command: the commands and options that `upaa --help` lists, exit code 0 when they are done (another code when they are not), and `upaa list`'s tab-separated columns in their order, with `-` for what is not known. `upaa new-tab` and `upaa split` print the new pane's ID, and `upaa --version` prints the version number alone. New commands, options and columns (at the end of a line) may be added.
 - Where the installer puts upaa, `~/Applications/upaa.app` and `~/.local/bin/upaa`, and its variables `UPAA_VERSION`, `UPAA_APP_DIR` and `UPAA_BIN_DIR`.
-- The environment: `TERM=xterm-256color` and `UPAA_SOCKET` (which the `upaa` command uses) in a pane's shell, and `UPAA_NO_UPDATE_CHECK`, which turns the update check off.
+- The environment: `TERM=xterm-256color`, `TERM_PROGRAM=upaa` with `TERM_PROGRAM_VERSION`, `COLORTERM=truecolor` and `UPAA_SOCKET` (which the `upaa` command uses) in a pane's shell, and `UPAA_NO_UPDATE_CHECK`, which turns the update check off.
 
 Anything else may change in any release: the look, the keyboard shortcuts, the files upaa keeps under `~/Library`, how the `upaa` command talks to the app, and options of the app's executable that `upaa --help` does not list.
 
