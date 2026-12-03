@@ -238,3 +238,6 @@
 "No answer" = "応答がありません";
 "Unrecognized answer" = "応答の形式が想定と違います";
 "HTTP %lld" = "HTTP %lld";
+"Run “%@” in a new tab?" = "「%@」を新しいタブで実行しますか？";
+"Run" = "実行";
+"No folder to open." = "開くフォルダがありません。";

@@ -66,16 +66,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The windows open at the last quit are back by now, where they were (restoreWindow), unless the system closes
         // windows on quit. Otherwise one window opens where the last one used was; the config's size is for the first
-        // launch and for new windows.
+        // launch and for new windows. A folder opened with upaa at launch has its window by now (application(_:open:)).
         if windows.isEmpty {
             guard let window = makeWindow() else {
                 NSLog("upaa: failed to start the terminal")
                 NSApp.terminate(nil)
                 return
             }
-            if window.setFrameUsingName(TabbedWindow.frameName) { TabbedWindow.keepOnScreen(window) } else { window.center() }
-            window.makeKeyAndOrderFront(nil)
+            show(window)
         }
+        NSApp.servicesProvider = self
         watchConfig()
         Timer.scheduledTimer(withTimeInterval: TabbedWindow.readInterval, repeats: true) { [weak self] _ in
             self?.keepClaudeSessions()
@@ -128,12 +128,84 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Cmd-N. Opens a window slightly below and to the right of the current one.
     @objc func newWindow(_ sender: Any?) {
         guard let window = makeWindow() else { return NSSound.beep() }
-        if let current = NSApp.keyWindow {
+        show(window)
+    }
+
+    /// Puts a new window slightly below and to the right of the current one, or, with none (at launch), where the last
+    /// window used was (the first launch: in the middle), and brings it to the front.
+    private func show(_ window: NSWindow) {
+        if let current = NSApp.keyWindow ?? NSApp.orderedWindows.first(where: { $0 !== window && $0.delegate is TabbedWindow }) {
             window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: current.frame.minX, y: current.frame.maxY)))
+        } else if window.setFrameUsingName(TabbedWindow.frameName) {
+            TabbedWindow.keepOnScreen(window)
         } else {
             window.center()
         }
         window.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: Folders and files opened with upaa (#252)
+
+    /// A folder or file opened with upaa from Finder's Open With, the Dock icon or `open -a upaa` (Info.plist's
+    /// CFBundleDocumentTypes). A folder opens in a new tab of the front window, or in the first window at launch. A file
+    /// runs in a new tab in its folder once the user agrees, asked after the launch.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.isFileURL {
+            if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                openTerminal(in: url.path, newWindow: false)
+            } else {
+                DispatchQueue.main.async { [weak self] in self?.run(url.path) }
+            }
+        }
+    }
+
+    /// Services > New upaa Tab Here, for folders selected in Finder (Info.plist's NSServices).
+    @objc func openTab(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        openFolders(from: pasteboard, newWindow: false, error: error)
+    }
+
+    /// Services > New upaa Window Here.
+    @objc func openWindow(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        openFolders(from: pasteboard, newWindow: true, error: error)
+    }
+
+    private func openFolders(from pasteboard: NSPasteboard, newWindow: Bool, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard !urls.isEmpty else {
+            error.pointee = String(localized: "No folder to open.") as NSString
+            return
+        }
+        for url in urls { openTerminal(in: url.path, newWindow: newWindow) }
+    }
+
+    /// A new tab in the folder, in the front window unless newWindow, or else in a new window; nil if it could not start.
+    @discardableResult
+    private func openTerminal(in folder: String, newWindow: Bool) -> TerminalView? {
+        NSApp.activate(ignoringOtherApps: true)
+        let front = NSApp.orderedWindows.lazy.compactMap { $0.delegate as? TabbedWindow }.first ?? windows.first
+        if !newWindow, let front { return front.openTab(in: folder) }
+        guard let terminal = makeTerminal(cwd: folder), let window = makeWindow(first: terminal) else {
+            NSSound.beep()
+            return nil
+        }
+        show(window)
+        return terminal
+    }
+
+    /// Runs the file in a new tab in its folder, once the user agrees: its path is typed into the shell, as Terminal runs a
+    /// .command, so that the shell's startup files have set PATH, and the shell stays for its output.
+    private func run(_ path: String) {
+        // A control character would act as a key while the path is typed, and shows in no alert.
+        guard !path.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return NSSound.beep() }
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Run “\((path as NSString).lastPathComponent)” in a new tab?")
+        alert.informativeText = path
+        alert.addButton(withTitle: String(localized: "Run"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn,
+              let terminal = openTerminal(in: (path as NSString).deletingLastPathComponent, newWindow: false) else { return }
+        terminal.session.write(TerminalView.shellEscaped(path) + TabbedWindow.enter)
     }
 
     /// Later, in the update notice: no window shows it again until the next launch.
@@ -315,9 +387,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for terminal in terminals.allObjects { terminal.fontChanged() }
     }
 
-    /// A window sized for the config's columns and rows, with one tab.
-    private func makeWindow() -> NSWindow? {
-        guard let terminal = makeTerminal() else { return nil }
+    /// A window sized for the config's columns and rows, with one tab: the terminal given, or else a new one.
+    private func makeWindow(first: TerminalView? = nil) -> NSWindow? {
+        guard let terminal = first ?? makeTerminal() else { return nil }
         let renderer = terminal.renderer
         let pixels = renderer.pixelSize(cols: config.cols, rows: config.rows)
         let scale = renderer.cache.scale

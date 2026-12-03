@@ -4,6 +4,7 @@
 #   1. Zig tests
 #   2. App build
 #   3. The upaa command against a stand-in for the app's socket (tests/remote-answer.py), and its update (tests/update.sh)
+#      Where macOS and other apps find the app as a terminal (tests/launch-services.sh)
 #   4. Compare exported screens with the baseline images (tests/snapshots/)
 #   5. Whether speed is outside the lower or upper bound
 # With UPDATE_SNAPSHOTS=1, the baseline images are replaced with the current rendering.
@@ -23,6 +24,7 @@ BIN=build/upaa.app/Contents/MacOS/upaa
 
 python3 -I tests/remote-answer.py "$BIN"
 sh tests/update.sh
+sh tests/launch-services.sh
 
 mkdir -p build/snapshots tests/snapshots
 for vt in tests/fixtures/*.vt; do
