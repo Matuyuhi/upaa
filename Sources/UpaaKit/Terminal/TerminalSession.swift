@@ -249,7 +249,7 @@ final class TerminalSession {
 
     /// Where the addresses are looked for in what the sessions printed: tens of milliseconds for a long log, which would
     /// hold up the main thread (#88). One queue, so each session's reads are added in order.
-    private static let linkSearch = DispatchQueue(label: "local.upaa.links", qos: .utility)
+    private static let linkSearch = DispatchQueue(label: "com.matuyuhi.upaa.links", qos: .utility)
 
     /// Adds the web addresses printed since the previous call to links, then calls found on the main thread. Nothing is
     /// called if nothing was printed.

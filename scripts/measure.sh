@@ -61,16 +61,16 @@ swiftc -O "$out/window.swift" -o "$out/window"
 pid=
 # Each launch starts at the default size, so upaa's saved windows are deleted, and put back at the end, for a Mac in use.
 saved=
-if defaults export local.upaa "$out/defaults.plist" 2> /dev/null; then saved=1; fi
+if defaults export com.matuyuhi.upaa "$out/defaults.plist" 2> /dev/null; then saved=1; fi
 # Also on a failure on the way, which leaves no app running.
 finish() {
   [ -z "$pid" ] || kill "$pid" 2> /dev/null || true
-  if [ -n "$saved" ]; then defaults import local.upaa "$out/defaults.plist"; else defaults delete local.upaa 2> /dev/null || true; fi
+  if [ -n "$saved" ]; then defaults import com.matuyuhi.upaa "$out/defaults.plist"; else defaults delete com.matuyuhi.upaa 2> /dev/null || true; fi
 }
 trap finish EXIT
 launch() {
   # Each launch starts with no config file, and without the daily update check.
-  defaults delete local.upaa 2>/dev/null || true
+  defaults delete com.matuyuhi.upaa 2>/dev/null || true
   XDG_CONFIG_HOME="$out/config" UPAA_NO_UPDATE_CHECK=1 "$bin" -AppleLanguages '(en)' > /dev/null &
   pid=$!
 }

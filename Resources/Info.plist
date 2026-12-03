@@ -14,7 +14,7 @@
     <key>CFBundleIconFile</key>
     <string>upaa</string>
     <key>CFBundleIdentifier</key>
-    <string>local.upaa</string>
+    <string>com.matuyuhi.upaa</string>
     <key>CFBundleName</key>
     <string>upaa</string>
     <key>CFBundlePackageType</key>
