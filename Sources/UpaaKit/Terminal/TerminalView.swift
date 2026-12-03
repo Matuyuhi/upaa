@@ -28,8 +28,8 @@ final class TerminalView: MTKView, MTKViewDelegate {
     private var redrawQueued = false
     /// Something other than redrawTimer asked for the next frame, so the mascot goes on moving rather than resting.
     private var wakesMascot = false
-    /// A grid resize is waiting to follow the drawable's size.
-    private var resizeQueued = false
+    /// The grid resize waiting to follow the drawable's size.
+    private var queuedResize: DispatchWorkItem?
     /// The find bar (Cmd-F), floating over the bottom of the pane. Made the first time it opens.
     private var findBar: FindBar?
     private var finding = false
@@ -95,17 +95,22 @@ final class TerminalView: MTKView, MTKViewDelegate {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
         // The drawable needs a frame at its new size even when the grid stays the same.
         redraw()
-        // Dragging the sidebar or the window changes the size every frame. Each grid change tells the shell (SIGWINCH),
-        // and a shell still drawing its prompt for the last width would leave it rewrapped at the new one (#59). So the
-        // grid follows at most every resizeDelay, with the size of that moment, as in Ghostty.
+        // Dragging a divider or the window, and a panel opening or closing, change the size every frame. Each grid
+        // change tells the shell (SIGWINCH), and a shell still drawing its prompt for the last width would leave it
+        // rewrapped at the new one (#59). So while the user drags (live resize) the grid follows at most every
+        // resizeDelay, with the size of that moment, as in Ghostty. Otherwise each change waits again, so an animation
+        // ends in one grid change, at its last size (#225).
         // (A main-queue block rather than a Timer, since it also runs while the drag tracks the mouse.)
-        guard !resizeQueued else { return }
-        resizeQueued = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.resizeDelay) { [weak self] in self?.resizeGrid() }
+        if inLiveResize, queuedResize != nil { return }
+        queuedResize?.cancel()
+        let resize = DispatchWorkItem { [weak self] in self?.resizeGrid() }
+        queuedResize = resize
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.resizeDelay, execute: resize)
     }
 
     private func resizeGrid() {
-        resizeQueued = false
+        queuedResize?.cancel()
+        queuedResize = nil
         let (cols, rows) = renderer.gridSize(for: (Int(drawableSize.width), Int(drawableSize.height)))
         guard (cols, rows) != gridSize else { return }
         gridSize = (cols, rows)
@@ -549,7 +554,8 @@ final class TerminalView: MTKView, MTKViewDelegate {
     /// Arrow keys, Return, and similar keys arrive here instead of insertText. They are sent as keys, so nothing is done here.
     override func doCommand(by selector: Selector) {}
 
-    /// How long a change of size waits before the grid follows it (mtkView(_:drawableSizeWillChange:)).
+    /// How long a change of size waits before the grid follows it, or how long the size has to stay the same outside a
+    /// live resize (mtkView(_:drawableSizeWillChange:)).
     private static let resizeDelay: TimeInterval = 0.025
     /// How often a selection dragged past the edge scrolls.
     private static let autoscrollInterval: TimeInterval = 0.05
