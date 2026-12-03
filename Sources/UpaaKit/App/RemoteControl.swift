@@ -31,7 +31,8 @@ final class RemoteControl {
     private static let caretOffset: UInt32 = 0x40
     /// DEL, shown as ^?.
     private static let delete: UInt32 = 0x7f
-    /// The exit code for a command that is not understood.
+    /// The exit code for a command that is not understood. The same as USAGE_CODE in scripts/upaa-launcher.sh, for
+    /// upaa update.
     static let usageCode: UInt8 = 2
     /// How much is read from the socket at once.
     fileprivate static let chunkSize = 64 * 1024

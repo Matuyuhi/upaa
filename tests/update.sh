@@ -60,6 +60,13 @@ check "$app" v0.14.0 "install v0.13.0 into $dir/Apps" "$raw/v0.13.0/install.sh" 
 check "$app" v0.14.0 "upaa: not a release tag: ../main" "" ../main
 check "$app" "" "upaa: not a release tag: " "$api"
 check "$app" v0.14.0 "upaa: usage: upaa update [--force] [<tag>]" "" v0.12.0 v0.13.0
+# A command that is not understood exits with 2, and one that fails with 1.
+code=0
+"$app/Contents/Resources/bin/upaa" update v0.12.0 v0.13.0 2> /dev/null || code=$?
+[ "$code" = 2 ] || { echo "update with two tags: exit code $code, expected 2" >&2; exit 1; }
+code=0
+"$app/Contents/Resources/bin/upaa" update ../main 2> /dev/null || code=$?
+[ "$code" = 1 ] || { echo "update ../main: exit code $code, expected 1" >&2; exit 1; }
 
 # An app whose executable does not run is installed again.
 make_app "$dir/Broken/upaa.app" ""
