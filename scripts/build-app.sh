@@ -32,6 +32,13 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 # The version is written only in build.zig.zon. Ask the built executable and put it into Info.plist.
 VERSION="$("$APP/Contents/MacOS/upaa" --version)"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
+# The build, shown in parentheses after the version in About upaa: the date of the commit it was built from, as macOS
+# takes only numbers there, and the commit's short hash under a key of upaa's own. Both come from the commit, not the
+# clock, so building the same commit again gives the same app. The date is in the committer's own time zone.
+BUILD_DATE_FORMAT=%Y%m%d
+BUILD="$(git log -1 --format=%cd --date=format:"$BUILD_DATE_FORMAT")"
+COMMIT="$(git rev-parse --short HEAD)"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" -c "Add :UpaaCommit string $COMMIT" "$APP/Contents/Info.plist"
 
 mkdir -p "$APP/Contents/Resources/bin"
 cp LICENSE THIRD_PARTY_LICENSES.md Resources/upaa.icns "$APP/Contents/Resources/"

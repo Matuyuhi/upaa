@@ -261,7 +261,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// About upaa, the system's panel with a line under the version that says whether a newer one is out. While the check
     /// is on, it asks GitHub each time it opens, and puts the answer in the panel while it is still open.
     @objc func showAbout(_ sender: Any?) {
-        guard UpdateCheck.enabled, config.autoUpdate else { return NSApp.orderFrontStandardAboutPanel(nil) }
+        guard UpdateCheck.enabled, config.autoUpdate else {
+            return NSApp.orderFrontStandardAboutPanel(options: [.version: Self.build])
+        }
         showAbout(line: String(localized: "Checking for a new version…"), color: .secondaryLabelColor)
         // The panel, which the system makes key. upaa's own windows are not panels, so if one is still key, the answer
         // is not shown rather than opening About again after it was closed.
@@ -284,10 +286,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showAbout(line: String, color: NSColor) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
-        NSApp.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: line, attributes: [
+        NSApp.orderFrontStandardAboutPanel(options: [.version: Self.build, .credits: NSAttributedString(string: line, attributes: [
             .font: NSFont.systemFont(ofSize: Chrome.smallText), .foregroundColor: color, .paragraphStyle: paragraph,
         ])])
     }
+
+    /// The build in parentheses after the version, such as "20261204 · a1b2c3d": the date and short hash of the commit
+    /// it was built from, which scripts/build-app.sh puts into Info.plist.
+    private static let build = ["CFBundleVersion", "UpaaCommit"]
+        .compactMap { Bundle.main.object(forInfoDictionaryKey: $0) as? String }.joined(separator: " · ")
 
     /// Licenses, in the app menu.
     @objc func showLicenses(_ sender: Any?) {
