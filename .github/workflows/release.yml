@@ -101,7 +101,7 @@ jobs:
           [ -n "$version" ] || not_yet "No open milestone is named after a version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            not_yet "v$version is already released. Run bump-version.yml with part=patch to close its milestone"
+            not_yet "v$version is already released. Its milestone is closed by bump-version.yml with part=patch, run only with the owner's OK"
           fi
           [ "$open" = 0 ] || not_yet "Milestone $version still has $open open issues or pull requests"
           previous="$(git describe --tags --abbrev=0)"
@@ -116,7 +116,7 @@ jobs:
           # A patch release holds only fixes: every item it ships has the label bug.
           if [ "${version##*.}" != 0 ]; then
             others="$(jq -r 'select(all(.labels[]; .name != "bug")) | "#\(.number)"' "$shipped" | tr '\n' ' ')"
-            [ -z "$others" ] || stop "$version is a patch version, but $others are not labelled bug. Run bump-version.yml with part=minor to rename the milestone"
+            [ -z "$others" ] || stop "$version is a patch version, but $others are not labelled bug. Label them bug if they are fixes. Otherwise the owner decides whether the release becomes minor (bump-version.yml with part=minor, run only with their OK)"
           fi
           [ "$(printf '%s\n' "${previous#v}" "$version" | sort -V | tail -n 1)" = "$version" ] \
             || stop "$version is not above the previous release $previous"
@@ -277,7 +277,7 @@ jobs:
           TITLE: ${{ needs.release.result == 'success' && format('{0} のマイルストーン更新が止まっています', needs.milestone.outputs.version)
             || format('{0} のリリースが止まっています', needs.milestone.outputs.version || '次の版') }}
           REASON: ${{ needs.milestone.outputs.reason
-            || needs.release.result == 'success' && 'The release went out, but bump-version.yml failed, so its milestone may still be open or the next one missing. Run it again with part=patch.'
+            || needs.release.result == 'success' && 'The release went out, but bump-version.yml failed, so its milestone may still be open or the next one missing. With the owner''s OK, run it again with part=patch.'
             || 'A step failed. See the run for why.' }}
         run: |
           body="$(printf '%s\n\nRun: %s' "$REASON" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
