@@ -14,9 +14,13 @@ REPO=Matuyuhi/upaa
 STALL=30
 APP="${SELF%/Contents/Resources/bin/upaa}"
 
+# A failure exits with 1, and a command that is not understood with 2, as the commands that go to the app
+# (RemoteControl.usageCode).
+USAGE_CODE=2
+
 fail() {
   echo "upaa: $1" >&2
-  exit 1
+  exit "${2:-1}"
 }
 
 fetch() {
@@ -35,7 +39,7 @@ case "${1:-}" in
       case "$arg" in
         --force) force=1 ;;
         *)
-          [ -z "$tag" ] || fail "usage: upaa update [--force] [<tag>]"
+          [ -z "$tag" ] || fail "usage: upaa update [--force] [<tag>]" "$USAGE_CODE"
           tag="$arg"
           ;;
       esac

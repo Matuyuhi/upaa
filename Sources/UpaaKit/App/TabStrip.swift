@@ -245,7 +245,8 @@ private final class Tab: NSView {
 
     private let close = NSButton()
     /// Sizes from the design (A3, 3): the close button's symbol and its place, and the room kept on each side of the
-    /// name for it.
+    /// name for it. The symbol is a point smaller than Chrome.closeSymbolSize, as the name is (Chrome.text, not
+    /// Chrome.largeText).
     private static let closeSymbolSize: CGFloat = 9
     private static let closeInset: CGFloat = 6
     private static let nameInset: CGFloat = 22
