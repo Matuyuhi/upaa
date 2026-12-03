@@ -895,6 +895,7 @@ jobs:
           waiting|Claude Code waiting for an answer, in a folder with a long path
           close-zsh|Cmd-W in zsh with nothing running left the window open
           close-bash|Cmd-W in bash with nothing running left the window open
+          open-folder|/usr/share opened with upaa (open -a) while it runs: a new tab there
           settings|Settings (Cmd-,)
           settings-ja|Settings in Japanese
           settings-reload|Settings after the file is fixed and font-size = 20 is added

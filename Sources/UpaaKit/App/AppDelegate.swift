@@ -147,14 +147,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Folders and files opened with upaa (#252)
 
     /// A folder or file opened with upaa from Finder's Open With, the Dock icon or `open -a upaa` (Info.plist's
-    /// CFBundleDocumentTypes). A folder opens in a new tab of the front window, or in the first window at launch. A file
-    /// runs in a new tab in its folder once the user agrees, asked after the launch.
+    /// CFBundleDocumentTypes). A folder opens in a new tab of the front window, or in the first window at launch. A program
+    /// or script runs in a new tab in its folder once the user agrees, asked after the launch. Any other file, which
+    /// `open -a upaa` can send, opens a tab in its folder: there is nothing to run.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where url.isFileURL {
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                 openTerminal(in: url.path, newWindow: false)
-            } else {
+            } else if FileManager.default.isExecutableFile(atPath: url.path) {
                 DispatchQueue.main.async { [weak self] in self?.run(url.path) }
+            } else {
+                openTerminal(in: url.deletingLastPathComponent().path, newWindow: false)
             }
         }
     }
