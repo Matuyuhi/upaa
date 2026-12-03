@@ -34,10 +34,11 @@ VERSION="$("$APP/Contents/MacOS/upaa" --version)"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 # The build, shown in parentheses after the version in About upaa: the date of the commit it was built from, as macOS
 # takes only numbers there, and the commit's short hash under a key of upaa's own. Both come from the commit, not the
-# clock, so building the same commit again gives the same app. The date is in the committer's own time zone.
+# clock, so building the same commit again gives the same app. The date is in the committer's own time zone. A build
+# with changes not yet committed gets "-dirty" after the hash. --exclude='*' keeps a tag's name out of it.
 BUILD_DATE_FORMAT=%Y%m%d
 BUILD="$(git log -1 --format=%cd --date=format:"$BUILD_DATE_FORMAT")"
-COMMIT="$(git rev-parse --short HEAD)"
+COMMIT="$(git describe --always --dirty --exclude='*')"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" -c "Add :UpaaCommit string $COMMIT" "$APP/Contents/Info.plist"
 
 mkdir -p "$APP/Contents/Resources/bin"
