@@ -304,7 +304,7 @@ test "the child's environment sets terminal_env and ZDOTDIR once each, over this
         null;
     _ = c.setenv("TERM_PROGRAM", "iTerm.app", 1);
     defer _ = if (old) |o| c.setenv("TERM_PROGRAM", o.ptr, 1) else c.unsetenv("TERM_PROGRAM");
-    var seen = [_]usize{0} ** terminal_env.len;
+    var seen: [terminal_env.len]usize = @splat(0);
     var zdotdirs: usize = 0;
     for (try childEnv(arena.allocator(), .{ .name = "ZDOTDIR", .value = "/upaa/zsh" })) |entry| {
         const s = std.mem.span(entry.?);
