@@ -1,0 +1,3 @@
+/* The Services menu's items (Info.plist's NSServices), keyed by their English names. */
+"New upaa Tab Here" = "ここで新規 upaa タブを開く";
+"New upaa Window Here" = "ここで新規 upaa ウインドウを開く";
