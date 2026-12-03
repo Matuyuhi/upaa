@@ -114,9 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !running.isEmpty, !(restartingWith.map { Set(running).isSubset(of: $0) } ?? false) else { return .terminateNow }
         let alert = TabbedWindow.alert(String(localized: "Quit upaa?"), button: String(localized: "Quit"), running: running)
         guard alert.runModal() == .alertFirstButtonReturn else {
-            // A restart kept back here is not one any more: a later quit does not open upaa again. The new version is
-            // installed already and opens at the next launch, so the notice goes.
-            if restartingWith != nil { update = nil }
+            // A restart kept back here is not one any more: a later quit does not open upaa again.
             restartingWith = nil
             return .terminateCancel
         }
@@ -162,6 +160,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.installingUpdate = false
             guard let failure else {
                 self?.restartingWith = Set(running)
+                // The notice goes first: AppKit does not quit while a window has a sheet, and the notice is one. The new
+                // version is installed, so it is not shown again if the quit is kept back either.
+                self?.update = nil
                 return NSApp.terminate(nil)
             }
             button?.isEnabled = true
