@@ -827,11 +827,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             changes.isHidden = links
         }
         if opening || closing {
-            // The panes keep their grids while the panel slides (TerminalView.holdsGrid).
+            // The panes keep their grids while the panel slides (TerminalView.gridHolds).
             let panes = tabs[selected].panes
-            panes.forEach { $0.holdsGrid = true }
+            panes.forEach { $0.gridHolds += 1 }
             NSAnimationContext.runAnimationGroup({ _ in panel.animator().isCollapsed = closing }) {
-                panes.forEach { $0.holdsGrid = false }
+                panes.forEach { $0.gridHolds -= 1 }
             }
         }
         showPanelSwitch()

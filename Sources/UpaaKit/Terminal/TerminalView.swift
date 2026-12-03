@@ -92,16 +92,16 @@ final class TerminalView: MTKView, MTKViewDelegate {
         }
     }
 
-    /// The window animates its layout (the right panel opening or closing), so the grid keeps its size until the end
-    /// and follows the last size once, rather than telling the program every size in between (#225).
-    var holdsGrid = false {
-        didSet { if oldValue, !holdsGrid { fitGrid() } }
+    /// How many of the window's layout animations (the right panel opening or closing) are running. The grid keeps its
+    /// size until the last ends and follows the last size once, rather than telling the program every size in between
+    /// (#225).
+    var gridHolds = 0 {
+        didSet { if oldValue > 0, gridHolds == 0 { fitGrid() } }
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
         // The drawable needs a frame at its new size even when the grid stays the same.
         redraw()
-        guard !holdsGrid else { return }
         // Dragging the sidebar or the window changes the size every frame. Each grid change tells the shell (SIGWINCH),
         // and a shell still drawing its prompt for the last width would leave it rewrapped at the new one (#59). So the
         // grid follows at most every resizeDelay, with the size of that moment, as in Ghostty.
@@ -113,6 +113,7 @@ final class TerminalView: MTKView, MTKViewDelegate {
 
     private func resizeGrid() {
         resizeQueued = false
+        guard gridHolds == 0 else { return }
         let (cols, rows) = renderer.gridSize(for: (Int(drawableSize.width), Int(drawableSize.height)))
         guard (cols, rows) != gridSize else { return }
         gridSize = (cols, rows)
