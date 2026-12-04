@@ -31,13 +31,13 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
     private static let folderMode = 0o700
     private static let fileMode = 0o600
     /// The bundle identifier outside the .app, as in Resources/Info.plist.
-    private static let bundleIdentifier = "local.upaa"
+    private static let bundleIdentifier = "com.matuyuhi.upaa"
     /// Ends a file's first line, the Tab as JSON; the screen follows.
     private static let headerEnd = UInt8(ascii: "\n")
     /// Room for that line, far more than a title and a directory take.
     private static let headerLimit = 64 * 1024
 
-    /// ~/Library/Caches/local.upaa/closed-tabs.
+    /// ~/Library/Caches/com.matuyuhi.upaa/closed-tabs.
     private static let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent(Bundle.main.bundleIdentifier ?? bundleIdentifier)
         .appendingPathComponent("closed-tabs")

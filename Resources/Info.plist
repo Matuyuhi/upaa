@@ -14,7 +14,7 @@
     <key>CFBundleIconFile</key>
     <string>upaa</string>
     <key>CFBundleIdentifier</key>
-    <string>local.upaa</string>
+    <string>com.matuyuhi.upaa</string>
     <key>CFBundleName</key>
     <string>upaa</string>
     <key>CFBundlePackageType</key>
@@ -29,5 +29,77 @@
     <true/>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
+    <!-- Where macOS and other apps look for a terminal (#252). Finder's Developer Tools, and Spotlight for "terminal". -->
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.developer-tools</string>
+    <key>MDItemKeywords</key>
+    <string>Terminal</string>
+    <!-- Open With in Finder, and the Dock icon, for folders (a new tab there) and for programs and shell scripts (run in a
+         new tab, after asking: AppDelegate.application(_:open:)). The role Shell is what apps ask Launch Services for when
+         they list terminals. Alternate, so that Finder and Terminal stay the default for them. -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Folder</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.folder</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Program or shell script</string>
+            <key>CFBundleTypeRole</key>
+            <string>Shell</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.unix-executable</string>
+                <string>com.apple.terminal.shell-script</string>
+                <string>public.shell-script</string>
+            </array>
+        </dict>
+    </array>
+    <!-- Services for a folder selected in Finder (AppDelegate.openTab and openWindow). An empty NSRequiredContext turns
+         them on without a trip to the keyboard settings. Japanese: ja.lproj/ServicesMenu.strings. -->
+    <key>NSServices</key>
+    <array>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>New upaa Tab Here</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>openTab</string>
+            <key>NSRequiredContext</key>
+            <dict/>
+            <key>NSSendFileTypes</key>
+            <array>
+                <string>public.folder</string>
+            </array>
+        </dict>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>New upaa Window Here</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>openWindow</string>
+            <key>NSRequiredContext</key>
+            <dict/>
+            <key>NSSendFileTypes</key>
+            <array>
+                <string>public.folder</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>

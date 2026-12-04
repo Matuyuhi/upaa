@@ -18,6 +18,9 @@ enum Chrome {
     static let dotGap: CGFloat = 6
     /// A tab's close button, in the tab list and along the top.
     static let closeSize: CGFloat = 16
+    /// The ✕ in a close button: a tab's in the tab list, and the right panel heading's. A tab along the top has a
+    /// smaller one (TabStrip), as its name is smaller.
+    static let closeSymbolSize: CGFloat = 10
     /// A right-panel row's corner (A3, 5), and how far a heading or note sits in from the rows' edges.
     static let rowRadius: CGFloat = 9
     static let noteInset: CGFloat = 6
@@ -68,9 +71,6 @@ enum Chrome {
 
     /// The right panel's rows inside its scroll view (A3, 5).
     private static let panelInsets = NSEdgeInsets(top: 12, left: 8, bottom: 8, right: 8)
-    /// The right panel's heading's close button's symbol, as in the tab list.
-    private static let closeSymbolSize: CGFloat = 10
-
     /// A scroll view of the right panel's rows, which scrolls up and down only. A flipped document view keeps the rows
     /// at the top.
     static func scroller(_ rows: NSStackView) -> NSScrollView {
@@ -369,5 +369,23 @@ class GrayRow: NSTableRowView {
     override var isEmphasized: Bool {
         get { false }
         set {}
+    }
+}
+
+extension NSTableView {
+    /// Moves the selection a row up or down for a search field's moveUp: or moveDown:, stopping at the ends, and keeps
+    /// it in view; false for any other command. The lists narrowed by typing: past sessions and fonts.
+    func moveSelection(for selector: Selector) -> Bool {
+        let step: Int
+        switch selector {
+        case #selector(NSResponder.moveUp(_:)): step = -1
+        case #selector(NSResponder.moveDown(_:)): step = 1
+        default: return false
+        }
+        guard numberOfRows > 0 else { return true }
+        let row = min(max(selectedRow + step, 0), numberOfRows - 1)
+        selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        scrollRowToVisible(row)
+        return true
     }
 }

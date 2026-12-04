@@ -144,6 +144,8 @@
 "pt" = "pt";
 "Cmd-+ and Cmd-− change it too; Cmd-0 comes back to this size." = "⌘+ と ⌘− でも変わります。⌘0 でここの大きさに戻ります。";
 "Fallbacks" = "フォールバック";
+"Search Fonts" = "フォントを検索";
+"%lld of %lld" = "%1$lld / %2$lld 件";
 "Add" = "追加";
 "Remove" = "削除";
 "Move" = "移動";
@@ -238,3 +240,6 @@
 "No answer" = "応答がありません";
 "Unrecognized answer" = "応答の形式が想定と違います";
 "HTTP %lld" = "HTTP %lld";
+"Run “%@” in a new tab?" = "「%@」を新しいタブで実行しますか？";
+"Run" = "実行";
+"No folder to open." = "開くフォルダがありません。";

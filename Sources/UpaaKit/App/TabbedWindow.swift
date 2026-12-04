@@ -609,6 +609,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if openTab(after: tabs[selected].focus) == nil { NSSound.beep() }
     }
 
+    /// Opens a tab as newTab does, but in the folder, and brings the window to the front (a folder opened with upaa).
+    func openTab(in folder: String) -> TerminalView? {
+        window.makeKeyAndOrderFront(nil)
+        return openTab(after: tabs[selected].focus, in: folder)
+    }
+
     /// Opens a tab as newTab does, or in the folder of an item of File > New Claude Tab In, and starts Claude Code in it
     /// (#146).
     @objc func newClaudeTab(_ sender: Any?) {
@@ -659,7 +665,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// Typed after a command for the shell, as the Return key sends it. The shell reads it once it has started.
-    private static let enter = "\r"
+    static let enter = "\r"
 
     /// Cmd-Shift-T. Opens the last closed tab again at the place it was kept at, with a new shell in its directory below the screen it
     /// had; the program that ran in it is gone, except Claude Code, whose session the shell resumes.

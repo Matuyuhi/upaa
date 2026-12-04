@@ -70,6 +70,7 @@ public enum UpaaApp {
             exit(Int32(RemoteControl.usageCode))
         }
 
+        OldIdentifier.copy()
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         let delegate = AppDelegate()

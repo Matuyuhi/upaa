@@ -38,12 +38,13 @@ raw=https://raw.githubusercontent.com/Matuyuhi/upaa
 app="$dir/Apps/upaa.app"
 
 # Runs `upaa update` of app $1 with the latest release $2 and the arguments after $4, and checks that it printed $3 and
-# asked for the addresses $4.
+# asked for the addresses $4. Its exit code is left in $code.
 check() {
   at="$1" latest="$2" expected="$3" asked="$4"
   shift 4
   rm -f "$dir/asked"
-  output="$(LATEST="$latest" PATH="$dir/bin:$PATH" "$at/Contents/Resources/bin/upaa" update "$@" 2>&1)" || true
+  code=0
+  output="$(LATEST="$latest" PATH="$dir/bin:$PATH" "$at/Contents/Resources/bin/upaa" update "$@" 2>&1)" || code=$?
   [ "$output" = "$expected" ] || { echo "update $*: printed '$output', expected '$expected'" >&2; exit 1; }
   got="$(cat "$dir/asked" 2> /dev/null || true)"
   [ "$got" = "$asked" ] || { echo "update $*: asked for '$got', expected '$asked'" >&2; exit 1; }
@@ -58,8 +59,11 @@ $raw/v0.13.0/install.sh" --force
 check "$app" v0.14.0 "install v0.12.0 into $dir/Apps" "$raw/v0.12.0/install.sh" v0.12.0
 check "$app" v0.14.0 "install v0.13.0 into $dir/Apps" "$raw/v0.13.0/install.sh" v0.13.0 --force
 check "$app" v0.14.0 "upaa: not a release tag: ../main" "" ../main
+# A command that fails exits with 1, and one that is not understood with 2.
+[ "$code" = 1 ] || { echo "update ../main: exit code $code, expected 1" >&2; exit 1; }
 check "$app" "" "upaa: not a release tag: " "$api"
 check "$app" v0.14.0 "upaa: usage: upaa update [--force] [<tag>]" "" v0.12.0 v0.13.0
+[ "$code" = 2 ] || { echo "update with two tags: exit code $code, expected 2" >&2; exit 1; }
 
 # An app whose executable does not run is installed again.
 make_app "$dir/Broken/upaa.app" ""

@@ -70,7 +70,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
     private let preview = NSTextField(wrappingLabelWithString: "")
     private let previewBox = Fill(.clear, cornerRadius: SettingsWindow.boxRadius)
-    private let fontButton = NSPopUpButton()
+    private let fontButton = FontPicker()
     private let sizeField = NSTextField()
     private let sizeStepper = NSStepper()
     /// One row per fallback: a grip that drags it, its place, a menu of every family and a button that removes it.
@@ -140,7 +140,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     /// The days the retention menu offers; 0 keeps closed tabs until upaa quits. Another value in the file is added.
     private static let retentionChoices = [0, 1, 7, 30]
     /// NSFontManager's weight for a regular face, from its scale of 0 to 15.
-    private static let regularWeight = 5
+    static let regularWeight = 5
     /// The key that cancels a dialog.
     private static let escape = "\u{1b}"
 
@@ -599,7 +599,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         let grip = Grip(image: NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: String(localized: "Move"))!)
         grip.contentTintColor = .tertiaryLabelColor
         grip.onDrop = { [weak self] in self?.familiesChanged(nil) }
-        let button = NSPopUpButton()
+        let button = FontPicker()
         button.addItems(withTitles: families)
         Self.select(family, in: button)
         button.target = self

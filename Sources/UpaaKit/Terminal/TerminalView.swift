@@ -439,7 +439,8 @@ final class TerminalView: MTKView, MTKViewDelegate {
         return (urls as? [URL] ?? []).map(\.path)
     }
 
-    private static func shellEscaped(_ path: String) -> String {
+    /// The path with a backslash before each of shellSpecials, also for a file opened with upaa (AppDelegate.run).
+    static func shellEscaped(_ path: String) -> String {
         path.reduce(into: "") { escaped, character in
             if shellSpecials.contains(character) { escaped.append("\\") }
             escaped.append(character)
