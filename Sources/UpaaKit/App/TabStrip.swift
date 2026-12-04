@@ -158,6 +158,8 @@ final class TabStrip: NSView {
         }
     }
 
+    override func isAccessibilityElement() -> Bool { true }
+
     override func accessibilityRole() -> NSAccessibility.Role? { .tabGroup }
 
     /// In the order shown, which a drag changes but the subviews' order does not.
@@ -244,7 +246,10 @@ private final class Tab: NSView {
         didSet { needsDisplay = true }
     }
     var isSelected = false {
-        didSet { needsDisplay = true }
+        didSet {
+            needsDisplay = true
+            if isSelected != oldValue { NSAccessibility.post(element: self, notification: .valueChanged) }
+        }
     }
     /// What the dot means, or nil for no dot.
     var dot: String? {
@@ -362,11 +367,18 @@ private final class Tab: NSView {
 
     override func accessibilitySubrole() -> NSAccessibility.Subrole? { Self.tabSubrole }
 
-    override func accessibilityLabel() -> String? { title }
+    /// The name, then what the dot means, as the tab list's row reads them.
+    override func accessibilityLabel() -> String? { [title, dot].compactMap { $0 }.joined(separator: ", ") }
 
     override func accessibilityValue() -> Any? { isSelected }
 
-    override func accessibilityHelp() -> String? { dot }
+    /// The close button shows only under the pointer, so VoiceOver closes the tab with an action.
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        [NSAccessibilityCustomAction(name: String(localized: "Close Tab")) { [weak self] in
+            self?.onClose?()
+            return true
+        }]
+    }
 
     override func accessibilityPerformPress() -> Bool {
         onSelect?()
