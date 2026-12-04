@@ -10,6 +10,10 @@ final class FontPicker: NSPopUpButton, NSTableViewDataSource, NSTableViewDelegat
     private static let rowHeight: CGFloat = 22
     private static let margin: CGFloat = 8
     private static let checkWidth: CGFloat = 14
+    /// A font's family class in its symbolic traits, and the class of symbol fonts (AppKit's NSFontFamilyClassMask and
+    /// NSFontSymbolicClass).
+    private static let familyClassMask: UInt32 = 0xF000_0000
+    private static let symbolicClass: UInt32 = 12 << 28
 
     private let search = NSSearchField()
     private let table = NSTableView()
@@ -27,6 +31,18 @@ final class FontPicker: NSPopUpButton, NSTableViewDataSource, NSTableViewDelegat
     /// Space, Return and VoiceOver press the button too.
     override func performClick(_ sender: Any?) {
         showList()
+    }
+
+    /// VoiceOver's Show Menu opens the list, not the menu behind it.
+    override func accessibilityPerformShowMenu() -> Bool {
+        showList()
+        return true
+    }
+
+    /// With full keyboard access, the keys that open a pop-up button's menu open the list.
+    override func keyDown(with event: NSEvent) {
+        let opening = [" ", String(UnicodeScalar(NSUpArrowFunctionKey)!), String(UnicodeScalar(NSDownArrowFunctionKey)!)]
+        if opening.contains(event.charactersIgnoringModifiers ?? "") { showList() } else { super.keyDown(with: event) }
     }
 
     private func showList() {
@@ -114,8 +130,12 @@ final class FontPicker: NSPopUpButton, NSTableViewDataSource, NSTableViewDelegat
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let family = shown[row]
         let label = Chrome.label(family, size: Chrome.largeText)
-        label.font = NSFontManager.shared.font(withFamily: family, traits: [], weight: SettingsWindow.regularWeight,
-                                               size: Chrome.largeText) ?? label.font
+        // A symbol font, such as Webdings, has pictures for letters, so its name stays in the usual face.
+        if let face = NSFontManager.shared.font(withFamily: family, traits: [], weight: SettingsWindow.regularWeight,
+                                                size: Chrome.largeText),
+           face.fontDescriptor.symbolicTraits.rawValue & Self.familyClassMask != Self.symbolicClass {
+            label.font = face
+        }
         let check = NSImageView(image: NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)!)
         check.isHidden = family != titleOfSelectedItem
         check.widthAnchor.constraint(equalToConstant: Self.checkWidth).isActive = true
