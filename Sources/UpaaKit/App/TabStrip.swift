@@ -357,7 +357,10 @@ private final class Tab: NSView {
 
     override func accessibilityRole() -> NSAccessibility.Role? { .radioButton }
 
-    override func accessibilitySubrole() -> NSAccessibility.Subrole? { .tabButton }
+    /// The subrole VoiceOver reads as "tab", which Safari's tabs have; AppKit names no constant for it.
+    private static let tabSubrole = NSAccessibility.Subrole(rawValue: "AXTabButton")
+
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? { Self.tabSubrole }
 
     override func accessibilityLabel() -> String? { title }
 
