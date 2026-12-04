@@ -4,6 +4,7 @@
 "About upaa" = "upaaについて";
 "Licenses" = "ライセンス";
 "Settings…" = "設定…";
+"Secure Keyboard Entry" = "セキュリティ保護されたキーボード入力";
 "Services" = "サービス";
 "Hide upaa" = "upaaを非表示";
 "Hide Others" = "ほかを非表示";
@@ -34,6 +35,7 @@
 "Copy" = "コピー";
 "Paste" = "ペースト";
 "Select All" = "すべてを選択";
+"Clear Screen" = "画面を消去";
 "Find" = "検索";
 "Find…" = "検索…";
 "Find Next" = "次を検索";
@@ -42,6 +44,12 @@
 "Show Sidebar" = "サイドバーを表示";
 "Changes Panel" = "変更パネル";
 "Links Panel" = "リンクパネル";
+"Previous Prompt" = "前のプロンプト";
+"Next Prompt" = "次のプロンプト";
+"Page Up" = "1ページ上へ";
+"Page Down" = "1ページ下へ";
+"Scroll to Top" = "いちばん上にスクロール";
+"Scroll to Bottom" = "いちばん下にスクロール";
 "Default Font Size" = "デフォルトのフォントサイズ";
 "Bigger" = "拡大";
 "Smaller" = "縮小";
@@ -49,6 +57,10 @@
 "Minimize" = "しまう";
 "Show Previous Pane" = "前のペインを表示";
 "Show Next Pane" = "次のペインを表示";
+"Show Pane Above" = "上のペインを表示";
+"Show Pane Below" = "下のペインを表示";
+"Show Pane Left" = "左のペインを表示";
+"Show Pane Right" = "右のペインを表示";
 "Show Previous Tab" = "前のタブを表示";
 "Show Next Tab" = "次のタブを表示";
 

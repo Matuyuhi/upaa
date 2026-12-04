@@ -308,7 +308,24 @@ final class TerminalView: MTKView, MTKViewDelegate {
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.right)) }
+        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.right)) }
+        super.rightMouseDown(with: event)
+    }
+
+    /// The menu of a right click or a Control-click (#267), for this pane: it takes the keyboard first. None for a program
+    /// that asks for the mouse, which gets the click instead (AppKit asks for the menu before mouseDown on a Control-click).
+    override func menu(for event: NSEvent) -> NSMenu? {
+        if reportsMouse(event) { return nil }
+        window?.makeFirstResponder(self)
+        let menu = NSMenu()
+        menu.addItem(withTitle: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: String(localized: "Paste"), action: #selector(paste(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: String(localized: "Split Right"), action: #selector(TabbedWindow.splitRight(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: String(localized: "Split Down"), action: #selector(TabbedWindow.splitDown(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: String(localized: "Clear Screen"), action: #selector(clearScreen(_:)), keyEquivalent: "")
+        return menu
     }
 
     override func rightMouseUp(with event: NSEvent) {
@@ -413,6 +430,45 @@ final class TerminalView: MTKView, MTKViewDelegate {
     override func selectAll(_ sender: Any?) {
         session.selectAll()
         redraw()
+    }
+
+    /// Edit > Clear Screen (Cmd-K, #264).
+    @objc func clearScreen(_ sender: Any?) {
+        if !session.clear() { NSSound.beep() }
+    }
+
+    // View > the scrolling items (#265): Cmd-Up and Cmd-Down by prompt, Cmd-Home and Cmd-End to the ends, and
+    // Cmd-Page Up and Cmd-Page Down by a screen.
+
+    @objc func scrollToPreviousPrompt(_ sender: Any?) {
+        scrollView { session, _ in session.scroll(prompts: -1) }
+    }
+
+    @objc func scrollToNextPrompt(_ sender: Any?) {
+        scrollView { session, _ in session.scroll(prompts: 1) }
+    }
+
+    override func scrollToBeginningOfDocument(_ sender: Any?) {
+        scrollView { session, _ in session.scroll(toTop: true) }
+    }
+
+    override func scrollToEndOfDocument(_ sender: Any?) {
+        scrollView { session, _ in session.scroll(toTop: false) }
+    }
+
+    override func scrollPageUp(_ sender: Any?) {
+        scrollView { $0.scroll(rows: -$1) }
+    }
+
+    override func scrollPageDown(_ sender: Any?) {
+        scrollView { $0.scroll(rows: $1) }
+    }
+
+    /// Moves the view with the session and the screen's rows, then draws it.
+    private func scrollView(_ move: (TerminalSession, Int) -> Void) {
+        move(session, gridSize.rows)
+        redraw()
+        showLink()
     }
 
     // MARK: Dropping files
@@ -528,7 +584,14 @@ final class TerminalView: MTKView, MTKViewDelegate {
     }
 
     override func keyDown(with event: NSEvent) {
-        // Keys that include ⌘ are left to menu shortcuts.
+        if !hasMarkedText(), let binding = Self.binding(for: event) {
+            switch binding {
+            case .text(let text): session.write(text)
+            case .action(let action): _ = NSApp.sendAction(action, to: nil, from: self)
+            }
+            return
+        }
+        // Other keys that include ⌘ are left to menu shortcuts.
         if event.modifierFlags.contains(.command) {
             super.keyDown(with: event)
             return
@@ -553,6 +616,33 @@ final class TerminalView: MTKView, MTKViewDelegate {
             mods: Self.mods(event.modifierFlags),
             unshifted: event.characters(byApplyingModifiers: [])?.unicodeScalars.first?.value ?? 0,
             text: Self.printable(text))
+    }
+
+    /// What a key does instead of being encoded for the program.
+    private enum Binding {
+        /// Typed into the program as is.
+        case text(String)
+        /// Sent up the responder chain, to the window.
+        case action(Selector)
+    }
+
+    /// Keys as Ghostty binds them on macOS, which the shell's line editor reads as moving by word (⌥← ⌥→), to the start
+    /// or end of the line (⌘← ⌘→) and deleting the line (⌘⌫) (#263); and ⌃Tab and ⌃⇧Tab for the next and previous
+    /// tab, as in Terminal.app and Safari (#266). Not while an input method composes, which takes them.
+    private static func binding(for event: NSEvent) -> Binding? {
+        guard let key = event.specialKey else { return nil }
+        let mods = event.modifierFlags.intersection([.shift, .control, .option, .command])
+        switch (key, mods) {
+        case (.leftArrow, [.option]): return .text("\u{1B}b")
+        case (.rightArrow, [.option]): return .text("\u{1B}f")
+        case (.leftArrow, [.command]): return .text("\u{01}")
+        case (.rightArrow, [.command]): return .text("\u{05}")
+        case (.delete, [.command]): return .text("\u{15}")
+        case (.tab, [.control]): return .action(#selector(TabbedWindow.showNextTab(_:)))
+        case (.backTab, [.control, .shift]), (.tab, [.control, .shift]):
+            return .action(#selector(TabbedWindow.showPreviousTab(_:)))
+        default: return nil
+        }
     }
 
     /// Arrow keys, Return, and similar keys arrive here instead of insertText. They are sent as keys, so nothing is done here.

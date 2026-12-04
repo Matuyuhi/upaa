@@ -192,8 +192,15 @@ bool upaa_session_underline_link(UpaaSession *session, const UpaaPointer *pointe
 // Returns UPAA_PASTE_REJECTED for text that could run a command by itself (such as a line break outside bracketed
 // paste) unless allow_unsafe; ask the user, then call again with allow_unsafe.
 uint8_t upaa_session_paste(UpaaSession *session, const uint8_t *text, size_t len, bool allow_unsafe);
-// Moves the view through the scrollback by rows (up is negative). Writing input moves it back to the bottom.
-void upaa_session_scroll(UpaaSession *session, ptrdiff_t rows);
+// What upaa_session_scroll's amount counts: rows or shell prompts (up is negative), or the top or bottom (amount unused).
+enum { UPAA_SCROLL_ROWS = 0, UPAA_SCROLL_PROMPTS = 1, UPAA_SCROLL_TOP = 2, UPAA_SCROLL_BOTTOM = 3 };
+// Moves the view through the scrollback (by is a UPAA_SCROLL_* value). Writing input moves it back to the bottom.
+// By prompts needs the shell to mark them (OSC 133, as upaa's zsh and fish startup files do); without one it does nothing.
+void upaa_session_scroll(UpaaSession *session, uint8_t by, ptrdiff_t amount);
+// Erases the screen and the scrollback, and has the shell draw its prompt again when the cursor is at one. Does nothing
+// while a full-screen program shows the alternate screen, or while a sequence from the program is only partly read (it
+// would break it); returns whether it erased.
+bool upaa_session_clear(UpaaSession *session);
 // Converts key input into a byte sequence matching the terminal's current mode and sends it to the shell.
 void upaa_session_key(UpaaSession *session, const UpaaKeyEvent *event);
 void upaa_session_resize(UpaaSession *session, uint16_t cols, uint16_t rows, uint32_t cell_width_px, uint32_t cell_height_px);

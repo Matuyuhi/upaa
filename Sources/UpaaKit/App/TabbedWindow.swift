@@ -721,6 +721,24 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         movePane(by: -1)
     }
 
+    // Window > Show Pane Above, Below, Left and Right (Cmd-Option-arrows, #266).
+
+    @objc func showPaneAbove(_ sender: Any?) {
+        movePane(toward: .maxY)
+    }
+
+    @objc func showPaneBelow(_ sender: Any?) {
+        movePane(toward: .minY)
+    }
+
+    @objc func showPaneLeft(_ sender: Any?) {
+        movePane(toward: .minX)
+    }
+
+    @objc func showPaneRight(_ sender: Any?) {
+        movePane(toward: .maxX)
+    }
+
     @objc func showNextTab(_ sender: Any?) {
         select((selected + 1) % tabs.count)
     }
@@ -935,6 +953,30 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let panes = tab.panes
         guard let index = panes.firstIndex(of: tab.focus), panes.count > 1 else { return }
         window.makeFirstResponder(panes[(index + step + panes.count) % panes.count])
+    }
+
+    /// Focuses the nearest pane past the focused one's edge (in window coordinates, where up is maxY) that lies beside it
+    /// across that edge.
+    private func movePane(toward edge: NSRectEdge) {
+        let tab = tabs[selected]
+        let from = tab.focus.convert(tab.focus.bounds, to: nil)
+        // How far past the edge a pane starts, or nil when it is not past the edge or not beside the focused pane.
+        func distance(to frame: NSRect) -> CGFloat? {
+            let acrossX = frame.minX < from.maxX && frame.maxX > from.minX
+            let acrossY = frame.minY < from.maxY && frame.maxY > from.minY
+            switch edge {
+            case .minX: return frame.maxX <= from.minX && acrossY ? from.minX - frame.maxX : nil
+            case .maxX: return frame.minX >= from.maxX && acrossY ? frame.minX - from.maxX : nil
+            case .minY: return frame.maxY <= from.minY && acrossX ? from.minY - frame.maxY : nil
+            case .maxY: return frame.minY >= from.maxY && acrossX ? frame.minY - from.maxY : nil
+            @unknown default: return nil
+            }
+        }
+        let nearest = tab.panes
+            .compactMap { pane in distance(to: pane.convert(pane.bounds, to: nil)).map { (pane, $0) } }
+            .min { $0.1 < $1.1 }
+        guard let pane = nearest?.0 else { return NSSound.beep() }
+        window.makeFirstResponder(pane)
     }
 
     /// Closes the pane; a tab's last pane closes the tab, and the last tab closes the window.
