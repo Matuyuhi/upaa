@@ -76,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             show(window)
         }
         NSApp.servicesProvider = self
+        SecureInput.shared.start()
         watchConfig()
         Timer.scheduledTimer(withTimeInterval: TabbedWindow.readInterval, repeats: true) { [weak self] _ in
             self?.keepClaudeSessions()

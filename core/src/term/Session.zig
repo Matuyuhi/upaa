@@ -218,6 +218,27 @@ pub fn scroll(self: *Session, behavior: vt.GhosttyTerminalScrollViewport) void {
     _ = vt.ghostty_terminal_scroll_viewport(self.terminal, behavior);
 }
 
+/// Moves the cursor home, erases the screen (ED 2), then the scrollback (ED 3).
+const erase_all = "\x1b[H\x1b[2J\x1b[3J";
+/// Form feed (Ctrl-L), which has a shell clear its screen and draw its prompt again.
+const form_feed = 0x0C;
+
+/// Erases the screen and the scrollback (Cmd-K, #264), and has the shell draw its prompt again when the cursor is at
+/// one (as marked by OSC 133). Does nothing on the alternate screen, where a full-screen program draws everything; returns
+/// whether it erased.
+pub fn clear(self: *Session) bool {
+    var screen: vt.GhosttyTerminalScreen = vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
+    var at_prompt = false;
+    self.lock();
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_CURSOR_AT_PROMPT, &at_prompt);
+    self.unlock();
+    if (screen != vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY) return false;
+    self.feed(erase_all);
+    if (at_prompt) _ = self.pty.writeAll(&.{form_feed});
+    return true;
+}
+
 /// Turns a key press into bytes matching the terminal's current mode (e.g. cursor key mode), and sends them to the child process.
 pub fn key(self: *Session, event: KeyEvent) void {
     var buf: [128]u8 = undefined;
@@ -1247,6 +1268,43 @@ test "scrollback keeps history, and input returns to the live screen" {
     _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
     self.unlock();
     try std.testing.expectEqual(bar.total - bar.len, bar.offset);
+}
+
+test "clear erases the scrollback and the screen (#264)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "seq 1 2000; echo seq-done; read _" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("seq-done", &out);
+
+    try std.testing.expect(self.clear());
+    var bar: vt.GhosttyTerminalScrollbar = undefined;
+    self.lock();
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
+    self.unlock();
+    // Only the screen's rows are left, and none of the output.
+    try std.testing.expectEqual(bar.len, bar.total);
+    const n = self.plainText(&out) orelse return error.FormatFailed;
+    try std.testing.expect(std.mem.indexOf(u8, out[0..@min(n, out.len)], "seq-done") == null);
+}
+
+test "the view moves up by prompts that upaa's zsh startup files mark (#265)" {
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = "UPAA_ZDOTDIR=\"$PWD/tests/zsh\" ZDOTDIR=\"$PWD/Resources/shell-integration/zsh\" exec zsh -i",
+    });
+    defer self.destroy();
+    var out: [8192]u8 = undefined;
+    try self.waitForPrompt(80, &out);
+    // Enough output to push the command's prompt into the scrollback.
+    self.write("seq 1 100; echo seq-done\n");
+    try self.waitForText("seq-done", &out);
+
+    var bar: vt.GhosttyTerminalScrollbar = undefined;
+    self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA_PROMPT, .value = .{ .delta_prompt = -2 } });
+    self.lock();
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
+    self.unlock();
+    try std.testing.expect(bar.offset < bar.total - bar.len);
 }
 
 fn pointerAt(kind: Pointer.Kind, col: u32, row: u32, time_ms: u64) Pointer {

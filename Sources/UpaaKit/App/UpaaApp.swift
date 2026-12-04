@@ -97,6 +97,11 @@ public enum UpaaApp {
     private static let claudeFolders = ClaudeFolders()
 
     /// recentTabs fills File > Recent Tabs as it opens.
+    /// A menu item's key equivalent for a key with no character, such as an arrow (NSUpArrowFunctionKey).
+    private static func functionKey(_ key: Int) -> String {
+        String(Character(UnicodeScalar(UInt32(key))!))
+    }
+
     private static func makeMainMenu(recentTabs: NSMenuDelegate) -> NSMenu {
         let mainMenu = NSMenu()
         let appItem = NSMenuItem()
@@ -106,6 +111,8 @@ public enum UpaaApp {
         appMenu.addItem(withTitle: String(localized: "Licenses"), action: #selector(AppDelegate.showLicenses(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: String(localized: "Settings…"), action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ",")
+        appMenu.addItem(withTitle: String(localized: "Secure Keyboard Entry"), action: #selector(SecureInput.toggle(_:)), keyEquivalent: "")
+            .target = SecureInput.shared
         appMenu.addItem(.separator())
         let services = NSMenu(title: String(localized: "Services"))
         appMenu.addItem(withTitle: String(localized: "Services"), action: nil, keyEquivalent: "").submenu = services
@@ -151,6 +158,7 @@ public enum UpaaApp {
         editItem.submenu?.addItem(withTitle: String(localized: "Copy"), action: #selector(TerminalView.copy(_:)), keyEquivalent: "c")
         editItem.submenu?.addItem(withTitle: String(localized: "Paste"), action: #selector(TerminalView.paste(_:)), keyEquivalent: "v")
         editItem.submenu?.addItem(withTitle: String(localized: "Select All"), action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu?.addItem(withTitle: String(localized: "Clear Screen"), action: #selector(TerminalView.clearScreen(_:)), keyEquivalent: "k")
         editItem.submenu?.addItem(.separator())
         let findMenu = NSMenu(title: String(localized: "Find"))
         findMenu.addItem(withTitle: String(localized: "Find…"), action: #selector(TerminalView.showFindBar(_:)), keyEquivalent: "f")
@@ -168,6 +176,20 @@ public enum UpaaApp {
         viewItem.submenu?.addItem(withTitle: String(localized: "Usage"), action: #selector(TabbedWindow.toggleUsagePanel(_:)), keyEquivalent: "j")
             .keyEquivalentModifierMask = [.command, .option]
         viewItem.submenu?.addItem(.separator())
+        // The scrollback, with the keys Ghostty gives these on macOS.
+        viewItem.submenu?.addItem(withTitle: String(localized: "Previous Prompt"), action: #selector(TerminalView.scrollToPreviousPrompt(_:)),
+                                  keyEquivalent: functionKey(NSUpArrowFunctionKey))
+        viewItem.submenu?.addItem(withTitle: String(localized: "Next Prompt"), action: #selector(TerminalView.scrollToNextPrompt(_:)),
+                                  keyEquivalent: functionKey(NSDownArrowFunctionKey))
+        viewItem.submenu?.addItem(withTitle: String(localized: "Page Up"), action: #selector(NSResponder.scrollPageUp(_:)),
+                                  keyEquivalent: functionKey(NSPageUpFunctionKey))
+        viewItem.submenu?.addItem(withTitle: String(localized: "Page Down"), action: #selector(NSResponder.scrollPageDown(_:)),
+                                  keyEquivalent: functionKey(NSPageDownFunctionKey))
+        viewItem.submenu?.addItem(withTitle: String(localized: "Scroll to Top"), action: #selector(NSResponder.scrollToBeginningOfDocument(_:)),
+                                  keyEquivalent: functionKey(NSHomeFunctionKey))
+        viewItem.submenu?.addItem(withTitle: String(localized: "Scroll to Bottom"), action: #selector(NSResponder.scrollToEndOfDocument(_:)),
+                                  keyEquivalent: functionKey(NSEndFunctionKey))
+        viewItem.submenu?.addItem(.separator())
         viewItem.submenu?.addItem(withTitle: String(localized: "Default Font Size"), action: #selector(AppDelegate.defaultFontSize(_:)), keyEquivalent: "0")
         viewItem.submenu?.addItem(withTitle: String(localized: "Bigger"), action: #selector(AppDelegate.biggerFont(_:)), keyEquivalent: "+")
         // Cmd-= as well, since + needs Shift on a US keyboard.
@@ -184,6 +206,15 @@ public enum UpaaApp {
         windowMenu.addItem(withTitle: String(localized: "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: String(localized: "Show Previous Pane"), action: #selector(TabbedWindow.showPreviousPane(_:)), keyEquivalent: "[")
         windowMenu.addItem(withTitle: String(localized: "Show Next Pane"), action: #selector(TabbedWindow.showNextPane(_:)), keyEquivalent: "]")
+        let directions: [(String, Selector, Int)] = [
+            (String(localized: "Show Pane Above"), #selector(TabbedWindow.showPaneAbove(_:)), NSUpArrowFunctionKey),
+            (String(localized: "Show Pane Below"), #selector(TabbedWindow.showPaneBelow(_:)), NSDownArrowFunctionKey),
+            (String(localized: "Show Pane Left"), #selector(TabbedWindow.showPaneLeft(_:)), NSLeftArrowFunctionKey),
+            (String(localized: "Show Pane Right"), #selector(TabbedWindow.showPaneRight(_:)), NSRightArrowFunctionKey),
+        ]
+        for (title, action, key) in directions {
+            windowMenu.addItem(withTitle: title, action: action, keyEquivalent: functionKey(key)).keyEquivalentModifierMask = [.command, .option]
+        }
         windowMenu.addItem(withTitle: String(localized: "Show Previous Tab"), action: #selector(TabbedWindow.showPreviousTab(_:)), keyEquivalent: "{")
         windowMenu.addItem(withTitle: String(localized: "Show Next Tab"), action: #selector(TabbedWindow.showNextTab(_:)), keyEquivalent: "}")
         // Cmd-1 to Cmd-9 pick a tab without listing nine items in the menu.

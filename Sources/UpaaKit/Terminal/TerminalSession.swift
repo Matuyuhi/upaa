@@ -173,7 +173,22 @@ final class TerminalSession {
 
     /// Moves the view through the scrollback by rows (up is negative).
     func scroll(rows: Int) {
-        upaa_session_scroll(handle, rows)
+        upaa_session_scroll(handle, UInt8(UPAA_SCROLL_ROWS), rows)
+    }
+
+    /// Moves the view by the shell's prompts (up is negative), where the shell marks them.
+    func scroll(prompts: Int) {
+        upaa_session_scroll(handle, UInt8(UPAA_SCROLL_PROMPTS), prompts)
+    }
+
+    /// Moves the view to the top of the scrollback, or back to the live screen at the bottom.
+    func scroll(toTop top: Bool) {
+        upaa_session_scroll(handle, UInt8(top ? UPAA_SCROLL_TOP : UPAA_SCROLL_BOTTOM), 0)
+    }
+
+    /// Erases the screen and the scrollback. Returns false while a full-screen program shows, which is left as it is.
+    func clear() -> Bool {
+        upaa_session_clear(handle)
     }
 
     func resize(cols: UInt16, rows: UInt16, cellWidth: Int, cellHeight: Int) {

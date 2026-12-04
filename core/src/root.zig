@@ -89,9 +89,22 @@ export fn upaa_session_write(session: *Session, data: [*]const u8, len: usize) v
     session.write(data[0..len]);
 }
 
-/// Moves the view through the scrollback by rows (up is negative).
-export fn upaa_session_scroll(session: *Session, rows: isize) void {
-    session.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA, .value = .{ .delta = rows } });
+/// What upaa_session_scroll's amount counts. Same values as UPAA_SCROLL_* in Sources/CUpaaCore.
+const ScrollBy = enum(u8) { rows = 0, prompts = 1, top = 2, bottom = 3, _ };
+
+/// Moves the view through the scrollback by rows or prompts (up is negative), or to its top or bottom.
+export fn upaa_session_scroll(session: *Session, by: u8, amount: isize) void {
+    session.scroll(switch (@as(ScrollBy, @enumFromInt(by))) {
+        .rows => .{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA, .value = .{ .delta = amount } },
+        .prompts => .{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA_PROMPT, .value = .{ .delta_prompt = amount } },
+        .top => .{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_TOP, .value = .{ .delta = 0 } },
+        .bottom => .{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM, .value = .{ .delta = 0 } },
+        _ => return,
+    });
+}
+
+export fn upaa_session_clear(session: *Session) bool {
+    return session.clear();
 }
 
 /// Feeds a mouse event to text selection. Returns the autoscroll direction (0 none, 1 up, 2 down).
