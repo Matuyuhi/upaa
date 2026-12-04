@@ -6,10 +6,30 @@ import AppKit
 /// latest commits' rows pick what the files and diff are of, so a commit Claude Code made can be read too (#217).
 /// Whole Diff shows every file's diff in place of one's, and a click on a line of a diff opens the file at that line
 /// in the config's editor (#15): the file as it is now, even for a commit's line.
+/// The repositories inside the folder's (submodules, and ones git does not track), or in a folder that is not one, are
+/// listed in a menu on the heading, which picks the repository shown (#259).
 final class ChangesPanel: NSView {
     private struct File: Equatable {
         var path: String
         var isNew: Bool
+        /// A repository of its own (a submodule, or one git lists as a folder ending in /), which a click shows.
+        var isRepository = false
+    }
+
+    /// A repository the panel can show.
+    private struct Repository: Equatable {
+        enum Kind {
+            /// The one the folder is in.
+            case folder
+            case submodule
+            /// One inside that git does not track, or one in a folder that is not a repository.
+            case inside
+        }
+
+        var path: String
+        /// As listed: the folder's own repository by its name, the others by their path from it.
+        var name: String
+        var kind: Kind
     }
 
     private struct Commit: Equatable {
@@ -28,8 +48,14 @@ final class ChangesPanel: NSView {
     }
 
     private struct State: Equatable {
+        /// The folder's repository, or the folder when it is not in one: what the repositories' names start from.
+        var home: String
+        var repositories: [Repository]
+        /// The repository shown.
         var root: String
         var branch: String?
+        /// The branch of the folder's repository, for the window, which names the folder.
+        var folderBranch: String?
         /// How many files the working tree changes.
         var changed: Int
         var commits: [Commit]
@@ -51,6 +77,10 @@ final class ChangesPanel: NSView {
     var editor: () -> String = { "" }
 
     private var state: State?
+    /// The folder last asked for.
+    private var folder: String?
+    /// The repository picked from the menu, and the home it was picked in: in another home, the folder's own shows.
+    private var chosen: (home: String, path: String)?
     private var selectedPath: String?
     private var selectedCommit: String?
     private var commitLimit = ChangesPanel.commitStep
@@ -86,6 +116,13 @@ final class ChangesPanel: NSView {
     private static let diffLineInset: CGFloat = 10
     /// The space between a heading and the note under it.
     private static let noteGap: CGFloat = 6
+    /// The heading's repository menu: its padding, which puts its name where the heading's text starts, and the space
+    /// between the name and the chevron.
+    private static let repositoryButton = (padding: NSEdgeInsets(top: 2, left: Chrome.noteInset - chip.inset, bottom: 2,
+                                                                 right: Chrome.noteInset - chip.inset),
+                                           gap: CGFloat(4))
+    /// In the repository menu, the space between the longest name and the change counts, which line up after it.
+    private static let menuCountGap: CGFloat = 24
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -117,6 +154,7 @@ final class ChangesPanel: NSView {
     /// With full false (the panel does not show), only the branch is read, for the window's title.
     func refresh(directory: String?, full: Bool = true) {
         guard let directory else { return apply(nil) }
+        folder = directory
         guard !reading else {
             queued = (directory, full || queued?.full == true)
             return
@@ -124,10 +162,10 @@ final class ChangesPanel: NSView {
         reading = true
         // Another repository than the one shown lists from the start.
         let selected = selectedPath, commit = selectedCommit, limit = commitLimit, whole = self.whole
-        let shown = state?.root
+        let shown = state?.root, chosen = self.chosen
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let state = full ? Self.read(directory: directory, selected: selected, commit: commit, limit: limit,
-                                         shown: shown, whole: whole) : nil
+            let state = full ? Self.read(directory: directory, chosen: chosen, selected: selected, commit: commit,
+                                         limit: limit, shown: shown, whole: whole) : nil
             let branch = full ? nil : Self.branch(in: directory)
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -143,7 +181,7 @@ final class ChangesPanel: NSView {
     /// asked is the commit the read was for: when it is still the one picked but no longer listed, the pick goes back
     /// to the working tree, so it does not come back when the branch does. Another repository's list starts short again.
     private func apply(_ new: State?, asked: String? = nil) {
-        onUpdate?(new?.branch)
+        onUpdate?(new?.folderBranch)
         if selectedCommit == asked { selectedCommit = new?.commit }
         if new?.root != state?.root { commitLimit = Self.commitStep }
         guard new != state else { return }
@@ -155,23 +193,76 @@ final class ChangesPanel: NSView {
     private func select(_ path: String) {
         selectedPath = path
         whole = false
-        if let root = state?.root { refresh(directory: root) }
+        if let folder { refresh(directory: folder) }
     }
 
     /// Shows the commit's files, or the working tree's (nil).
     private func pick(commit: String?) {
         selectedCommit = commit
-        if let root = state?.root { refresh(directory: root) }
+        if let folder { refresh(directory: folder) }
     }
 
     private func listEarlierCommits() {
         commitLimit += Self.commitStep
-        if let root = state?.root { refresh(directory: root) }
+        if let folder { refresh(directory: folder) }
     }
 
     @objc private func toggleWhole() {
         whole = wholeButton.state == .on
-        if let root = state?.root { refresh(directory: root) }
+        if let folder { refresh(directory: folder) }
+    }
+
+    /// Shows the repository at path, one of the state's, from its working tree.
+    private func show(repository path: String) {
+        guard let state, state.repositories.contains(where: { $0.path == path }) else { return NSSound.beep() }
+        chosen = (state.home, path)
+        selectedPath = nil
+        selectedCommit = nil
+        if let folder { refresh(directory: folder) }
+    }
+
+    @objc private func chooseRepository(_ item: NSMenuItem) {
+        if let path = item.representedObject as? String { show(repository: path) }
+    }
+
+    /// The repositories under the button, each with how many files its working tree changes, read first.
+    private func openRepositoryMenu(under button: NSView) {
+        guard let state else { return }
+        let repositories = state.repositories, root = state.root
+        DispatchQueue.global(qos: .userInitiated).async {
+            let counts = repositories.map { Self.working(in: $0.path, submodules: []).count }
+            DispatchQueue.main.async { [weak self, weak button] in
+                guard let self, let button, self.state?.repositories == repositories else { return }
+                let font = NSFont.menuFont(ofSize: 0)
+                let names = repositories.map { repository in
+                    repository.kind == .folder ? String(localized: "\(repository.name) (This Folder)") : repository.name
+                }
+                // The counts line up after the longest name, at a tab stop on the right.
+                let widest = names.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+                let tabs = NSMutableParagraphStyle()
+                tabs.tabStops = [NSTextTab(textAlignment: .right, location: widest + Self.menuCountGap, options: [:])]
+                let menu = NSMenu()
+                for (index, repository) in repositories.enumerated() {
+                    // The folder's own repository stands apart from those inside it.
+                    if index == 1, repositories[0].kind == .folder { menu.addItem(.separator()) }
+                    let title = NSMutableAttributedString(string: names[index], attributes: [.font: font,
+                                                                                              .paragraphStyle: tabs])
+                    let quiet: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: tabs,
+                                                                .foregroundColor: NSColor.secondaryLabelColor]
+                    if repository.kind == .submodule {
+                        title.append(NSAttributedString(string: "  " + String(localized: "Submodule"), attributes: quiet))
+                    }
+                    if counts[index] > 0 { title.append(NSAttributedString(string: "\t\(counts[index])", attributes: quiet)) }
+                    let item = NSMenuItem(title: names[index], action: #selector(self.chooseRepository(_:)), keyEquivalent: "")
+                    item.attributedTitle = title
+                    item.target = self
+                    item.representedObject = repository.path
+                    item.state = repository.path == root ? .on : .off
+                    menu.addItem(item)
+                }
+                menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY : 0), in: button)
+            }
+        }
     }
 
     /// Opens the selected file at its first changed line (the button shows only for one file's diff).
@@ -214,9 +305,15 @@ final class ChangesPanel: NSView {
         // The count stands in for a badge on the toolbar button, which a button in a group cannot show. With no changes,
         // the working tree's row says so instead.
         let count = state.changed == 0 ? String(localized: "Changes") : String(localized: "Changes \(state.changed)")
-        let title = ([count] + [state.branch].compactMap { $0 }).joined(separator: " · ")
-        add(Chrome.panelHeading(Chrome.label(title, size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor)),
-            inset: Chrome.noteInset)
+        let title = Chrome.label(([count] + [state.branch].compactMap { $0 }).joined(separator: " · "), size: Chrome.smallText,
+                                 weight: .semibold, color: .secondaryLabelColor)
+        if state.repositories.count > 1 || state.repositories.first?.kind != .folder {
+            // Over it, the repository shown, whose menu lists the others (#259).
+            add(Chrome.panelHeading(repositoryButton(state)), inset: Self.chip.inset)
+            add(title, inset: Chrome.noteInset)
+        } else {
+            add(Chrome.panelHeading(title), inset: Chrome.noteInset)
+        }
         // The working tree, then the latest commits, the first of which is HEAD (M5 rows).
         let working = state.changed == 0
             ? String(localized: "No changes") : String(localized: "\(state.changed) not committed")
@@ -254,7 +351,11 @@ final class ChangesPanel: NSView {
                 let label = Chrome.label(file.path, size: Chrome.smallText, weight: selected ? .medium : .regular, mono: true,
                                          color: selected ? .labelColor : .secondaryLabelColor)
                 let chip = Clickable(cornerRadius: Self.chip.radius, selected: selected, [label], padding: Self.chip.padding)
-                chip.onClick = { [weak self] in self?.select(file.path) }
+                // A repository inside has no diff here: a click shows it.
+                let inside = (state.root as NSString)
+                    .appendingPathComponent(file.path.hasSuffix("/") ? String(file.path.dropLast()) : file.path)
+                chip.onClick = file.isRepository ? { [weak self] in self?.show(repository: inside) }
+                    : { [weak self] in self?.select(file.path) }
                 chips.addSubview(chip)
             }
             add(chips, inset: Self.chip.inset, top: Self.chip.above)
@@ -279,6 +380,23 @@ final class ChangesPanel: NSView {
             add(Chrome.label(String(localized: "Showing the first \(Self.maxDiffLines) lines"), size: Chrome.smallText,
                              color: .secondaryLabelColor), inset: Chrome.noteInset, top: Self.noteGap)
         }
+    }
+
+    /// The repository shown, by name, with a chevron: a click lists the others.
+    private func repositoryButton(_ state: State) -> NSView {
+        let name = state.repositories.first { $0.path == state.root }?.name ?? ""
+        let label = Chrome.label(name, size: Chrome.text, weight: .semibold, mono: true)
+        let chevron = NSImageView(image: NSImage(systemSymbolName: "chevron.down",
+                                                 accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: Chrome.smallText, weight: .semibold)) ?? NSImage())
+        chevron.contentTintColor = .secondaryLabelColor
+        let button = Clickable(cornerRadius: Chrome.rowRadius, selected: false, [label, chevron],
+                               spacing: Self.repositoryButton.gap, padding: Self.repositoryButton.padding)
+        button.toolTip = String(localized: "Choose Repository")
+        button.onClick = { [weak self, weak button] in
+            if let button { self?.openRepositoryMenu(under: button) }
+        }
+        return button
     }
 
     private func add(_ view: NSView, inset: CGFloat = 0, top: CGFloat = 0) {
@@ -366,21 +484,36 @@ final class ChangesPanel: NSView {
 
     // MARK: Reading git
 
-    /// shown is the repository shown now: limit is for its list, so another one lists commitStep.
-    private static func read(directory: String, selected: String?, commit: String?, limit: Int, shown: String?,
-                             whole: Bool) -> State? {
-        guard let root = git(["rev-parse", "--show-toplevel"], in: directory)?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !root.isEmpty
-        else { return nil }
+    /// The folder's repository and those inside it (or, outside one, those in the folder), and the state of the one
+    /// shown: chosen when it is in this home, or else the first. shown is the repository shown now: limit is for its
+    /// list, so another one lists commitStep.
+    private static func read(directory: String, chosen: (home: String, path: String)?, selected: String?, commit: String?,
+                             limit: Int, shown: String?, whole: Bool) -> State? {
+        let top = git(["rev-parse", "--show-toplevel"], in: directory)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let folderRoot = top?.isEmpty == false ? top : nil
+        let home = folderRoot ?? directory
+        let homeSubmodules = folderRoot.map(Self.submodules(in:)) ?? []
+        let homeWorking = folderRoot.map { Self.working(in: $0, submodules: Set(homeSubmodules)) } ?? []
+        let repositories: [Repository]
+        if let folderRoot {
+            let inside = homeSubmodules.map { ($0, Repository.Kind.submodule) }
+                + homeWorking.filter { $0.isRepository && $0.isNew }.map { (String($0.path.dropLast()), Repository.Kind.inside) }
+            repositories = [Repository(path: folderRoot, name: (folderRoot as NSString).lastPathComponent, kind: .folder)]
+                + inside.sorted { $0.0 < $1.0 }.map {
+                    Repository(path: (folderRoot as NSString).appendingPathComponent($0.0), name: $0.0, kind: $0.1)
+                }
+        } else {
+            repositories = repositoriesInside(directory)
+        }
+        let picked = chosen.flatMap { chosen in
+            chosen.home == home ? repositories.first(where: { $0.path == chosen.path }) : nil
+        }
+        guard let root = (picked ?? repositories.first)?.path else { return nil }
         let limit = root == shown ? limit : commitStep
         let branch = Self.branch(in: root)
-        // A repository with no commit yet has no HEAD, so only its new files show, and no commits.
-        var working = (git(["diff", "HEAD", "--name-only"], in: root) ?? "").split(separator: "\n").map {
-            File(path: String($0), isNew: false)
-        }
-        working += (git(["ls-files", "--others", "--exclude-standard"], in: root) ?? "").split(separator: "\n").map {
-            File(path: String($0), isNew: true)
-        }
+        let rootSubmodules = root == folderRoot ? Set(homeSubmodules) : Set(submodules(in: root))
+        let working = root == folderRoot ? homeWorking : Self.working(in: root, submodules: rootSubmodules)
         // One more than listed, to know whether there are earlier ones. Fields: short hash, commit time, subject.
         var commits = (git(["log", "-n", String(limit + 1), "--format=%h%x09%ct%x09%s"], in: root) ?? "")
             .split(separator: "\n").compactMap { line -> Commit? in
@@ -397,14 +530,16 @@ final class ChangesPanel: NSView {
         let inCommit = ["show", "--diff-merges=first-parent", "--format="]
         let files = commit.map { commit in
             (git(inCommit + ["--name-only", commit], in: root) ?? "").split(separator: "\n").map {
-                File(path: String($0), isNew: false)
+                File(path: String($0), isNew: false, isRepository: rootSubmodules.contains(String($0)))
             }
         } ?? working
-        let pick = files.first { $0.path == selected } ?? files.first
+        // A repository inside has no diff of its own here.
+        let diffable = files.filter { !$0.isRepository }
+        let pick = diffable.first { $0.path == selected } ?? diffable.first
         var diff: [DiffLine] = []
         var cut = false
         // The whole diff reads the files one at a time until it has enough lines.
-        let shown = whole ? files : pick.map { [$0] } ?? []
+        let shown = whole ? diffable : pick.map { [$0] } ?? []
         for file in shown {
             guard diff.count < maxDiffLines else {
                 cut = true
@@ -420,7 +555,9 @@ final class ChangesPanel: NSView {
             if whole { diff.append(DiffLine(text: Substring(file.path), file: file.path, line: nil)) }
             diff += numbered(text ?? "", file: file.path)
         }
-        return State(root: root, branch: branch, changed: working.count, commits: commits, more: more, commit: commit,
+        let folderBranch = root == folderRoot ? branch : folderRoot.flatMap(Self.branch(in:))
+        return State(home: home, repositories: repositories, root: root, branch: branch, folderBranch: folderBranch,
+                     changed: working.count, commits: commits, more: more, commit: commit,
                      files: files, selected: pick?.path, whole: whole,
                      diff: Array(diff.prefix(maxDiffLines)), cut: cut || diff.count > maxDiffLines)
     }
@@ -442,6 +579,35 @@ final class ChangesPanel: NSView {
             if line.isEmpty || line.hasPrefix(" ") || line.hasPrefix("+") { next += 1 }
             return DiffLine(text: line, file: file, line: at)
         }
+    }
+
+    /// The files the working tree of the repository at root changes from HEAD, new ones included. A repository has no HEAD
+    /// before its first commit, so then only its new files show. A repository inside, which git lists as a folder ending
+    /// in / when it does not track it, or by its path when it is one of the submodules, is marked.
+    private static func working(in root: String, submodules: Set<String>) -> [File] {
+        (git(["diff", "HEAD", "--name-only"], in: root) ?? "").split(separator: "\n").map {
+            File(path: String($0), isNew: false, isRepository: submodules.contains(String($0)))
+        } + (git(["ls-files", "--others", "--exclude-standard"], in: root) ?? "").split(separator: "\n").map {
+            File(path: String($0), isNew: true, isRepository: $0.hasSuffix("/"))
+        }
+    }
+
+    /// The paths of the submodules of the repository at root that are checked out, as .gitmodules names them.
+    private static func submodules(in root: String) -> [String] {
+        let modules = (root as NSString).appendingPathComponent(".gitmodules")
+        guard FileManager.default.fileExists(atPath: modules) else { return [] }
+        // Lines of "submodule.<name>.path <path>".
+        return (git(["config", "--file", modules, "--get-regexp", #"\.path$"#], in: root) ?? "").split(separator: "\n")
+            .compactMap { $0.split(separator: " ", maxSplits: 1).dropFirst().first.map(String.init) }
+            .filter { FileManager.default.fileExists(atPath: (root as NSString).appendingPathComponent($0 + "/.git")) }
+    }
+
+    /// The repositories directly in a folder that is not one, by name.
+    private static func repositoriesInside(_ directory: String) -> [Repository] {
+        let files = FileManager.default
+        return ((try? files.contentsOfDirectory(atPath: directory)) ?? []).sorted()
+            .filter { files.fileExists(atPath: (directory as NSString).appendingPathComponent($0 + "/.git")) }
+            .map { Repository(path: (directory as NSString).appendingPathComponent($0), name: $0, kind: .inside) }
     }
 
     /// The branch, or nil outside a git repository or on a detached HEAD (where git prints nothing). A repository with

@@ -200,6 +200,8 @@ jobs:
           git -C "$repo" add . && git -C "$repo" -c user.name=ci -c user.email=ci@localhost commit -qm base
           printf '%s\n' 'func show() {' '    let panel = ChangesPanel(frame: NSRect(x: 0, y: 0, width: Chrome.sidePanelWidth, height: 400))' \
             '    // 長い行はパネルの幅で折り返し、横にスクロールしなくても最後まで読める。' '    panel.refresh(directory: root)' '}' > "$repo/Sample.swift"
+          # A repository inside it that git does not track, for the heading's repository menu (#259).
+          git init -q "$repo/plugin"
           # Addresses for the links shot: in sentences and Markdown (a badge too: an image in a link), one too long for a line, a hyperlink (OSC 8) whose label
           # is no address, and one printed twice.
           cat > "$dir/links.sh" <<'SH'
