@@ -96,6 +96,9 @@
 "Working Tree" = "作業中の変更";
 "%lld not committed" = "%lld 件、まだコミットしていません";
 "Earlier Commits…" = "さらに前のコミット…";
+"Choose Repository" = "リポジトリを選ぶ";
+"%@ (This Folder)" = "%@（このフォルダー）";
+"Submodule" = "サブモジュール";
 "Close Panel" = "パネルを閉じる";
 
 /* Links panel */
