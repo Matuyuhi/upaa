@@ -224,17 +224,23 @@ const erase_all = "\x1b[H\x1b[2J\x1b[3J";
 const form_feed = 0x0C;
 
 /// Erases the screen and the scrollback (Cmd-K, #264), and has the shell draw its prompt again when the cursor is at
-/// one (as marked by OSC 133). Does nothing on the alternate screen, where a full-screen program draws everything; returns
-/// whether it erased.
+/// one (as marked by OSC 133). Does nothing on the alternate screen, where a full-screen program draws everything, or
+/// while a sequence from the program is only partly read, which the erase would break; returns whether it erased.
 pub fn clear(self: *Session) bool {
     var screen: vt.GhosttyTerminalScreen = vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
+    var ground = false;
     var at_prompt = false;
-    self.lock();
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_CURSOR_AT_PROMPT, &at_prompt);
-    self.unlock();
-    if (screen != vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY) return false;
-    self.feed(erase_all);
+    {
+        // Checked and written under one lock, so the read thread cannot feed part of a sequence in between.
+        self.lock();
+        defer self.unlock();
+        _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
+        _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_VT_GROUND, &ground);
+        if (screen != vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY or !ground) return false;
+        _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_CURSOR_AT_PROMPT, &at_prompt);
+        vt.ghostty_terminal_vt_write(self.terminal, erase_all.ptr, erase_all.len);
+    }
+    self.changed();
     if (at_prompt) _ = self.pty.writeAll(&.{form_feed});
     return true;
 }
@@ -897,6 +903,11 @@ fn feed(self: *Session, bytes: []const u8) void {
     self.lock();
     vt.ghostty_terminal_vt_write(self.terminal, bytes.ptr, bytes.len);
     self.unlock();
+    self.changed();
+}
+
+/// Signals that the screen changed.
+fn changed(self: *Session) void {
     self.printed.store(true, .release);
 
     if (!self.dirty.swap(true, .acq_rel)) {

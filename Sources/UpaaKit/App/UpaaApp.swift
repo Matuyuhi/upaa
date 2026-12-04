@@ -96,12 +96,12 @@ public enum UpaaApp {
     /// Kept here, since a menu does not keep its delegate.
     private static let claudeFolders = ClaudeFolders()
 
-    /// recentTabs fills File > Recent Tabs as it opens.
     /// A menu item's key equivalent for a key with no character, such as an arrow (NSUpArrowFunctionKey).
     private static func functionKey(_ key: Int) -> String {
         String(Character(UnicodeScalar(UInt32(key))!))
     }
 
+    /// recentTabs fills File > Recent Tabs as it opens.
     private static func makeMainMenu(recentTabs: NSMenuDelegate) -> NSMenu {
         let mainMenu = NSMenu()
         let appItem = NSMenuItem()

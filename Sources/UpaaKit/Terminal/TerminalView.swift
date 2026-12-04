@@ -273,9 +273,6 @@ final class TerminalView: MTKView, MTKViewDelegate {
             return
         }
         if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.left)) }
-        if event.modifierFlags.contains(.control), let menu = menu(for: event) {
-            return NSMenu.popUpContextMenu(menu, with: event, for: self)
-        }
         let press = pointer(UPAA_POINTER_PRESS, event)
         renderer.pokeMascot(x: press.x, y: press.y)
         _ = session.select(press)
@@ -315,8 +312,10 @@ final class TerminalView: MTKView, MTKViewDelegate {
         super.rightMouseDown(with: event)
     }
 
-    /// The menu of a right click or a Control-click (#267), for this pane: it takes the keyboard first.
+    /// The menu of a right click or a Control-click (#267), for this pane: it takes the keyboard first. None for a program
+    /// that asks for the mouse, which gets the click instead (AppKit asks for the menu before mouseDown on a Control-click).
     override func menu(for event: NSEvent) -> NSMenu? {
+        if reportsMouse(event) { return nil }
         window?.makeFirstResponder(self)
         let menu = NSMenu()
         menu.addItem(withTitle: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "")
