@@ -60,17 +60,23 @@ swiftc -O "$out/window.swift" -o "$out/window"
 
 pid=
 # Each launch starts at the default size, so upaa's saved windows are deleted, and put back at the end, for a Mac in use.
-saved=
-if defaults export local.upaa "$out/defaults.plist" 2> /dev/null; then saved=1; fi
+# The defaults of the bundle ID before com.matuyuhi.upaa too, since the first launch copies them and marks them copied
+# (OldIdentifier.swift).
+domains="com.matuyuhi.upaa local.upaa"
+for domain in $domains; do
+  defaults export "$domain" "$out/$domain.plist" 2> /dev/null || rm -f "$out/$domain.plist"
+done
 # Also on a failure on the way, which leaves no app running.
 finish() {
   [ -z "$pid" ] || kill "$pid" 2> /dev/null || true
-  if [ -n "$saved" ]; then defaults import local.upaa "$out/defaults.plist"; else defaults delete local.upaa 2> /dev/null || true; fi
+  for domain in $domains; do
+    if [ -f "$out/$domain.plist" ]; then defaults import "$domain" "$out/$domain.plist"; else defaults delete "$domain" 2> /dev/null || true; fi
+  done
 }
 trap finish EXIT
 launch() {
   # Each launch starts with no config file, and without the daily update check.
-  defaults delete local.upaa 2>/dev/null || true
+  defaults delete com.matuyuhi.upaa 2>/dev/null || true
   XDG_CONFIG_HOME="$out/config" UPAA_NO_UPDATE_CHECK=1 "$bin" -AppleLanguages '(en)' > /dev/null &
   pid=$!
 }

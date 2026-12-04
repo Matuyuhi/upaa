@@ -307,8 +307,8 @@ jobs:
               osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
             fi
             # Each launch starts at the config's size, not where the last one left its window, and with no closed tabs.
-            defaults delete local.upaa 2>/dev/null || true
-            rm -rf "$HOME/Library/Caches/local.upaa/closed-tabs"
+            defaults delete com.matuyuhi.upaa 2>/dev/null || true
+            rm -rf "$HOME/Library/Caches/com.matuyuhi.upaa/closed-tabs"
             check=
             app=build/upaa.app
             if [ "$name" = update ]; then
@@ -316,8 +316,8 @@ jobs:
               app="$dir/installed/upaa.app"
               mkdir -p "$dir/installed"
               ditto build/upaa.app "$app"
-              defaults write local.upaa updateCheck.latestTag v99.0.0
-              defaults write local.upaa updateCheck.lastChecked -date "$(date -u '+%Y-%m-%d %H:%M:%S +0000')"
+              defaults write com.matuyuhi.upaa updateCheck.latestTag v99.0.0
+              defaults write com.matuyuhi.upaa updateCheck.lastChecked -date "$(date -u '+%Y-%m-%d %H:%M:%S +0000')"
             fi
             # The sessions above, in place of the runner's own Claude Code folder.
             case "$name" in past | waiting) check="CLAUDE_CONFIG_DIR=$claude" ;; esac
@@ -494,7 +494,7 @@ jobs:
             typed=
             [ "$shell" = bash ] || typed='sleep 600 &!'
             pkill -x sleep || true
-            defaults delete local.upaa 2>/dev/null || true
+            defaults delete com.matuyuhi.upaa 2>/dev/null || true
             sudo dscl . -create "/Users/$USER" UserShell "/bin/$shell"
             SHELL="/bin/$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
             pid=$!
@@ -616,7 +616,7 @@ jobs:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
           dir=build/screenshots
-          defaults delete local.upaa 2>/dev/null || true
+          defaults delete com.matuyuhi.upaa 2>/dev/null || true
           XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
           swift "$dir/window.swift" "$pid" wait > /dev/null
@@ -661,8 +661,8 @@ jobs:
           SWIFT
           failed=
           for keep in false true; do
-            defaults delete local.upaa 2>/dev/null || true
-            defaults write local.upaa NSQuitAlwaysKeepsWindows -bool "$keep"
+            defaults delete com.matuyuhi.upaa 2>/dev/null || true
+            defaults write com.matuyuhi.upaa NSQuitAlwaysKeepsWindows -bool "$keep"
             build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
             pid=$!
             swift "$dir/window.swift" "$pid" wait > /dev/null
@@ -689,7 +689,7 @@ jobs:
             printf 'keep windows %s\nbefore the quit:\n%s\nafter the launch:\n%s\n' "$keep" "$before" "$after"
             [ "$(echo "$before" | sort)" = "$(echo "$after" | sort)" ] || { echo "the windows did not come back as they were"; failed=1; }
           done
-          defaults delete local.upaa 2>/dev/null || true
+          defaults delete com.matuyuhi.upaa 2>/dev/null || true
           [ -z "$failed" ]
 
       # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
@@ -706,7 +706,7 @@ jobs:
         run: |
           set -x
           dir=build/screenshots
-          defaults delete local.upaa 2>/dev/null || true
+          defaults delete com.matuyuhi.upaa 2>/dev/null || true
           XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
           swift "$dir/window.swift" "$pid" wait > /dev/null && sleep 1 && read -r x y w h < <(swift "$dir/frames.swift" "$pid" | head -n 1) ||
