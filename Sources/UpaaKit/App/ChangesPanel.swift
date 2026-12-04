@@ -212,9 +212,9 @@ final class ChangesPanel: NSView {
         if let folder { refresh(directory: folder) }
     }
 
-    /// Shows the repository at path, one of the state's, from its working tree.
+    /// Shows the repository at path, inside the state's home, from its working tree.
     private func show(repository path: String) {
-        guard let state, state.repositories.contains(where: { $0.path == path }) else { return NSSound.beep() }
+        guard let state else { return }
         chosen = (state.home, path)
         selectedPath = nil
         selectedCommit = nil
@@ -495,7 +495,7 @@ final class ChangesPanel: NSView {
         let home = folderRoot ?? directory
         let homeSubmodules = folderRoot.map(Self.submodules(in:)) ?? []
         let homeWorking = folderRoot.map { Self.working(in: $0, submodules: Set(homeSubmodules)) } ?? []
-        let repositories: [Repository]
+        var repositories: [Repository]
         if let folderRoot {
             let inside = homeSubmodules.map { ($0, Repository.Kind.submodule) }
                 + homeWorking.filter { $0.isRepository && $0.isNew }.map { (String($0.path.dropLast()), Repository.Kind.inside) }
@@ -506,14 +506,19 @@ final class ChangesPanel: NSView {
         } else {
             repositories = repositoriesInside(directory)
         }
-        let picked = chosen.flatMap { chosen in
-            chosen.home == home ? repositories.first(where: { $0.path == chosen.path }) : nil
+        let picked = chosen.flatMap { chosen -> Repository? in
+            guard chosen.home == home, chosen.path.hasPrefix(home + "/") else { return nil }
+            if let listed = repositories.first(where: { $0.path == chosen.path }) { return listed }
+            // One inside a repository inside, opened from its chip, is listed while it shows.
+            guard FileManager.default.fileExists(atPath: chosen.path + "/.git") else { return nil }
+            let deeper = Repository(path: chosen.path, name: String(chosen.path.dropFirst(home.count + 1)), kind: .inside)
+            repositories.append(deeper)
+            return deeper
         }
         guard let root = (picked ?? repositories.first)?.path else { return nil }
         let limit = root == shown ? limit : commitStep
         let branch = Self.branch(in: root)
-        let rootSubmodules = root == folderRoot ? Set(homeSubmodules) : Set(submodules(in: root))
-        let working = root == folderRoot ? homeWorking : Self.working(in: root, submodules: rootSubmodules)
+        let working = root == folderRoot ? homeWorking : Self.working(in: root, submodules: Set(submodules(in: root)))
         // One more than listed, to know whether there are earlier ones. Fields: short hash, commit time, subject.
         var commits = (git(["log", "-n", String(limit + 1), "--format=%h%x09%ct%x09%s"], in: root) ?? "")
             .split(separator: "\n").compactMap { line -> Commit? in
@@ -530,7 +535,8 @@ final class ChangesPanel: NSView {
         let inCommit = ["show", "--diff-merges=first-parent", "--format="]
         let files = commit.map { commit in
             (git(inCommit + ["--name-only", commit], in: root) ?? "").split(separator: "\n").map {
-                File(path: String($0), isNew: false, isRepository: rootSubmodules.contains(String($0)))
+                // A submodule's change in a commit is the commit it moved to, which its diff shows.
+                File(path: String($0), isNew: false)
             }
         } ?? working
         // A repository inside has no diff of its own here.
