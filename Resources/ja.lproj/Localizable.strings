@@ -144,6 +144,8 @@
 "pt" = "pt";
 "Cmd-+ and Cmd-− change it too; Cmd-0 comes back to this size." = "⌘+ と ⌘− でも変わります。⌘0 でここの大きさに戻ります。";
 "Fallbacks" = "フォールバック";
+"Search Fonts" = "フォントを検索";
+"%lld of %lld" = "%1$lld / %2$lld 件";
 "Add" = "追加";
 "Remove" = "削除";
 "Move" = "移動";

@@ -149,14 +149,8 @@ final class PastSessions: NSObject, NSTableViewDataSource, NSTableViewDelegate, 
 
     /// The keys that pick and open stay with the search field, so typing never stops.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if table.moveSelection(for: selector) { return true }
         switch selector {
-        case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)):
-            guard !shown.isEmpty else { return true }
-            let step = selector == #selector(NSResponder.moveUp(_:)) ? -1 : 1
-            let row = min(max(table.selectedRow + step, 0), shown.count - 1)
-            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-            table.scrollRowToVisible(row)
-            return true
         case #selector(NSResponder.insertNewline(_:)):
             open()
             return true
