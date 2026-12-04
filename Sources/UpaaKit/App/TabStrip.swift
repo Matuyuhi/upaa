@@ -4,7 +4,8 @@ import AppKit
 /// it while the tab has output not seen yet (orange while its Claude Code waits for the user, #233), and a close button
 /// while the pointer is on it; dragging a tab moves it among the others, and the middle button closes it. A tab that
 /// opens widens from nothing and one that closes narrows to nothing, and when they do not all fit, they all narrow, as
-/// tabs do in Safari.
+/// tabs do in Safari. VoiceOver reads each tab as a tab with its name, whether it is selected and what its dot means,
+/// in the order they are shown, and selects it with a press (#175).
 final class TabStrip: NSView {
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
@@ -40,7 +41,8 @@ final class TabStrip: NSView {
         fatalError("init(coder:) is not used")
     }
 
-    typealias Item = (id: ObjectIdentifier, title: String, unseen: Bool, waiting: Bool)
+    /// `dot` is what the tab's dot means, as the tab list says it, or nil for no dot.
+    typealias Item = (id: ObjectIdentifier, title: String, dot: String?, waiting: Bool)
 
     /// The tabs by their owner's identity, so that one that opens, closes or moves is told from the others. While a
     /// tab is being dragged, the tabs stay as the drag left them, and the last ones shown come once it ends.
@@ -52,7 +54,7 @@ final class TabStrip: NSView {
         var order: [Tab] = items.enumerated().map { index, item in
             let tab = tabs.first { $0.id == item.id && $0.target == 1 } ?? newTab(item.id)
             tab.title = item.title
-            tab.unseen = item.unseen
+            tab.dot = item.dot
             tab.waiting = item.waiting
             tab.isSelected = index == selected
             return tab
@@ -75,6 +77,9 @@ final class TabStrip: NSView {
 
     private func newTab(_ id: ObjectIdentifier) -> Tab {
         let tab = Tab(id: id)
+        tab.onSelect = { [weak self, weak tab] in
+            if let self, let tab, let index = self.open.firstIndex(of: tab) { self.onSelect?(index) }
+        }
         tab.onClose = { [weak self, weak tab] in
             if let self, let tab, let index = self.open.firstIndex(of: tab) { self.onClose?(index) }
         }
@@ -153,6 +158,13 @@ final class TabStrip: NSView {
         }
     }
 
+    override func isAccessibilityElement() -> Bool { true }
+
+    override func accessibilityRole() -> NSAccessibility.Role? { .tabGroup }
+
+    /// In the order shown, which a drag changes but the subviews' order does not.
+    override func accessibilityChildren() -> [Any]? { open }
+
     // MARK: The pointer
 
     override var mouseDownCanMoveWindow: Bool { false }
@@ -228,14 +240,19 @@ private final class Tab: NSView {
     /// 1 while the tab is open, 0 once it is closing, and how far it has come toward that.
     var target: CGFloat = 1
     var shown: CGFloat = 0
+    var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
     var title = "" {
         didSet { needsDisplay = true }
     }
     var isSelected = false {
-        didSet { needsDisplay = true }
+        didSet {
+            needsDisplay = true
+            if isSelected != oldValue { NSAccessibility.post(element: self, notification: .valueChanged) }
+        }
     }
-    var unseen = false {
+    /// What the dot means, or nil for no dot.
+    var dot: String? {
         didSet { needsDisplay = true }
     }
     /// Its Claude Code waits for the user: an orange dot, even while the tab is selected.
@@ -304,7 +321,7 @@ private final class Tab: NSView {
                                height: height),
                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         // The dot sits a gap before the centered name, or at the edge of the name's room when the name fills it.
-        if unseen || waiting, !hovering {
+        if dot != nil, !hovering {
             let x = max(Self.nameInset, (bounds.width - ceil(size.width)) / 2) - Chrome.dotGap - Chrome.dotSize
             (waiting ? Chrome.warning : NSColor.controlAccentColor).setFill()
             NSBezierPath(ovalIn: NSRect(x: x, y: (bounds.height - Chrome.dotSize) / 2, width: Chrome.dotSize,
@@ -338,4 +355,33 @@ private final class Tab: NSView {
     override func mouseExited(with event: NSEvent) { hovering = false }
 
     @objc private func closeTab() { onClose?() }
+
+    // MARK: VoiceOver
+
+    override func isAccessibilityElement() -> Bool { target == 1 }
+
+    override func accessibilityRole() -> NSAccessibility.Role? { .radioButton }
+
+    /// The subrole VoiceOver reads as "tab", which Safari's tabs have; AppKit names no constant for it.
+    private static let tabSubrole = NSAccessibility.Subrole(rawValue: "AXTabButton")
+
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? { Self.tabSubrole }
+
+    /// The name, then what the dot means, as the tab list's row reads them.
+    override func accessibilityLabel() -> String? { [title, dot].compactMap { $0 }.joined(separator: ", ") }
+
+    override func accessibilityValue() -> Any? { isSelected }
+
+    /// The close button shows only under the pointer, so VoiceOver closes the tab with an action.
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        [NSAccessibilityCustomAction(name: String(localized: "Close Tab")) { [weak self] in
+            self?.onClose?()
+            return true
+        }]
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onSelect?()
+        return true
+    }
 }

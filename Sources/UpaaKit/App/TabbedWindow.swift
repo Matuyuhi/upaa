@@ -1116,7 +1116,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             return (title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking)
         }, selected: selected)
         tabStrip.show(zip(tabs, titles).map {
-            (id: ObjectIdentifier($0), title: $1, unseen: $0.unseen, waiting: $0.claude == .asking)
+            (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking)
         }, selected: selected)
 
         // A split or a closed pane can change which panes are along the top.
