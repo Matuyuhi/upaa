@@ -225,13 +225,15 @@ final class ChangesPanel: NSView {
         if let path = item.representedObject as? String { show(repository: path) }
     }
 
-    /// The repositories under the button, each with how many files its working tree changes, read first.
-    private func openRepositoryMenu(under button: NSView) {
-        guard let state else { return }
+    /// The repositories under the button, each with how many files its working tree changes, read first; counted is
+    /// called once they are.
+    private func openRepositoryMenu(under button: NSView, counted: @escaping () -> Void) {
+        guard let state else { return counted() }
         let repositories = state.repositories, root = state.root
         DispatchQueue.global(qos: .userInitiated).async {
             let counts = repositories.map { Self.working(in: $0.path, submodules: []).count }
             DispatchQueue.main.async { [weak self, weak button] in
+                counted()
                 guard let self, let button, self.state?.repositories == repositories else { return }
                 let font = NSFont.menuFont(ofSize: 0)
                 let names = repositories.map { repository in
@@ -390,11 +392,25 @@ final class ChangesPanel: NSView {
                                                  accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: Chrome.smallText, weight: .semibold)) ?? NSImage())
         chevron.contentTintColor = .secondaryLabelColor
-        let button = Clickable(cornerRadius: Chrome.rowRadius, selected: false, [label, chevron],
+        // Spins in the chevron's place while the menu's change counts are read, as Xcode's toolbar does.
+        let spinner = NSProgressIndicator()
+        spinner.style = .spinning
+        spinner.controlSize = .mini
+        spinner.isHidden = true
+        let button = Clickable(cornerRadius: Chrome.rowRadius, selected: false, [label, chevron, spinner],
                                spacing: Self.repositoryButton.gap, padding: Self.repositoryButton.padding)
         button.toolTip = String(localized: "Choose Repository")
         button.onClick = { [weak self, weak button] in
-            if let button { self?.openRepositoryMenu(under: button) }
+            // A second click while it spins reads nothing more.
+            guard let button, spinner.isHidden else { return }
+            chevron.isHidden = true
+            spinner.isHidden = false
+            spinner.startAnimation(nil)
+            self?.openRepositoryMenu(under: button) {
+                spinner.stopAnimation(nil)
+                spinner.isHidden = true
+                chevron.isHidden = false
+            }
         }
         return button
     }
