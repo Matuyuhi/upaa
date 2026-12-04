@@ -821,19 +821,24 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private func togglePanel(links: Bool) {
         let opening = panel.isCollapsed
         let closing = !opening && self.links.isHidden == !links
-        if closing {
-            panel.animator().isCollapsed = true
-        } else {
+        if !opening, !closing, let sides = changes.superview {
             // Switching views in the open panel fades one into the other.
-            if !panel.isCollapsed, let sides = changes.superview {
-                sides.wantsLayer = true
-                let fade = CATransition()
-                fade.duration = Chrome.animation
-                sides.layer?.add(fade, forKey: "switch")
-            }
+            sides.wantsLayer = true
+            let fade = CATransition()
+            fade.duration = Chrome.animation
+            sides.layer?.add(fade, forKey: "switch")
+        }
+        if !closing {
             self.links.isHidden = !links
             changes.isHidden = links
-            panel.animator().isCollapsed = false
+        }
+        if opening || closing {
+            // The panes keep their grids while the panel slides (TerminalView.gridHolds).
+            let panes = tabs[selected].panes
+            panes.forEach { $0.gridHolds += 1 }
+            NSAnimationContext.runAnimationGroup({ _ in panel.animator().isCollapsed = closing }) {
+                panes.forEach { $0.gridHolds -= 1 }
+            }
         }
         showPanelSwitch()
         // A panel that opens reads in placeTabs, and one that closes needs nothing new.
