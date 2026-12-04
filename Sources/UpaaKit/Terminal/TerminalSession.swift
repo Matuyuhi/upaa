@@ -186,7 +186,8 @@ final class TerminalSession {
         upaa_session_scroll(handle, UInt8(top ? UPAA_SCROLL_TOP : UPAA_SCROLL_BOTTOM), 0)
     }
 
-    /// Erases the screen and the scrollback. Returns false while a full-screen program shows, which is left as it is.
+    /// Erases the screen and the scrollback. Returns false while a full-screen program shows, which is left as it is, or
+    /// while a sequence from the program is only partly read; pressing again once the output pauses erases it.
     func clear() -> Bool {
         upaa_session_clear(handle)
     }

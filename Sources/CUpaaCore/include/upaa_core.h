@@ -198,7 +198,8 @@ enum { UPAA_SCROLL_ROWS = 0, UPAA_SCROLL_PROMPTS = 1, UPAA_SCROLL_TOP = 2, UPAA_
 // By prompts needs the shell to mark them (OSC 133, as upaa's zsh and fish startup files do); without one it does nothing.
 void upaa_session_scroll(UpaaSession *session, uint8_t by, ptrdiff_t amount);
 // Erases the screen and the scrollback, and has the shell draw its prompt again when the cursor is at one. Does nothing
-// while a full-screen program shows the alternate screen; returns whether it erased.
+// while a full-screen program shows the alternate screen, or while a sequence from the program is only partly read (it
+// would break it); returns whether it erased.
 bool upaa_session_clear(UpaaSession *session);
 // Converts key input into a byte sequence matching the terminal's current mode and sends it to the shell.
 void upaa_session_key(UpaaSession *session, const UpaaKeyEvent *event);

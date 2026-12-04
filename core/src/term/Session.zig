@@ -1287,6 +1287,10 @@ test "clear erases the scrollback and the screen (#264)" {
     var out: [4096]u8 = undefined;
     try self.waitForText("seq-done", &out);
 
+    // Not in the middle of a sequence from the program, which the erase would break.
+    self.feed("\x1b[");
+    try std.testing.expect(!self.clear());
+    self.feed("m");
     try std.testing.expect(self.clear());
     var bar: vt.GhosttyTerminalScrollbar = undefined;
     self.lock();
