@@ -283,7 +283,7 @@ private final class Tab: NSView {
         close.isBordered = false
         close.isHidden = true
         close.contentTintColor = .secondaryLabelColor
-        close.toolTip = String(localized: "Close Tab (⌘W)")
+        close.toolTip = String(localized: "Close Tab (⌥⌘W)")
         close.target = self
         close.action = #selector(closeTab)
         addSubview(close)
