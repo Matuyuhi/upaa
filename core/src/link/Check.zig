@@ -69,7 +69,10 @@ pub fn run(url: []const u8, trusted: []const u8, out: *Result) void {
     const key = out.host[0..host.len];
     out.plain_http = std.ascii.eqlIgnoreCase(parts.scheme, "http");
     out.ip_address = isAddress(key);
-    const idn = unicodeForm(key, &out.unicode) catch return;
+    const idn = unicodeForm(key, &out.unicode) catch {
+        out.host = @splat(0);
+        return;
+    };
 
     var lines = std.mem.splitScalar(u8, trusted, '\n');
     while (lines.next()) |line| {
