@@ -3,7 +3,7 @@ import CUpaaCore
 import MetalKit
 
 /// A view that displays one terminal and receives key input. Redraws only when the screen changes.
-final class TerminalView: MTKView, MTKViewDelegate {
+final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     let session: TerminalSession
     let renderer: Renderer
     private let commandQueue: MTLCommandQueue
@@ -435,6 +435,11 @@ final class TerminalView: MTKView, MTKViewDelegate {
     /// Edit > Clear Screen (Cmd-K, #264).
     @objc func clearScreen(_ sender: Any?) {
         if !session.clear() { NSSound.beep() }
+    }
+
+    /// Clear Screen is off where it does nothing, as under a full-screen program (#274).
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action != #selector(clearScreen(_:)) || session.canClear
     }
 
     // View > the scrolling items (#265): Cmd-Up and Cmd-Down by prompt, Cmd-Home and Cmd-End to the ends, and

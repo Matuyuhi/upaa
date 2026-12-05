@@ -197,6 +197,10 @@ public enum UpaaApp {
         bigger.isHidden = true
         bigger.allowsKeyEquivalentWhenHidden = true
         viewItem.submenu?.addItem(withTitle: String(localized: "Smaller"), action: #selector(AppDelegate.smallerFont(_:)), keyEquivalent: "-")
+        viewItem.submenu?.addItem(.separator())
+        // Ctrl-Cmd-F, as in Ghostty and other Mac apps (#276). With this item, AppKit adds no full-screen item of its own.
+        viewItem.submenu?.addItem(withTitle: String(localized: "Enter Full Screen"), action: #selector(NSWindow.toggleFullScreen(_:)),
+                                  keyEquivalent: "f").keyEquivalentModifierMask = [.control, .command]
         mainMenu.addItem(viewItem)
 
         // upaa draws its own tabs, so AppKit's window tabs (and the menu items it adds for them) are turned off.

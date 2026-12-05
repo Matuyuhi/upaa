@@ -189,8 +189,11 @@ final class TerminalSession {
     /// Erases the screen and the scrollback. Returns false while a full-screen program shows, which is left as it is, or
     /// while a sequence from the program is only partly read; pressing again once the output pauses erases it.
     func clear() -> Bool {
-        upaa_session_clear(handle)
+        upaa_session_clear(handle, true)
     }
+
+    /// Whether clear() would erase now, for Edit > Clear Screen (#274).
+    var canClear: Bool { upaa_session_clear(handle, false) }
 
     func resize(cols: UInt16, rows: UInt16, cellWidth: Int, cellHeight: Int) {
         upaa_session_resize(handle, cols, rows, UInt32(cellWidth), UInt32(cellHeight))

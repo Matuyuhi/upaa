@@ -219,14 +219,19 @@ pub fn scroll(self: *Session, behavior: vt.GhosttyTerminalScrollViewport) void {
 }
 
 /// Moves the cursor home, erases the screen (ED 2), then the scrollback (ED 3).
-const erase_all = "\x1b[H\x1b[2J\x1b[3J";
+const erase_all = "\x1b[H\x1b[2J" ++ erase_scrollback;
+/// Erases the scrollback (ED 3).
+const erase_scrollback = "\x1b[3J";
 /// Form feed (Ctrl-L), which has a shell clear its screen and draw its prompt again.
 const form_feed = 0x0C;
 
-/// Erases the screen and the scrollback (Cmd-K, #264), and has the shell draw its prompt again when the cursor is at
-/// one (as marked by OSC 133). Does nothing on the alternate screen, where a full-screen program draws everything, or
-/// while a sequence from the program is only partly read, which the erase would break; returns whether it erased.
-pub fn clear(self: *Session) bool {
+/// Erases the screen and the scrollback (Cmd-K, #264). At a prompt marked by OSC 133 it erases everything and has the
+/// shell draw its prompt again. Elsewhere, as at bash's prompt, which is not marked, it takes away only the rows above
+/// the cursor, as Ghostty does, so the cursor's row (the prompt) moves to the top and stays (#275). Does nothing on the
+/// alternate screen, where a full-screen program draws everything, or while a sequence from the program is only partly
+/// read, which the erase would break; returns whether it erased. With erase false it only says whether it would, for
+/// the menu.
+pub fn clear(self: *Session, erase: bool) bool {
     var screen: vt.GhosttyTerminalScreen = vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
     var ground = false;
     var at_prompt = false;
@@ -237,8 +242,20 @@ pub fn clear(self: *Session) bool {
         _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
         _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_VT_GROUND, &ground);
         if (screen != vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY or !ground) return false;
+        if (!erase) return true;
         _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_CURSOR_AT_PROMPT, &at_prompt);
-        vt.ghostty_terminal_vt_write(self.terminal, erase_all.ptr, erase_all.len);
+        if (at_prompt) {
+            vt.ghostty_terminal_vt_write(self.terminal, erase_all.ptr, erase_all.len);
+        } else {
+            var cursor_y: u16 = 0;
+            _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_CURSOR_Y, &cursor_y);
+            // Scrolls the rows above the cursor away (SU) and moves the cursor up with its row (CUU), then erases the
+            // scrollback, where SU may have put them.
+            var buf: [32]u8 = undefined;
+            const up = if (cursor_y == 0) "" else std.fmt.bufPrint(&buf, "\x1b[{d}S\x1b[{d}A", .{ cursor_y, cursor_y }) catch unreachable;
+            vt.ghostty_terminal_vt_write(self.terminal, up.ptr, up.len);
+            vt.ghostty_terminal_vt_write(self.terminal, erase_scrollback.ptr, erase_scrollback.len);
+        }
     }
     self.changed();
     if (at_prompt) _ = self.pty.writeAll(&.{form_feed});
@@ -1289,9 +1306,11 @@ test "clear erases the scrollback and the screen (#264)" {
 
     // Not in the middle of a sequence from the program, which the erase would break.
     self.feed("\x1b[");
-    try std.testing.expect(!self.clear());
+    try std.testing.expect(!self.clear(false));
+    try std.testing.expect(!self.clear(true));
     self.feed("m");
-    try std.testing.expect(self.clear());
+    try std.testing.expect(self.clear(false));
+    try std.testing.expect(self.clear(true));
     var bar: vt.GhosttyTerminalScrollbar = undefined;
     self.lock();
     _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
@@ -1300,6 +1319,36 @@ test "clear erases the scrollback and the screen (#264)" {
     try std.testing.expectEqual(bar.len, bar.total);
     const n = self.plainText(&out) orelse return error.FormatFailed;
     try std.testing.expect(std.mem.indexOf(u8, out[0..@min(n, out.len)], "seq-done") == null);
+}
+
+test "clear keeps a prompt that is not marked, as bash's, at the top (#275)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf 'one\\ntwo\\nbash$ '; read _" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("bash$", &out);
+
+    try std.testing.expect(self.clear(true));
+    const n = self.plainText(&out) orelse return error.FormatFailed;
+    const text = out[0..@min(n, out.len)];
+    try std.testing.expect(std.mem.startsWith(u8, text, "bash$"));
+    try std.testing.expect(std.mem.indexOf(u8, text, "two") == null);
+    var x: u16 = 0;
+    var y: u16 = 0;
+    self.lock();
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_CURSOR_X, &x);
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_CURSOR_Y, &y);
+    self.unlock();
+    // The cursor stays after the prompt, on the top row.
+    try std.testing.expectEqual(@as(u16, "bash$ ".len), x);
+    try std.testing.expectEqual(@as(u16, 0), y);
+}
+
+test "clear does nothing while a full-screen program shows the alternate screen" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "read _" });
+    defer self.destroy();
+    self.feed("\x1b[?1049h");
+    try std.testing.expect(!self.clear(false));
+    try std.testing.expect(!self.clear(true));
 }
 
 test "the view moves up by prompts that upaa's zsh startup files mark (#265)" {

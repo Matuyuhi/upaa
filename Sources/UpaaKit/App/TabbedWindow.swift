@@ -723,6 +723,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     // Window > Show Pane Above, Below, Left and Right (Cmd-Option-arrows, #266).
 
+    /// The edge each of those items moves past, in window coordinates.
+    private static let paneEdges: [Selector: NSRectEdge] = [
+        #selector(showPaneAbove(_:)): .maxY, #selector(showPaneBelow(_:)): .minY,
+        #selector(showPaneLeft(_:)): .minX, #selector(showPaneRight(_:)): .maxX,
+    ]
+
     @objc func showPaneAbove(_ sender: Any?) {
         movePane(toward: .maxY)
     }
@@ -822,9 +828,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// View > Changes Panel and Links Panel have a checkmark while their view shows, and Usage while it shows under the
-    /// tabs. Reopen Closed Tab is off with none.
+    /// tabs. Reopen Closed Tab is off with none, and the items that show another pane with none there (#274).
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(reopenClosedTab(_:)) { return !closed.tabs.isEmpty }
+        if item.action == #selector(showNextPane(_:)) || item.action == #selector(showPreviousPane(_:)) {
+            return tabs[selected].panes.count > 1
+        }
+        if let action = item.action, let edge = Self.paneEdges[action] { return pane(toward: edge) != nil }
         if item.action == #selector(toggleSidePanel(_:)) || item.action == #selector(toggleLinksPanel(_:)) {
             let shown = item.action == #selector(toggleLinksPanel(_:)) ? links : changes
             item.state = !panel.isCollapsed && !shown.isHidden ? .on : .off
@@ -955,9 +965,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         window.makeFirstResponder(panes[(index + step + panes.count) % panes.count])
     }
 
-    /// Focuses the nearest pane past the focused one's edge (in window coordinates, where up is maxY) that lies beside it
-    /// across that edge.
     private func movePane(toward edge: NSRectEdge) {
+        guard let pane = pane(toward: edge) else { return NSSound.beep() }
+        window.makeFirstResponder(pane)
+    }
+
+    /// The nearest pane past the focused one's edge (in window coordinates, where up is maxY) that lies beside it across
+    /// that edge.
+    private func pane(toward edge: NSRectEdge) -> TerminalView? {
         let tab = tabs[selected]
         let from = tab.focus.convert(tab.focus.bounds, to: nil)
         // How far past the edge a pane starts, or nil when it is not past the edge or not beside the focused pane.
@@ -972,11 +987,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             @unknown default: return nil
             }
         }
-        let nearest = tab.panes
+        return tab.panes
             .compactMap { pane in distance(to: pane.convert(pane.bounds, to: nil)).map { (pane, $0) } }
-            .min { $0.1 < $1.1 }
-        guard let pane = nearest?.0 else { return NSSound.beep() }
-        window.makeFirstResponder(pane)
+            .min { $0.1 < $1.1 }?.0
     }
 
     /// Closes the pane; a tab's last pane closes the tab, and the last tab closes the window.
