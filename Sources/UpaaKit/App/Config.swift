@@ -40,6 +40,8 @@ final class Config {
     /// Light or dark mode for the app (appearance), or nil to follow the Mac's. A background the file names still sets
     /// the terminal windows' mode (backgroundIsDark).
     let appearance: NSAppearance.Name?
+    /// The domains whose links open without asking, subdomains included (link-trusted-domain lines, LinkOpener).
+    let trustedDomains: [String]
 
     /// With no text, every setting is the default. Snapshots use this, so the baseline images do not depend on the user's file.
     init(text: String = "") {
@@ -61,6 +63,7 @@ final class Config {
         editor = String(cString: values.editor)
         language = Self.languages[Int(values.language)]
         appearance = Self.appearances[Int(values.appearance)]
+        trustedDomains = String(cString: values.link_trusted_domains).split(separator: "\n").map(String.init)
         problems = UnsafeBufferPointer(start: values.problems, count: values.problem_count).map { problem in
             let line = Int(problem.line)
             let start = Int(problem.key_start), end = start + Int(problem.key_len)
@@ -111,6 +114,14 @@ final class Config {
     private static let languagesBeforeKey = "UpaaLanguagesBefore"
 
     var fontFamilies: [String] { fontFamily.components(separatedBy: "\n") }
+
+    /// The key whose lines are the trusted domains, one each.
+    static let trustedDomainKey = "link-trusted-domain"
+
+    /// What opening address takes, against the trusted domains.
+    func check(_ address: String) -> LinkCheck {
+        LinkCheck(address, handle: handle)
+    }
 
     /// The terminal's default background in light or dark mode, as 0xRRGGBB.
     func background(dark: Bool) -> UInt32 {

@@ -1,9 +1,12 @@
 import AppKit
 
-/// The right panel's Links view (design A3, 5): the web addresses the selected tab's panes printed, by service
-/// (GitHub, Notion, then the rest), the newest first in each. A click opens one in the browser; its menu also copies it.
+/// The right panel's Links view (design A3, 5, and #254): the web addresses the selected tab's panes printed, under a
+/// heading for each host, the host with the newest link first and the newest first under each. A click opens one
+/// (LinkOpener: a question the first time for a domain, a warning for one marked with a sign); its menu also copies it.
 final class LinksPanel: NSView {
-    private var shown: [Link]?
+    /// The config the links are checked against, as it is now.
+    var config: () -> Config = { Config() }
+    private var shown: (links: [Link], config: Config)?
     private let rows = NSStackView()
     /// Sizes from the design (A3, 5): the space above a note, a group's heading and each link, and a link's row.
     private static let gap = (note: CGFloat(6), group: CGFloat(10), link: CGFloat(2))
@@ -23,10 +26,11 @@ final class LinksPanel: NSView {
         fatalError("init(coder:) is not used")
     }
 
-    /// Lists links, which are newest first.
+    /// Lists links, which are newest first. They are listed again when the config changes, as what is trusted may have.
     func show(_ links: [Link]) {
-        guard links != shown else { return }
-        shown = links
+        let config = self.config()
+        guard shown.map({ $0.links != links || $0.config !== config }) ?? true else { return }
+        shown = (links, config)
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         add(Chrome.panelHeading(Chrome.label(String(localized: "Links in This Session · \(links.count)"), size: Chrome.smallText,
                                              weight: .semibold, color: .secondaryLabelColor)), inset: Chrome.noteInset)
@@ -34,31 +38,63 @@ final class LinksPanel: NSView {
             add(Chrome.label(String(localized: "No links yet"), size: Chrome.text, color: .secondaryLabelColor),
                 inset: Chrome.noteInset, top: Self.gap.note)
         }
-        let described = links.compactMap { link in URL(string: link.address).map { (link, Self.describe($0)) } }
-        for group in ["GitHub", "Notion", String(localized: "Other")] {
-            let members = described.filter { $0.1.group == group }
-            guard !members.isEmpty else { continue }
-            add(Chrome.label(group, size: Chrome.smallText, color: .secondaryLabelColor), inset: Chrome.noteInset, top: Self.gap.group)
-            for (link, about) in members { add(row(link, title: about.title, place: about.place), top: Self.gap.link) }
+        // Each host once, where its newest link puts it.
+        var hosts: [String] = []
+        var groups: [String: [(link: Link, check: LinkCheck)]] = [:]
+        for link in links {
+            let check = config.check(link.address)
+            if groups[check.host] == nil { hosts.append(check.host) }
+            groups[check.host, default: []].append((link, check))
+        }
+        for host in hosts {
+            let members = groups[host] ?? []
+            let heading = NSStackView(views: [
+                Chrome.label(host.isEmpty ? String(localized: "Other") : host, size: Chrome.smallText, color: .secondaryLabelColor),
+                Chrome.spacer(),
+                Chrome.label("\(members.count)", size: Chrome.smallText, color: .secondaryLabelColor),
+            ])
+            add(heading, inset: Chrome.noteInset, top: Self.gap.group)
+            for member in members { add(row(member.link, member.check), top: Self.gap.link) }
         }
     }
 
-    private func row(_ link: Link, title: String, place: String) -> NSView {
-        let time = link.seen.formatted(date: .omitted, time: .shortened)
-        let row = Clickable(cornerRadius: Chrome.rowRadius, selected: false, [
-            Chrome.label(title, size: Chrome.largeText),
-            Chrome.label("\(place) · \(time)", size: Chrome.smallText, mono: true, color: .secondaryLabelColor),
-        ], spacing: Self.lineSpacing, vertical: true, padding: Self.linkPadding)
-        row.toolTip = link.address
-        let open = { if let url = URL(string: link.address) { _ = NSWorkspace.shared.open(url) } }
+    private func row(_ link: Link, _ check: LinkCheck) -> NSView {
+        let url = URL(string: link.address)
+        let about = url.map(Self.describe) ?? (title: link.address, place: nil)
+        // Where it is: a GitHub repository, else the host as written (in its Unicode form for an international one).
+        let host = url?.host ?? check.host
+        var meta = "\(about.place ?? (check.unicode.isEmpty ? host : check.unicode)) · \(link.seen.formatted(date: .omitted, time: .shortened))"
+        if check.verdict == .warn, !check.trusted.isEmpty { meta += " · " + String(localized: "looks like \(check.trusted)") }
+        let lines = NSStackView(views: [
+            Chrome.label(about.title, size: Chrome.largeText),
+            Chrome.label(meta, size: Chrome.smallText, mono: true, color: check.verdict == .warn ? Chrome.warning : .secondaryLabelColor),
+        ])
+        lines.orientation = .vertical
+        lines.alignment = .leading
+        lines.spacing = Self.lineSpacing
+        var views: [NSView] = [lines]
+        if check.verdict == .warn || check.verdict == .refuse {
+            let sign = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: check.problem)!)
+            sign.contentTintColor = Chrome.warning
+            views += [Chrome.spacer(), sign]
+        }
+        let row = Clickable(cornerRadius: Chrome.rowRadius, selected: false, views, padding: Self.linkPadding)
+        row.toolTip = check.verdict == .warn ? "\(link.address)\n\(check.problem)" : link.address
+        let open = { [weak self] in LinkOpener.open(link.address, config: self?.config() ?? Config(), window: self?.window) }
         row.onClick = open
-        row.menu = Menu([
+        var items: [(title: String, action: () -> Void)] = [
             (String(localized: "Open Link"), open),
             (String(localized: "Copy Link"), {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(link.address, forType: .string)
             }),
-        ])
+        ]
+        if check.verdict == .open, !check.trusted.isEmpty {
+            items.append((String(localized: "Stop Trusting This Domain"), { [weak self] in
+                LinkOpener.distrust([check.trusted], window: self?.window)
+            }))
+        }
+        row.menu = Menu(items)
         return row
     }
 
@@ -67,8 +103,8 @@ final class LinksPanel: NSView {
         if let previous = rows.arrangedSubviews.dropLast().last { rows.setCustomSpacing(top, after: previous) }
     }
 
-    /// The service an address belongs to, a short name for it, and where it is (a GitHub repository, or the host).
-    private static func describe(_ url: URL) -> (group: String, title: String, place: String) {
+    /// A short name for an address, and, on GitHub, its repository.
+    private static func describe(_ url: URL) -> (title: String, place: String?) {
         let host = url.host?.lowercased() ?? ""
         let parts = url.path.split(separator: "/").map(String.init)
         if host == "github.com" || host == "www.github.com" {
@@ -82,15 +118,15 @@ final class LinksPanel: NSView {
                 default: break
                 }
             }
-            return ("GitHub", title.isEmpty ? repository.isEmpty ? host : repository : title, repository.isEmpty ? host : repository)
+            return (title.isEmpty ? repository.isEmpty ? host : repository : title, repository.isEmpty ? nil : repository)
         }
         if host == "notion.so" || host.hasSuffix(".notion.so") || host.hasSuffix(".notion.site") {
             // A page's address ends with its name, words joined by hyphens, and a 32-digit id.
             let name = (parts.last ?? "").replacingOccurrences(of: "-?[0-9a-f]{32}$", with: "", options: .regularExpression)
                 .replacingOccurrences(of: "-", with: " ")
-            return ("Notion", name.isEmpty ? String(localized: "Notion page") : name, host)
+            return (name.isEmpty ? String(localized: "Notion page") : name, nil)
         }
-        return (String(localized: "Other"), parts.isEmpty ? host : "/" + parts.joined(separator: "/"), host)
+        return (parts.isEmpty ? host : "/" + parts.joined(separator: "/"), nil)
     }
 }
 
