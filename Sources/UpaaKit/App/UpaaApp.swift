@@ -148,6 +148,8 @@ public enum UpaaApp {
         fileItem.submenu?.addItem(withTitle: String(localized: "Split Right"), action: #selector(TabbedWindow.splitRight(_:)), keyEquivalent: "d")
         fileItem.submenu?.addItem(withTitle: String(localized: "Split Down"), action: #selector(TabbedWindow.splitDown(_:)), keyEquivalent: "D")
         fileItem.submenu?.addItem(withTitle: String(localized: "Close"), action: #selector(TabbedWindow.closePane(_:)), keyEquivalent: "w")
+        fileItem.submenu?.addItem(withTitle: String(localized: "Close Tab"), action: #selector(TabbedWindow.closeTab(_:)), keyEquivalent: "w")
+            .keyEquivalentModifierMask = [.command, .option]
         // The window's close button, which asks first while a program runs and keeps the tabs for Cmd-Shift-T.
         fileItem.submenu?.addItem(withTitle: String(localized: "Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "W")
         mainMenu.addItem(fileItem)
@@ -157,6 +159,8 @@ public enum UpaaApp {
         editItem.submenu = NSMenu(title: String(localized: "Edit"))
         editItem.submenu?.addItem(withTitle: String(localized: "Copy"), action: #selector(TerminalView.copy(_:)), keyEquivalent: "c")
         editItem.submenu?.addItem(withTitle: String(localized: "Paste"), action: #selector(TerminalView.paste(_:)), keyEquivalent: "v")
+        editItem.submenu?.addItem(withTitle: String(localized: "Paste Selection"), action: #selector(TerminalView.pasteSelection(_:)),
+                                  keyEquivalent: "V")
         editItem.submenu?.addItem(withTitle: String(localized: "Select All"), action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "a")
         editItem.submenu?.addItem(withTitle: String(localized: "Clear Screen"), action: #selector(TerminalView.clearScreen(_:)), keyEquivalent: "k")
         editItem.submenu?.addItem(.separator())
@@ -181,6 +185,15 @@ public enum UpaaApp {
                                   keyEquivalent: functionKey(NSUpArrowFunctionKey))
         viewItem.submenu?.addItem(withTitle: String(localized: "Next Prompt"), action: #selector(TerminalView.scrollToNextPrompt(_:)),
                                   keyEquivalent: functionKey(NSDownArrowFunctionKey))
+        // Cmd-Shift-Up and Cmd-Shift-Down as well, as in Ghostty.
+        let prompts = [(String(localized: "Previous Prompt"), #selector(TerminalView.scrollToPreviousPrompt(_:)), NSUpArrowFunctionKey),
+                       (String(localized: "Next Prompt"), #selector(TerminalView.scrollToNextPrompt(_:)), NSDownArrowFunctionKey)]
+        for (title, action, key) in prompts {
+            let item = viewItem.submenu!.addItem(withTitle: title, action: action, keyEquivalent: functionKey(key))
+            item.keyEquivalentModifierMask = [.command, .shift]
+            item.isHidden = true
+            item.allowsKeyEquivalentWhenHidden = true
+        }
         viewItem.submenu?.addItem(withTitle: String(localized: "Page Up"), action: #selector(NSResponder.scrollPageUp(_:)),
                                   keyEquivalent: functionKey(NSPageUpFunctionKey))
         viewItem.submenu?.addItem(withTitle: String(localized: "Page Down"), action: #selector(NSResponder.scrollPageDown(_:)),
@@ -197,6 +210,11 @@ public enum UpaaApp {
         bigger.isHidden = true
         bigger.allowsKeyEquivalentWhenHidden = true
         viewItem.submenu?.addItem(withTitle: String(localized: "Smaller"), action: #selector(AppDelegate.smallerFont(_:)), keyEquivalent: "-")
+        // Cmd-Return, as in Ghostty, besides Control-Cmd-F on the item that AppKit adds to this menu itself (#276).
+        let fullScreen = viewItem.submenu!.addItem(withTitle: String(localized: "Toggle Full Screen"),
+                                                   action: #selector(TabbedWindow.fullScreen(_:)), keyEquivalent: "\r")
+        fullScreen.isHidden = true
+        fullScreen.allowsKeyEquivalentWhenHidden = true
         mainMenu.addItem(viewItem)
 
         // upaa draws its own tabs, so AppKit's window tabs (and the menu items it adds for them) are turned off.
@@ -206,18 +224,31 @@ public enum UpaaApp {
         windowMenu.addItem(withTitle: String(localized: "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: String(localized: "Show Previous Pane"), action: #selector(TabbedWindow.showPreviousPane(_:)), keyEquivalent: "[")
         windowMenu.addItem(withTitle: String(localized: "Show Next Pane"), action: #selector(TabbedWindow.showNextPane(_:)), keyEquivalent: "]")
-        // The edge to move past, in window coordinates where up is maxY, is the item's tag.
-        let directions: [(String, NSRectEdge, Int)] = [
-            (String(localized: "Show Pane Above"), .maxY, NSUpArrowFunctionKey),
-            (String(localized: "Show Pane Below"), .minY, NSDownArrowFunctionKey),
-            (String(localized: "Show Pane Left"), .minX, NSLeftArrowFunctionKey),
-            (String(localized: "Show Pane Right"), .maxX, NSRightArrowFunctionKey),
+        // The edge, in window coordinates where up is maxY, is the item's tag: the one to move past for Show Pane, and
+        // the one to move the divider toward for Move Divider.
+        let directions: [(edge: NSRectEdge, key: Int, show: String, move: String)] = [
+            (.maxY, NSUpArrowFunctionKey, String(localized: "Show Pane Above"), String(localized: "Move Divider Up")),
+            (.minY, NSDownArrowFunctionKey, String(localized: "Show Pane Below"), String(localized: "Move Divider Down")),
+            (.minX, NSLeftArrowFunctionKey, String(localized: "Show Pane Left"), String(localized: "Move Divider Left")),
+            (.maxX, NSRightArrowFunctionKey, String(localized: "Show Pane Right"), String(localized: "Move Divider Right")),
         ]
-        for (title, edge, key) in directions {
-            let item = windowMenu.addItem(withTitle: title, action: #selector(TabbedWindow.showPane(_:)), keyEquivalent: functionKey(key))
+        for direction in directions {
+            let item = windowMenu.addItem(withTitle: direction.show, action: #selector(TabbedWindow.showPane(_:)),
+                                          keyEquivalent: functionKey(direction.key))
             item.keyEquivalentModifierMask = [.command, .option]
-            item.tag = Int(edge.rawValue)
+            item.tag = Int(direction.edge.rawValue)
         }
+        // The keys Ghostty gives resizing splits.
+        let resizeMenu = NSMenu(title: String(localized: "Resize Pane"))
+        resizeMenu.addItem(withTitle: String(localized: "Make Panes Equal"), action: #selector(TabbedWindow.equalizePanes(_:)), keyEquivalent: "=")
+            .keyEquivalentModifierMask = [.command, .control]
+        for direction in directions {
+            let item = resizeMenu.addItem(withTitle: direction.move, action: #selector(TabbedWindow.resizePane(_:)),
+                                          keyEquivalent: functionKey(direction.key))
+            item.keyEquivalentModifierMask = [.command, .control]
+            item.tag = Int(direction.edge.rawValue)
+        }
+        windowMenu.addItem(withTitle: String(localized: "Resize Pane"), action: nil, keyEquivalent: "").submenu = resizeMenu
         windowMenu.addItem(withTitle: String(localized: "Show Previous Tab"), action: #selector(TabbedWindow.showPreviousTab(_:)), keyEquivalent: "{")
         windowMenu.addItem(withTitle: String(localized: "Show Next Tab"), action: #selector(TabbedWindow.showNextTab(_:)), keyEquivalent: "}")
         // Cmd-1 to Cmd-9 pick a tab without listing nine items in the menu.

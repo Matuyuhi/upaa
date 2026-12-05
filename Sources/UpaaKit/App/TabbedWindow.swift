@@ -193,13 +193,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             guard let self, index != self.selected else { return }
             self.select(index)
         }
-        tabStrip.onClose = { [weak self] index in
-            guard let self else { return }
-            let tab = self.tabs[index]
-            self.ask(self.closing(tab: true), about: tab.panes) { [weak self] in
-                if let self, let index = self.tabs.firstIndex(where: { $0 === tab }) { self.closeTab(at: index) }
-            }
-        }
+        tabStrip.onClose = { [weak self] in self?.askToClose(tab: $0) }
         tabStrip.onMove = { [weak self] in self?.moveTab(from: $0, to: $1) }
         tabStrip.onMenu = { [weak self] index, menu in self?.fillMenu(menu, tab: index) }
         tabList.onClose = tabStrip.onClose
@@ -696,6 +690,19 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         ask(closing(tab: pane === tab.top), about: [pane]) { [weak self] in self?.close(pane) }
     }
 
+    /// Cmd-Option-W, as in Ghostty: closes the selected tab with all its panes.
+    @objc func closeTab(_ sender: Any?) {
+        askToClose(tab: selected)
+    }
+
+    /// Closes the tab, asking first while one of its panes runs a program.
+    private func askToClose(tab index: Int) {
+        let tab = tabs[index]
+        ask(closing(tab: true), about: tab.panes) { [weak self] in
+            if let self, let index = self.tabs.firstIndex(where: { $0 === tab }) { self.closeTab(at: index) }
+        }
+    }
+
     /// The question before closing a pane, or a whole tab when tab is true, named by what goes: the window when it is
     /// the last tab.
     private func closing(tab: Bool) -> String {
@@ -725,6 +732,61 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     @objc func showPane(_ sender: NSMenuItem) {
         guard let edge = NSRectEdge(rawValue: UInt(sender.tag)), let pane = pane(toward: edge) else { return NSSound.beep() }
         window.makeFirstResponder(pane)
+    }
+
+    /// Window > Resize Pane > Move Divider (Control-Cmd-arrows, as in Ghostty): moves the divider beside the focused pane
+    /// toward the edge in the item's tag, keeping each pane beside it at least smallestPaneShare of the split view.
+    @objc func resizePane(_ sender: NSMenuItem) {
+        guard let edge = NSRectEdge(rawValue: UInt(sender.tag)), let found = divider(toward: edge) else { return NSSound.beep() }
+        let (split, index) = found
+        let length = split.isVertical ? split.bounds.width : split.bounds.height
+        let before = split.arrangedSubviews[index].frame
+        let after = split.arrangedSubviews[index + 1].frame
+        let (start, position, end) = split.isVertical ? (before.minX, before.maxX, after.maxX) : (before.minY, before.maxY, after.maxY)
+        // A split view is flipped, so up is toward the smaller position, as left is.
+        let step = edge == .maxY || edge == .minX ? -Self.resizeStep : Self.resizeStep
+        let margin = length * Self.smallestPaneShare
+        split.setPosition(min(max(position + step, start + margin), end - margin), ofDividerAt: index)
+    }
+
+    /// How far Control-Cmd-arrow moves a divider: Ghostty's default.
+    private static let resizeStep: CGFloat = 10
+    /// The smallest part of a split view that moving a divider leaves a pane, as Ghostty keeps a split's side.
+    private static let smallestPaneShare: CGFloat = 0.1
+
+    /// The divider that moving toward the edge moves, and its index: in the nearest split view around the focused pane
+    /// that lays panes out across that edge, the one after the part with the pane, or before it for the last part. As
+    /// Ghostty, whose splits hold two parts each, moves the innermost split's.
+    private func divider(toward edge: NSRectEdge) -> (NSSplitView, Int)? {
+        let tab = tabs[selected]
+        let vertical = edge == .minX || edge == .maxX
+        var view: NSView = tab.focus
+        while view !== tab.top, let split = view.superview as? NSSplitView {
+            if split.isVertical == vertical, let index = split.arrangedSubviews.firstIndex(of: view) {
+                return (split, min(index, split.arrangedSubviews.count - 2))
+            }
+            view = split
+        }
+        return nil
+    }
+
+    /// Window > Resize Pane > Make Panes Equal (Control-Cmd-=, as in Ghostty): gives the panes of every split view in the
+    /// selected tab the same size.
+    @objc func equalizePanes(_ sender: Any?) {
+        equalizeAll(tabs[selected].top)
+    }
+
+    /// Equalizes the split view and those in it, the outer first, since its sizes set the inner ones'.
+    private func equalizeAll(_ view: NSView) {
+        guard let split = view as? NSSplitView else { return }
+        equalize(split)
+        split.arrangedSubviews.forEach(equalizeAll)
+    }
+
+    /// Cmd-Return, as in Ghostty. Not toggleFullScreen(_:) itself in the menu, so as not to stop AppKit from adding its
+    /// own item with Control-Cmd-F (#276).
+    @objc func fullScreen(_ sender: Any?) {
+        window.toggleFullScreen(sender)
     }
 
     @objc func showNextTab(_ sender: Any?) {
@@ -810,13 +872,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// View > Changes Panel and Links Panel have a checkmark while their view shows, and Usage while it shows under the
-    /// tabs. Reopen Closed Tab is off with none, and the items that show another pane with none there (#274).
+    /// tabs. Reopen Closed Tab is off with none, the items that show another pane with none there (#274), and those that
+    /// size panes without a divider to move.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(reopenClosedTab(_:)) { return !closed.tabs.isEmpty }
         if item.action == #selector(showNextPane(_:)) || item.action == #selector(showPreviousPane(_:)) {
             return tabs[selected].panes.count > 1
         }
         if item.action == #selector(showPane(_:)) { return NSRectEdge(rawValue: UInt(item.tag)).flatMap(pane(toward:)) != nil }
+        if item.action == #selector(resizePane(_:)) { return NSRectEdge(rawValue: UInt(item.tag)).flatMap(divider(toward:)) != nil }
+        if item.action == #selector(equalizePanes(_:)) { return tabs[selected].panes.count > 1 }
         if item.action == #selector(toggleSidePanel(_:)) || item.action == #selector(toggleLinksPanel(_:)) {
             let shown = item.action == #selector(toggleLinksPanel(_:)) ? links : changes
             item.state = !panel.isCollapsed && !shown.isHidden ? .on : .off
