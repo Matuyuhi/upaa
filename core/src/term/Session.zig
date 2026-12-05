@@ -250,7 +250,9 @@ pub fn clear(self: *Session, erase: bool) bool {
             var cursor_y: u16 = 0;
             _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_CURSOR_Y, &cursor_y);
             // Scrolls the rows above the cursor away (SU) and moves the cursor up with its row (CUU), then erases the
-            // scrollback, where SU may have put them.
+            // scrollback, where SU may have put them. Under a scrolling region a program set on this screen (DECSTBM),
+            // both stay in the region, so only its rows above the cursor go; libghostty-vt 1.0 has no call to erase
+            // rows as Ghostty does, and the rows outside are the program's, such as a progress bar.
             var buf: [32]u8 = undefined;
             const up = if (cursor_y == 0) "" else std.fmt.bufPrint(&buf, "\x1b[{d}S\x1b[{d}A", .{ cursor_y, cursor_y }) catch unreachable;
             vt.ghostty_terminal_vt_write(self.terminal, up.ptr, up.len);

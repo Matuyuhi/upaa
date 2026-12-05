@@ -721,28 +721,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         movePane(by: -1)
     }
 
-    // Window > Show Pane Above, Below, Left and Right (Cmd-Option-arrows, #266).
-
-    /// The edge each of those items moves past, in window coordinates.
-    private static let paneEdges: [Selector: NSRectEdge] = [
-        #selector(showPaneAbove(_:)): .maxY, #selector(showPaneBelow(_:)): .minY,
-        #selector(showPaneLeft(_:)): .minX, #selector(showPaneRight(_:)): .maxX,
-    ]
-
-    @objc func showPaneAbove(_ sender: Any?) {
-        movePane(toward: .maxY)
-    }
-
-    @objc func showPaneBelow(_ sender: Any?) {
-        movePane(toward: .minY)
-    }
-
-    @objc func showPaneLeft(_ sender: Any?) {
-        movePane(toward: .minX)
-    }
-
-    @objc func showPaneRight(_ sender: Any?) {
-        movePane(toward: .maxX)
+    /// Window > Show Pane Above, Below, Left and Right (Cmd-Option-arrows, #266), past the edge in the item's tag.
+    @objc func showPane(_ sender: NSMenuItem) {
+        guard let edge = NSRectEdge(rawValue: UInt(sender.tag)), let pane = pane(toward: edge) else { return NSSound.beep() }
+        window.makeFirstResponder(pane)
     }
 
     @objc func showNextTab(_ sender: Any?) {
@@ -834,7 +816,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if item.action == #selector(showNextPane(_:)) || item.action == #selector(showPreviousPane(_:)) {
             return tabs[selected].panes.count > 1
         }
-        if let action = item.action, let edge = Self.paneEdges[action] { return pane(toward: edge) != nil }
+        if item.action == #selector(showPane(_:)) { return NSRectEdge(rawValue: UInt(item.tag)).flatMap(pane(toward:)) != nil }
         if item.action == #selector(toggleSidePanel(_:)) || item.action == #selector(toggleLinksPanel(_:)) {
             let shown = item.action == #selector(toggleLinksPanel(_:)) ? links : changes
             item.state = !panel.isCollapsed && !shown.isHidden ? .on : .off
@@ -963,11 +945,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let panes = tab.panes
         guard let index = panes.firstIndex(of: tab.focus), panes.count > 1 else { return }
         window.makeFirstResponder(panes[(index + step + panes.count) % panes.count])
-    }
-
-    private func movePane(toward edge: NSRectEdge) {
-        guard let pane = pane(toward: edge) else { return NSSound.beep() }
-        window.makeFirstResponder(pane)
     }
 
     /// The nearest pane past the focused one's edge (in window coordinates, where up is maxY) that lies beside it across
