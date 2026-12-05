@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-upaa is before 1.0, and only the latest release gets security fixes. A fix ships in the next release; older releases are not patched. To update, use Update and Restart in the app or run `upaa update`.
+Only the latest release gets security fixes. A fix ships in the next release; older releases are not patched. To update, use Update and Restart in the app or run `upaa update`.
 
 ## Reporting a vulnerability
 
