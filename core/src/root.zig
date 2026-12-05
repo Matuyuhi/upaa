@@ -103,8 +103,8 @@ export fn upaa_session_scroll(session: *Session, by: u8, amount: isize) void {
     });
 }
 
-export fn upaa_session_clear(session: *Session) bool {
-    return session.clear();
+export fn upaa_session_clear(session: *Session, erase: bool) bool {
+    return session.clear(erase);
 }
 
 /// Feeds a mouse event to text selection. Returns the autoscroll direction (0 none, 1 up, 2 down).

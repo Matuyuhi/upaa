@@ -206,14 +206,17 @@ public enum UpaaApp {
         windowMenu.addItem(withTitle: String(localized: "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: String(localized: "Show Previous Pane"), action: #selector(TabbedWindow.showPreviousPane(_:)), keyEquivalent: "[")
         windowMenu.addItem(withTitle: String(localized: "Show Next Pane"), action: #selector(TabbedWindow.showNextPane(_:)), keyEquivalent: "]")
-        let directions: [(String, Selector, Int)] = [
-            (String(localized: "Show Pane Above"), #selector(TabbedWindow.showPaneAbove(_:)), NSUpArrowFunctionKey),
-            (String(localized: "Show Pane Below"), #selector(TabbedWindow.showPaneBelow(_:)), NSDownArrowFunctionKey),
-            (String(localized: "Show Pane Left"), #selector(TabbedWindow.showPaneLeft(_:)), NSLeftArrowFunctionKey),
-            (String(localized: "Show Pane Right"), #selector(TabbedWindow.showPaneRight(_:)), NSRightArrowFunctionKey),
+        // The edge to move past, in window coordinates where up is maxY, is the item's tag.
+        let directions: [(String, NSRectEdge, Int)] = [
+            (String(localized: "Show Pane Above"), .maxY, NSUpArrowFunctionKey),
+            (String(localized: "Show Pane Below"), .minY, NSDownArrowFunctionKey),
+            (String(localized: "Show Pane Left"), .minX, NSLeftArrowFunctionKey),
+            (String(localized: "Show Pane Right"), .maxX, NSRightArrowFunctionKey),
         ]
-        for (title, action, key) in directions {
-            windowMenu.addItem(withTitle: title, action: action, keyEquivalent: functionKey(key)).keyEquivalentModifierMask = [.command, .option]
+        for (title, edge, key) in directions {
+            let item = windowMenu.addItem(withTitle: title, action: #selector(TabbedWindow.showPane(_:)), keyEquivalent: functionKey(key))
+            item.keyEquivalentModifierMask = [.command, .option]
+            item.tag = Int(edge.rawValue)
         }
         windowMenu.addItem(withTitle: String(localized: "Show Previous Tab"), action: #selector(TabbedWindow.showPreviousTab(_:)), keyEquivalent: "{")
         windowMenu.addItem(withTitle: String(localized: "Show Next Tab"), action: #selector(TabbedWindow.showNextTab(_:)), keyEquivalent: "}")
