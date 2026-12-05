@@ -71,7 +71,10 @@ enum LinkOpener {
     /// Opens address, asking first on window's sheet (or in a window of its own) when the check says to.
     static func open(_ address: String, config: Config, window: NSWindow?) {
         let check = config.check(address)
-        guard check.verdict != .open else { return browse(address) }
+        guard check.verdict != .open else {
+            browse(address, window: window)
+            return
+        }
         let alert = NSAlert()
         alert.accessoryView = addressView(address)
         switch check.verdict {
@@ -96,13 +99,20 @@ enum LinkOpener {
             alert.messageText = String(localized: "upaa can't open this link")
             alert.informativeText = check.problem
         }
+        // The warning's Don't Open is not titled Cancel, so NSAlert gives it no Escape: Escape is caught while it shows.
+        let escapeMonitor: Any? = check.verdict != .warn ? nil : NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.window === alert.window, event.charactersIgnoringModifiers == escape else { return event }
+            alert.buttons.first?.performClick(nil)
+            return nil
+        }
         let answer = { (response: NSApplication.ModalResponse) in
+            if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
             switch (check.verdict, response) {
             case (.ask, .alertFirstButtonReturn):
-                trust(check.host, window: window)
-                browse(address)
+                // Trusted only once it opened, so a link that did not leaves nothing behind.
+                if browse(address, window: window) { trust(check.host, window: window) }
             case (.ask, .alertSecondButtonReturn), (.warn, .alertSecondButtonReturn):
-                browse(address)
+                browse(address, window: window)
             default:
                 break
             }
@@ -125,16 +135,29 @@ enum LinkOpener {
         do {
             try Config.save(Config.trustedDomainKey, change(Config.load().trustedDomains))
         } catch {
-            let alert = NSAlert(error: error)
-            // A question's sheet may still be closing, so this one waits for it.
-            DispatchQueue.main.async {
-                if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
-            }
+            tell(NSAlert(error: error), window: window)
         }
     }
 
-    private static func browse(_ address: String) {
-        if let url = URL(string: address) { NSWorkspace.shared.open(url) }
+    /// Hands address to the browser, and tells when macOS did not take it (on macOS 13, one with a host written in
+    /// Unicode, which URL does not read).
+    @discardableResult
+    private static func browse(_ address: String, window: NSWindow?) -> Bool {
+        if let url = URL(string: address), NSWorkspace.shared.open(url) { return true }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "upaa couldn't open this link")
+        alert.informativeText = String(localized: "macOS didn't take the address.")
+        alert.accessoryView = addressView(address)
+        tell(alert, window: window)
+        return false
+    }
+
+    /// Shows alert after the question's sheet, which may still be closing.
+    private static func tell(_ alert: NSAlert, window: NSWindow?) {
+        DispatchQueue.main.async {
+            if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+        }
     }
 
     /// The whole address, in the mono font, under the question.

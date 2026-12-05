@@ -77,8 +77,10 @@ pub fn run(url: []const u8, trusted: []const u8, out: *Result) void {
     var lines = std.mem.splitScalar(u8, trusted, '\n');
     while (lines.next()) |line| {
         const domain = trustKey(line);
-        if (domain.len > 0 and (std.mem.eql(u8, key, domain) or
-            key.len > domain.len and std.mem.endsWith(u8, key, domain) and key[key.len - domain.len - 1] == '.'))
+        // An international domain name is the same domain written in Punycode (xn--) or in Unicode.
+        var form: [unicode_capacity]u8 = @splat(0);
+        if (domain.len > 0 and (covers(key, domain) or idn and (unicodeForm(domain, &form) catch false) and
+            covers(std.mem.sliceTo(&out.unicode, 0), std.mem.sliceTo(&form, 0))))
         {
             out.verdict = .open;
             out.reason = .none;
@@ -91,6 +93,12 @@ pub fn run(url: []const u8, trusted: []const u8, out: *Result) void {
     if (similar) |domain| @memcpy(out.trusted[0..domain.len], domain);
     out.reason = if (similar != null) .look_alike else if (parts.userinfo) .userinfo else if (idn) .idn else .none;
     out.verdict = if (out.reason == .none) .ask else .warn;
+}
+
+/// Whether host is domain or one of its subdomains.
+fn covers(host: []const u8, domain: []const u8) bool {
+    return std.mem.eql(u8, host, domain) or
+        host.len > domain.len and std.mem.endsWith(u8, host, domain) and host[host.len - domain.len - 1] == '.';
 }
 
 /// The part of a host trust is kept for: without a trailing dot, and without www. in front of a domain.
@@ -393,6 +401,9 @@ test "a trusted domain opens, with its subdomains" {
     _ = try expectCheck("http://192.168.1.10:8080/", trusted, .open, .none, "192.168.1.10");
     _ = try expectCheck("https://notgithub.com/", trusted, .ask, .none, "notgithub.com");
     _ = try expectCheck("https://github.com.example.io/", trusted, .ask, .none, "github.com.example.io");
+    // An international domain name, trusted in one form, opens in the other.
+    _ = try expectCheck("https://xn--bcher-kva.example/", "bücher.example", .open, .none, "xn--bcher-kva.example");
+    _ = try expectCheck("https://shop.bücher.example/", "xn--bcher-kva.example", .open, .none, "shop.bücher.example");
 }
 
 test "what can hide the real host is warned about" {

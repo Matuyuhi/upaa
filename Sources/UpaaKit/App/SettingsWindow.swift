@@ -97,6 +97,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
     /// One row per trusted domain, with a button that stops trusting it; its tag is the domain's place in the list.
     private let trustedRows = Rows(views: [])
+    /// Stop Trusting All…, which does nothing while no domain is trusted.
+    private let stopTrusting = NSButton(title: String(localized: "Stop Trusting All…"), target: nil, action: nil)
 
     /// The window's size and parts (A3-style mockup of #119): the sidebar, the page's heading, its margins, the
     /// bottom bar, and the space between groups, between a group's parts and inside a row. Licenses is laid out with them too.
@@ -262,6 +264,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             trustedRows.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: trustedRows.widthAnchor).isActive = true
         }
+        stopTrusting.isEnabled = !config.trustedDomains.isEmpty
         showColors()
     }
 
@@ -776,8 +779,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                            target: self, action: #selector(addDomain(_:)))
         add.imagePosition = .imageLeading
         add.controlSize = .small
-        let stop = NSButton(title: String(localized: "Stop Trusting All…"), target: self, action: #selector(distrustAll(_:)))
-        stop.controlSize = .small
+        stopTrusting.target = self
+        stopTrusting.action = #selector(distrustAll(_:))
+        stopTrusting.controlSize = .small
         return makePage(.links, [
             Self.group(String(localized: "Trusted Domains"), [trustedRows, Self.row("", [add])], note: String(localized: """
                 Links to these domains and their subdomains (github.com covers gist.github.com) open without asking. \
@@ -785,7 +789,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                 """)),
             Self.group(nil, [
                 Self.row(String(localized: "Stop Trusting All"), detail: String(localized: "Links to any domain ask again before they open."),
-                         [stop]),
+                         [stopTrusting]),
             ]),
         ])
     }
