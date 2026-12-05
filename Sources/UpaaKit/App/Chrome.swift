@@ -112,6 +112,13 @@ enum Chrome {
         return directory == home || directory.hasPrefix(home + "/") ? "~" + directory.dropFirst(home.count) : directory
     }
 
+    /// Space that takes what a row leaves over, so that what follows it sits at the row's end.
+    static func spacer() -> NSView {
+        let view = NSView()
+        view.setContentHuggingPriority(.init(1), for: .horizontal)
+        return view
+    }
+
     static func label(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, mono: Bool = false,
                       color: NSColor = .labelColor) -> NSTextField {
         let label = NSTextField(labelWithString: text)

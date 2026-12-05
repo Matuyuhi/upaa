@@ -97,12 +97,7 @@ final class TerminalSession {
         upaa_session_report_mouse(handle, &pointer)
     }
 
-    /// The web address under the pointer, for Cmd-click: a hyperlink's target there, or one written in the word there.
-    func link(at pointer: UpaaPointer) -> URL? {
-        address(at: pointer).flatMap(URL.init(string:))
-    }
-
-    /// Underlines the web address that link(at:) gives for the pointer until the next call; nil takes it off.
+    /// Underlines the web address that address(at:) gives for the pointer until the next call; nil takes it off.
     /// Returns that address, and whether what is underlined changed.
     func underlineLink(at pointer: UpaaPointer?) -> (link: URL?, changed: Bool) {
         guard var pointer, let address = self.address(at: pointer), let link = URL(string: address) else {
@@ -112,7 +107,8 @@ final class TerminalSession {
         return (link, upaa_session_underline_link(handle, &pointer, bytes, bytes.count))
     }
 
-    private func address(at pointer: UpaaPointer) -> String? {
+    /// The web address under the pointer, for Cmd-click: a hyperlink's target there, or one written in the word there.
+    func address(at pointer: UpaaPointer) -> String? {
         var pointer = pointer
         let n = upaa_session_link_at(handle, &pointer, nil, 0)
         guard n > 0 else { return nil }

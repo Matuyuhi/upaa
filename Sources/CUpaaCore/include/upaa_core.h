@@ -63,6 +63,9 @@ typedef struct {
     uint8_t language;
     // UPAA_APPEARANCE_*. A background the file names still sets the terminal windows' mode.
     uint8_t appearance;
+    // The domains whose links open without asking, subdomains included, one per line (link-trusted-domain).
+    // NUL-terminated. Valid while the config lives.
+    const char *link_trusted_domains;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.
@@ -81,6 +84,42 @@ uint32_t upaa_config_background(const UpaaConfig *config, bool dark);
 // The colors a terminal gets in light or dark mode: config's, and design A3's where it names none. false when they cannot be
 // read.
 bool upaa_config_colors(const UpaaConfig *config, bool dark, UpaaConfigColors *out);
+
+// Link check before a link opens (core/src/link/Check.zig)
+
+// What opening the link takes: nothing (a trusted domain), asking first (a domain not trusted yet), a warning (reason),
+// or nothing at all (reason).
+enum { UPAA_LINK_OPEN = 0, UPAA_LINK_ASK = 1, UPAA_LINK_WARN = 2, UPAA_LINK_REFUSE = 3 };
+enum {
+    UPAA_LINK_REASON_NONE = 0,
+    // Not an address, or one without a host.
+    UPAA_LINK_REASON_MALFORMED = 1,
+    // Not http or https.
+    UPAA_LINK_REASON_SCHEME = 2,
+    // Something before @ that can read as the host.
+    UPAA_LINK_REASON_USERINFO = 3,
+    // An international domain name.
+    UPAA_LINK_REASON_IDN = 4,
+    // A host that reads like a trusted domain without being it (trusted).
+    UPAA_LINK_REASON_LOOK_ALIKE = 5,
+};
+// host_capacity and unicode_capacity in core/src/link/Check.zig.
+enum { UPAA_LINK_HOST_CAPACITY = 256, UPAA_LINK_UNICODE_CAPACITY = 1024 };
+typedef struct {
+    uint8_t verdict;
+    uint8_t reason;
+    bool plain_http;
+    bool ip_address;
+    // The host trust is kept for: lowercase, without a trailing dot or a www. in front. NUL-terminated.
+    char host[UPAA_LINK_HOST_CAPACITY];
+    // The host's Unicode form when it is an international domain name, else empty. NUL-terminated.
+    char unicode[UPAA_LINK_UNICODE_CAPACITY];
+    // The trusted domain: the line of the list that covers the host (UPAA_LINK_OPEN), or the domain the host looks like
+    // (UPAA_LINK_REASON_LOOK_ALIKE); else empty. NUL-terminated.
+    char trusted[UPAA_LINK_HOST_CAPACITY];
+} UpaaLinkCheck;
+// Checks url (UTF-8, len bytes) against config's trusted domains. Nothing is looked up on the network.
+void upaa_link_check(const UpaaConfig *config, const uint8_t *url, size_t len, UpaaLinkCheck *out);
 
 // Terminal session (bundles the PTY, the shell, and the libghostty-vt terminal)
 
