@@ -507,7 +507,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             ]),
             Self.group(String(localized: "Panels"), zip([String(localized: "Changes"), String(localized: "Links"), String(localized: "Usage")],
                                                          panelSwitches).map { Self.row($0, [$1.control]) },
-                       note: String(localized: "A panel turned off leaves the window with its button, its menu item and its shortcut.")),
+                       note: String(localized: "A panel turned off is taken out of the window, with its button, its menu item and its shortcut.")),
             Self.group(String(localized: "Updates"), [
                 Self.row(String(localized: "Check for a new version every hour"),
                          detail: String(localized: "When there is one, upaa tells you; it does not update by itself."), [updateSwitch]),

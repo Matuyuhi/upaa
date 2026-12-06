@@ -929,13 +929,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Takes out the views the config turns off (changes-panel, links-panel, usage-panel), with their buttons, and
     /// puts back those it turns on; their menu items are off with them (validateMenuItem). A panel open on a view
-    /// turned off closes, and opens next with the other view, if that is on. Called with each refresh, so a change
-    /// to the file comes in without one of its own.
+    /// turned off closes at once, not sliding, so the other view does not show in it on the way, and opens next with
+    /// the other view, if that is on. Called with each refresh, so a change to the file comes in without one of its own.
     private func applyPanels() {
         let config = config()
         let either = config.changesPanel || config.linksPanel
         if links.isHidden ? !config.changesPanel : !config.linksPanel {
-            if !panel.isCollapsed { togglePanel(nil) }
+            if !panel.isCollapsed { panel.isCollapsed = true }
             if either {
                 links.isHidden.toggle()
                 changes.isHidden.toggle()

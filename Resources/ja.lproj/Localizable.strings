@@ -175,7 +175,7 @@
 "Show the axolotl behind the text" = "文字の後ろにウーパールーパーを表示";
 "It stops while nothing happens." = "何もしていない間は止まります。";
 "Panels" = "パネル";
-"A panel turned off leaves the window with its button, its menu item and its shortcut." = "オフにしたパネルは、ボタン・メニュー項目・ショートカットごとウインドウからなくなります。";
+"A panel turned off is taken out of the window, with its button, its menu item and its shortcut." = "オフにしたパネルは、ボタン・メニュー項目・ショートカットごとウインドウからなくなります。";
 "Updates" = "アップデート";
 "Check for a new version every hour" = "新しい版を1時間ごとに確かめる";
 "When there is one, upaa tells you; it does not update by itself." = "見つけたら知らせるだけで、自分では更新しません。";
