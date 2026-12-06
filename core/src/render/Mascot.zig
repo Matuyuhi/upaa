@@ -47,6 +47,12 @@ const tail_to = 3;
 const tail_tip = .{ .x = 5, .y = 6 };
 /// The cells the tail takes right of the bubble.
 const tail_cols = 3;
+/// Braille dots in a cell: two across and four down, the last row of four being the bottom pair.
+const dots_across = 2;
+const dots_down = 4;
+/// Where the outline runs, in dots from the top and from the bottom of the bubble's cells.
+const outline_top = 2;
+const outline_bottom = 3;
 
 /// When the greeting started (milliseconds on the monotonic clock).
 greeted_ms: u64,
@@ -174,7 +180,8 @@ pub fn draw(m: Mascot, cells: []Cell, cols: u16, rows: u16, background: [4]u8, f
     }
     const next_ms = if (visible) current.next_ms else 0;
     const said_for = now_ms -| m.said_ms;
-    if (m.said_len == 0 or said_for >= bubble_ms or !m.drawBubble(cells, cols, rows, background, face, atlas)) return next_ms;
+    // Only beside the picture, so the tail points at it.
+    if (!visible or m.said_len == 0 or said_for >= bubble_ms or !m.drawBubble(cells, cols, rows, background, face, atlas)) return next_ms;
     const gone_ms: u32 = @intCast(bubble_ms - said_for);
     return if (next_ms == 0) gone_ms else @min(next_ms, gone_ms);
 }
@@ -195,9 +202,9 @@ fn drawBubble(m: *const Mascot, cells: []Cell, cols: u16, rows: u16, background:
 
     // The dots, cell by cell from (left, row): the outline, rounded at the corners, and the tail.
     var bits: [bubble_rows + 1][said_max + 2 * bubble_pad + tail_cols]u8 = @splat(@splat(0));
-    const x2 = inner * 2 - 1;
-    const y1 = 2;
-    const y2 = bubble_rows * 4 - 3;
+    const x2 = inner * dots_across - 1;
+    const y1 = outline_top;
+    const y2 = bubble_rows * dots_down - outline_bottom;
     var x: i32 = 2;
     while (x <= x2 - 2) : (x += 1) {
         setDot(&bits, x, y1);
@@ -248,12 +255,13 @@ fn drawBubble(m: *const Mascot, cells: []Cell, cols: u16, rows: u16, background:
 
 /// Sets the dot (x, y) of the bubble's cells: two dots per cell across, four down.
 fn setDot(bits: anytype, x: i32, y: i32) void {
-    const col: usize = @intCast(@divFloor(x, 2));
-    const row: usize = @intCast(@divFloor(y, 4));
-    const dx: u3 = @intCast(@mod(x, 2));
-    const dy: u3 = @intCast(@mod(y, 4));
+    const col: usize = @intCast(@divFloor(x, dots_across));
+    const row: usize = @intCast(@divFloor(y, dots_down));
+    const dx: u3 = @intCast(@mod(x, dots_across));
+    const dy: u3 = @intCast(@mod(y, dots_down));
     // Braille dots 1 to 3 go down the left, 4 to 6 down the right, and 7 and 8 are the bottom pair.
-    bits[row][col] |= @as(u8, 1) << if (dy < 3) dx * 3 + dy else 6 + dx;
+    const upper = dots_down - 1;
+    bits[row][col] |= @as(u8, 1) << if (dy < upper) dx * upper + dy else upper * dots_across + dx;
 }
 
 /// Cells a character takes. The bubble holds upaa's own words (Localizable.strings), so the East Asian wide ranges

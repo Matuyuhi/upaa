@@ -98,13 +98,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// Has the mascots tell the time at the next hour, and again at each hour after.
-    private func scheduleChime() {
-        guard let hour = Calendar.current.nextDate(after: Date(), matching: DateComponents(minute: 0, second: 0),
+    /// Has the mascots tell the time at the next hour after `after`, and again at each hour after. After a chime it
+    /// counts from that hour, so a clock set back a little does not bring the same hour again.
+    private func scheduleChime(after: Date = Date()) {
+        guard let hour = Calendar.current.nextDate(after: max(after, Date()), matching: DateComponents(minute: 0, second: 0),
                                                    matchingPolicy: .nextTime) else { return }
         let timer = Timer(fire: hour, interval: 0, repeats: false) { [weak self] _ in
             self?.chime(at: hour)
-            self?.scheduleChime()
+            self?.scheduleChime(after: hour)
         }
         RunLoop.main.add(timer, forMode: .common)
     }
