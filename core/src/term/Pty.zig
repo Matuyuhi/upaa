@@ -372,7 +372,8 @@ test "a shell without upaa's startup files gets the claude shim first on PATH, o
 
     _ = c.setenv("UPAA_CLAUDE_PLUGIN", "/upaa/claude-plugin", 1);
     const bash = (try integrationFor(arena.allocator(), "/bin/bash", "/upaa")).?;
-    const path = try std.fmt.allocPrint(arena.allocator(), "PATH=/upaa/bin:{s}", .{std.mem.span(c.getenv("PATH") orelse "")});
+    const user_path: [*:0]const u8 = c.getenv("PATH") orelse "";
+    const path = try std.fmt.allocPrint(arena.allocator(), "PATH=/upaa/bin:{s}", .{std.mem.span(user_path)});
     var found: usize = 0;
     for (try childEnv(arena.allocator(), bash)) |entry| {
         const s = std.mem.span(entry.?);
