@@ -282,7 +282,7 @@
 "Run" = "実行";
 "No folder to open." = "開くフォルダがありません。";
 "Paste Selection" = "選択範囲をペースト";
-"Toggle Full Screen" = "フルスクリーンを切り替える";
+"Enter Full Screen" = "フルスクリーンにする";
 "Resize Pane" = "ペインの大きさ";
 "Make Panes Equal" = "ペインの大きさをそろえる";
 "Move Divider Up" = "境界線を上へ";

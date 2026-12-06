@@ -268,6 +268,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         header.room = max(0, column - buttons - CGFloat(extra) * Self.headerReserve.button)
     }
 
+    /// In full screen the toolbar moves into a window of its own, and AppKit puts an opaque gray box behind its part
+    /// over a full-height tab list (measured on macOS 27). Not full height, the tab list still runs up under the toolbar
+    /// there; in a window it would run up under the traffic lights instead of below them.
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        columns.splitViewItems[0].allowsFullHeightLayout = false
+    }
+
+    func windowWillExitFullScreen(_ notification: Notification) {
+        columns.splitViewItems[0].allowsFullHeightLayout = true
+    }
+
     /// The frame kept for the system's saved window (willEncodeRestorableState) is kept again after a move or a resize.
     func windowDidMove(_ notification: Notification) {
         window.invalidateRestorableState()
@@ -781,12 +792,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         guard let split = view as? NSSplitView else { return }
         equalize(split)
         split.arrangedSubviews.forEach(equalizeAll)
-    }
-
-    /// Cmd-Return, as in Ghostty. Not toggleFullScreen(_:) itself in the menu, so as not to stop AppKit from adding its
-    /// own item with Control-Cmd-F (#276).
-    @objc func fullScreen(_ sender: Any?) {
-        window.toggleFullScreen(sender)
     }
 
     @objc func showNextTab(_ sender: Any?) {

@@ -210,9 +210,12 @@ public enum UpaaApp {
         bigger.isHidden = true
         bigger.allowsKeyEquivalentWhenHidden = true
         viewItem.submenu?.addItem(withTitle: String(localized: "Smaller"), action: #selector(AppDelegate.smallerFont(_:)), keyEquivalent: "-")
-        // Cmd-Return, as in Ghostty, besides Control-Cmd-F on the item that AppKit adds to this menu itself (#276).
-        let fullScreen = viewItem.submenu!.addItem(withTitle: String(localized: "Toggle Full Screen"),
-                                                   action: #selector(TabbedWindow.fullScreen(_:)), keyEquivalent: "\r")
+        viewItem.submenu?.addItem(.separator())
+        viewItem.submenu?.addItem(withTitle: String(localized: "Enter Full Screen"), action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+            .keyEquivalentModifierMask = [.command, .control]
+        // Cmd-Return as well, as in Ghostty.
+        let fullScreen = viewItem.submenu!.addItem(withTitle: String(localized: "Enter Full Screen"),
+                                                   action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "\r")
         fullScreen.isHidden = true
         fullScreen.allowsKeyEquivalentWhenHidden = true
         mainMenu.addItem(viewItem)
