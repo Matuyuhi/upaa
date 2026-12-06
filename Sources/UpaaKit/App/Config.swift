@@ -28,6 +28,11 @@ final class Config {
     let remoteControl: Bool
     /// Whether claude started in a pane loads upaa's Claude Code plugin (AppDelegate.shareClaudePlugin).
     let claudePlugin: Bool
+    /// Whether the windows have the right panel's changes and links, and the AI tools' usage, with their menu items,
+    /// buttons and reads (TabbedWindow.applyPanels).
+    let changesPanel: Bool
+    let linksPanel: Bool
+    let usagePanel: Bool
     /// Whether the app checks every hour for a newer release (UpdateCheck).
     let autoUpdate: Bool
     /// Whether the file names a foreground or a background, instead of following light and dark mode.
@@ -62,6 +67,9 @@ final class Config {
         mascot = values.mascot
         remoteControl = values.remote_control
         claudePlugin = values.claude_plugin
+        changesPanel = values.changes_panel
+        linksPanel = values.links_panel
+        usagePanel = values.usage_panel
         autoUpdate = values.auto_update
         customColors = values.custom_colors
         closedTabDays = Int(values.closed_tab_days)

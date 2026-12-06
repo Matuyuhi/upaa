@@ -33,6 +33,14 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// The usage's height: its rows' while it shows, 0 while it is hidden.
     private var usageHeight: NSLayoutConstraint!
     private(set) var showsUsage = false
+    /// Whether the row of tools has the usage's button (usage-panel); without it the usage is hidden too.
+    var hasUsage = true {
+        didSet {
+            guard hasUsage != oldValue else { return }
+            gauge?.superview?.isHidden = !hasUsage
+            if !hasUsage, showsUsage { toggleUsage() }
+        }
+    }
     /// The most of the tab list's height the usage takes. Rows beyond it scroll.
     private static let usageMaxFraction: CGFloat = 1 / 2
     /// Sizes from the design (M5): the card, its margin from the window's edges and its shadow; a row (7 above and
@@ -141,6 +149,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             ])
             return part
         })
+        gauge.superview?.isHidden = !hasUsage
         row.distribution = .fillEqually
         row.spacing = 0
         let tools = NSView()

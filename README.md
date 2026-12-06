@@ -98,6 +98,10 @@ background-gradient = 0.2
 palette = 1=#f38ba8
 # the axolotl at the bottom right, behind the text (default true)
 mascot = false
+# the right panel's changes and links, and the AI tools' usage, each with its button, menu item and shortcut (default true)
+changes-panel = true
+links-panel = false
+usage-panel = false
 # whether upaa checks for a newer release: check or off (default check)
 auto-update = off
 # whether Claude Code started in a pane gets upaa's skill for the upaa command (default true); for panes opened after the change

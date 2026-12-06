@@ -32,6 +32,11 @@ mascot: bool = true,
 remote_control: bool = false,
 /// Whether claude started in a pane loads upaa's Claude Code plugin, which tells it about the upaa command (#255).
 claude_plugin: bool = true,
+/// Whether the windows have the right panel's changes (changes-panel), its links (links-panel), and the AI tools' usage
+/// (usage-panel), with their menu items, buttons and reads.
+changes_panel: bool = true,
+links_panel: bool = true,
+usage_panel: bool = true,
 /// Whether the app checks every hour for a newer release (auto-update = check), or not (off). Ghostty's key; upaa only
 /// checks and tells, so Ghostty's download is not taken.
 auto_update: bool = true,
@@ -102,6 +107,9 @@ pub const Values = extern struct {
     link_trusted_domains: [*:0]const u8,
     option_as_alt: OptionAsAlt,
     claude_plugin: bool,
+    changes_panel: bool,
+    links_panel: bool,
+    usage_panel: bool,
 };
 
 /// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
@@ -154,6 +162,9 @@ pub fn values(config: *const Config) Values {
         .link_trusted_domains = config.trustedDomains().ptr,
         .option_as_alt = config.option_as_alt,
         .claude_plugin = config.claude_plugin,
+        .changes_panel = config.changes_panel,
+        .links_panel = config.links_panel,
+        .usage_panel = config.usage_panel,
     };
 }
 
@@ -260,6 +271,12 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.remote_control = try boolean(value);
     } else if (std.mem.eql(u8, key, "claude-plugin")) {
         config.claude_plugin = try boolean(value);
+    } else if (std.mem.eql(u8, key, "changes-panel")) {
+        config.changes_panel = try boolean(value);
+    } else if (std.mem.eql(u8, key, "links-panel")) {
+        config.links_panel = try boolean(value);
+    } else if (std.mem.eql(u8, key, "usage-panel")) {
+        config.usage_panel = try boolean(value);
     } else if (std.mem.eql(u8, key, "auto-update")) {
         if (std.mem.eql(u8, value, "check")) config.auto_update = true else if (std.mem.eql(u8, value, "off")) config.auto_update = false else return error.InvalidValue;
     } else if (std.mem.eql(u8, key, "closed-tab-retention")) {
@@ -484,6 +501,13 @@ test "remote control is off unless the file turns it on" {
 test "claude gets upaa's plugin unless the file turns it off" {
     try std.testing.expect(parse("").values().claude_plugin);
     try std.testing.expect(!parse("claude-plugin = false").values().claude_plugin);
+}
+
+test "the panels are on unless the file turns them off" {
+    const on = parse("").values();
+    try std.testing.expect(on.changes_panel and on.links_panel and on.usage_panel);
+    const off = parse("changes-panel = false\nlinks-panel = false\nusage-panel = false").values();
+    try std.testing.expect(!off.changes_panel and !off.links_panel and !off.usage_panel);
 }
 
 test "each font-family line after the first adds a fallback, and an empty one starts again" {

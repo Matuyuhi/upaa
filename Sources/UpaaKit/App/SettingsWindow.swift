@@ -32,7 +32,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
         var keys: Set<String> {
             switch self {
-            case .general: return ["language", "appearance", "mascot", "auto-update", "closed-tab-retention", "editor"]
+            case .general:
+                return ["language", "appearance", "mascot", "changes-panel", "links-panel", "usage-panel", "auto-update",
+                        "closed-tab-retention", "editor"]
             case .font: return ["font-family", "font-size"]
             case .colors: return ["foreground", "background", "palette", "background-opacity", "background-gradient"]
             case .window: return ["window-width", "window-height"]
@@ -66,6 +68,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         target: nil, action: nil)
     private let mascotSwitch = NSSwitch()
     private let updateSwitch = NSSwitch()
+    /// The panels a window has, each switch's key in the file.
+    private let panelSwitches: [(key: String, control: NSSwitch)] =
+        [("changes-panel", NSSwitch()), ("links-panel", NSSwitch()), ("usage-panel", NSSwitch())]
     /// How many days closed tabs are kept, each item's tag; 0 until upaa quits.
     private let retentionButton = NSPopUpButton()
     /// The app the Changes panel opens files in, each item's represented object its bundle identifier; "" the default app.
@@ -214,6 +219,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         appearanceControl.selectedSegment = Self.appearanceChoices.firstIndex(of: config.appearance) ?? 0
         mascotSwitch.state = config.mascot ? .on : .off
         updateSwitch.state = config.autoUpdate ? .on : .off
+        for (on, control) in zip([config.changesPanel, config.linksPanel, config.usagePanel], panelSwitches.map(\.control)) {
+            control.state = on ? .on : .off
+        }
         retentionButton.removeAllItems()
         for days in Set(Self.retentionChoices + [config.closedTabDays]).sorted() {
             retentionButton.addItem(withTitle: days == 0
@@ -477,6 +485,10 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         mascotSwitch.action = #selector(mascotChanged(_:))
         updateSwitch.target = self
         updateSwitch.action = #selector(updateChanged(_:))
+        for (_, control) in panelSwitches {
+            control.target = self
+            control.action = #selector(panelChanged(_:))
+        }
         retentionButton.target = self
         retentionButton.action = #selector(retentionChanged(_:))
         editorButton.target = self
@@ -493,6 +505,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                 Self.row(String(localized: "Show the axolotl behind the text"),
                          detail: String(localized: "It stops while nothing happens."), [mascotSwitch]),
             ]),
+            Self.group(String(localized: "Panels"), zip([String(localized: "Changes"), String(localized: "Links"), String(localized: "Usage")],
+                                                         panelSwitches).map { Self.row($0, [$1.control]) },
+                       note: String(localized: "A panel turned off leaves the window with its button, its menu item and its shortcut.")),
             Self.group(String(localized: "Updates"), [
                 Self.row(String(localized: "Check for a new version every hour"),
                          detail: String(localized: "When there is one, upaa tells you; it does not update by itself."), [updateSwitch]),
@@ -533,6 +548,11 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
     @objc private func mascotChanged(_ sender: NSSwitch) {
         save("mascot", ["\(sender.state == .on)"], nil)
+    }
+
+    @objc private func panelChanged(_ sender: NSSwitch) {
+        guard let key = panelSwitches.first(where: { $0.control === sender })?.key else { return }
+        save(key, ["\(sender.state == .on)"], nil)
     }
 
     @objc private func updateChanged(_ sender: NSSwitch) {
