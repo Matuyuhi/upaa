@@ -238,6 +238,8 @@ public enum UpaaApp {
             item.keyEquivalentModifierMask = [.command, .option]
             item.tag = Int(direction.edge.rawValue)
         }
+        windowMenu.addItem(withTitle: String(localized: "Zoom Pane"), action: #selector(TabbedWindow.toggleZoom(_:)), keyEquivalent: "\r")
+            .keyEquivalentModifierMask = [.command, .shift]
         // The keys Ghostty gives resizing splits.
         let resizeMenu = NSMenu(title: String(localized: "Resize Pane"))
         resizeMenu.addItem(withTitle: String(localized: "Make Panes Equal"), action: #selector(TabbedWindow.equalizePanes(_:)), keyEquivalent: "=")
