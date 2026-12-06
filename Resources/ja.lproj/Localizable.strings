@@ -146,6 +146,8 @@
 "upaa can't open this link" = "このリンクは開けません";
 "upaa couldn't open this link" = "このリンクを開けませんでした";
 "macOS didn't take the address." = "macOS がこのアドレスを受け付けませんでした。";
+"The file is on another computer." = "このファイルはほかのコンピュータにあります。";
+"There is no file at this path." = "このパスにファイルがありません。";
 
 /* Settings */
 "Settings" = "設定";

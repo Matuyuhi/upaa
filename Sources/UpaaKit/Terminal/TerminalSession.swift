@@ -117,7 +117,8 @@ final class TerminalSession {
         var out = [UInt8](repeating: 0, count: n)
         // Can be shorter than asked for: with the room to read the word whole, the core may take a part of it.
         let written = min(upaa_session_link_at(handle, &pointer, &out, out.count), n)
-        return Links.find(in: String(decoding: out[..<written], as: UTF8.self)).first
+        let text = String(decoding: out[..<written], as: UTF8.self)
+        return Links.find(in: text).first ?? (URL(string: text)?.isFileURL == true ? text : nil)
     }
 
     /// Feeds a mouse event to text selection. Returns true while a drag past the top or bottom edge wants autoscroll ticks.
