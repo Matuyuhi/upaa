@@ -31,4 +31,3 @@ Exit codes: 0 done, 1 failed (the reason is on stderr), 2 not understood.
 
 These commands work only with `remote-control = true` in upaa's config, which is off by default. When a command fails with a message that names `remote-control = true` (in English or Japanese), tell the user that upaa's remote control is off and that they can turn it on by adding that line to the file the message names. Do not edit the config yourself, and do not try again until the user says it is on. Go on without the command, for example by running the process in your own shell.
 
-Updating upaa (`upaa update`) is the user's own action; leave it to them.
