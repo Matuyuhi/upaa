@@ -10,6 +10,7 @@ const Cell = @import("render/Cell.zig").Cell;
 const Frame = @import("render/Frame.zig");
 const Face = @import("font/Face.zig");
 const Atlas = @import("font/Atlas.zig");
+const Check = @import("link/Check.zig");
 
 comptime {
     _ = @import("term/Pty.zig");
@@ -19,6 +20,7 @@ comptime {
     _ = @import("render/Frame.zig");
     _ = @import("render/Mascot.zig");
     _ = @import("Config.zig");
+    _ = @import("link/Check.zig");
 }
 
 /// upaa's own version (.version in build.zig.zon).
@@ -57,6 +59,11 @@ export fn upaa_config_colors(config: *const Config, dark: bool, out: *Config.Col
 
 export fn upaa_config_values(config: *const Config) Config.Values {
     return config.values();
+}
+
+/// Checks a link before it opens (#254), against config's trusted domains, into out.
+export fn upaa_link_check(config: *const Config, url: [*]const u8, len: usize, out: *Check.Result) void {
+    Check.run(url[0..len], config.trustedDomains(), out);
 }
 
 // Terminal session

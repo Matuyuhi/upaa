@@ -266,10 +266,10 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     override func mouseDown(with event: NSEvent) {
         // Before a program that asks for the mouse, which cannot be told of Cmd and so would take it as a plain click.
-        if event.modifierFlags.contains(.command), let link = session.link(at: pointer(UPAA_POINTER_PRESS, event)) {
+        if event.modifierFlags.contains(.command), let address = session.address(at: pointer(UPAA_POINTER_PRESS, event)) {
             openedLink = true
             // Once, not again for the second press of a double click.
-            if event.clickCount == 1 { NSWorkspace.shared.open(link) }
+            if event.clickCount == 1 { LinkOpener.open(address, config: session.config ?? Config(), window: window) }
             return
         }
         if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.left)) }

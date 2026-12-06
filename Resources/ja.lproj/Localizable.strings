@@ -123,6 +123,29 @@
 "Notion page" = "Notion のページ";
 "Open Link" = "リンクを開く";
 "Copy Link" = "リンクをコピー";
+"looks like %@" = "%@ に似たドメイン";
+"Stop Trusting This Domain" = "このドメインの信頼をやめる";
+
+/* Opening a link */
+"Only web pages (http and https) open from upaa." = "upaa から開けるのは Web ページ（http と https）だけです。";
+"The part before @ reads like a site, but the link goes to %@." = "@ の前がサイト名に見えますが、実際の行き先は %@ です。";
+"It is a different domain made to look like %@." = "%@ によく似せた別のドメインです。";
+"It is a different domain (an international domain name) made to look like %@." = "%@ によく似せた別のドメイン（国際化ドメイン）です。";
+"It is an international domain name, whose letters can pass for others." = "国際化ドメインです。別の文字と見分けにくい文字が使われていることがあります。";
+"This is not a web address." = "Web のアドレスではありません。";
+"The address is an IP address, not a domain name." = "ドメイン名ではなく IP アドレスです。";
+"The connection is not encrypted (http)." = "通信は暗号化されません（http）。";
+"Trust %@?" = "%@ を信頼しますか？";
+"This is the first time a link to this domain opens." = "このドメインのリンクを開くのは初めてです。";
+"Trust and Open" = "信頼して開く";
+"Open Once" = "今回だけ開く";
+"This link may go to a different site" = "このリンクは別のサイトかもしれません";
+"Reads as %@, goes to %@." = "表示は %1$@、実際の行き先は %2$@ です。";
+"Don't Open" = "開かない";
+"Open Anyway" = "それでも開く";
+"upaa can't open this link" = "このリンクは開けません";
+"upaa couldn't open this link" = "このリンクを開けませんでした";
+"macOS didn't take the address." = "macOS がこのアドレスを受け付けませんでした。";
 
 /* Settings */
 "Settings" = "設定";
@@ -266,3 +289,16 @@
 "Move Divider Down" = "境界線を下へ";
 "Move Divider Left" = "境界線を左へ";
 "Move Divider Right" = "境界線を右へ";
+
+/* Settings: Links */
+"Links" = "リンク";
+"Trusted Domains" = "信頼しているドメイン";
+"Add Domain…" = "ドメインを足す…";
+"Links to these domains and their subdomains (github.com covers gist.github.com) open without asking. Each is a link-trusted-domain line in the config file." = "これらのドメインとサブドメイン（github.com なら gist.github.com も）のリンクは確認なしで開きます。設定ファイルには1つずつ link-trusted-domain の行で書かれます。";
+"Stop Trusting All" = "信頼をすべてやめる";
+"Stop Trusting All…" = "信頼をすべてやめる…";
+"Links to any domain ask again before they open." = "次からどのドメインのリンクも、開く前に確認します。";
+"Add a Trusted Domain" = "信頼するドメインを足す";
+"Links to it and its subdomains will open without asking." = "このドメインとサブドメインのリンクを、確認なしで開くようになります。";
+"“%@” is not a domain name." = "「%@」はドメイン名ではありません。";
+"Stop trusting every domain?" = "すべてのドメインの信頼をやめますか？";

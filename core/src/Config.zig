@@ -39,6 +39,9 @@ closed_tab_days: u16 = 1,
 /// The bundle identifier of the app the Changes panel opens files in (editor = dev.zed.Zed), NUL-terminated; empty is
 /// the Mac's default app for the file. The last byte is never written.
 editor: [text_capacity]u8 = @splat(0),
+/// The domains whose links open without asking, subdomains included, one per line (link-trusted-domain, lowercase):
+/// each line adds one, and an empty one clears the list. NUL-terminated. The last byte is never written.
+link_trusted_domains: [trusted_capacity]u8 = @splat(0),
 /// The language of the app's text, applied when upaa opens (language = system, en or ja).
 language: Language = .system,
 /// Light or dark mode for the app (appearance = system, light or dark). A background the file names still sets the
@@ -88,6 +91,8 @@ pub const Values = extern struct {
     editor: [*:0]const u8,
     language: Language,
     appearance: Appearance,
+    /// The trusted domains, one per line.
+    link_trusted_domains: [*:0]const u8,
 };
 
 /// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
@@ -137,7 +142,13 @@ pub fn values(config: *const Config) Values {
         .editor = config.editor[0 .. config.editor.len - 1 :0].ptr,
         .language = config.language,
         .appearance = config.appearance,
+        .link_trusted_domains = config.trustedDomains().ptr,
     };
+}
+
+/// The trusted domains, one per line.
+pub fn trustedDomains(config: *const Config) [:0]const u8 {
+    return std.mem.sliceTo(config.link_trusted_domains[0 .. config.link_trusted_domains.len - 1 :0], 0);
 }
 
 /// Design A3's colors for light and dark mode, for what the file does not name.
@@ -249,6 +260,18 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         if (value.len >= config.editor.len) return error.InvalidValue;
         config.editor = @splat(0);
         @memcpy(config.editor[0..value.len], value);
+    } else if (std.mem.eql(u8, key, "link-trusted-domain")) {
+        const list = &config.link_trusted_domains;
+        if (value.len == 0) {
+            list.* = @splat(0);
+            return;
+        }
+        for (value) |c| if (c <= ' ' or c == '/' or c == std.ascii.control_code.del) return error.InvalidValue;
+        const end = std.mem.indexOfScalar(u8, list, 0).?;
+        const start = if (end == 0) 0 else end + 1;
+        if (start + value.len >= list.len) return error.InvalidValue;
+        if (start > 0) list[end] = '\n';
+        for (value, list[start..][0..value.len]) |c, *slot| slot.* = std.ascii.toLower(c);
     } else if (std.mem.eql(u8, key, "language")) {
         config.language = std.meta.stringToEnum(Language, value) orelse return error.InvalidValue;
     } else if (std.mem.eql(u8, key, "appearance")) {
@@ -272,6 +295,8 @@ const window_widths = .{ .min = 10, .max = 1000 };
 const window_heights = .{ .min = 4, .max = 1000 };
 /// The bytes of a text setting (font-family's fonts, editor), its closing NUL included.
 const text_capacity = 513;
+/// The bytes of the trusted domains, one per line, the closing NUL included: room for a few hundred.
+const trusted_capacity = 8193;
 /// The days a closed-tab-retention line takes.
 const retention_days = .{ .min = 1, .max = 365 };
 
@@ -442,6 +467,17 @@ test "each font-family line after the first adds a fallback, and an empty one st
     try std.testing.expectEqualStrings("Monaco", std.mem.span(again.values().font_family));
     const cleared = parse("font-family = Monaco\nfont-family = \"\"");
     try std.testing.expectEqualStrings("Menlo", std.mem.span(cleared.values().font_family));
+}
+
+test "each link-trusted-domain line adds a domain, and an empty one clears the list" {
+    try std.testing.expectEqualStrings("", std.mem.span(parse("").values().link_trusted_domains));
+    const two = parse("link-trusted-domain = GitHub.com\nlink-trusted-domain = docs.example.dev");
+    try std.testing.expectEqualStrings("github.com\ndocs.example.dev", std.mem.span(two.values().link_trusted_domains));
+    const again = parse("link-trusted-domain = github.com\nlink-trusted-domain =\nlink-trusted-domain = notion.so");
+    try std.testing.expectEqualStrings("notion.so", std.mem.span(again.values().link_trusted_domains));
+    const bad = parse("link-trusted-domain = github.com\nlink-trusted-domain = https://example.com/");
+    try std.testing.expectEqualStrings("github.com", std.mem.span(bad.values().link_trusted_domains));
+    try std.testing.expectEqual(@as(u8, 1), bad.problem_count);
 }
 
 test "colors reach the terminal" {
