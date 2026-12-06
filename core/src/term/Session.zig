@@ -1322,7 +1322,7 @@ test "keys are encoded for the child" {
 test "Option types as Alt only in a press that says so" {
     const self = try Session.create(.{
         .size = .{ .cols = 80, .rows = 24 },
-        .command = "stty raw -echo; echo ready; head -c 5 | od -An -tx1; read _",
+        .command = "stty raw -echo; echo ready; head -c 5 | od -An -tx1 | tr -s ' '; read _",
     });
     defer self.destroy();
     var out: [4096]u8 = undefined;
