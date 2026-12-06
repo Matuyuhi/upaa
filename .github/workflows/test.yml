@@ -880,6 +880,7 @@ jobs:
           config|With a config file
           plain|background-gradient = 0 and appearance = dark, with the runner in light mode
           clear|background-opacity = 0.6, over the desktop
+          panels|changes-panel = false and usage-panel = false: the links button alone, no usage gauge
           top|Tabs along the top (Cmd-B), the first with a bell rung
           tabs|A second tab running less, the first with new output
           split|A second tab split right (Cmd-D), the mascot in its right pane only
