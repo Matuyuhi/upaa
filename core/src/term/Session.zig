@@ -715,8 +715,8 @@ pub fn underlineLink(self: *Session, p: ?Pointer, address: []const u8) bool {
     return !std.meta.eql(old, self.underlined_link);
 }
 
-/// Where address is under the pointer, in viewport cells: the cells of the hyperlink (OSC 8) there, or the address's part
-/// of the word there. The caller holds the lock.
+/// Where address is under the pointer, in viewport cells: the cells in view of the hyperlink (OSC 8) there, or of the
+/// address's part of the word there. The caller holds the lock.
 fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
     var cols: u16 = 0;
     var rows: u16 = 0;
@@ -746,17 +746,29 @@ fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
         return cellSpan(first, last, cols);
     }
 
-    var text: [4096]u8 = undefined;
+    // The word whole, however long, as linkAt gives it to the caller: asked once for the length, then for the text.
     var selection: vt.GhosttySelection = undefined;
-    const n = self.linkWord(ref, &text, &selection);
+    const text = alloc.alloc(u8, self.linkWord(ref, &[_]u8{}, &selection)) catch return null;
+    defer alloc.free(text);
+    const n = self.linkWord(ref, text, &selection);
     if (n > text.len) return null;
     const offset = std.mem.indexOf(u8, text[0..n], address) orelse return null;
-    const start = self.inView(&selection.start, rows) orelse return null;
-    const end = self.inView(&selection.end, rows) orelse return null;
-    // Wrapped lines are joined in the text, so the cells run on from row to row.
-    const first = @as(usize, start.y) * cols + start.x + cellWidth(text[0..offset]);
-    const last = (@as(usize, end.y) * cols + end.x) -| cellWidth(text[offset + address.len .. n]);
-    return if (first <= last) cellSpan(first, last, cols) else null;
+    // Counted in cells of the whole screen, as the word can run on into the scrollback above the view or below it,
+    // then cut to the view. Wrapped lines are joined in the text, so the cells run on from row to row.
+    const here = self.onScreen(&ref) orelse return null;
+    const start = self.onScreen(&selection.start) orelse return null;
+    const end = self.onScreen(&selection.end) orelse return null;
+    const top = (@as(usize, here.y) - cell.y) * cols;
+    const first = @max(@as(usize, start.y) * cols + start.x + cellWidth(text[0..offset]), top);
+    const last = @min((@as(usize, end.y) * cols + end.x) -| cellWidth(text[offset + address.len .. n]), top + @as(usize, cols) * rows - 1);
+    return if (first <= last) cellSpan(first - top, last - top, cols) else null;
+}
+
+/// The cell on the whole screen, the scrollback included. The caller holds the lock.
+fn onScreen(self: *Session, ref: *const vt.GhosttyGridRef) ?vt.GhosttyPointCoordinate {
+    var point: vt.GhosttyPointCoordinate = undefined;
+    if (vt.ghostty_terminal_point_from_grid_ref(self.terminal, ref, vt.GHOSTTY_POINT_TAG_SCREEN, &point) != vt.GHOSTTY_SUCCESS) return null;
+    return point;
 }
 
 /// The hyperlink at viewport cell index (counted across the rows) links to target. buf is for reading it, one byte
@@ -1475,6 +1487,23 @@ test "underlineLink marks the address under the pointer, across a wrap, in a hyp
     _ = self.underlineLink(pointerAt(.press, 6, 0, 0), "https://example.com/a/long/path");
     try std.testing.expect(self.underlineLink(null, ""));
     try std.testing.expectEqual(@as(?Match, null), self.underlined_link);
+}
+
+test "underlineLink marks the part in view of a long address that runs on above or below the view" {
+    // 5020 bytes on 80 columns: rows 0 to 62 of the screen, the last up to column 59, then "ready" and the cursor's
+    // row. The view of 6 rows shows rows 59 to 64, so the address starts in the scrollback.
+    const address = "https://example.com/" ++ "0" ** 5000;
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 6 }, .command = "printf 'https://example.com/%05000d\\n' 0; echo ready; read _" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("ready", &out);
+
+    try std.testing.expect(self.underlineLink(pointerAt(.press, 2, 0, 0), address));
+    try std.testing.expectEqual(@as(?Match, .{ .start = .{ .x = 0, .y = 0 }, .end = .{ .x = 59, .y = 3 } }), self.underlined_link);
+    // At the top of the scrollback, the address runs on below the view.
+    self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_TOP, .value = .{ .delta = 0 } });
+    try std.testing.expect(self.underlineLink(pointerAt(.press, 2, 0, 0), address));
+    try std.testing.expectEqual(@as(?Match, .{ .start = .{ .x = 0, .y = 0 }, .end = .{ .x = 79, .y = 5 } }), self.underlined_link);
 }
 
 test "paste sends safe text, and holds back text that could run a command" {
