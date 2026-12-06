@@ -49,6 +49,8 @@ cp LICENSE THIRD_PARTY_LICENSES.md Resources/upaa.icns "$APP/Contents/Resources/
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
 # The startup files for zsh and fish, read before the user's when the login shell is one of them (Pty.spawn).
 cp -R Resources/shell-integration "$APP/Contents/Resources/"
+# The Claude Code plugin with the skill for the upaa command, which the startup files pass to claude (#255).
+cp -R Resources/claude-plugin "$APP/Contents/Resources/"
 cp scripts/upaa-launcher.sh "$APP/Contents/Resources/bin/upaa"
 chmod +x "$APP/Contents/Resources/bin/upaa"
 

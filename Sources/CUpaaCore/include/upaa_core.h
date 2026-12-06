@@ -70,6 +70,8 @@ typedef struct {
     const char *link_trusted_domains;
     // UPAA_OPTION_AS_ALT_*: which Option keys type as Alt (UpaaKeyEvent's option_as_alt).
     uint8_t option_as_alt;
+    // Whether claude started in a pane loads upaa's Claude Code plugin (claude-plugin = true).
+    bool claude_plugin;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.

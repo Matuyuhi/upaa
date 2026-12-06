@@ -1247,6 +1247,26 @@ test "fish with upaa's startup file reports its jobs, but not the ones it disown
     try self.waitForPrograms("sleep\n");
 }
 
+test "claude typed in zsh or fish with upaa's startup files gets upaa's Claude Code plugin (#255)" {
+    // A stand-in for claude, first on the PATH, that prints its first argument and the name of its second.
+    const claude = "d=$(mktemp -d) && printf '#!/bin/sh\\necho \"got $1 ${2##*/}\"\\n' > \"$d/claude\" && " ++
+        "chmod +x \"$d/claude\" && PATH=\"$d:$PATH\" UPAA_CLAUDE_PLUGIN=\"$PWD/Resources/claude-plugin\" ";
+    try expectClaudeGetsPlugin(claude ++
+        "UPAA_ZDOTDIR=\"$PWD/tests/zsh\" ZDOTDIR=\"$PWD/Resources/shell-integration/zsh\" exec zsh -i");
+    try skipUnless("command -v fish >/dev/null");
+    try expectClaudeGetsPlugin(claude ++
+        "XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i");
+}
+
+fn expectClaudeGetsPlugin(command: [*:0]const u8) !void {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command });
+    defer self.destroy();
+    var out: [8192]u8 = undefined;
+    try self.waitForPrompt(80, &out);
+    self.write("claude\n");
+    try self.waitForText("got --plugin-dir claude-plugin", &out);
+}
+
 /// Waits until programs gives the names expected.
 fn waitForPrograms(self: *Session, expected: []const u8) !void {
     var names: [256]u8 = undefined;

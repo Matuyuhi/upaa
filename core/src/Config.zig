@@ -30,6 +30,8 @@ window_height: u16 = 24,
 mascot: bool = true,
 /// Whether the app opens the socket that the upaa command reaches it through from a pane (#65).
 remote_control: bool = false,
+/// Whether claude started in a pane loads upaa's Claude Code plugin, which tells it about the upaa command (#255).
+claude_plugin: bool = true,
 /// Whether the app checks every hour for a newer release (auto-update = check), or not (off). Ghostty's key; upaa only
 /// checks and tells, so Ghostty's download is not taken.
 auto_update: bool = true,
@@ -99,6 +101,7 @@ pub const Values = extern struct {
     /// The trusted domains, one per line.
     link_trusted_domains: [*:0]const u8,
     option_as_alt: OptionAsAlt,
+    claude_plugin: bool,
 };
 
 /// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
@@ -150,6 +153,7 @@ pub fn values(config: *const Config) Values {
         .appearance = config.appearance,
         .link_trusted_domains = config.trustedDomains().ptr,
         .option_as_alt = config.option_as_alt,
+        .claude_plugin = config.claude_plugin,
     };
 }
 
@@ -254,6 +258,8 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.mascot = try boolean(value);
     } else if (std.mem.eql(u8, key, "remote-control")) {
         config.remote_control = try boolean(value);
+    } else if (std.mem.eql(u8, key, "claude-plugin")) {
+        config.claude_plugin = try boolean(value);
     } else if (std.mem.eql(u8, key, "auto-update")) {
         if (std.mem.eql(u8, value, "check")) config.auto_update = true else if (std.mem.eql(u8, value, "off")) config.auto_update = false else return error.InvalidValue;
     } else if (std.mem.eql(u8, key, "closed-tab-retention")) {
@@ -473,6 +479,11 @@ test "remote control is off unless the file turns it on" {
     try std.testing.expect(bad.values().remote_control);
     const v = bad.values();
     try std.testing.expectEqualSlices(Problem, &.{.{ .line = 2, .key_start = 22, .key_len = 14, .kind = .invalid_value }}, v.problems[0..v.problem_count]);
+}
+
+test "claude gets upaa's plugin unless the file turns it off" {
+    try std.testing.expect(parse("").values().claude_plugin);
+    try std.testing.expect(!parse("claude-plugin = false").values().claude_plugin);
 }
 
 test "each font-family line after the first adds a fallback, and an empty one starts again" {

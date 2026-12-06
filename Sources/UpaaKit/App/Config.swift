@@ -26,6 +26,8 @@ final class Config {
     let problems: [(key: String, text: String)]
     /// Whether the app opens the socket that the upaa command reaches it through from a pane (RemoteControl).
     let remoteControl: Bool
+    /// Whether claude started in a pane loads upaa's Claude Code plugin (AppDelegate.shareClaudePlugin).
+    let claudePlugin: Bool
     /// Whether the app checks every hour for a newer release (UpdateCheck).
     let autoUpdate: Bool
     /// Whether the file names a foreground or a background, instead of following light and dark mode.
@@ -59,6 +61,7 @@ final class Config {
         rows = Int(values.window_height)
         mascot = values.mascot
         remoteControl = values.remote_control
+        claudePlugin = values.claude_plugin
         autoUpdate = values.auto_update
         customColors = values.custom_colors
         closedTabDays = Int(values.closed_tab_days)

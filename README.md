@@ -73,6 +73,8 @@ upaa close --pane 4321
 
 Without `--pane`, a command acts on the pane it runs in. `read`, `send` and `close` follow the tab's setting in its menu (right-click the tab): Allow, Ask Each Time (the default, a sheet in the window) or Deny. The setting is not kept after the tab closes or upaa quits. Remote control is off by default; it only guards against typing into the wrong pane by mistake, not against another program of yours, which could turn it on in the config.
 
+Claude Code started in a zsh or fish pane, by hand or from File > New Claude Tab, knows these commands: upaa passes it a plugin with a skill for them (`claude --plugin-dir`). Nothing in `~/.claude` changes, and your own `claude` function or alias, if you have one, is left as it is. Set `claude-plugin = false` in the config to turn this off.
+
 On launch, every hour while it runs, and when you open About upaa, upaa asks GitHub whether a newer release exists. It only tells you; it never updates on its own. Set `auto-update = off` in the config, or `UPAA_NO_UPDATE_CHECK=1` in the environment, to turn the check off.
 
 ## Configuration
@@ -98,6 +100,8 @@ palette = 1=#f38ba8
 mascot = false
 # whether upaa checks for a newer release: check or off (default check)
 auto-update = off
+# whether Claude Code started in a pane gets upaa's skill for the upaa command (default true); for panes opened after the change
+claude-plugin = false
 # how long closed tabs and their screens are kept for File > Recent Tabs: none (until upaa quits) or 1d to 365d (default 1d)
 closed-tab-retention = 7d
 # the app the changes panel opens files in, by bundle ID (default: the Mac's default app for the file);
