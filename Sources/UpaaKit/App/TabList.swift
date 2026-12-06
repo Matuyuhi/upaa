@@ -1,9 +1,9 @@
 import AppKit
 
 /// The window's sidebar: a list of the tabs, each with its name, a dot while it has news not seen yet (orange while its
-/// Claude Code waits for the user, #233), and the directory and program of its focused pane under them (design M5),
-/// under a heading with the buttons for a new Claude tab and a new tab, and over the design's row of tools, which opens
-/// the AI tools' usage and Settings (#157).
+/// Claude Code waits for the user, #233; an orange bell for a bell not seen yet, #270), and the directory and program
+/// of its focused pane under them (design M5), under a heading with the buttons for a new Claude tab and a new tab, and
+/// over the design's row of tools, which opens the AI tools' usage and Settings (#157).
 /// All of it sits on a card of the design's glass color, in from the window's edges (option 1 of #188), and the
 /// selected row is a gray pill, as the right panel's. A row shows a close button while the pointer is on it, the middle
 /// button closes it too, and a row can be dragged to another place, as the tabs along the top can. AppKit's sidebar
@@ -291,8 +291,9 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
 
     /// The second line is lead and then detail. When the row is too narrow, detail is shortened in the middle first,
     /// so what Claude Code is doing still shows beside a long folder (#235), and lead only in the narrowest list. dot is what the row's dot says to VoiceOver,
-    /// nil without a dot; waiting makes it orange, for a Claude Code that waits for the user (#233).
-    typealias Item = (title: String, lead: String, detail: String, dot: String?, waiting: Bool)
+    /// nil without a dot; waiting makes it orange, for a Claude Code that waits for the user (#233), and bell, short of
+    /// that, an orange bell, for a bell not seen yet (#270).
+    typealias Item = (title: String, lead: String, detail: String, dot: String?, waiting: Bool, bell: Bool)
 
     /// While a row is being dragged, the rows stay as the drag left them, and the last ones shown come once it ends.
     func show(_ items: [Item], selected: Int) {
@@ -330,9 +331,11 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         let line = NSStackView(views: [title])
         line.spacing = Chrome.dotGap
         if let description = item.dot {
-            let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill", accessibilityDescription: description)!)
-            dot.symbolConfiguration = .init(pointSize: Chrome.dotSize, weight: .regular)
-            dot.contentTintColor = item.waiting ? Chrome.warning : .controlAccentColor
+            let bell = item.bell && !item.waiting
+            let dot = NSImageView(image: NSImage(systemSymbolName: bell ? "bell.fill" : "circle.fill",
+                                                 accessibilityDescription: description)!)
+            dot.symbolConfiguration = .init(pointSize: bell ? Chrome.bellSize : Chrome.dotSize, weight: .regular)
+            dot.contentTintColor = item.waiting || bell ? Chrome.warning : .controlAccentColor
             line.addArrangedSubview(dot)
         }
         let second = NSStackView(views: [item.lead, item.detail].filter { !$0.isEmpty }.map {

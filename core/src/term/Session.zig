@@ -53,6 +53,8 @@ pub const Callbacks = extern struct {
     on_exit: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
     /// The program set the title (OSC 0 or 2). Called from the read thread with the lock held; read it with title().
     on_title: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
+    /// The program rang the bell (BEL). Called from the read thread with the lock held.
+    on_bell: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
 };
 
 /// One key press (release). Same layout as UpaaKeyEvent in Sources/CUpaaCore.
@@ -136,6 +138,7 @@ pub fn create(opts: Options) !*Session {
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_USERDATA, self);
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_WRITE_PTY, @ptrCast(&onWritePty));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, @ptrCast(&onTitleChanged));
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_BELL, @ptrCast(&onBell));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_SEQUENCE, @ptrCast(&onUnknownSequence));
     var unknown_max: usize = jobs_sequence_max;
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_MAX_BYTES, &unknown_max);
@@ -988,6 +991,11 @@ fn onWritePty(_: vt.GhosttyTerminal, userdata: ?*anyopaque, data: [*c]const u8, 
 fn onTitleChanged(_: vt.GhosttyTerminal, userdata: ?*anyopaque) callconv(.c) void {
     const self: *Session = @ptrCast(@alignCast(userdata orelse return));
     if (self.callbacks.on_title) |f| f(self.callbacks.userdata);
+}
+
+fn onBell(_: vt.GhosttyTerminal, userdata: ?*anyopaque) callconv(.c) void {
+    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
+    if (self.callbacks.on_bell) |f| f(self.callbacks.userdata);
 }
 
 /// The most processes of the shell's jobs that upaa follows. A shell with more counts as one that does not report.

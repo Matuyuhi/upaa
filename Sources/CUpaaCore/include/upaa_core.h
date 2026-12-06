@@ -140,6 +140,8 @@ typedef struct {
     void (*on_exit)(void *userdata);
     // The program set the title (OSC 0 or 2). Read it with upaa_session_title.
     void (*on_title)(void *userdata);
+    // The program rang the bell (BEL).
+    void (*on_bell)(void *userdata);
 } UpaaSessionCallbacks;
 
 // If command is NULL, starts the login shell; otherwise starts /bin/sh -c command. cwd NULL starts in the home

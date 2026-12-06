@@ -28,6 +28,12 @@ final class TerminalSession {
         set { events.onTitle = newValue }
     }
 
+    /// The program rang the bell (BEL). Called on the main thread.
+    var onBell: (() -> Void)? {
+        get { events.onBell }
+        set { events.onBell = newValue }
+    }
+
     /// If command is nil, starts the login shell; otherwise starts /bin/sh -c command. cwd nil starts in the home directory
     /// (or the current one for a command). screen is shown before the shell's output: history() of a closed tab opened again.
     /// The colors are libghostty-vt's until setColors; config gives the ones it names.
@@ -46,6 +52,10 @@ final class TerminalSession {
             on_title: { userdata in
                 let events = Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
                 DispatchQueue.main.async { events.onTitle?() }
+            },
+            on_bell: { userdata in
+                let events = Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
+                DispatchQueue.main.async { events.onBell?() }
             }
         )
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
@@ -300,5 +310,6 @@ final class TerminalSession {
         var onWakeup: (() -> Void)?
         var onExit: (() -> Void)?
         var onTitle: (() -> Void)?
+        var onBell: (() -> Void)?
     }
 }
