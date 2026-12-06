@@ -30,6 +30,16 @@ enum { UPAA_LANGUAGE_SYSTEM = 0, UPAA_LANGUAGE_EN = 1, UPAA_LANGUAGE_JA = 2 };
 enum { UPAA_APPEARANCE_SYSTEM = 0, UPAA_APPEARANCE_LIGHT = 1, UPAA_APPEARANCE_DARK = 2 };
 // macos-option-as-alt: no Option key types as Alt, both do, or only the left or the right one.
 enum { UPAA_OPTION_AS_ALT_FALSE = 0, UPAA_OPTION_AS_ALT_TRUE = 1, UPAA_OPTION_AS_ALT_LEFT = 2, UPAA_OPTION_AS_ALT_RIGHT = 3 };
+// A key bound to an action (keybind).
+typedef struct {
+    // The action's name, as in a keybind line (new_split:right). NUL-terminated. Static.
+    const char *action;
+    // A character, or AppKit's code for a key that has none (NSUpArrowFunctionKey and the like), as a menu item's key
+    // equivalent. A letter is lowercase, with its Shift in mods.
+    uint32_t key;
+    // UPAA_MOD_* values added together.
+    uint8_t mods;
+} UpaaKeybind;
 
 typedef struct {
     // The font, then its fallbacks, one per line (one font-family line each). NUL-terminated. Valid while the config lives.
@@ -72,6 +82,10 @@ typedef struct {
     uint8_t option_as_alt;
     // Whether claude started in a pane loads upaa's Claude Code plugin (claude-plugin = true).
     bool claude_plugin;
+    // The keys bound to actions (the defaults, then keybind lines), an action's first key first. Valid while the
+    // config lives.
+    const UpaaKeybind *keybinds;
+    size_t keybind_count;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.

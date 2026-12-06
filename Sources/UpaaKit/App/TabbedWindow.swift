@@ -78,6 +78,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Holds the selected tab's view.
     private let host = Host()
     private let sizeLabel = Chrome.label("", size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
+    /// The main keys, as the config binds them (showKeys).
+    private let keysLabel = Chrome.label("", size: Chrome.smallText, color: .secondaryLabelColor)
     /// The first of the problems, and how many more. A click opens Settings, which lists them all.
     private let problemButton = NSButton(title: "", image: NSImage(systemSymbolName: "exclamationmark.triangle.fill",
                                                                    accessibilityDescription: nil)!,
@@ -90,6 +92,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             problemButton.title = problems.count == 1 ? first : String(localized: "\(first) (\(problems.count - 1) more)")
             problemButton.toolTip = problems.joined(separator: "\n")
         }
+    }
+    /// Puts the main keys in the footer as the config binds them (⌘D Split); a command with no key is left out.
+    func showKeys(_ config: Config) {
+        let commands = [("new_split:right", String(localized: "Split")), ("start_search", String(localized: "Find")),
+                        ("toggle_tab_bar", String(localized: "Tabs"))]
+        keysLabel.stringValue = commands.compactMap { command, name in config.keys(for: command).map { "\($0) \(name)" } }
+            .joined(separator: " · ")
     }
     /// A newer version's tag (UpdateCheck). The toolbar has a button that opens its notice while it is set, in a capsule
     /// of its own after the title, apart from the buttons that act on the panes.
@@ -170,6 +179,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         super.init()
         changes.editor = { config().editor }
         links.config = config
+        showKeys(config())
 
         // The window was made to fit the terminal; the parts around it are added here.
         let terminalSize = window.contentRect(forFrameRect: window.frame).size
@@ -381,13 +391,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private func terminalArea() -> NSViewController {
         let space = Chrome.spacer()
         // The keys are a reminder, so where the footer is narrow they give way first, then the problem.
-        let keys = Chrome.label(String(localized: "⌘D Split · ⌘F Find · ⌘B Tabs"), size: Chrome.smallText,
-                                color: .secondaryLabelColor)
-        keys.lineBreakMode = .byTruncatingTail
-        keys.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        keysLabel.lineBreakMode = .byTruncatingTail
+        keysLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         let footer = NSStackView(views: [
             Chrome.label(Self.shell, size: Chrome.smallText, color: .secondaryLabelColor), sizeLabel,
-            Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), space, problemButton, keys,
+            Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), space, problemButton, keysLabel,
         ])
         footer.spacing = Self.footerSpacing
         problemButton.isBordered = false

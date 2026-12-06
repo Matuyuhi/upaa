@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var fontSize: Double { min(Config.fontSizes.upperBound, max(Config.fontSizes.lowerBound, config.fontSize + zoom)) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UpaaApp.bindKeys(config)
         // The windows open at the last quit are back by now, where they were (restoreWindow), unless the system closes
         // windows on quit. Otherwise one window opens where the last one used was; the config's size is for the first
         // launch and for new windows. A folder opened with upaa at launch has its window by now (application(_:open:)).
@@ -401,8 +402,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             terminal.session.config = config
             terminal.session.setColors(dark: terminal.effectiveAppearance.isDark)
         }
+        UpaaApp.bindKeys(config)
         // Each window puts the mascot in one of its panes, or in none when it is turned off.
-        windows.forEach { $0.refresh() }
+        for window in windows {
+            window.refresh()
+            window.showKeys(config)
+        }
         for window in NSApp.windows where window.delegate is TabbedWindow {
             window.appearance = config.backgroundIsDark.map { NSAppearance(named: $0 ? .darkAqua : .aqua)! }
             // The window's colors come from config when drawn, so draw them again.

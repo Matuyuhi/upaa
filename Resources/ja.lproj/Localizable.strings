@@ -81,7 +81,7 @@
 "Show or Hide Right Panel" = "右パネルを表示・非表示";
 "Find (⌘F)" = "検索 (⌘F)";
 "Close Find" = "検索を閉じる";
-"⌘D Split · ⌘F Find · ⌘B Tabs" = "⌘D 分割 · ⌘F 検索 · ⌘B タブ一覧";
+"Split" = "分割";
 
 /* Asking before closing or quitting */
 "Close this tab?" = "このタブを閉じますか？";
