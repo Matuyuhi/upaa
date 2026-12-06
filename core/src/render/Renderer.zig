@@ -130,6 +130,11 @@ pub fn wakeMascot(self: *Renderer) void {
     if (self.mascot) |*mascot| mascot.wake(nowMs());
 }
 
+/// The mascot says words in a bubble beside it, opening its mouth (#262). Nothing when it is not drawn.
+pub fn sayMascot(self: *Renderer, words: []const u8) void {
+    if (self.mascot) |*mascot| mascot.say(words, nowMs());
+}
+
 /// Plays the mascot's greeting again if the cell (col, row) is on it. Returns whether it was.
 pub fn pokeMascot(self: *Renderer, col: i32, row: i32) bool {
     if (self.mascot) |*mascot| if (Mascot.covers(self.cols, self.rows, col, row)) {

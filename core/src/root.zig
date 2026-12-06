@@ -292,6 +292,12 @@ export fn upaa_renderer_wake_mascot(renderer: *Renderer) void {
     renderer.wakeMascot();
 }
 
+/// The mascot says words (UTF-8, len bytes) in a bubble beside it for a while, opening its mouth (#262). Nothing when
+/// the pane does not draw it.
+export fn upaa_renderer_say_mascot(renderer: *Renderer, words: [*]const u8, len: usize) void {
+    renderer.sayMascot(words[0..len]);
+}
+
 /// Plays the mascot's greeting again if the cell (col, row) is on it. Returns whether it was.
 export fn upaa_renderer_poke_mascot(renderer: *Renderer, col: i32, row: i32) bool {
     return renderer.pokeMascot(col, row);

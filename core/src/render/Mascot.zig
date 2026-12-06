@@ -3,6 +3,7 @@
 //! The pictures are braille text with 24-bit colors (mascot/*.ans), made with the drawing tool on the art branch. Over a
 //! light background, each dot's color has its lightness turned over and is lifted toward white, so the picture reads as
 //! the same one, inverted, with the eyes and mouth still gaps.
+//! On the hour the app has it say the time (say), in a bubble of the same dots left of the picture (#262).
 const Mascot = @This();
 
 const std = @import("std");
@@ -24,10 +25,37 @@ const light_strength = 12;
 /// How far each turned color moves toward white, out of parts, so the body's dark side is not much darker than the rest.
 const lift = 9;
 
+/// How long the speech bubble stays after the mascot speaks (#262).
+const bubble_ms = 8_000;
+/// The most bytes the bubble holds. Longer words are cut at the last whole character.
+pub const said_max = 128;
+/// Rows of the bubble: its top, the line of text, its bottom. The tail reaches one row further down.
+const bubble_rows = 3;
+/// Columns between the bubble's sides and its text.
+const bubble_pad = 3;
+/// Columns between the bubble and the picture.
+const bubble_gap = 1;
+/// The color of the bubble's dots and words, the commonest in the pictures (mascot/*.ans), turned like them over a
+/// light background.
+const bubble_color = [3]u8{ 184, 178, 208 };
+/// How much of the words' color shows, out of parts: more than the dots', so they can be read.
+const words_strength = 17;
+/// Where the tail leaves the bubble's bottom, in dots left of its right side, and how far its tip is right of and below
+/// that side (dots: two per cell across, four down).
+const tail_from = 7;
+const tail_to = 3;
+const tail_tip = .{ .x = 5, .y = 6 };
+/// The cells the tail takes right of the bubble.
+const tail_cols = 3;
+
 /// When the greeting started (milliseconds on the monotonic clock).
 greeted_ms: u64,
 /// When something last happened in the pane (output, a key, a click). The idle loop stops rest_after_ms later.
 woke_ms: u64,
+/// What the mascot said last (UTF-8), shown in a bubble for bubble_ms from said_ms.
+said: [said_max]u8 = undefined,
+said_len: usize = 0,
+said_ms: u64 = 0,
 
 /// One cell of a picture: the braille dots that are set (the low byte of U+28xx, 0 for none) and their color.
 const Dot = struct { bits: u8 = 0, color: [3]u8 = .{ 0, 0, 0 } };
@@ -106,6 +134,17 @@ pub fn poke(m: *Mascot, now_ms: u64) void {
     m.woke_ms = now_ms;
 }
 
+/// Shows words in a bubble beside the picture for a while, and opens the mouth as in the greeting.
+pub fn say(m: *Mascot, words: []const u8, now_ms: u64) void {
+    var len = @min(words.len, said_max);
+    // Back to the start of a character, so a cut does not split one.
+    if (len < words.len) while (len > 0 and words[len] & 0xC0 == 0x80) : (len -= 1) {};
+    @memcpy(m.said[0..len], words[0..len]);
+    m.said_len = len;
+    m.said_ms = now_ms;
+    m.poke(now_ms);
+}
+
 /// Whether the cell (col, row) is inside the picture on a cols x rows screen.
 pub fn covers(cols: u16, rows: u16, col: i32, row: i32) bool {
     const top = origin(cols, rows);
@@ -133,7 +172,97 @@ pub fn draw(m: Mascot, cells: []Cell, cols: u16, rows: u16, background: [4]u8, f
             visible = true;
         }
     }
-    return if (visible) current.next_ms else 0;
+    const next_ms = if (visible) current.next_ms else 0;
+    const said_for = now_ms -| m.said_ms;
+    if (m.said_len == 0 or said_for >= bubble_ms or !m.drawBubble(cells, cols, rows, background, face, atlas)) return next_ms;
+    const gone_ms: u32 = @intCast(bubble_ms - said_for);
+    return if (next_ms == 0) gone_ms else @min(next_ms, gone_ms);
+}
+
+/// Draws what the mascot said in a bubble of dots left of the picture, its tail toward it, into blank cells.
+/// Returns false when the bubble does not fit there (a narrow or short screen).
+fn drawBubble(m: *const Mascot, cells: []Cell, cols: u16, rows: u16, background: [4]u8, face: Face, atlas: *Atlas) bool {
+    const words = m.said[0..m.said_len];
+    var width: i32 = 0;
+    const view = std.unicode.Utf8View.init(words) catch return false;
+    var it = view.iterator();
+    while (it.nextCodepoint()) |c| width += cellWidth(c);
+    const top = origin(cols, rows);
+    const inner = width + 2 * bubble_pad;
+    const left = top.col - bubble_gap - inner;
+    const row = top.row + 1;
+    if (left < 0 or row < 0 or row + bubble_rows >= rows) return false;
+
+    // The dots, cell by cell from (left, row): the outline, rounded at the corners, and the tail.
+    var bits: [bubble_rows + 1][said_max + 2 * bubble_pad + tail_cols]u8 = @splat(@splat(0));
+    const x2 = inner * 2 - 1;
+    const y1 = 2;
+    const y2 = bubble_rows * 4 - 3;
+    var x: i32 = 2;
+    while (x <= x2 - 2) : (x += 1) {
+        setDot(&bits, x, y1);
+        if (x <= x2 - tail_from or x >= x2 - tail_to) setDot(&bits, x, y2);
+    }
+    var y: i32 = y1 + 2;
+    while (y <= y2 - 2) : (y += 1) {
+        setDot(&bits, 0, y);
+        setDot(&bits, x2, y);
+    }
+    for ([_][2]i32{ .{ 1, y1 + 1 }, .{ x2 - 1, y1 + 1 }, .{ 1, y2 - 1 }, .{ x2 - 1, y2 - 1 } }) |corner| setDot(&bits, corner[0], corner[1]);
+    for ([_]i32{ x2 - tail_from, x2 - tail_to }) |from| {
+        const dx = x2 + tail_tip.x - from;
+        const steps = @max(dx, tail_tip.y);
+        var step: i32 = 1;
+        while (step <= steps) : (step += 1) {
+            setDot(&bits, from + @divFloor(dx * step * 2 + steps, steps * 2), y2 + @divFloor(tail_tip.y * step * 2 + steps, steps * 2));
+        }
+    }
+
+    const dark = Frame.isDark(background);
+    const color = if (dark) bubble_color else lifted(turned(bubble_color));
+    for (bits, 0..) |line, dy| for (line, 0..) |dots, dx| {
+        const at = left + @as(i32, @intCast(dx));
+        if (dots == 0 or at >= cols) continue;
+        const cell = blank(cells, cols, @intCast(at), @intCast(row + @as(i32, @intCast(dy))), background) orelse continue;
+        cell.glyph = atlas.get(face, &braille(dots));
+        cell.fg = faint(color, background, if (dark) strength else light_strength);
+    };
+
+    // The words on the middle row, a wide character over two cells, where both are blank.
+    var col = left + bubble_pad;
+    it = view.iterator();
+    while (it.nextCodepointSlice()) |char| {
+        const wide = cellWidth(std.unicode.utf8Decode(char) catch continue) == 2;
+        defer col += if (wide) 2 else 1;
+        const text_row: u16 = @intCast(row + 1);
+        const cell = blank(cells, cols, @intCast(col), text_row, background) orelse continue;
+        if (wide) {
+            const tail = blank(cells, cols, @intCast(col + 1), text_row, background) orelse continue;
+            tail.flags = Cell.Flags.wide_tail;
+        }
+        cell.glyph = atlas.get(face, char);
+        cell.fg = faint(color, background, words_strength);
+    }
+    return true;
+}
+
+/// Sets the dot (x, y) of the bubble's cells: two dots per cell across, four down.
+fn setDot(bits: anytype, x: i32, y: i32) void {
+    const col: usize = @intCast(@divFloor(x, 2));
+    const row: usize = @intCast(@divFloor(y, 4));
+    const dx: u3 = @intCast(@mod(x, 2));
+    const dy: u3 = @intCast(@mod(y, 4));
+    // Braille dots 1 to 3 go down the left, 4 to 6 down the right, and 7 and 8 are the bottom pair.
+    bits[row][col] |= @as(u8, 1) << if (dy < 3) dx * 3 + dy else 6 + dx;
+}
+
+/// Cells a character takes. The bubble holds upaa's own words (Localizable.strings), so the East Asian wide ranges
+/// they use are enough.
+fn cellWidth(c: u21) i32 {
+    const wide = (c >= 0x1100 and c <= 0x115F) or (c >= 0x2E80 and c <= 0xA4CF) or (c >= 0xAC00 and c <= 0xD7A3) or
+        (c >= 0xF900 and c <= 0xFAFF) or (c >= 0xFE30 and c <= 0xFE4F) or (c >= 0xFF00 and c <= 0xFF60) or
+        (c >= 0xFFE0 and c <= 0xFFE6);
+    return if (wide) 2 else 1;
 }
 
 fn origin(cols: u16, rows: u16) struct { col: i32, row: i32 } {
@@ -337,4 +466,63 @@ test "a light background gets the turned pictures, darker than it" {
         try std.testing.expectEqual(atlas.get(face, &braille(dot.bits)), cell.glyph);
         try std.testing.expect(cell.fg[0] < bg[0]);
     };
+}
+
+test "says words in a bubble left of the picture for a while, and not where it does not fit (#262)" {
+    const face = try Face.init("Menlo", 26);
+    defer face.deinit();
+    var atlas = try Atlas.init();
+    defer atlas.deinit();
+
+    const bg = [4]u8{ 0, 0, 0, 255 };
+    const cols = 106;
+    const rows = 24;
+    var cells: [cols * rows]Cell = undefined;
+    const reset = struct {
+        fn all(out: []Cell, across: u16, ground: [4]u8) void {
+            for (out, 0..) |*cell, i| cell.* = .{ .col = @intCast(i % across), .row = @intCast(i / across), .glyph = .{}, .fg = .{ 255, 255, 255, 255 }, .bg = ground };
+        }
+    }.all;
+    reset(&cells, cols, bg);
+
+    var m: Mascot = .init(0);
+    const said_at = 100_000;
+    m.say("15時だよ", said_at);
+    // Opens its mouth as in the greeting, and draws again when the greeting moves on.
+    try std.testing.expectEqual(Pose.half, m.shown(said_at).pose);
+    try std.testing.expect(m.draw(&cells, cols, rows, bg, face, &atlas, said_at) > 0);
+
+    // The words sit on the bubble's middle row, ending bubble_pad + bubble_gap columns left of the picture, "時" over two cells.
+    const top = origin(cols, rows);
+    const text_row: usize = @intCast(top.row + 2);
+    const end: usize = @intCast(top.col - bubble_gap - bubble_pad);
+    const line = cells[text_row * cols ..][0..cols];
+    try std.testing.expectEqual(atlas.get(face, "1"), line[end - 8].glyph);
+    try std.testing.expectEqual(atlas.get(face, "時"), line[end - 6].glyph);
+    try std.testing.expectEqual(Cell.Flags.wide_tail, line[end - 5].flags);
+    try std.testing.expectEqual(atlas.get(face, "よ"), line[end - 2].glyph);
+    // The bubble's side is dots, and the cells inside it beside the words stay blank.
+    try std.testing.expect(line[end + bubble_pad - 1].glyph.width > 0);
+    try std.testing.expectEqual(@as(u16, 0), line[end].glyph.width);
+
+    // Gone after bubble_ms, when the picture rests.
+    reset(&cells, cols, bg);
+    const rest_ms = said_at + rest_after_ms + 60_000;
+    try std.testing.expectEqual(@as(u32, 0), m.draw(&cells, cols, rows, bg, face, &atlas, rest_ms));
+    try std.testing.expectEqual(@as(u16, 0), cells[text_row * cols + end - 8].glyph.width);
+
+    // Too narrow for the bubble beside the picture: the picture alone.
+    const narrow = width + right_margin + 4;
+    var small: [narrow * rows]Cell = undefined;
+    reset(&small, narrow, bg);
+    m.say("15時だよ", said_at);
+    try std.testing.expectEqual(@as(u32, 600), m.draw(&small, narrow, rows, bg, face, &atlas, said_at - 600));
+}
+
+test "words too long for the bubble are cut at a whole character" {
+    var m: Mascot = .init(0);
+    const words = "あ" ** (said_max / 3 + 1);
+    m.say(words, 0);
+    try std.testing.expectEqual(@as(usize, said_max / 3 * 3), m.said_len);
+    try std.testing.expect(std.unicode.utf8ValidateSlice(m.said[0..m.said_len]));
 }

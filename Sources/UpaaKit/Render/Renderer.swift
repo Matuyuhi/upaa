@@ -38,6 +38,11 @@ final class Renderer {
         didSet { upaa_renderer_set_mascot(handle, mascot) }
     }
 
+    /// The axolotl says words in a bubble beside it for a while, if it is drawn here.
+    func say(_ words: String) {
+        words.withCString { upaa_renderer_say_mascot(handle, $0, words.utf8.count) }
+    }
+
     /// nil if there is no memory for it.
     init?(cache: RenderCache, backgroundOpacity: Double = 1) {
         guard let handle = upaa_renderer_new(cache.handle) else { return nil }

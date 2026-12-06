@@ -98,6 +98,8 @@ background-gradient = 0.2
 palette = 1=#f38ba8
 # the axolotl at the bottom right, behind the text (default true)
 mascot = false
+# the axolotl tells the time on the hour in a bubble, with how many tabs Claude is waiting in (default true)
+mascot-chime = false
 # the right panel's changes and links, and the AI tools' usage, each with its button, menu item and shortcut (default true)
 changes-panel = true
 links-panel = false

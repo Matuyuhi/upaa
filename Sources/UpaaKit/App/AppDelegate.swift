@@ -64,6 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var restartingWith: Set<String>?
     /// The Dock icon bounced for a bell since upaa was last the active app; it bounces once until then (#270).
     private var bounced = false
+    /// A chime that fires later than this after its hour (the Mac slept through it) is left out.
+    private static let chimeLateness: TimeInterval = 60
     private var fontSize: Double { min(Config.fontSizes.upperBound, max(Config.fontSizes.lowerBound, config.fontSize + zoom)) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -92,8 +94,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         remote.windows = { [weak self] in self?.windows ?? [] }
         remote.enabled = config.remoteControl
         if config.autoUpdate { checkForUpdate() }
+        scheduleChime()
         NSApp.activate(ignoringOtherApps: true)
     }
+
+    /// Has the mascots tell the time at the next hour, and again at each hour after.
+    private func scheduleChime() {
+        guard let hour = Calendar.current.nextDate(after: Date(), matching: DateComponents(minute: 0, second: 0),
+                                                   matchingPolicy: .nextTime) else { return }
+        let timer = Timer(fire: hour, interval: 0, repeats: false) { [weak self] _ in
+            self?.chime(at: hour)
+            self?.scheduleChime()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    /// Each window's mascot says the hour in a bubble, with how many tabs Claude waits in, in every window (#262).
+    private func chime(at hour: Date) {
+        guard config.mascot, config.mascotChime, Date().timeIntervalSince(hour) < Self.chimeLateness else { return }
+        let time = Self.hourFormatter.string(from: hour)
+        let waiting = windows.map(\.waitingTabs).reduce(0, +)
+        let words = switch waiting {
+        case 0: String(localized: "It's \(time).")
+        case 1: String(localized: "It's \(time). Claude is waiting in a tab.")
+        default: String(localized: "It's \(time). Claude is waiting in \(waiting) tabs.")
+        }
+        windows.forEach { $0.say(words) }
+    }
+
+    /// "3 PM", or "15時" in Japanese: the hour as the app's language says it.
+    private static let hourFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+        formatter.setLocalizedDateFormatFromTemplate("j")
+        return formatter
+    }()
 
     /// Puts the folder of the Claude Code plugin with the skill for the upaa command in UPAA_CLAUDE_PLUGIN, which the
     /// panes' shells take from this process's environment, as UPAA_SOCKET. The startup files for zsh and fish pass it
