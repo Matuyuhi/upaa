@@ -54,8 +54,7 @@ final class TerminalSession {
                 DispatchQueue.main.async { events.onTitle?() }
             },
             on_bell: { userdata in
-                let events = Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
-                DispatchQueue.main.async { events.onBell?() }
+                Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue().ring()
             }
         )
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
@@ -311,5 +310,23 @@ final class TerminalSession {
         var onExit: (() -> Void)?
         var onTitle: (() -> Void)?
         var onBell: (() -> Void)?
+        /// A bell waits for the main thread, which takes the rings until then as one, so a program that rings
+        /// thousands of times (yes $'\a', a binary printed) does not pile them up there (#270).
+        private let bellLock = NSLock()
+        private var bellQueued = false
+
+        /// Called from the read thread for each bell.
+        func ring() {
+            bellLock.lock()
+            defer { bellLock.unlock() }
+            guard !bellQueued else { return }
+            bellQueued = true
+            DispatchQueue.main.async { [self] in
+                bellLock.lock()
+                bellQueued = false
+                bellLock.unlock()
+                onBell?()
+            }
+        }
     }
 }

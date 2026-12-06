@@ -1057,6 +1057,25 @@ test "shell output reaches the terminal" {
     try std.testing.expect(self.takeDirty());
 }
 
+test "a bell the program rings reaches on_bell (#270)" {
+    const Count = struct {
+        fn ring(userdata: ?*anyopaque) callconv(.c) void {
+            const rings: *std.atomic.Value(u32) = @ptrCast(@alignCast(userdata.?));
+            _ = rings.fetchAdd(1, .monotonic);
+        }
+    };
+    var rings: std.atomic.Value(u32) = .init(0);
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = "printf '\\007bell-sent'; read _",
+        .callbacks = .{ .userdata = &rings, .on_bell = &Count.ring },
+    });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("bell-sent", &out);
+    try std.testing.expectEqual(@as(u32, 1), rings.load(.monotonic));
+}
+
 test "a title set by the program can be read back" {
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '\\033]2;upaa-title\\007title-sent'; read _" });
     defer self.destroy();

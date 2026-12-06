@@ -991,7 +991,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         terminal.session.onBell = { [weak self, weak terminal] in
             guard let self, let terminal, let tab = self.tab(of: terminal),
-                  !(NSApp.isActive && tab === self.tabs[self.selected]) else { return }
+                  !tab.bell, !(NSApp.isActive && tab === self.tabs[self.selected]) else { return }
             tab.bell = true
             self.refresh()
             self.onBells?(true)

@@ -272,7 +272,7 @@ jobs:
           SWIFT
           for name in default config plain clear top tabs split reopen recent past find ja changes links usage usage-top dark usage-dark close close-ja update waiting; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
-            # while the first one prints a line, for its dot of new output.
+            # while the first one rings the bell and prints a line, for its bell mark (#270).
             # tabs: no config file, with a second tab (Cmd-T) showing /etc/shells in less, whose screen is the same on every run, while the first one prints a line, for its dot of new output.
             # split: no config file, with a second tab (Cmd-T) split right (Cmd-D), so that the one mascot of the window shows
             # in its right pane only.
@@ -332,7 +332,7 @@ jobs:
             kill -0 "$pid" || { echo "upaa exited during launch ($name)"; exit 1; }
             if [ "$name" = top ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "(sleep 2; echo done) &"' \
+                -e 'tell application "System Events" to keystroke "(sleep 2; printf \\\\a; echo done) &"' \
                 -e 'tell application "System Events" to key code 36' \
                 -e 'tell application "System Events" to keystroke "b" using command down' \
                 -e 'delay 1' \
@@ -877,7 +877,7 @@ jobs:
           config|With a config file
           plain|background-gradient = 0 and appearance = dark, with the runner in light mode
           clear|background-opacity = 0.6, over the desktop
-          top|Tabs along the top (Cmd-B), the first with new output
+          top|Tabs along the top (Cmd-B), the first with a bell rung
           tabs|A second tab running less, the first with new output
           split|A second tab split right (Cmd-D), the mascot in its right pane only
           reopen|A closed tab opened again in /usr below its screen (Cmd-Shift-T)
