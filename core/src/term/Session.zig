@@ -67,6 +67,9 @@ pub const KeyEvent = extern struct {
     /// Text this key produces (UTF-8). null if none.
     text: ?[*]const u8 = null,
     text_len: usize = 0,
+    /// Option types as Alt in this press (macos-option-as-alt, which Swift reads with the side of the Option key): text
+    /// is the key's without Option, and the encoder puts ESC before it.
+    option_as_alt: bool = false,
 
     pub const Action = enum(u8) { release = 0, press = 1, repeat = 2 };
 
@@ -273,8 +276,10 @@ pub fn key(self: *Session, event: KeyEvent) void {
         defer self.unlock();
 
         const text_len = if (event.text == null) 0 else event.text_len;
-        // For keys that produce a character, Shift and Option are already used to make that character.
-        const consumed: u8 = if (text_len > 0) event.mods & (KeyEvent.Mods.shift | KeyEvent.Mods.alt) else 0;
+        // For keys that produce a character, Shift and Option are already used to make that character, unless Option
+        // types as Alt.
+        const used: u8 = KeyEvent.Mods.shift | @as(u8, if (event.option_as_alt) 0 else KeyEvent.Mods.alt);
+        const consumed: u8 = if (text_len > 0) event.mods & used else 0;
 
         const ev = self.key_event;
         _ = vt.ghostty_key_event_set_action(ev, @intFromEnum(event.action));
@@ -286,6 +291,9 @@ pub fn key(self: *Session, event: KeyEvent) void {
         _ = vt.ghostty_key_event_set_utf8(ev, .{ .ptr = event.text, .len = text_len });
 
         _ = vt.ghostty_key_encoder_set_from_terminal(self.key_encoder, self.terminal);
+        // The terminal's state turns option-as-alt off, so it is set after.
+        const option_as_alt: vt.GhosttyOptionAsAlt = if (event.option_as_alt) vt.GHOSTTY_OPTION_AS_ALT_TRUE else vt.GHOSTTY_OPTION_AS_ALT_FALSE;
+        _ = vt.ghostty_key_encoder_set(self.key_encoder, vt.GHOSTTY_KEY_ENCODER_OPT_MACOS_OPTION_AS_ALT, &option_as_alt);
         if (vt.ghostty_key_encoder_encode(self.key_encoder, ev, &buf, buf.len, &len) != vt.GHOSTTY_SUCCESS) return;
     }
     if (len > 0) self.write(buf[0..len]);
@@ -715,8 +723,8 @@ pub fn underlineLink(self: *Session, p: ?Pointer, address: []const u8) bool {
     return !std.meta.eql(old, self.underlined_link);
 }
 
-/// Where address is under the pointer, in viewport cells: the cells of the hyperlink (OSC 8) there, or the address's part
-/// of the word there. The caller holds the lock.
+/// Where address is under the pointer, in viewport cells: the cells in view of the hyperlink (OSC 8) there, or of the
+/// address's part of the word there. The caller holds the lock.
 fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
     var cols: u16 = 0;
     var rows: u16 = 0;
@@ -746,17 +754,30 @@ fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
         return cellSpan(first, last, cols);
     }
 
-    var text: [4096]u8 = undefined;
+    // The word whole, however long, as linkAt gives it to the caller: asked once for the length, then for the text.
     var selection: vt.GhosttySelection = undefined;
-    const n = self.linkWord(ref, &text, &selection);
+    var none: [0]u8 = .{};
+    const text = alloc.alloc(u8, self.linkWord(ref, &none, &selection)) catch return null;
+    defer alloc.free(text);
+    const n = self.linkWord(ref, text, &selection);
     if (n > text.len) return null;
     const offset = std.mem.indexOf(u8, text[0..n], address) orelse return null;
-    const start = self.inView(&selection.start, rows) orelse return null;
-    const end = self.inView(&selection.end, rows) orelse return null;
-    // Wrapped lines are joined in the text, so the cells run on from row to row.
-    const first = @as(usize, start.y) * cols + start.x + cellWidth(text[0..offset]);
-    const last = (@as(usize, end.y) * cols + end.x) -| cellWidth(text[offset + address.len .. n]);
-    return if (first <= last) cellSpan(first, last, cols) else null;
+    // Counted in cells of the whole screen, as the word can run on into the scrollback above the view or below it,
+    // then cut to the view. Wrapped lines are joined in the text, so the cells run on from row to row.
+    const here = self.onScreen(&ref) orelse return null;
+    const start = self.onScreen(&selection.start) orelse return null;
+    const end = self.onScreen(&selection.end) orelse return null;
+    const top = (@as(usize, here.y) - cell.y) * cols;
+    const first = @max(@as(usize, start.y) * cols + start.x + cellWidth(text[0..offset]), top);
+    const last = @min((@as(usize, end.y) * cols + end.x) -| cellWidth(text[offset + address.len .. n]), top + @as(usize, cols) * rows - 1);
+    return if (first <= last) cellSpan(first - top, last - top, cols) else null;
+}
+
+/// The cell on the whole screen, the scrollback included. The caller holds the lock.
+fn onScreen(self: *Session, ref: *const vt.GhosttyGridRef) ?vt.GhosttyPointCoordinate {
+    var point: vt.GhosttyPointCoordinate = undefined;
+    if (vt.ghostty_terminal_point_from_grid_ref(self.terminal, ref, vt.GHOSTTY_POINT_TAG_SCREEN, &point) != vt.GHOSTTY_SUCCESS) return null;
+    return point;
 }
 
 /// The hyperlink at viewport cell index (counted across the rows) links to target. buf is for reading it, one byte
@@ -1226,6 +1247,26 @@ test "fish with upaa's startup file reports its jobs, but not the ones it disown
     try self.waitForPrograms("sleep\n");
 }
 
+test "claude typed in zsh or fish with upaa's startup files gets upaa's Claude Code plugin (#255)" {
+    // A stand-in for claude, first on the PATH, that prints its first argument and the name of its second.
+    const claude = "d=$(mktemp -d) && printf '#!/bin/sh\\necho \"got $1 ${2##*/}\"\\n' > \"$d/claude\" && " ++
+        "chmod +x \"$d/claude\" && PATH=\"$d:$PATH\" UPAA_CLAUDE_PLUGIN=\"$PWD/Resources/claude-plugin\" ";
+    try expectClaudeGetsPlugin(claude ++
+        "UPAA_ZDOTDIR=\"$PWD/tests/zsh\" ZDOTDIR=\"$PWD/Resources/shell-integration/zsh\" exec zsh -i");
+    try skipUnless("command -v fish >/dev/null");
+    try expectClaudeGetsPlugin(claude ++
+        "XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i");
+}
+
+fn expectClaudeGetsPlugin(command: [*:0]const u8) !void {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command });
+    defer self.destroy();
+    var out: [8192]u8 = undefined;
+    try self.waitForPrompt(80, &out);
+    self.write("claude\n");
+    try self.waitForText("got --plugin-dir claude-plugin", &out);
+}
+
 /// Waits until programs gives the names expected.
 fn waitForPrograms(self: *Session, expected: []const u8) !void {
     var names: [256]u8 = undefined;
@@ -1276,6 +1317,22 @@ test "keys are encoded for the child" {
     self.typeText("echo key-$((1+1))");
     self.key(.{ .key_code = 36, .action = .press });
     try self.waitForText("key-2", &out);
+}
+
+test "Option types as Alt only in a press that says so" {
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = "stty raw -echo; echo ready; head -c 5 | od -An -tx1 | tr -s ' '; read _",
+    });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("ready", &out);
+
+    // Option-B (keycode 11 is B): ESC b as Alt, and ∫ (e2 88 ab) as the character Option types.
+    self.key(.{ .key_code = 11, .action = .press, .mods = KeyEvent.Mods.alt, .unshifted_codepoint = 'b', .text = "b", .text_len = 1, .option_as_alt = true });
+    const character = "∫";
+    self.key(.{ .key_code = 11, .action = .press, .mods = KeyEvent.Mods.alt, .unshifted_codepoint = 'b', .text = character, .text_len = character.len });
+    try self.waitForText("1b 62 e2 88 ab", &out);
 }
 
 test "scrollback keeps history, and input returns to the live screen" {
@@ -1475,6 +1532,24 @@ test "underlineLink marks the address under the pointer, across a wrap, in a hyp
     _ = self.underlineLink(pointerAt(.press, 6, 0, 0), "https://example.com/a/long/path");
     try std.testing.expect(self.underlineLink(null, ""));
     try std.testing.expectEqual(@as(?Match, null), self.underlined_link);
+}
+
+test "underlineLink marks the part in view of a long address that runs on above or below the view" {
+    // 5020 bytes on 80 columns: rows 0 to 62 of the screen, the last up to column 59, then "ready" and the cursor's
+    // row. The view of 6 rows shows rows 59 to 64, so the address starts in the scrollback.
+    const zeros: [5000]u8 = @splat('0');
+    const address = "https://example.com/" ++ &zeros;
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 6 }, .command = "printf 'https://example.com/%05000d\\n' 0; echo ready; read _" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("ready", &out);
+
+    try std.testing.expect(self.underlineLink(pointerAt(.press, 2, 0, 0), address));
+    try std.testing.expectEqual(@as(?Match, .{ .start = .{ .x = 0, .y = 0 }, .end = .{ .x = 59, .y = 3 } }), self.underlined_link);
+    // At the top of the scrollback, the address runs on below the view.
+    self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_TOP, .value = .{ .delta = 0 } });
+    try std.testing.expect(self.underlineLink(pointerAt(.press, 2, 0, 0), address));
+    try std.testing.expectEqual(@as(?Match, .{ .start = .{ .x = 0, .y = 0 }, .end = .{ .x = 79, .y = 5 } }), self.underlined_link);
 }
 
 test "paste sends safe text, and holds back text that could run a command" {

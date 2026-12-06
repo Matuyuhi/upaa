@@ -32,7 +32,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - 16-color, 256-color and 24-bit color, full-width characters, and input methods
 - Selecting text with the mouse (double-click for a word, triple-click for a line, Option-drag for a rectangle), Cmd-C, Cmd-A, and Cmd-V that asks first when the text could run a command; files dropped from Finder go in as their escaped paths
 - Find through the screen and the scrollback (Cmd-F, Cmd-G, Cmd-Shift-G), with 10 MB of scrollback
-- The keys of other macOS terminals: Option-Left and Option-Right by word, Cmd-Left and Cmd-Right to the start and end of the line, Cmd-Backspace to delete it, Cmd-K to clear the screen and the scrollback, Cmd-Up and Cmd-Down (with or without Shift) between prompts, Cmd-Home, Cmd-End, Cmd-Page Up and Cmd-Page Down through the scrollback, Ctrl-Tab and Ctrl-Shift-Tab between tabs, Cmd-Option-arrows between panes, Cmd-Control-arrows to resize them and Cmd-Control-= to make them equal, Cmd-Option-W to close a tab, Shift-Cmd-V to paste the last selection, Cmd-Return for full screen; a right-click menu, and Secure Keyboard Entry in the upaa menu
+- The keys of other macOS terminals: Option-Left and Option-Right by word, Cmd-Left and Cmd-Right to the start and end of the line, Cmd-Backspace to delete it, Cmd-K to clear the screen and the scrollback, Cmd-Up and Cmd-Down (with or without Shift) between prompts, Cmd-Home, Cmd-End, Cmd-Page Up and Cmd-Page Down through the scrollback, Ctrl-Tab and Ctrl-Shift-Tab between tabs, Cmd-Option-arrows between panes, Cmd-Control-arrows to resize them and Cmd-Control-= to make them equal, Shift-Cmd-Return to zoom one to the whole tab and back, Cmd-Option-W to close a tab, Shift-Cmd-V to paste the last selection, Cmd-Return for full screen; a right-click menu, and Secure Keyboard Entry in the upaa menu
 - Mouse input for programs that ask for it (vim with `mouse=a`, htop); hold Shift to select instead
 - Settings (Cmd-,) and a config file for the font, colors and window size (see Configuration)
 - A notice in the toolbar when a new release is out, with Update and Restart
@@ -73,6 +73,8 @@ upaa close --pane 4321
 
 Without `--pane`, a command acts on the pane it runs in. `read`, `send` and `close` follow the tab's setting in its menu (right-click the tab): Allow, Ask Each Time (the default, a sheet in the window) or Deny. The setting is not kept after the tab closes or upaa quits. Remote control is off by default; it only guards against typing into the wrong pane by mistake, not against another program of yours, which could turn it on in the config.
 
+Claude Code started in a zsh or fish pane, by hand or from File > New Claude Tab, knows these commands: upaa passes it a plugin with a skill for them (`claude --plugin-dir`). Nothing in `~/.claude` changes, and your own `claude` function or alias, if you have one, is left as it is. Set `claude-plugin = false` in the config to turn this off.
+
 On launch, every hour while it runs, and when you open About upaa, upaa asks GitHub whether a newer release exists. It only tells you; it never updates on its own. Set `auto-update = off` in the config, or `UPAA_NO_UPDATE_CHECK=1` in the environment, to turn the check off.
 
 ## Configuration
@@ -98,6 +100,8 @@ palette = 1=#f38ba8
 mascot = false
 # whether upaa checks for a newer release: check or off (default check)
 auto-update = off
+# whether Claude Code started in a pane gets upaa's skill for the upaa command (default true); for panes opened after the change
+claude-plugin = false
 # how long closed tabs and their screens are kept for File > Recent Tabs: none (until upaa quits) or 1d to 365d (default 1d)
 closed-tab-retention = 7d
 # the app the changes panel opens files in, by bundle ID (default: the Mac's default app for the file);
@@ -110,6 +114,8 @@ appearance = dark
 # a domain whose links open without asking, subdomains included; one line each, an empty one clears the list
 # (Trust and Open in the question before a link opens adds a line)
 link-trusted-domain = github.com
+# which Option keys work as Alt (Meta), so that Option-B sends ESC b instead of typing ∫: false, true, left or right (default false)
+macos-option-as-alt = left
 ```
 
 Colors are `#rrggbb`, `#rgb` or an X11 name. Without `foreground`, `background` and palette 2 to 5, the colors follow light and dark mode. A line that cannot be read keeps the default, and is shown at the bottom of the window and in Settings until the file is fixed. Changes take effect when the file is saved, except the window size, which is for new windows, and the language.

@@ -285,6 +285,7 @@
 "Toggle Full Screen" = "フルスクリーンを切り替える";
 "Resize Pane" = "ペインの大きさ";
 "Make Panes Equal" = "ペインの大きさをそろえる";
+"Zoom Pane" = "ペインを拡大";
 "Move Divider Up" = "境界線を上へ";
 "Move Divider Down" = "境界線を下へ";
 "Move Divider Left" = "境界線を左へ";

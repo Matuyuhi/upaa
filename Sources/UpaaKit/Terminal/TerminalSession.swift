@@ -73,8 +73,9 @@ final class TerminalSession {
         upaa_session_write(handle, bytes, bytes.count)
     }
 
-    /// A key was pressed once. text is the character this key inputs (nil if none).
-    func key(code: UInt16, isRepeat: Bool, mods: UInt8, unshifted: UInt32, text: String?) {
+    /// A key was pressed once. text is the character this key inputs (nil if none); with optionIsAlt, the one it inputs
+    /// without Option, which goes after ESC.
+    func key(code: UInt16, isRepeat: Bool, mods: UInt8, unshifted: UInt32, text: String?, optionIsAlt: Bool) {
         let bytes = text.map { Array($0.utf8) } ?? []
         bytes.withUnsafeBufferPointer { buffer in
             var event = UpaaKeyEvent(
@@ -83,7 +84,8 @@ final class TerminalSession {
                 mods: mods,
                 unshifted_codepoint: unshifted,
                 text: buffer.isEmpty ? nil : buffer.baseAddress,
-                text_len: buffer.count)
+                text_len: buffer.count,
+                option_as_alt: optionIsAlt)
             upaa_session_key(handle, &event)
         }
     }

@@ -35,6 +35,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         /// Whether the upaa command may read, type into and close its panes; set in the tab's menu.
         var access = RemoteAccess.ask
+        /// While the focused pane fills the tab (Shift-Cmd-Return), what holds its place among the other panes.
+        var zoom: ZoomSlot?
 
         init(_ terminal: TerminalView) {
             top = terminal
@@ -731,7 +733,43 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Window > Show Pane Above, Below, Left and Right (Cmd-Option-arrows, #266), past the edge in the item's tag.
     @objc func showPane(_ sender: NSMenuItem) {
         guard let edge = NSRectEdge(rawValue: UInt(sender.tag)), let pane = pane(toward: edge) else { return NSSound.beep() }
+        unzoom(tabs[selected])
         window.makeFirstResponder(pane)
+    }
+
+    /// Window > Zoom Pane (Shift-Cmd-Return, as in Ghostty): the focused pane fills the tab, or the tab shows its panes
+    /// again. As in Ghostty, moving to another pane, a new split and the zoomed pane closing show them again too.
+    @objc func toggleZoom(_ sender: Any?) {
+        let tab = tabs[selected]
+        if tab.zoom != nil {
+            unzoom(tab)
+        } else if tab.focus.superview is NSSplitView {
+            let slot = ZoomSlot(tab.focus)
+            swap(tab.focus, for: slot, in: tab)
+            tab.zoom = slot
+            show(tab)
+        } else {
+            return NSSound.beep()
+        }
+        window.makeFirstResponder(tab.focus)
+        refresh()
+    }
+
+    /// Puts the zoomed pane back in its place among the tab's panes, and shows them.
+    private func unzoom(_ tab: Tab) {
+        guard let slot = tab.zoom else { return }
+        tab.zoom = nil
+        swap(slot, for: slot.pane, in: tab)
+        tab.top.isHidden = false
+    }
+
+    /// Puts view in place of old in old's split view, at old's size, with the split view's dividers where they were.
+    private func swap(_ old: NSView, for view: NSView, in tab: Tab) {
+        guard let split = old.superview as? NSSplitView else { return }
+        let ends = split.arrangedSubviews.dropLast().map { split.isVertical ? $0.frame.maxX : $0.frame.maxY }
+        view.frame = old.frame
+        replace(old, with: view, in: tab)
+        for (index, end) in ends.enumerated() { split.setPosition(end, ofDividerAt: index) }
     }
 
     /// Window > Resize Pane > Move Divider (Control-Cmd-arrows, as in Ghostty): moves the divider beside the focused pane
@@ -872,8 +910,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// View > Changes Panel and Links Panel have a checkmark while their view shows, and Usage while it shows under the
-    /// tabs. Reopen Closed Tab is off with none, the items that show another pane with none there (#274), and those that
-    /// size panes without a divider to move.
+    /// tabs, and Zoom Pane while a pane is zoomed. Reopen Closed Tab is off with none, the items that show another pane
+    /// with none there (#274), and those that size or zoom panes without a divider to move.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(reopenClosedTab(_:)) { return !closed.tabs.isEmpty }
         if item.action == #selector(showNextPane(_:)) || item.action == #selector(showPreviousPane(_:)) {
@@ -882,6 +920,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if item.action == #selector(showPane(_:)) { return NSRectEdge(rawValue: UInt(item.tag)).flatMap(pane(toward:)) != nil }
         if item.action == #selector(resizePane(_:)) { return NSRectEdge(rawValue: UInt(item.tag)).flatMap(divider(toward:)) != nil }
         if item.action == #selector(equalizePanes(_:)) { return tabs[selected].panes.count > 1 }
+        if item.action == #selector(toggleZoom(_:)) {
+            item.state = tabs[selected].zoom != nil ? .on : .off
+            return tabs[selected].panes.count > 1
+        }
         if item.action == #selector(toggleSidePanel(_:)) || item.action == #selector(toggleLinksPanel(_:)) {
             let shown = item.action == #selector(toggleLinksPanel(_:)) ? links : changes
             item.state = !panel.isCollapsed && !shown.isHidden ? .on : .off
@@ -944,12 +986,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     private func tab(of terminal: TerminalView) -> Tab? {
-        tabs.first { terminal.isDescendant(of: $0.top) }
+        tabs.first { $0.panes.contains(terminal) }
     }
 
     /// Opens a tab to the right of the pane's, in the given directory or else the pane's, and returns its pane.
     func openTab(after pane: TerminalView, in directory: String? = nil) -> TerminalView? {
-        guard let index = tabs.firstIndex(where: { pane.isDescendant(of: $0.top) }),
+        guard let index = tabs.firstIndex(where: { $0.panes.contains(pane) }),
               let terminal = makeTerminal(directory ?? tabs[index].directory(of: pane), []) else { return nil }
         watch(terminal)
         tabs.insert(Tab(terminal), at: index + 1)
@@ -959,10 +1001,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Puts a new pane to the right of the pane (or below it), selecting its tab first, and returns the new pane.
     func split(_ pane: TerminalView, vertical: Bool) -> TerminalView? {
-        guard let index = tabs.firstIndex(where: { pane.isDescendant(of: $0.top) }),
+        guard let index = tabs.firstIndex(where: { $0.panes.contains(pane) }),
               let terminal = makeTerminal(tabs[index].directory(of: pane), []) else { return nil }
         if index != selected { select(index) }
         let tab = tabs[index]
+        unzoom(tab)
         watch(terminal)
         let parent: NSSplitView
         if let split = pane.superview as? NSSplitView, split.isVertical == vertical {
@@ -1009,14 +1052,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let tab = tabs[selected]
         let panes = tab.panes
         guard let index = panes.firstIndex(of: tab.focus), panes.count > 1 else { return }
+        unzoom(tab)
         window.makeFirstResponder(panes[(index + step + panes.count) % panes.count])
     }
 
     /// The nearest pane past the focused one's edge (in window coordinates, where up is maxY) that lies beside it across
-    /// that edge.
+    /// that edge. A zoomed pane is where it was among the others.
     private func pane(toward edge: NSRectEdge) -> TerminalView? {
         let tab = tabs[selected]
-        let from = tab.focus.convert(tab.focus.bounds, to: nil)
+        let place: NSView = tab.zoom ?? tab.focus
+        let from = place.convert(place.bounds, to: nil)
         // How far past the edge a pane starts, or nil when it is not past the edge or not beside the focused pane.
         func distance(to frame: NSRect) -> CGFloat? {
             let acrossX = frame.minX < from.maxX && frame.maxX > from.minX
@@ -1037,8 +1082,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Closes the pane; a tab's last pane closes the tab, and the last tab closes the window.
     /// A view and its session go away once they leave the window, which ends the shell.
     func close(_ terminal: TerminalView) {
-        guard let index = tabs.firstIndex(where: { terminal.isDescendant(of: $0.top) }) else { return }
+        guard let index = tabs.firstIndex(where: { $0.panes.contains(terminal) }) else { return }
         let tab = tabs[index]
+        // Another pane closing leaves the zoomed one as it is, unless it would be the last.
+        if terminal === tab.zoom?.pane || tab.panes.count == 2 { unzoom(tab) }
         guard terminal !== tab.top, let split = terminal.superview as? NSSplitView else {
             return closeTab(at: index)
         }
@@ -1055,6 +1102,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     private func closeTab(at index: Int) {
+        unzoom(tabs[index])
         keep(tabs[index], at: index)
         tabs[index].top.removeFromSuperview()
         tabs.remove(at: index)
@@ -1097,9 +1145,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// set on it, so the host sizes its view directly rather than through autoresizing or constraints.
     private func show(_ tab: Tab) {
         host.subviews.forEach { $0.removeFromSuperview() }
-        tab.top.translatesAutoresizingMaskIntoConstraints = true
-        tab.top.autoresizingMask = []
-        host.addSubview(tab.top)
+        // A zoomed pane goes over the others, which stay laid out under it, hidden.
+        tab.top.isHidden = tab.zoom != nil
+        let views: [NSView?] = [tab.top, tab.zoom?.pane]
+        for view in views.compactMap({ $0 }) {
+            view.translatesAutoresizingMaskIntoConstraints = true
+            view.autoresizingMask = []
+            host.addSubview(view)
+        }
         // A new tab is laid out and fitted now rather than at the window's next layout, so it never shows without its
         // grid, and its shell, started at the config's size, is resized at once (#166).
         host.needsLayout = true
@@ -1127,7 +1180,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Selects the pane's tab and gives the pane the keyboard.
     func focus(_ pane: TerminalView) {
-        guard let index = tabs.firstIndex(where: { pane.isDescendant(of: $0.top) }) else { return }
+        guard let index = tabs.firstIndex(where: { $0.panes.contains(pane) }) else { return }
+        if pane !== tabs[index].focus { unzoom(tabs[index]) }
         tabs[index].focus = pane
         select(index)
         window.makeKeyAndOrderFront(nil)
@@ -1220,11 +1274,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         host.needsLayout = true
         let panes = tab.panes
         for pane in panes { pane.alphaValue = panes.count == 1 || pane === tab.focus ? 1 : Chrome.inactivePaneAlpha }
-        // One mascot in the window, whatever its tabs and splits (#144): in each tab's last pane, at the window's
-        // bottom-right corner, where a single pane has it. The hidden tabs keep theirs, so a switch does not greet.
+        // One mascot in the window, whatever its tabs and splits (#144): in each tab's last pane, or its zoomed one, at
+        // the window's bottom-right corner, where a single pane has it. The hidden tabs keep theirs, so a switch does
+        // not greet.
         for other in tabs {
             let tabPanes = other.panes
-            for pane in tabPanes { pane.setMascot(pane.session.config?.mascot == true && pane === tabPanes.last) }
+            let corner = other.zoom?.pane ?? tabPanes.last
+            for pane in tabPanes { pane.setMascot(pane.session.config?.mascot == true && pane === corner) }
         }
         showSize()
     }
@@ -1334,8 +1390,24 @@ private final class PaneSplit: NSSplitView {
     }
 }
 
-/// The terminals in a tab's view, from left to right and top to bottom.
+/// Holds a zoomed pane's place in its split view while the pane fills the tab (TabbedWindow.toggleZoom).
+private final class ZoomSlot: NSView {
+    let pane: TerminalView
+
+    init(_ pane: TerminalView) {
+        self.pane = pane
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+}
+
+/// The terminals in a tab's view, from left to right and top to bottom; a zoomed pane where it was.
 private func terminals(in view: NSView) -> [TerminalView] {
     if let terminal = view as? TerminalView { return [terminal] }
+    if let slot = view as? ZoomSlot { return [slot.pane] }
     return (view as? NSSplitView)?.arrangedSubviews.flatMap(terminals(in:)) ?? []
 }

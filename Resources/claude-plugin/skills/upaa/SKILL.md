@@ -1,0 +1,33 @@
+---
+name: upaa
+description: Use the upaa command to act on the tabs and panes of the upaa terminal that this session runs in (TERM_PROGRAM is upaa) — open a split or tab to start a dev server, watcher or other long-running process where the user can see it, read what another pane shows, type into a pane, list, focus or close panes.
+---
+
+# The upaa command
+
+This session runs in a pane of upaa, a macOS terminal. The `upaa` command acts on its windows, tabs and panes. Run `upaa --help` for the exact commands and options; this explains when and how to use them.
+
+## When to use it
+
+- A process that keeps running (a dev server, a watcher, `tail -f`, a REPL): start it in a new split or tab, where the user can see and stop it, rather than in the background of your own shell.
+- To see what another pane shows, such as a server's error or a test run: read that pane.
+- To run something in a pane that is already open: type into it.
+
+## How
+
+- `upaa list`: one line per pane, tab-separated: pane ID, window, tab, `*` for the pane with the keyboard, directory, program, title, size. `-` stands for what is not known. A pane's ID is its shell's process ID.
+- `upaa split [--down]` puts a new pane to the right (below with `--down`); `upaa new-tab` opens a tab after this one and shows it. Both start the user's shell in this pane's directory and print the new pane's ID. Keep the ID for the next commands.
+- `upaa send --pane ID TEXT` types TEXT as is. It does not press Return, so end the text with a newline: `upaa send --pane "$id" $'npm run dev\n'`.
+- `upaa read --pane ID` prints the text on that pane's screen, without the scrollback.
+- `upaa focus --pane ID` gives a pane the keyboard; `upaa focus` alone gives it back to this pane, for example after `new-tab`.
+- `upaa close --pane ID` closes a pane, and ends what runs in it.
+- Without `--pane`, a command acts on the pane this session runs in. So pass `--pane` to `read`, `send` and `close`: `upaa close` alone closes your own pane.
+
+Exit codes: 0 done, 1 failed (the reason is on stderr), 2 not understood.
+
+`read`, `send` and `close` ask the user in a sheet unless the tab allows them. "The tab did not allow this." (or the same in Japanese) means the user said no: do not try again; ask the user what they want instead.
+
+## When remote control is off
+
+These commands work only with `remote-control = true` in upaa's config, which is off by default. When a command fails with a message that names `remote-control = true` (in English or Japanese), tell the user that upaa's remote control is off and that they can turn it on by adding that line to the file the message names. Do not edit the config yourself, and do not try again until the user says it is on. Go on without the command, for example by running the process in your own shell.
+

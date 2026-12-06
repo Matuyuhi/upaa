@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let config = Config.load()
         config.applyLanguage()
         NSApp.appearance = config.appearance.flatMap(NSAppearance.init(named:))
+        AppDelegate.shareClaudePlugin(config)
         return config
     }()
     private lazy var fontFamily = config.fontFamily
@@ -89,6 +90,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         remote.enabled = config.remoteControl
         if config.autoUpdate { checkForUpdate() }
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Puts the folder of the Claude Code plugin with the skill for the upaa command in UPAA_CLAUDE_PLUGIN, which the
+    /// panes' shells take from this process's environment, as UPAA_SOCKET. The startup files for zsh and fish pass it
+    /// to claude (#255). Unset when the config turns it off, and outside the .app, where the folder is not; panes
+    /// already open keep what they got.
+    private static func shareClaudePlugin(_ config: Config) {
+        let name = "UPAA_CLAUDE_PLUGIN"
+        if config.claudePlugin, let path = Bundle.main.path(forResource: "claude-plugin", ofType: nil) {
+            setenv(name, path, 1)
+        } else {
+            unsetenv(name)
+        }
     }
 
     /// The notice opens only from the toolbar's button, also after the check at launch: as a sheet, it would keep the
@@ -362,6 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             update = nil
         }
         remote.enabled = config.remoteControl
+        Self.shareClaudePlugin(config)
         closedTabs.days = config.closedTabDays
         for terminal in terminals.allObjects {
             terminal.session.config = config

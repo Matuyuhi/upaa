@@ -27,3 +27,12 @@ end
 function __upaa_output --on-event fish_preexec
     printf '\e]7385;jobs=-1\a\e]133;C\a'
 end
+
+# claude loads upaa's Claude Code plugin, which tells it about the upaa command, when the app gives its folder (#255).
+# The user's own claude wins: one in their functions folder (functions -q loads it), or one their config.fish defines,
+# which fish reads after this file.
+if test -d "$UPAA_CLAUDE_PLUGIN"; and not functions -q claude
+    function claude
+        command claude --plugin-dir "$UPAA_CLAUDE_PLUGIN" $argv
+    end
+end
