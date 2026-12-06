@@ -73,6 +73,8 @@
 "Claude is working" = "Claude 作業中";
 "Claude is waiting" = "Claude 返事待ち";
 "Claude finished" = "Claude 完了";
+"Bell" = "ベル";
+"Space" = "スペース";
 "Split Right (⌘D)" = "縦に分割 (⌘D)";
 "Split Down (⇧⌘D)" = "横に分割 (⇧⌘D)";
 "Changes Panel (⌘J)" = "変更パネル (⌘J)";
@@ -80,7 +82,7 @@
 "Show or Hide Right Panel" = "右パネルを表示・非表示";
 "Find (⌘F)" = "検索 (⌘F)";
 "Close Find" = "検索を閉じる";
-"⌘D Split · ⌘F Find · ⌘B Tabs" = "⌘D 分割 · ⌘F 検索 · ⌘B タブ一覧";
+"Split" = "分割";
 
 /* Asking before closing or quitting */
 "Close this tab?" = "このタブを閉じますか？";
@@ -146,6 +148,8 @@
 "upaa can't open this link" = "このリンクは開けません";
 "upaa couldn't open this link" = "このリンクを開けませんでした";
 "macOS didn't take the address." = "macOS がこのアドレスを受け付けませんでした。";
+"The file is on another computer." = "このファイルはほかのコンピュータにあります。";
+"There is no file at this path." = "このパスにファイルがありません。";
 
 /* Settings */
 "Settings" = "設定";

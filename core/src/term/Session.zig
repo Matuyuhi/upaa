@@ -53,6 +53,8 @@ pub const Callbacks = extern struct {
     on_exit: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
     /// The program set the title (OSC 0 or 2). Called from the read thread with the lock held; read it with title().
     on_title: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
+    /// The program rang the bell (BEL). Called from the read thread with the lock held.
+    on_bell: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
 };
 
 /// One key press (release). Same layout as UpaaKeyEvent in Sources/CUpaaCore.
@@ -136,6 +138,7 @@ pub fn create(opts: Options) !*Session {
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_USERDATA, self);
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_WRITE_PTY, @ptrCast(&onWritePty));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, @ptrCast(&onTitleChanged));
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_BELL, @ptrCast(&onBell));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_SEQUENCE, @ptrCast(&onUnknownSequence));
     var unknown_max: usize = jobs_sequence_max;
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_MAX_BYTES, &unknown_max);
@@ -990,6 +993,11 @@ fn onTitleChanged(_: vt.GhosttyTerminal, userdata: ?*anyopaque) callconv(.c) voi
     if (self.callbacks.on_title) |f| f(self.callbacks.userdata);
 }
 
+fn onBell(_: vt.GhosttyTerminal, userdata: ?*anyopaque) callconv(.c) void {
+    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
+    if (self.callbacks.on_bell) |f| f(self.callbacks.userdata);
+}
+
 /// The most processes of the shell's jobs that upaa follows. A shell with more counts as one that does not report.
 const max_job_pids = 32;
 const jobs_prefix = "7385;jobs=";
@@ -1047,6 +1055,25 @@ test "shell output reaches the terminal" {
     var out: [4096]u8 = undefined;
     try self.waitForText("upaa-42", &out);
     try std.testing.expect(self.takeDirty());
+}
+
+test "a bell the program rings reaches on_bell (#270)" {
+    const Count = struct {
+        fn ring(userdata: ?*anyopaque) callconv(.c) void {
+            const rings: *std.atomic.Value(u32) = @ptrCast(@alignCast(userdata.?));
+            _ = rings.fetchAdd(1, .monotonic);
+        }
+    };
+    var rings: std.atomic.Value(u32) = .init(0);
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = "printf '\\007bell-sent'; read _",
+        .callbacks = .{ .userdata = &rings, .on_bell = &Count.ring },
+    });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("bell-sent", &out);
+    try std.testing.expectEqual(@as(u32, 1), rings.load(.monotonic));
 }
 
 test "a title set by the program can be read back" {

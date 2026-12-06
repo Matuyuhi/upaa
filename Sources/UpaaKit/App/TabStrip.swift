@@ -1,11 +1,11 @@
 import AppKit
 
 /// The tabs along the top, in the toolbar while the tab list is hidden (design A3). A tab shows its name, a dot before
-/// it while the tab has output not seen yet (orange while its Claude Code waits for the user, #233), and a close button
-/// while the pointer is on it; dragging a tab moves it among the others, and the middle button closes it. A tab that
-/// opens widens from nothing and one that closes narrows to nothing, and when they do not all fit, they all narrow, as
-/// tabs do in Safari. VoiceOver reads each tab as a tab with its name, whether it is selected and what its dot means,
-/// in the order they are shown, and selects it with a press (#175).
+/// it while the tab has output not seen yet (orange while its Claude Code waits for the user, #233; an orange bell for a
+/// bell not seen yet, #270), and a close button while the pointer is on it; dragging a tab moves it among the others,
+/// and the middle button closes it. A tab that opens widens from nothing and one that closes narrows to nothing, and
+/// when they do not all fit, they all narrow, as tabs do in Safari. VoiceOver reads each tab as a tab with its name,
+/// whether it is selected and what its dot means, in the order they are shown, and selects it with a press (#175).
 final class TabStrip: NSView {
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
@@ -42,7 +42,7 @@ final class TabStrip: NSView {
     }
 
     /// `dot` is what the tab's dot means, as the tab list says it, or nil for no dot.
-    typealias Item = (id: ObjectIdentifier, title: String, dot: String?, waiting: Bool)
+    typealias Item = (id: ObjectIdentifier, title: String, dot: String?, waiting: Bool, bell: Bool)
 
     /// The tabs by their owner's identity, so that one that opens, closes or moves is told from the others. While a
     /// tab is being dragged, the tabs stay as the drag left them, and the last ones shown come once it ends.
@@ -56,6 +56,7 @@ final class TabStrip: NSView {
             tab.title = item.title
             tab.dot = item.dot
             tab.waiting = item.waiting
+            tab.bell = item.bell
             tab.isSelected = index == selected
             return tab
         }
@@ -259,6 +260,10 @@ private final class Tab: NSView {
     var waiting = false {
         didSet { needsDisplay = true }
     }
+    /// A bell not seen yet: an orange bell in the dot's place, unless its Claude Code waits.
+    var bell = false {
+        didSet { needsDisplay = true }
+    }
 
     private let close = NSButton()
     /// Sizes from the design (A3, 3): the close button's symbol and its place, and the room kept on each side of the
@@ -322,10 +327,19 @@ private final class Tab: NSView {
                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         // The dot sits a gap before the centered name, or at the edge of the name's room when the name fills it.
         if dot != nil, !hovering {
-            let x = max(Self.nameInset, (bounds.width - ceil(size.width)) / 2) - Chrome.dotGap - Chrome.dotSize
-            (waiting ? Chrome.warning : NSColor.controlAccentColor).setFill()
-            NSBezierPath(ovalIn: NSRect(x: x, y: (bounds.height - Chrome.dotSize) / 2, width: Chrome.dotSize,
-                                        height: Chrome.dotSize)).fill()
+            let end = max(Self.nameInset, (bounds.width - ceil(size.width)) / 2) - Chrome.dotGap
+            // The symbol takes its color now, in the tab's light or dark mode.
+            if bell, !waiting, let color = Chrome.warning.usingColorSpace(.sRGB),
+               let image = NSImage(systemSymbolName: "bell.fill", accessibilityDescription: nil)?.withSymbolConfiguration(
+                   NSImage.SymbolConfiguration(pointSize: Chrome.bellSize, weight: .regular)
+                       .applying(NSImage.SymbolConfiguration(paletteColors: [color]))) {
+                image.draw(in: NSRect(x: end - image.size.width, y: (bounds.height - image.size.height) / 2,
+                                      width: image.size.width, height: image.size.height))
+            } else {
+                (waiting ? Chrome.warning : NSColor.controlAccentColor).setFill()
+                NSBezierPath(ovalIn: NSRect(x: end - Chrome.dotSize, y: (bounds.height - Chrome.dotSize) / 2,
+                                            width: Chrome.dotSize, height: Chrome.dotSize)).fill()
+            }
         }
     }
 
