@@ -157,7 +157,7 @@ final class Config {
     /// The symbols of the keys core/src/Config.zig's key_names gives with no character to show, by the character or
     /// AppKit's code for the key (NSUpArrowFunctionKey and the like).
     private static let keySymbols: [String: String] = [
-        "\r": "↩", "\t": "⇥", "\u{8}": "⌫", "\u{1B}": "⎋", " ": "Space",
+        "\r": "↩", "\t": "⇥", "\u{8}": "⌫", "\u{1B}": "⎋", " ": String(localized: "Space"),
         "\u{F700}": "↑", "\u{F701}": "↓", "\u{F702}": "←", "\u{F703}": "→",
         "\u{F728}": "⌦", "\u{F729}": "↖", "\u{F72B}": "↘", "\u{F72C}": "⇞", "\u{F72D}": "⇟",
     ]
