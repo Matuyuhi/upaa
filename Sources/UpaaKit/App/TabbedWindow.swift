@@ -279,6 +279,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         columns.splitViewItems[0].allowsFullHeightLayout = true
     }
 
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        columns.splitViewItems[0].allowsFullHeightLayout = true
+    }
+
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        columns.splitViewItems[0].allowsFullHeightLayout = false
+    }
+
     /// The frame kept for the system's saved window (willEncodeRestorableState) is kept again after a move or a resize.
     func windowDidMove(_ notification: Notification) {
         window.invalidateRestorableState()
