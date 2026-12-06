@@ -183,12 +183,12 @@ pub fn draw(m: Mascot, cells: []Cell, cols: u16, rows: u16, background: [4]u8, f
 /// Returns false when the bubble does not fit there (a narrow or short screen).
 fn drawBubble(m: *const Mascot, cells: []Cell, cols: u16, rows: u16, background: [4]u8, face: Face, atlas: *Atlas) bool {
     const words = m.said[0..m.said_len];
-    var width: i32 = 0;
+    var span: i32 = 0;
     const view = std.unicode.Utf8View.init(words) catch return false;
     var it = view.iterator();
-    while (it.nextCodepoint()) |c| width += cellWidth(c);
+    while (it.nextCodepoint()) |c| span += cellWidth(c);
     const top = origin(cols, rows);
-    const inner = width + 2 * bubble_pad;
+    const inner = span + 2 * bubble_pad;
     const left = top.col - bubble_gap - inner;
     const row = top.row + 1;
     if (left < 0 or row < 0 or row + bubble_rows >= rows) return false;
@@ -221,9 +221,9 @@ fn drawBubble(m: *const Mascot, cells: []Cell, cols: u16, rows: u16, background:
     const dark = Frame.isDark(background);
     const color = if (dark) bubble_color else lifted(turned(bubble_color));
     for (bits, 0..) |line, dy| for (line, 0..) |dots, dx| {
-        const at = left + @as(i32, @intCast(dx));
-        if (dots == 0 or at >= cols) continue;
-        const cell = blank(cells, cols, @intCast(at), @intCast(row + @as(i32, @intCast(dy))), background) orelse continue;
+        const at_col = left + @as(i32, @intCast(dx));
+        if (dots == 0 or at_col >= cols) continue;
+        const cell = blank(cells, cols, @intCast(at_col), @intCast(row + @as(i32, @intCast(dy))), background) orelse continue;
         cell.glyph = atlas.get(face, &braille(dots));
         cell.fg = faint(color, background, if (dark) strength else light_strength);
     };
