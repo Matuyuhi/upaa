@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
     /// A page: its name and symbol in the sidebar, and the config keys it sets, whose unreadable lines show at its top.
     private enum Page: Int, CaseIterable {
-        case general, font, colors, window
+        case general, font, colors, window, links
 
         var name: String {
             switch self {
@@ -16,6 +16,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             case .font: return String(localized: "Font")
             case .colors: return String(localized: "Colors")
             case .window: return String(localized: "Window")
+            case .links: return String(localized: "Links")
             }
         }
 
@@ -25,6 +26,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             case .font: return "textformat"
             case .colors: return "paintpalette"
             case .window: return "macwindow"
+            case .links: return "link"
             }
         }
 
@@ -34,6 +36,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             case .font: return ["font-family", "font-size"]
             case .colors: return ["foreground", "background", "palette", "background-opacity", "background-gradient"]
             case .window: return ["window-width", "window-height"]
+            case .links: return [Config.trustedDomainKey]
             }
         }
 
@@ -92,6 +95,11 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private let heightField = NSTextField()
     private let heightStepper = NSStepper()
 
+    /// One row per trusted domain, with a button that stops trusting it; its tag is the domain's place in the list.
+    private let trustedRows = Rows(views: [])
+    /// Stop Trusting All…, which does nothing while no domain is trusted.
+    private let stopTrusting = NSButton(title: String(localized: "Stop Trusting All…"), target: nil, action: nil)
+
     /// The window's size and parts (A3-style mockup of #119): the sidebar, the page's heading, its margins, the
     /// bottom bar, and the space between groups, between a group's parts and inside a row. Licenses is laid out with them too.
     static let size = NSSize(width: 720, height: 540)
@@ -143,6 +151,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     static let regularWeight = 5
     /// The key that cancels a dialog.
     private static let escape = "\u{1b}"
+    /// The field a domain is typed into, in Add Domain's sheet.
+    private static let domainFieldWidth: CGFloat = 260
 
     /// save writes a change to the config file.
     init(config: Config, problems: [(key: String, text: String)],
@@ -167,7 +177,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         window.contentViewController = split
         window.setContentSize(Self.size)
 
-        pages = [.general: makeGeneral(), .font: makeFont(), .colors: makeColors(), .window: makeWindow()]
+        pages = [.general: makeGeneral(), .font: makeFont(), .colors: makeColors(), .window: makeWindow(), .links: makeLinks()]
         show(config: config, problems: problems)
         // Opens on the page of the first setting that could not be used, as the footer's warning opens Settings.
         select(problems.first.map { Page.of($0.key) } ?? .general)
@@ -244,6 +254,17 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         widthStepper.integerValue = config.cols
         heightField.integerValue = config.rows
         heightStepper.integerValue = config.rows
+        trustedRows.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for (index, domain) in config.trustedDomains.enumerated() {
+            let remove = NSButton(image: NSImage(systemSymbolName: "minus.circle", accessibilityDescription: String(localized: "Remove"))!,
+                                  target: self, action: #selector(distrustDomain(_:)))
+            remove.isBordered = false
+            remove.tag = index
+            let row = Self.row(domain, [remove])
+            trustedRows.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: trustedRows.widthAnchor).isActive = true
+        }
+        stopTrusting.isEnabled = !config.trustedDomains.isEmpty
         showColors()
     }
 
@@ -431,18 +452,11 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         nameStack.alignment = .leading
         nameStack.spacing = 0
         nameStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let row = NSStackView(views: [nameStack, spacer()] + controls)
+        let row = NSStackView(views: [nameStack, Chrome.spacer()] + controls)
         row.spacing = spacing
         row.edgeInsets = rowPadding
         row.heightAnchor.constraint(greaterThanOrEqualToConstant: rowMinHeight).isActive = true
         return row
-    }
-
-    /// Space that takes what a row leaves over, so that what follows it sits at the row's end.
-    private static func spacer() -> NSView {
-        let view = NSView()
-        view.setContentHuggingPriority(.init(1), for: .horizontal)
-        return view
     }
 
     // MARK: General
@@ -608,7 +622,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         let remove = NSButton(image: NSImage(systemSymbolName: "minus.circle", accessibilityDescription: String(localized: "Remove"))!,
                               target: self, action: #selector(removeFallback(_:)))
         remove.isBordered = false
-        let row = NSStackView(views: [grip, Self.spacer(), button, remove])
+        let row = NSStackView(views: [grip, Chrome.spacer(), button, remove])
         row.spacing = Self.spacing
         row.edgeInsets = Self.rowPadding
         row.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.rowMinHeight).isActive = true
@@ -756,6 +770,74 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         let (field, stepper) = width ? (widthField, widthStepper) : (heightField, heightStepper)
         if sender === stepper { field.integerValue = stepper.integerValue } else { stepper.integerValue = field.integerValue }
         save(width ? "window-width" : "window-height", ["\(field.integerValue)"], nil)
+    }
+
+    // MARK: Links
+
+    private func makeLinks() -> NSView {
+        let add = NSButton(title: String(localized: "Add Domain…"), image: NSImage(systemSymbolName: "plus", accessibilityDescription: nil)!,
+                           target: self, action: #selector(addDomain(_:)))
+        add.imagePosition = .imageLeading
+        add.controlSize = .small
+        stopTrusting.target = self
+        stopTrusting.action = #selector(distrustAll(_:))
+        stopTrusting.controlSize = .small
+        return makePage(.links, [
+            Self.group(String(localized: "Trusted Domains"), [trustedRows, Self.row("", [add])], note: String(localized: """
+                Links to these domains and their subdomains (github.com covers gist.github.com) open without asking. \
+                Each is a link-trusted-domain line in the config file.
+                """)),
+            Self.group(nil, [
+                Self.row(String(localized: "Stop Trusting All"), detail: String(localized: "Links to any domain ask again before they open."),
+                         [stopTrusting]),
+            ]),
+        ])
+    }
+
+    @objc private func distrustDomain(_ sender: NSButton) {
+        let trusted = config.trustedDomains
+        guard trusted.indices.contains(sender.tag) else { return }
+        save(Config.trustedDomainKey, trusted.enumerated().filter { $0.offset != sender.tag }.map(\.element), nil)
+    }
+
+    /// Asks for a domain and trusts it, kept as a link to it would be (lowercase, without www. in front).
+    @objc private func addDomain(_ sender: Any?) {
+        guard let window else { return }
+        let field = NSTextField(string: "")
+        field.placeholderString = "example.com"
+        field.setFrameSize(NSSize(width: Self.domainFieldWidth, height: field.fittingSize.height))
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Add a Trusted Domain")
+        alert.informativeText = String(localized: "Links to it and its subdomains will open without asking.")
+        alert.accessoryView = field
+        alert.addButton(withTitle: String(localized: "Add"))
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = Self.escape
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            let entry = field.stringValue.trimmingCharacters(in: .whitespaces)
+            let host = config.check(entry.contains("://") ? entry : "https://" + entry).host
+            guard !host.isEmpty else {
+                let problem = NSAlert()
+                problem.messageText = String(localized: "“\(entry)” is not a domain name.")
+                // The question's sheet is still closing.
+                DispatchQueue.main.async { problem.beginSheetModal(for: window) }
+                return
+            }
+            if !config.trustedDomains.contains(host) { save(Config.trustedDomainKey, config.trustedDomains + [host], nil) }
+        }
+    }
+
+    @objc private func distrustAll(_ sender: Any?) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Stop trusting every domain?")
+        alert.informativeText = String(localized: "Links to any domain ask again before they open.")
+        alert.addButton(withTitle: String(localized: "Stop Trusting All"))
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = Self.escape
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if response == .alertFirstButtonReturn { self?.save(Config.trustedDomainKey, [], nil) }
+        }
     }
 
     /// A number field and its stepper, kept in range.

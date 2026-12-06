@@ -27,7 +27,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Windows (Cmd-N, Cmd-Shift-W to close) and tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab with its screen (or one from File > Recent Tabs), Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
 - A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J)
-- A links panel with the web addresses the current tab printed, GitHub and Notion first, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal
+- A links panel with the web addresses the current tab printed, under a heading for each host, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal. The first link to a domain asks whether to trust it, and an address that may not go where it seems to (text before `@`, an international domain name, a name like a trusted domain's) is marked and warned about
 - Control of other tabs and panes from a pane with the `upaa` command (see Usage)
 - 16-color, 256-color and 24-bit color, full-width characters, and input methods
 - Selecting text with the mouse (double-click for a word, triple-click for a line, Option-drag for a rectangle), Cmd-C, Cmd-A, and Cmd-V that asks first when the text could run a command; files dropped from Finder go in as their escaped paths
@@ -107,6 +107,9 @@ editor = dev.zed.Zed
 language = ja
 # light or dark mode: system, light or dark (default system); a background set above still sets the terminal windows' mode
 appearance = dark
+# a domain whose links open without asking, subdomains included; one line each, an empty one clears the list
+# (Trust and Open in the question before a link opens adds a line)
+link-trusted-domain = github.com
 ```
 
 Colors are `#rrggbb`, `#rgb` or an X11 name. Without `foreground`, `background` and palette 2 to 5, the colors follow light and dark mode. A line that cannot be read keeps the default, and is shown at the bottom of the window and in Settings until the file is fixed. Changes take effect when the file is saved, except the window size, which is for new windows, and the language.

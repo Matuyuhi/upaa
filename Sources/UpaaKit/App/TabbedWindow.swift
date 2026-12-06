@@ -159,6 +159,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tabList = TabList(config: config)
         super.init()
         changes.editor = { config().editor }
+        links.config = config
 
         // The window was made to fit the terminal; the parts around it are added here.
         let terminalSize = window.contentRect(forFrameRect: window.frame).size
@@ -374,8 +375,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The middle of the window: the selected tab, and the footer under it with the shell, the focused pane's size and
     /// the main keys, its text in line with the terminal's.
     private func terminalArea() -> NSViewController {
-        let space = NSView()
-        space.setContentHuggingPriority(.init(1), for: .horizontal)
+        let space = Chrome.spacer()
         // The keys are a reminder, so where the footer is narrow they give way first, then the problem.
         let keys = Chrome.label(String(localized: "⌘D Split · ⌘F Find · ⌘B Tabs"), size: Chrome.smallText,
                                 color: .secondaryLabelColor)
