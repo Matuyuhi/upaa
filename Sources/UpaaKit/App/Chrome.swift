@@ -14,6 +14,8 @@ enum Chrome {
     static let largeText: CGFloat = 13
     /// The dot before a tab's name while it has output not seen yet.
     static let dotSize: CGFloat = 6
+    /// The bell in the dot's place while a tab has a bell not seen yet (#270): a little larger, as the design draws it.
+    static let bellSize: CGFloat = 9
     /// The space between a dot and the words beside it: a tab's name, or the header's "Claude is waiting".
     static let dotGap: CGFloat = 6
     /// A tab's close button, in the tab list and along the top.

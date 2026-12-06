@@ -22,6 +22,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// A pane wrote to its screen (with Claude Code, its turn ended or it started to ask) while another tab was shown,
         /// and the tab has not been shown since.
         var unseen = false
+        /// A pane rang the bell while the tab was not being looked at (another tab was shown, or upaa was not the
+        /// active app), and the tab has not been seen since (#270).
+        var bell = false
         /// What the Claude Code in each of its panes is doing and where it works; read with the directories and programs.
         var claudes: [ObjectIdentifier: ClaudeCode] = [:]
         /// The Claude Code that needs the user most, nil without one.
@@ -58,6 +61,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let closed: ClosedTabs
     /// The window closed (its last tab closed, or the window itself).
     var onClose: (() -> Void)?
+    /// A bell rang (rang), or the tabs were brought up to date, which a bell seen or a tab closed changes: the app
+    /// counts the tabs with a bell in the Dock (bells).
+    var onBells: ((_ rang: Bool) -> Void)?
+    /// How many of its tabs have a bell not seen yet.
+    var bells: Int { tabs.filter(\.bell).count }
     private var timer: Timer?
 
     /// The tab list, the selected tab and the right panel, side by side.
@@ -72,6 +80,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Holds the selected tab's view.
     private let host = Host()
     private let sizeLabel = Chrome.label("", size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
+    /// The main keys, as the config binds them (showKeys).
+    private let keysLabel = Chrome.label("", size: Chrome.smallText, color: .secondaryLabelColor)
     /// The first of the problems, and how many more. A click opens Settings, which lists them all.
     private let problemButton = NSButton(title: "", image: NSImage(systemSymbolName: "exclamationmark.triangle.fill",
                                                                    accessibilityDescription: nil)!,
@@ -84,6 +94,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             problemButton.title = problems.count == 1 ? first : String(localized: "\(first) (\(problems.count - 1) more)")
             problemButton.toolTip = problems.joined(separator: "\n")
         }
+    }
+    /// Puts the main keys in the footer as the config binds them (⌘D Split); a command with no key is left out.
+    func showKeys(_ config: Config) {
+        let commands = [("new_split:right", String(localized: "Split")), ("start_search", String(localized: "Find")),
+                        ("toggle_tab_bar", String(localized: "Tabs"))]
+        keysLabel.stringValue = commands.compactMap { command, name in config.keys(for: command).map { "\($0) \(name)" } }
+            .joined(separator: " · ")
     }
     /// A newer version's tag (UpdateCheck). The toolbar has a button that opens its notice while it is set, in a capsule
     /// of its own after the title, apart from the buttons that act on the panes.
@@ -176,6 +193,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         super.init()
         changes.editor = { config().editor }
         links.config = config
+        showKeys(config())
 
         // The window was made to fit the terminal; the parts around it are added here.
         let terminalSize = window.contentRect(forFrameRect: window.frame).size
@@ -387,13 +405,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private func terminalArea() -> NSViewController {
         let space = Chrome.spacer()
         // The keys are a reminder, so where the footer is narrow they give way first, then the problem.
-        let keys = Chrome.label(String(localized: "⌘D Split · ⌘F Find · ⌘B Tabs"), size: Chrome.smallText,
-                                color: .secondaryLabelColor)
-        keys.lineBreakMode = .byTruncatingTail
-        keys.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        keysLabel.lineBreakMode = .byTruncatingTail
+        keysLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         let footer = NSStackView(views: [
             Chrome.label(Self.shell, size: Chrome.smallText, color: .secondaryLabelColor), sizeLabel,
-            Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), space, problemButton, keys,
+            Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), space, problemButton, keysLabel,
         ])
         footer.spacing = Self.footerSpacing
         problemButton.isBordered = false
@@ -1022,6 +1038,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             tab.unseen = true
             self.refresh()
         }
+        terminal.session.onBell = { [weak self, weak terminal] in
+            guard let self, let terminal, let tab = self.tab(of: terminal),
+                  !tab.bell, !(NSApp.isActive && tab === self.tabs[self.selected]) else { return }
+            tab.bell = true
+            self.refresh()
+            self.onBells?(true)
+        }
         terminal.onResize = { [weak self] in self?.showSize() }
         terminal.onFocus = { [weak self, weak terminal] in
             guard let self, let terminal, let tab = self.tab(of: terminal) else { return }
@@ -1185,9 +1208,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if tab.top.superview == nil { show(tab) }
         selected = index
         tab.unseen = false
+        if NSApp.isActive { tab.bell = false }
         window.makeFirstResponder(tab.focus)
         refresh()
         readPanels()
+    }
+
+    /// upaa became the active app, so the selected tab's bell is seen.
+    func seeBell() {
+        guard selected < tabs.count, tabs[selected].bell else { return }
+        tabs[selected].bell = false
+        refresh()
     }
 
     /// Puts the tab in the host, in place of the one shown. A pane that was in a split view keeps what the split view
@@ -1315,10 +1346,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: tab.claude == .asking)
         tabList.show(zip(titles, tabs).map {
             let (lead, rest) = detail(of: $1)
-            return (title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking)
+            return (title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking, bell: $1.bell)
         }, selected: selected)
         tabStrip.show(zip(tabs, titles).map {
-            (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking)
+            (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.bell)
         }, selected: selected)
 
         // A split or a closed pane can change which panes are along the top.
@@ -1335,6 +1366,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         applyPanels()
         showSize()
+        onBells?(false)
     }
 
     private func showSize() {
@@ -1373,9 +1405,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// What the tab list's dot says to VoiceOver: why the tab has it (#169), nil without one. A Claude Code that waits
     /// for the user has it while it waits, even in the selected tab (#233). Claude Code that has gone back to work
-    /// since it finished still finished a turn that was not seen.
+    /// since it finished still finished a turn that was not seen. A bell not seen yet comes before output, and the
+    /// dot is a bell then (#270).
     private func dot(of tab: Tab) -> String? {
         if tab.claude == .asking { return String(localized: "Claude is waiting") }
+        if tab.bell { return String(localized: "Bell") }
         guard tab.unseen else { return nil }
         return tab.claude == nil ? String(localized: "New output") : String(localized: "Claude finished")
     }
