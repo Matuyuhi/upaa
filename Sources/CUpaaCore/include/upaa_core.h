@@ -82,6 +82,11 @@ typedef struct {
     uint8_t option_as_alt;
     // Whether claude started in a pane loads upaa's Claude Code plugin (claude-plugin = true).
     bool claude_plugin;
+    // Whether the windows have the right panel's changes and links, and the AI tools' usage (changes-panel,
+    // links-panel, usage-panel).
+    bool changes_panel;
+    bool links_panel;
+    bool usage_panel;
     // The keys bound to actions (the defaults, then keybind lines), an action's first key first. Valid while the
     // config lives.
     const UpaaKeybind *keybinds;

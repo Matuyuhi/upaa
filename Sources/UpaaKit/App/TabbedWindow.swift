@@ -53,6 +53,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let window: NSWindow
     /// Makes a terminal whose shell starts in the given directory, below the given screen (VT sequences).
     private let makeTerminal: (String?, [UInt8]) -> TerminalView?
+    /// The app's config, as it is now: which panels the window has (applyPanels).
+    private let config: () -> Config
     private var tabs: [Tab] = []
     private var selected = 0
     /// Closed tabs of every window, for Cmd-Shift-T and File > Recent Tabs.
@@ -117,13 +119,24 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Puts a button of its own after the header into the toolbar, or takes it out.
     private func show(_ button: NSToolbarItem.Identifier, _ shown: Bool) {
-        guard let toolbar = window.toolbar else { return }
-        let index = toolbar.items.firstIndex { $0.itemIdentifier == button }
-        if !shown, let index { toolbar.removeItem(at: index) }
-        if shown, index == nil, let at = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
-            toolbar.insertItem(withItemIdentifier: button, at: at)
-        }
+        guard let space = window.toolbar?.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) else { return }
+        put(button, shown, at: space)
         fitHeader()
+    }
+
+    /// Puts the item into the toolbar at the index if it is not there, or takes it out, and returns where the item to
+    /// follow it goes.
+    @discardableResult
+    private func put(_ identifier: NSToolbarItem.Identifier, _ shown: Bool, at index: Int) -> Int {
+        guard let toolbar = window.toolbar else { return index }
+        if let at = toolbar.items.firstIndex(where: { $0.itemIdentifier == identifier }) {
+            if shown { return at + 1 }
+            toolbar.removeItem(at: at)
+            return at < index ? index - 1 : index
+        }
+        guard shown else { return index }
+        toolbar.insertItem(withItemIdentifier: identifier, at: index)
+        return index + 1
     }
     /// The usage, under its toolbar button.
     private var popover: NSPopover?
@@ -175,6 +188,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         self.window = window
         self.closed = closed
         self.makeTerminal = makeTerminal
+        self.config = config
         tabList = TabList(config: config)
         super.init()
         changes.editor = { config().editor }
@@ -546,9 +560,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let shown = toolbar.items.contains { $0.itemIdentifier == Self.tabsItem }
         if top, !shown {
             // The usage goes in the toolbar too, at the start of the buttons that the tab list had no room for.
-            if let space = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
-                toolbar.insertItem(withItemIdentifier: Self.usageButton, at: space + 1)
-            }
+            showUsageButton(config().usagePanel)
             // The tabs take the header's place.
             if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.headerItem }) { toolbar.removeItem(at: index) }
             toolbar.insertItem(withItemIdentifier: Self.newTabButton, at: 1)
@@ -925,8 +937,42 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         item.selectedIndex = panelSwitchIndex
     }
 
+    /// The usage's button, after the flexible space, while the tabs are along the top.
+    private func showUsageButton(_ shown: Bool) {
+        guard let space = window.toolbar?.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) else { return }
+        put(Self.usageButton, shown, at: space + 1)
+    }
+
+    /// Takes out the views the config turns off (changes-panel, links-panel, usage-panel), with their buttons, and
+    /// puts back those it turns on; their menu items are off with them (validateMenuItem). A panel open on a view
+    /// turned off closes at once, not sliding, so the other view does not show in it on the way, and opens next with
+    /// the other view, if that is on. Called with each refresh, so a change to the file comes in without one of its own.
+    private func applyPanels() {
+        let config = config()
+        let either = config.changesPanel || config.linksPanel
+        if links.isHidden ? !config.changesPanel : !config.linksPanel {
+            if !panel.isCollapsed { panel.isCollapsed = true }
+            if either {
+                links.isHidden.toggle()
+                changes.isHidden.toggle()
+            }
+        }
+        tabList.hasUsage = config.usagePanel
+        if !config.usagePanel, usageInPopover != nil { popover?.close() }
+        guard let toolbar = window.toolbar,
+              let find = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.findButton }) else { return }
+        let count = toolbar.items.count
+        var at = find + 1
+        for (identifier, shown) in [(Self.panelEdge, either), (Self.panelSwitch, config.changesPanel && config.linksPanel),
+                                    (Self.panelButton, either)] {
+            at = put(identifier, shown, at: at)
+        }
+        showUsageButton(config.usagePanel && toolbar.items.contains { $0.itemIdentifier == Self.tabsItem })
+        if toolbar.items.count != count { fitHeader() }
+    }
+
     /// View > Changes Panel and Links Panel have a checkmark while their view shows, and Usage while it shows under the
-    /// tabs, and Zoom Pane while a pane is zoomed. Reopen Closed Tab is off with none, the items that show another pane
+    /// tabs, and Zoom Pane while a pane is zoomed; the three are off while the config turns their view off. Reopen Closed Tab is off with none, the items that show another pane
     /// with none there (#274), and those that size or zoom panes without a divider to move.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(reopenClosedTab(_:)) { return !closed.tabs.isEmpty }
@@ -941,12 +987,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             return tabs[selected].panes.count > 1
         }
         if item.action == #selector(toggleSidePanel(_:)) || item.action == #selector(toggleLinksPanel(_:)) {
-            let shown = item.action == #selector(toggleLinksPanel(_:)) ? links : changes
+            let isLinks = item.action == #selector(toggleLinksPanel(_:))
+            let shown = isLinks ? links : changes
             item.state = !panel.isCollapsed && !shown.isHidden ? .on : .off
+            return isLinks ? config().linksPanel : config().changesPanel
         }
         if item.action == #selector(toggleUsagePanel(_:)) {
             let shown = columns.splitViewItems[0].isCollapsed ? usageInPopover != nil : tabList.showsUsage
             item.state = shown ? .on : .off
+            return config().usagePanel
         }
         return true
     }
@@ -1267,8 +1316,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Reads the git state of the focused pane's directory, for the panel, the change count and the branch; and what
     /// every pane printed, for the links. A pane in a tab not shown is read too, so each link has the time it came.
     private func readPanels() {
-        for pane in tabs.flatMap(\.panes) { pane.session.readLinks { [weak self] in self?.showLinks() } }
-        showLinks()
+        if config().linksPanel {
+            for pane in tabs.flatMap(\.panes) { pane.session.readLinks { [weak self] in self?.showLinks() } }
+            showLinks()
+        }
         guard window.occlusionState.contains(.visible) else { return }
         changes.refresh(directory: tabs[selected].directory(of: tabs[selected].focus), full: !panel.isCollapsed && !changes.isHidden)
         tabList.readUsage()
@@ -1313,6 +1364,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             let corner = other.zoom?.pane ?? tabPanes.last
             for pane in tabPanes { pane.setMascot(pane.session.config?.mascot == true && pane === corner) }
         }
+        applyPanels()
         showSize()
         onBells?(false)
     }
