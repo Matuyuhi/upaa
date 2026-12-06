@@ -67,6 +67,9 @@ pub const KeyEvent = extern struct {
     /// Text this key produces (UTF-8). null if none.
     text: ?[*]const u8 = null,
     text_len: usize = 0,
+    /// Option types as Alt in this press (macos-option-as-alt, which Swift reads with the side of the Option key): text
+    /// is the key's without Option, and the encoder puts ESC before it.
+    option_as_alt: bool = false,
 
     pub const Action = enum(u8) { release = 0, press = 1, repeat = 2 };
 
@@ -273,8 +276,10 @@ pub fn key(self: *Session, event: KeyEvent) void {
         defer self.unlock();
 
         const text_len = if (event.text == null) 0 else event.text_len;
-        // For keys that produce a character, Shift and Option are already used to make that character.
-        const consumed: u8 = if (text_len > 0) event.mods & (KeyEvent.Mods.shift | KeyEvent.Mods.alt) else 0;
+        // For keys that produce a character, Shift and Option are already used to make that character, unless Option
+        // types as Alt.
+        const used: u8 = KeyEvent.Mods.shift | @as(u8, if (event.option_as_alt) 0 else KeyEvent.Mods.alt);
+        const consumed: u8 = if (text_len > 0) event.mods & used else 0;
 
         const ev = self.key_event;
         _ = vt.ghostty_key_event_set_action(ev, @intFromEnum(event.action));
@@ -286,6 +291,9 @@ pub fn key(self: *Session, event: KeyEvent) void {
         _ = vt.ghostty_key_event_set_utf8(ev, .{ .ptr = event.text, .len = text_len });
 
         _ = vt.ghostty_key_encoder_set_from_terminal(self.key_encoder, self.terminal);
+        // The terminal's state turns option-as-alt off, so it is set after.
+        const option_as_alt: vt.GhosttyOptionAsAlt = if (event.option_as_alt) vt.GHOSTTY_OPTION_AS_ALT_TRUE else vt.GHOSTTY_OPTION_AS_ALT_FALSE;
+        _ = vt.ghostty_key_encoder_set(self.key_encoder, vt.GHOSTTY_KEY_ENCODER_OPT_MACOS_OPTION_AS_ALT, &option_as_alt);
         if (vt.ghostty_key_encoder_encode(self.key_encoder, ev, &buf, buf.len, &len) != vt.GHOSTTY_SUCCESS) return;
     }
     if (len > 0) self.write(buf[0..len]);
@@ -1289,6 +1297,22 @@ test "keys are encoded for the child" {
     self.typeText("echo key-$((1+1))");
     self.key(.{ .key_code = 36, .action = .press });
     try self.waitForText("key-2", &out);
+}
+
+test "Option types as Alt only in a press that says so" {
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = "stty raw -echo; echo ready; head -c 5 | od -An -tx1; read _",
+    });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("ready", &out);
+
+    // Option-B (keycode 11 is B): ESC b as Alt, and ∫ (e2 88 ab) as the character Option types.
+    self.key(.{ .key_code = 11, .action = .press, .mods = KeyEvent.Mods.alt, .unshifted_codepoint = 'b', .text = "b", .text_len = 1, .option_as_alt = true });
+    const character = "∫";
+    self.key(.{ .key_code = 11, .action = .press, .mods = KeyEvent.Mods.alt, .unshifted_codepoint = 'b', .text = character, .text_len = character.len });
+    try self.waitForText("1b 62 e2 88 ab", &out);
 }
 
 test "scrollback keeps history, and input returns to the live screen" {

@@ -42,6 +42,8 @@ final class Config {
     let appearance: NSAppearance.Name?
     /// The domains whose links open without asking, subdomains included (link-trusted-domain lines, LinkOpener).
     let trustedDomains: [String]
+    /// Which Option keys type as Alt (macos-option-as-alt), as UPAA_OPTION_AS_ALT_*; optionIsAlt reads it.
+    let optionAsAlt: Int
 
     /// With no text, every setting is the default. Snapshots use this, so the baseline images do not depend on the user's file.
     init(text: String = "") {
@@ -64,6 +66,7 @@ final class Config {
         language = Self.languages[Int(values.language)]
         appearance = Self.appearances[Int(values.appearance)]
         trustedDomains = String(cString: values.link_trusted_domains).split(separator: "\n").map(String.init)
+        optionAsAlt = Int(values.option_as_alt)
         problems = UnsafeBufferPointer(start: values.problems, count: values.problem_count).map { problem in
             let line = Int(problem.line)
             let start = Int(problem.key_start), end = start + Int(problem.key_len)
@@ -122,6 +125,22 @@ final class Config {
     func check(_ address: String) -> LinkCheck {
         LinkCheck(address, handle: handle)
     }
+
+    /// Whether Option types as Alt in a key press with these modifiers. With both Option keys down, the right one is the
+    /// one that counts, as in Ghostty.
+    func optionIsAlt(_ flags: NSEvent.ModifierFlags) -> Bool {
+        guard flags.contains(.option) else { return false }
+        let right = flags.rawValue & Self.rightOptionBit != 0
+        switch optionAsAlt {
+        case UPAA_OPTION_AS_ALT_TRUE: return true
+        case UPAA_OPTION_AS_ALT_LEFT: return !right
+        case UPAA_OPTION_AS_ALT_RIGHT: return right
+        default: return false
+        }
+    }
+
+    /// The bit of the modifier flags that is set while the right Option key is down (NX_DEVICERALTKEYMASK in IOKit).
+    private static let rightOptionBit: UInt = 0x40
 
     /// The terminal's default background in light or dark mode, as 0xRRGGBB.
     func background(dark: Bool) -> UInt32 {

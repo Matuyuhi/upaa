@@ -47,6 +47,9 @@ language: Language = .system,
 /// Light or dark mode for the app (appearance = system, light or dark). A background the file names still sets the
 /// terminal windows' mode.
 appearance: Appearance = .system,
+/// Which Option keys type as Alt (macos-option-as-alt = false, true, left or right, Ghostty's key): a press of one sends
+/// ESC and the key's text without Option, so Option-B is ESC b instead of ∫. false types the Option characters.
+option_as_alt: OptionAsAlt = .false,
 /// null takes design A3's color for light or dark mode (Theme).
 foreground: ?vt.GhosttyColorRgb = null,
 background: ?vt.GhosttyColorRgb = null,
@@ -70,6 +73,8 @@ pub const Problem = extern struct {
 pub const Language = enum(u8) { system = 0, en = 1, ja = 2 };
 /// Same values as UPAA_APPEARANCE_* in Sources/CUpaaCore.
 pub const Appearance = enum(u8) { system = 0, light = 1, dark = 2 };
+/// Same values as UPAA_OPTION_AS_ALT_* in Sources/CUpaaCore.
+pub const OptionAsAlt = enum(u8) { false = 0, true = 1, left = 2, right = 3 };
 
 /// What the Swift side reads. Same layout as UpaaConfigValues in Sources/CUpaaCore. The pointers live as long as the Config.
 pub const Values = extern struct {
@@ -93,6 +98,7 @@ pub const Values = extern struct {
     appearance: Appearance,
     /// The trusted domains, one per line.
     link_trusted_domains: [*:0]const u8,
+    option_as_alt: OptionAsAlt,
 };
 
 /// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
@@ -143,6 +149,7 @@ pub fn values(config: *const Config) Values {
         .language = config.language,
         .appearance = config.appearance,
         .link_trusted_domains = config.trustedDomains().ptr,
+        .option_as_alt = config.option_as_alt,
     };
 }
 
@@ -276,6 +283,8 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.language = std.meta.stringToEnum(Language, value) orelse return error.InvalidValue;
     } else if (std.mem.eql(u8, key, "appearance")) {
         config.appearance = std.meta.stringToEnum(Appearance, value) orelse return error.InvalidValue;
+    } else if (std.mem.eql(u8, key, "macos-option-as-alt")) {
+        config.option_as_alt = std.meta.stringToEnum(OptionAsAlt, value) orelse return error.InvalidValue;
     } else if (std.mem.eql(u8, key, "foreground")) {
         config.foreground = try color(value);
     } else if (std.mem.eql(u8, key, "background")) {
@@ -435,6 +444,15 @@ test "language and appearance follow the system unless the file names one" {
     try std.testing.expectEqual(Appearance.system, bad.values().appearance);
     try std.testing.expectEqual(@as(u8, 2), bad.problem_count);
     try std.testing.expectEqual(Problem.Kind.invalid_value, bad.problems[1].kind);
+}
+
+test "Option types characters unless the file makes one or both of the keys Alt" {
+    try std.testing.expectEqual(OptionAsAlt.false, parse("").values().option_as_alt);
+    try std.testing.expectEqual(OptionAsAlt.true, parse("macos-option-as-alt = true").values().option_as_alt);
+    try std.testing.expectEqual(OptionAsAlt.left, parse("macos-option-as-alt = left").values().option_as_alt);
+    const bad = parse("macos-option-as-alt = right\nmacos-option-as-alt = both");
+    try std.testing.expectEqual(OptionAsAlt.right, bad.values().option_as_alt);
+    try std.testing.expectEqual(@as(usize, 1), bad.values().problem_count);
 }
 
 test "closed tabs are kept a day unless the file says how many days, or none" {

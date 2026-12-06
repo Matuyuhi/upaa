@@ -617,16 +617,25 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         }
 
         let wasComposing = hasMarkedText()
-        insertedText = ""
-        // Go through IME. Committed characters arrive in insertText; text being composed arrives in setMarkedText.
-        interpretKeyEvents([event])
-        let text = insertedText ?? ""
-        insertedText = nil
+        // Option as Alt (macos-option-as-alt): the key's text without Option, which the encoder puts after ESC, so
+        // Option-B is ESC b rather than ∫. It skips the input method, so that neither it nor an accent (Option-E) takes
+        // the key. Not while the input method composes, which has the key.
+        let optionIsAlt = !wasComposing && session.config?.optionIsAlt(event.modifierFlags) == true
+        let text: String
+        if optionIsAlt {
+            text = event.characters(byApplyingModifiers: event.modifierFlags.subtracting(.option)) ?? ""
+        } else {
+            insertedText = ""
+            // Go through IME. Committed characters arrive in insertText; text being composed arrives in setMarkedText.
+            interpretKeyEvents([event])
+            text = insertedText ?? ""
+            insertedText = nil
 
-        if wasComposing || hasMarkedText() {
-            // Keys during composition belong to IME. Only the committed characters are sent to the shell.
-            if !text.isEmpty { session.write(text) }
-            return
+            if wasComposing || hasMarkedText() {
+                // Keys during composition belong to IME. Only the committed characters are sent to the shell.
+                if !text.isEmpty { session.write(text) }
+                return
+            }
         }
 
         session.key(
@@ -634,7 +643,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             isRepeat: event.isARepeat,
             mods: Self.mods(event.modifierFlags),
             unshifted: event.characters(byApplyingModifiers: [])?.unicodeScalars.first?.value ?? 0,
-            text: Self.printable(text))
+            text: Self.printable(text),
+            optionIsAlt: optionIsAlt)
     }
 
     /// What a key does instead of being encoded for the program.

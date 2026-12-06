@@ -110,6 +110,8 @@ appearance = dark
 # a domain whose links open without asking, subdomains included; one line each, an empty one clears the list
 # (Trust and Open in the question before a link opens adds a line)
 link-trusted-domain = github.com
+# which Option keys work as Alt (Meta), so that Option-B sends ESC b instead of typing ∫: false, true, left or right (default false)
+macos-option-as-alt = left
 ```
 
 Colors are `#rrggbb`, `#rgb` or an X11 name. Without `foreground`, `background` and palette 2 to 5, the colors follow light and dark mode. A line that cannot be read keeps the default, and is shown at the bottom of the window and in Settings until the file is fixed. Changes take effect when the file is saved, except the window size, which is for new windows, and the language.

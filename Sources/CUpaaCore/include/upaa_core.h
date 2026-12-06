@@ -28,6 +28,8 @@ enum { UPAA_CONFIG_NOT_KEY_VALUE = 0, UPAA_CONFIG_UNKNOWN_KEY = 1, UPAA_CONFIG_I
 enum { UPAA_LANGUAGE_SYSTEM = 0, UPAA_LANGUAGE_EN = 1, UPAA_LANGUAGE_JA = 2 };
 // appearance: the app follows the Mac's light or dark mode, or is always light or dark.
 enum { UPAA_APPEARANCE_SYSTEM = 0, UPAA_APPEARANCE_LIGHT = 1, UPAA_APPEARANCE_DARK = 2 };
+// macos-option-as-alt: no Option key types as Alt, both do, or only the left or the right one.
+enum { UPAA_OPTION_AS_ALT_FALSE = 0, UPAA_OPTION_AS_ALT_TRUE = 1, UPAA_OPTION_AS_ALT_LEFT = 2, UPAA_OPTION_AS_ALT_RIGHT = 3 };
 
 typedef struct {
     // The font, then its fallbacks, one per line (one font-family line each). NUL-terminated. Valid while the config lives.
@@ -66,6 +68,8 @@ typedef struct {
     // The domains whose links open without asking, subdomains included, one per line (link-trusted-domain).
     // NUL-terminated. Valid while the config lives.
     const char *link_trusted_domains;
+    // UPAA_OPTION_AS_ALT_*: which Option keys type as Alt (UpaaKeyEvent's option_as_alt).
+    uint8_t option_as_alt;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.
@@ -162,6 +166,8 @@ typedef struct {
     // Characters this key inputs (UTF-8). NULL if none.
     const uint8_t *text;
     size_t text_len;
+    // Option types as Alt in this press (macos-option-as-alt): text is the key's without Option, and ESC goes before it.
+    bool option_as_alt;
 } UpaaKeyEvent;
 
 enum { UPAA_KEY_RELEASE = 0, UPAA_KEY_PRESS = 1, UPAA_KEY_REPEAT = 2 };
