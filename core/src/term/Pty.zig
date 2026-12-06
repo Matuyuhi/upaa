@@ -57,17 +57,15 @@ pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, int
 }
 
 /// The environment variable that points a login shell at upaa's startup files, and its value. The shell's startup
-/// files find the user's own value in UPAA_ and the name, unset if the user had none, and put it back. A value that
-/// already holds the user's (PATH with the claude shim in front) leaves no copy.
-const Integration = struct { name: []const u8, value: [:0]const u8, copies_user_value: bool = true };
+/// files find the user's own value in UPAA_ and the name, unset if the user had none, and put it back.
+const Integration = struct { name: []const u8, value: [:0]const u8 };
 
 /// Where the shell's startup files find the user's own value of the integration's variable: this and the name.
 const user_value_prefix = "UPAA_";
 
 /// zsh reads ZDOTDIR/.zshenv first. fish loads fish/vendor_conf.d from each directory in XDG_DATA_DIRS, so upaa's goes
 /// first, before the user's. Without the user's, it is the only one: fish then adds its own vendor directories, as it
-/// does when XDG_DATA_DIRS is unset. Other shells have no startup files of upaa's: while upaa passes its Claude Code
-/// plugin on (UPAA_CLAUDE_PLUGIN, #255), they get the folder with the claude shim first on PATH, and otherwise null.
+/// does when XDG_DATA_DIRS is unset. null for other shells.
 fn integrationFor(arena: std.mem.Allocator, shell: [*:0]const u8, dir: []const u8) error{OutOfMemory}!?Integration {
     const full = std.mem.span(shell);
     const base = if (std.mem.lastIndexOfScalar(u8, full, '/')) |i| full[i + 1 ..] else full;
@@ -81,14 +79,8 @@ fn integrationFor(arena: std.mem.Allocator, shell: [*:0]const u8, dir: []const u
             try std.fmt.allocPrintSentinel(arena, "{s}", .{dir}, 0);
         return .{ .name = "XDG_DATA_DIRS", .value = value };
     }
-    if (c.getenv("UPAA_CLAUDE_PLUGIN") == null) return null;
-    const old: [*:0]const u8 = c.getenv("PATH") orelse "";
-    const value = try std.fmt.allocPrintSentinel(arena, "{s}/{s}:{s}", .{ dir, shim_dir, std.mem.span(old) }, 0);
-    return .{ .name = "PATH", .value = value, .copies_user_value = false };
+    return null;
 }
-
-/// The folder in Resources/shell-integration with the claude shim for shells without upaa's startup files.
-const shim_dir = "bin";
 
 /// Set in every child in place of this process's values, which may be those of the terminal that started upaa.
 const terminal_env = [_][:0]const u8{
@@ -111,7 +103,6 @@ fn childEnv(arena: std.mem.Allocator, integration: ?Integration) error{OutOfMemo
         if (setsTerminalEnv(s)) continue;
         if (integration) |i| {
             if (isVariable(s, i.name)) {
-                if (!i.copies_user_value) continue;
                 env[n] = (try std.fmt.allocPrintSentinel(arena, "{s}{s}", .{ user_value_prefix, s }, 0)).ptr;
                 n += 1;
                 continue;
@@ -355,33 +346,4 @@ test "fish is pointed at upaa's directory before the user's data directories, wh
         try std.testing.expect(!std.mem.startsWith(u8, s, "XDG_DATA_DIRS=/mine"));
     }
     try std.testing.expectEqual(@as(usize, 2), found);
-}
-
-test "a shell without upaa's startup files gets the claude shim first on PATH, only while the plugin is passed on" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    // Copied, as setenv may free the old string.
-    const old: ?[:0]u8 = if (c.getenv("UPAA_CLAUDE_PLUGIN")) |o|
-        try std.fmt.allocPrintSentinel(arena.allocator(), "{s}", .{std.mem.span(o)}, 0)
-    else
-        null;
-    defer _ = if (old) |o| c.setenv("UPAA_CLAUDE_PLUGIN", o.ptr, 1) else c.unsetenv("UPAA_CLAUDE_PLUGIN");
-
-    _ = c.unsetenv("UPAA_CLAUDE_PLUGIN");
-    try std.testing.expectEqual(@as(?Integration, null), try integrationFor(arena.allocator(), "/bin/bash", "/upaa"));
-
-    _ = c.setenv("UPAA_CLAUDE_PLUGIN", "/upaa/claude-plugin", 1);
-    const bash = (try integrationFor(arena.allocator(), "/bin/bash", "/upaa")).?;
-    const user_path: [*:0]const u8 = c.getenv("PATH") orelse "";
-    const path = try std.fmt.allocPrint(arena.allocator(), "PATH=/upaa/bin:{s}", .{std.mem.span(user_path)});
-    var found: usize = 0;
-    for (try childEnv(arena.allocator(), bash)) |entry| {
-        const s = std.mem.span(entry.?);
-        if (isVariable(s, "PATH")) {
-            try std.testing.expectEqualStrings(path, s);
-            found += 1;
-        }
-        try std.testing.expect(!std.mem.startsWith(u8, s, "UPAA_PATH="));
-    }
-    try std.testing.expectEqual(@as(usize, 1), found);
 }
