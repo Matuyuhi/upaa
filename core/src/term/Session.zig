@@ -748,7 +748,8 @@ fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
 
     // The word whole, however long, as linkAt gives it to the caller: asked once for the length, then for the text.
     var selection: vt.GhosttySelection = undefined;
-    const text = alloc.alloc(u8, self.linkWord(ref, &[_]u8{}, &selection)) catch return null;
+    var none: [0]u8 = .{};
+    const text = alloc.alloc(u8, self.linkWord(ref, &none, &selection)) catch return null;
     defer alloc.free(text);
     const n = self.linkWord(ref, text, &selection);
     if (n > text.len) return null;
@@ -1492,7 +1493,8 @@ test "underlineLink marks the address under the pointer, across a wrap, in a hyp
 test "underlineLink marks the part in view of a long address that runs on above or below the view" {
     // 5020 bytes on 80 columns: rows 0 to 62 of the screen, the last up to column 59, then "ready" and the cursor's
     // row. The view of 6 rows shows rows 59 to 64, so the address starts in the scrollback.
-    const address = "https://example.com/" ++ "0" ** 5000;
+    const zeros: [5000]u8 = @splat('0');
+    const address = "https://example.com/" ++ &zeros;
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 6 }, .command = "printf 'https://example.com/%05000d\\n' 0; echo ready; read _" });
     defer self.destroy();
     var out: [4096]u8 = undefined;
