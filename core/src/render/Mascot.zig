@@ -521,8 +521,10 @@ test "says words in a bubble left of the picture for a while, and not where it d
 
 test "words too long for the bubble are cut at a whole character" {
     var m: Mascot = .init(0);
-    const words = "あ" ** (said_max / 3 + 1);
-    m.say(words, 0);
+    const count = said_max / 3 + 1;
+    var words: [count * 3]u8 = undefined;
+    for (0..count) |i| @memcpy(words[i * 3 ..][0..3], "あ");
+    m.say(&words, 0);
     try std.testing.expectEqual(@as(usize, said_max / 3 * 3), m.said_len);
     try std.testing.expect(std.unicode.utf8ValidateSlice(m.said[0..m.said_len]));
 }
