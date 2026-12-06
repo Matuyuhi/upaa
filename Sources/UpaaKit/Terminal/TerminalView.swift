@@ -304,6 +304,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         }
         if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.left)) }
         _ = session.select(pointer(UPAA_POINTER_RELEASE, event))
+        if let text = session.selectionText() { Self.lastSelection = text }
         redraw()
     }
 
@@ -410,6 +411,16 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         pasteText(text)
     }
 
+    /// The text last selected with the mouse in any pane, for Edit > Paste Selection. As Ghostty's copy-on-select does on
+    /// macOS, selecting keeps it here and leaves the clipboard as it is.
+    private static var lastSelection: String?
+
+    /// Shift-Cmd-V, as in Ghostty: pastes the text last selected.
+    @objc func pasteSelection(_ sender: Any?) {
+        guard let text = Self.lastSelection, !text.isEmpty else { return }
+        pasteText(text)
+    }
+
     /// Pastes text into the shell, asking first when it could run a command by itself.
     private func pasteText(_ text: String) {
         if session.paste(text, allowUnsafe: false) == .rejected, confirmUnsafePaste(text) {
@@ -437,9 +448,12 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         if !session.clear() { NSSound.beep() }
     }
 
-    /// Clear Screen is off where it does nothing, as under a full-screen program (#274).
+    /// Clear Screen is off where it does nothing, as under a full-screen program (#274), and Paste Selection before any
+    /// text was selected.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action != #selector(clearScreen(_:)) || session.canClear
+        if item.action == #selector(clearScreen(_:)) { return session.canClear }
+        if item.action == #selector(pasteSelection(_:)) { return Self.lastSelection != nil }
+        return true
     }
 
     // View > the scrolling items (#265): Cmd-Up and Cmd-Down by prompt, Cmd-Home and Cmd-End to the ends, and

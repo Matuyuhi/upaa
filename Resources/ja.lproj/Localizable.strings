@@ -68,7 +68,7 @@
 "Tabs" = "タブ";
 "New Tab (⌘T)" = "新規タブ (⌘T)";
 "Close Tab" = "タブを閉じる";
-"Close Tab (⌘W)" = "タブを閉じる (⌘W)";
+"Close Tab (⌥⌘W)" = "タブを閉じる (⌥⌘W)";
 "New output" = "新しい出力";
 "Claude is working" = "Claude 作業中";
 "Claude is waiting" = "Claude 返事待ち";
@@ -281,6 +281,14 @@
 "Run “%@” in a new tab?" = "「%@」を新しいタブで実行しますか？";
 "Run" = "実行";
 "No folder to open." = "開くフォルダがありません。";
+"Paste Selection" = "選択範囲をペースト";
+"Toggle Full Screen" = "フルスクリーンを切り替える";
+"Resize Pane" = "ペインの大きさ";
+"Make Panes Equal" = "ペインの大きさをそろえる";
+"Move Divider Up" = "境界線を上へ";
+"Move Divider Down" = "境界線を下へ";
+"Move Divider Left" = "境界線を左へ";
+"Move Divider Right" = "境界線を右へ";
 
 /* Settings: Links */
 "Links" = "リンク";
