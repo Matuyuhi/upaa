@@ -698,7 +698,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     static let enter = "\r"
 
     /// Cmd-Shift-T. Opens the last closed tab again at the place it was kept at, with a new shell in its directory below the screen it
-    /// had; the program that ran in it is gone, except Claude Code, whose session the shell resumes.
+    /// had; the program that ran in it is gone, except Claude Code, whose session the shell resumes unless claude = false.
     @objc func reopenClosedTab(_ sender: Any?) {
         reopen(nil)
     }
@@ -716,7 +716,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let index = min(taken.tab.index, tabs.count)
         tabs.insert(Tab(terminal), at: index)
         select(index)
-        if let claude = taken.tab.claude { terminal.session.write(ClaudeCode.command(resuming: claude) + Self.enter) }
+        if config().claude, let claude = taken.tab.claude { terminal.session.write(ClaudeCode.command(resuming: claude) + Self.enter) }
     }
 
     /// Closes the focused pane, and the tab with its last pane, asking first while it runs a program.
