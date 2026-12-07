@@ -40,7 +40,7 @@ jobs:
           fetch-depth: 0
 
       # A failure here must not stop the release: it then goes out with only GitHub's generated notes.
-      - uses: anthropics/claude-code-action@v1.0.290
+      - uses: anthropics/claude-code-action@v1.0.294
         id: claude
         continue-on-error: true
         timeout-minutes: 10
