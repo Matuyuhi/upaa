@@ -180,6 +180,9 @@
 "It stops while nothing happens." = "何もしていない間は止まります。";
 "Panels" = "パネル";
 "A panel turned off is taken out of the window, with its button, its menu item and its shortcut." = "オフにしたパネルは、ボタン・メニュー項目・ショートカットごとウインドウからなくなります。";
+"Claude Code" = "Claude Code";
+"Work with Claude Code" = "Claude Code と連携する";
+"Off, the tabs do not show what Claude Code does or follow its folder, a closed tab does not resume its session, File has no Claude items, and Claude Code started in a pane does not get the skill for the upaa command." = "オフにすると、タブに Claude Code の状態を出さず、作業フォルダーにも合わせません。閉じたタブを開き直してもセッションを再開せず、ファイルメニューから Claude の項目がなくなり、ペインで起動した Claude Code に upaa コマンドの skill を渡しません。";
 "Updates" = "アップデート";
 "Check for a new version every hour" = "新しい版を1時間ごとに確かめる";
 "When there is one, upaa tells you; it does not update by itself." = "見つけたら知らせるだけで、自分では更新しません。";

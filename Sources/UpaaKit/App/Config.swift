@@ -33,6 +33,9 @@ final class Config {
     let changesPanel: Bool
     let linksPanel: Bool
     let usagePanel: Bool
+    /// Whether upaa works with Claude Code: reads what it does in the panes (TabbedWindow.readClaude), has the Claude
+    /// tabs and sessions in its menus (UpaaApp.bindKeys) and passes it the plugin (AppDelegate.shareClaudePlugin).
+    let claude: Bool
     /// Whether the app checks every hour for a newer release (UpdateCheck).
     let autoUpdate: Bool
     /// Whether the file names a foreground or a background, instead of following light and dark mode.
@@ -74,6 +77,7 @@ final class Config {
         changesPanel = values.changes_panel
         linksPanel = values.links_panel
         usagePanel = values.usage_panel
+        claude = values.claude
         autoUpdate = values.auto_update
         customColors = values.custom_colors
         closedTabDays = Int(values.closed_tab_days)
