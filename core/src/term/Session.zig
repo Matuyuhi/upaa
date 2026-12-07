@@ -1445,9 +1445,10 @@ test "the view moves up by prompts that upaa's zsh startup files mark (#265)" {
     defer self.destroy();
     var out: [8192]u8 = undefined;
     try self.waitForPrompt(80, &out);
-    // Enough output to push the command's prompt into the scrollback.
-    self.write("seq 1 100; echo seq-done\n");
-    try self.waitForText("seq-done", &out);
+    // Enough output to push the command's prompt into the scrollback. The shell computes the last line, so that it
+    // is told apart from the echo of the command, which shows before the output.
+    self.write("seq 1 100; echo seq-done-$((40+2))\n");
+    try self.waitForText("seq-done-42", &out);
 
     var bar: vt.GhosttyTerminalScrollbar = undefined;
     self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA_PROMPT, .value = .{ .delta_prompt = -2 } });
