@@ -61,7 +61,7 @@ struct LinkCheck {
 
 /// Opens links in the browser (#254): a trusted domain's at once, after a question the first time for a domain, and
 /// after a warning when the address may not go where it seems to. Nothing is looked up on the network. The links panel
-/// and Cmd-click in a pane both open links here.
+/// and Cmd-click in a pane both open links here, and Cmd-click a file link (file://) too.
 enum LinkOpener {
     /// How wide the address under a question runs before it wraps, and how many lines of it show.
     private static let addressWidth: CGFloat = 300
@@ -70,6 +70,7 @@ enum LinkOpener {
 
     /// Opens address, asking first on window's sheet (or in a window of its own) when the check says to.
     static func open(_ address: String, config: Config, window: NSWindow?) {
+        if let url = URL(string: address), url.isFileURL { return openFile(url, editor: config.editor, window: window) }
         let check = config.check(address)
         guard check.verdict != .open else {
             browse(address, window: window)
@@ -151,6 +152,51 @@ enum LinkOpener {
         alert.accessoryView = addressView(address)
         tell(alert, window: window)
         return false
+    }
+
+    /// Opens a file link on this Mac (#227): a folder in Finder, a file in the editor chosen in Settings, or else in the
+    /// Mac's editor for plain text. Never in the file's own app, so that a link a program printed cannot start one; an
+    /// app or another package is shown in Finder.
+    private static func openFile(_ url: URL, editor: String, window: NSWindow?) {
+        let workspace = NSWorkspace.shared
+        let fail = { (reason: String) in
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "upaa couldn't open this link")
+            alert.informativeText = reason
+            alert.accessoryView = addressView(url.absoluteString)
+            tell(alert, window: window)
+        }
+        let host = url.host?.lowercased() ?? ""
+        guard host.isEmpty || host == "localhost" || firstLabel(host) == firstLabel(thisMac()) else {
+            return fail(String(localized: "The file is on another computer."))
+        }
+        var folder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &folder) else {
+            return fail(String(localized: "There is no file at this path."))
+        }
+        if folder.boolValue {
+            if workspace.isFilePackage(atPath: url.path) { return workspace.activateFileViewerSelecting([url]) }
+            workspace.selectFile(nil, inFileViewerRootedAtPath: url.path)
+        } else if !editor.isEmpty, workspace.urlForApplication(withBundleIdentifier: editor) != nil {
+            Editor.open(url, line: nil, in: editor)
+        } else if let text = workspace.urlForApplication(toOpen: .plainText) {
+            workspace.open([url], withApplicationAt: text, configuration: NSWorkspace.OpenConfiguration())
+        } else {
+            workspace.activateFileViewerSelecting([url])
+        }
+    }
+
+    /// The Mac's name as programs write it in a file link (ls --hyperlink takes gethostname's), which needs no network,
+    /// unlike ProcessInfo.hostName.
+    private static func thisMac() -> String {
+        var name = [CChar](repeating: 0, count: Int(MAXHOSTNAMELEN) + 1)
+        return gethostname(&name, name.count - 1) == 0 ? String(cString: name).lowercased() : ""
+    }
+
+    /// A host name up to its first dot, so that the Mac's name matches whatever domain the network adds to it.
+    private static func firstLabel(_ host: String) -> Substring {
+        host.prefix { $0 != "." }
     }
 
     /// Shows alert after the question's sheet, which may still be closing.

@@ -28,6 +28,12 @@ final class TerminalSession {
         set { events.onTitle = newValue }
     }
 
+    /// The program rang the bell (BEL). Called on the main thread.
+    var onBell: (() -> Void)? {
+        get { events.onBell }
+        set { events.onBell = newValue }
+    }
+
     /// If command is nil, starts the login shell; otherwise starts /bin/sh -c command. cwd nil starts in the home directory
     /// (or the current one for a command). screen is shown before the shell's output: history() of a closed tab opened again.
     /// The colors are libghostty-vt's until setColors; config gives the ones it names.
@@ -46,6 +52,9 @@ final class TerminalSession {
             on_title: { userdata in
                 let events = Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
                 DispatchQueue.main.async { events.onTitle?() }
+            },
+            on_bell: { userdata in
+                Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue().ring()
             }
         )
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
@@ -73,8 +82,9 @@ final class TerminalSession {
         upaa_session_write(handle, bytes, bytes.count)
     }
 
-    /// A key was pressed once. text is the character this key inputs (nil if none).
-    func key(code: UInt16, isRepeat: Bool, mods: UInt8, unshifted: UInt32, text: String?) {
+    /// A key was pressed once. text is the character this key inputs (nil if none); with optionIsAlt, the one it inputs
+    /// without Option, which goes after ESC.
+    func key(code: UInt16, isRepeat: Bool, mods: UInt8, unshifted: UInt32, text: String?, optionIsAlt: Bool) {
         let bytes = text.map { Array($0.utf8) } ?? []
         bytes.withUnsafeBufferPointer { buffer in
             var event = UpaaKeyEvent(
@@ -83,7 +93,8 @@ final class TerminalSession {
                 mods: mods,
                 unshifted_codepoint: unshifted,
                 text: buffer.isEmpty ? nil : buffer.baseAddress,
-                text_len: buffer.count)
+                text_len: buffer.count,
+                option_as_alt: optionIsAlt)
             upaa_session_key(handle, &event)
         }
     }
@@ -115,7 +126,8 @@ final class TerminalSession {
         var out = [UInt8](repeating: 0, count: n)
         // Can be shorter than asked for: with the room to read the word whole, the core may take a part of it.
         let written = min(upaa_session_link_at(handle, &pointer, &out, out.count), n)
-        return Links.find(in: String(decoding: out[..<written], as: UTF8.self)).first
+        let text = String(decoding: out[..<written], as: UTF8.self)
+        return Links.find(in: text).first ?? (URL(string: text)?.isFileURL == true ? text : nil)
     }
 
     /// Feeds a mouse event to text selection. Returns true while a drag past the top or bottom edge wants autoscroll ticks.
@@ -297,5 +309,24 @@ final class TerminalSession {
         var onWakeup: (() -> Void)?
         var onExit: (() -> Void)?
         var onTitle: (() -> Void)?
+        var onBell: (() -> Void)?
+        /// A bell waits for the main thread, which takes the rings until then as one, so a program that rings
+        /// thousands of times (yes $'\a', a binary printed) does not pile them up there (#270).
+        private let bellLock = NSLock()
+        private var bellQueued = false
+
+        /// Called from the read thread for each bell.
+        func ring() {
+            bellLock.lock()
+            defer { bellLock.unlock() }
+            guard !bellQueued else { return }
+            bellQueued = true
+            DispatchQueue.main.async { [self] in
+                bellLock.lock()
+                bellQueued = false
+                bellLock.unlock()
+                onBell?()
+            }
+        }
     }
 }

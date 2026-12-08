@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let config = Config.load()
         config.applyLanguage()
         NSApp.appearance = config.appearance.flatMap(NSAppearance.init(named:))
+        AppDelegate.shareClaudePlugin(config)
         return config
     }()
     private lazy var fontFamily = config.fontFamily
@@ -61,9 +62,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The update is installed and upaa is quitting to open again: the programs that the restart was asked about.
     /// Quitting asks again only about others started since, and opens upaa again once it has quit.
     private var restartingWith: Set<String>?
+    /// The Dock icon bounced for a bell since upaa was last the active app; it bounces once until then (#270).
+    private var bounced = false
     private var fontSize: Double { min(Config.fontSizes.upperBound, max(Config.fontSizes.lowerBound, config.fontSize + zoom)) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UpaaApp.bindKeys(config)
         // The windows open at the last quit are back by now, where they were (restoreWindow), unless the system closes
         // windows on quit. Otherwise one window opens where the last one used was; the config's size is for the first
         // launch and for new windows. A folder opened with upaa at launch has its window by now (application(_:open:)).
@@ -91,6 +95,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Puts the folder of the Claude Code plugin with the skill for the upaa command in UPAA_CLAUDE_PLUGIN, which the
+    /// panes' shells take from this process's environment, as UPAA_SOCKET. The startup files for zsh and fish pass it
+    /// to claude (#255). Unset when the config turns it off, and outside the .app, where the folder is not; panes
+    /// already open keep what they got.
+    private static func shareClaudePlugin(_ config: Config) {
+        let name = "UPAA_CLAUDE_PLUGIN"
+        if config.claudePlugin, let path = Bundle.main.path(forResource: "claude-plugin", ofType: nil) {
+            setenv(name, path, 1)
+        } else {
+            unsetenv(name)
+        }
+    }
+
     /// The notice opens only from the toolbar's button, also after the check at launch: as a sheet, it would keep the
     /// terminal from the keyboard until it is answered (#187).
     private func checkForUpdate() {
@@ -103,6 +120,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitting = true
         if let window = NSApp.orderedWindows.first(where: { $0.delegate is TabbedWindow }) { TabbedWindow.saveFrame(of: window) }
         if restartingWith != nil { UpdateCheck.relaunch() }
+    }
+
+    /// The selected tabs are seen now, with their bells.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        bounced = false
+        windows.forEach { $0.seeBell() }
+    }
+
+    /// The Dock's badge counts the tabs, in every window, with a bell not seen yet, and a bell that rang while upaa is
+    /// not the active app bounces its icon (#270).
+    private func showBells(rang: Bool) {
+        if rang, !NSApp.isActive, !bounced {
+            bounced = true
+            NSApp.requestUserAttention(.informationalRequest)
+        }
+        let count = windows.map(\.bells).reduce(0, +)
+        NSApp.dockTile.badgeLabel = count == 0 ? nil : String(count)
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
@@ -362,13 +396,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             update = nil
         }
         remote.enabled = config.remoteControl
+        Self.shareClaudePlugin(config)
         closedTabs.days = config.closedTabDays
         for terminal in terminals.allObjects {
             terminal.session.config = config
             terminal.session.setColors(dark: terminal.effectiveAppearance.isDark)
         }
+        UpaaApp.bindKeys(config)
         // Each window puts the mascot in one of its panes, or in none when it is turned off.
-        windows.forEach { $0.refresh() }
+        for window in windows {
+            window.refresh()
+            window.showKeys(config)
+        }
         for window in NSApp.windows where window.delegate is TabbedWindow {
             window.appearance = config.backgroundIsDark.map { NSAppearance(named: $0 ? .darkAqua : .aqua)! }
             // The window's colors come from config when drawn, so draw them again.
@@ -428,7 +467,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tabs.onClose = { [weak self, weak tabs] in
             self?.windows.removeAll { $0 === tabs }
             self?.keepClaudeSessions()
+            self?.showBells(rang: false)
         }
+        tabs.onBells = { [weak self] in self?.showBells(rang: $0) }
         tabs.problems = problems.map(\.text)
         tabs.update = update
         tabs.lastClaudeSessions = lastClaudeSessions.count

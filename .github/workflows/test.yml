@@ -162,7 +162,7 @@ jobs:
           # The shell prompt shows the host name, which differs on every runner; one name keeps it out of the comparison.
           sudo scutil --set HostName upaa-ci
           dir=build/screenshots
-          mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/plain/upaa" "$dir/clear/upaa" "$dir/zsh"
+          mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/plain/upaa" "$dir/clear/upaa" "$dir/panels/upaa" "$dir/zsh"
           # zsh's own startup files for the shots that start zsh: none, so zsh does not ask to make them. upaa starts the
           # account's login shell, bash on the runner, so those shots switch the account to zsh while they run.
           : > "$dir/zsh/.zshrc"
@@ -173,6 +173,9 @@ jobs:
           # dark mode by its file while the runner is in light mode, for the appearance setting.
           printf '%s\n' 'background-gradient = 0' 'appearance = dark' > "$dir/plain/upaa/config"
           echo 'background-opacity = 0.6' > "$dir/clear/upaa/config"
+          # The changes and the usage turned off: the links' button alone in place of the two-button switch, and no gauge
+          # under the tab list.
+          printf '%s\n' 'changes-panel = false' 'usage-panel = false' > "$dir/panels/upaa/config"
           # Prints the id of the window owned by the given process, to photograph that window alone.
           # With "wait", it first waits up to 15 seconds for the window to show, for a launch to go on as soon as it has,
           # and fails if none shows, so a launch with no window stops the step instead of passing a later check.
@@ -270,9 +273,9 @@ jobs:
               print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
           }
           SWIFT
-          for name in default config plain clear top tabs split reopen recent past find ja changes links usage usage-top dark usage-dark close close-ja update waiting; do
+          for name in default config plain clear panels top tabs split reopen recent past find ja changes links usage usage-top dark usage-dark close close-ja update waiting; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
-            # while the first one prints a line, for its dot of new output.
+            # while the first one rings the bell and prints a line, for its bell mark (#270).
             # tabs: no config file, with a second tab (Cmd-T) showing /etc/shells in less, whose screen is the same on every run, while the first one prints a line, for its dot of new output.
             # split: no config file, with a second tab (Cmd-T) split right (Cmd-D), so that the one mascot of the window shows
             # in its right pane only.
@@ -287,7 +290,7 @@ jobs:
             # usage, usage-dark: no config file, with the usage shown under the tab list (Option-Cmd-J); usage-dark in dark mode.
             # usage-top: the same with the tab list hidden (Cmd-B), so the usage shows in a popover under the toolbar's button.
             # ja: with the config file, in Japanese, and its Settings window (Cmd-,) as well, so the problems show in Japanese.
-            # plain, clear: the config files above. clear is photographed with what is behind the window.
+            # plain, clear, panels: the config files above. clear is photographed with what is behind the window.
             # The others are in English.
             # dark: no config file, with the runner switched to dark mode.
             # close, close-ja: no config file, in zsh with upaa's startup files, with a job left in the background and
@@ -332,7 +335,7 @@ jobs:
             kill -0 "$pid" || { echo "upaa exited during launch ($name)"; exit 1; }
             if [ "$name" = top ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "(sleep 2; echo done) &"' \
+                -e 'tell application "System Events" to keystroke "(sleep 2; printf \\\\a; echo done) &"' \
                 -e 'tell application "System Events" to key code 36' \
                 -e 'tell application "System Events" to keystroke "b" using command down' \
                 -e 'delay 1' \
@@ -877,7 +880,8 @@ jobs:
           config|With a config file
           plain|background-gradient = 0 and appearance = dark, with the runner in light mode
           clear|background-opacity = 0.6, over the desktop
-          top|Tabs along the top (Cmd-B), the first with new output
+          panels|changes-panel = false and usage-panel = false: the links button alone, no usage gauge
+          top|Tabs along the top (Cmd-B), the first with a bell rung
           tabs|A second tab running less, the first with new output
           split|A second tab split right (Cmd-D), the mascot in its right pane only
           reopen|A closed tab opened again in /usr below its screen (Cmd-Shift-T)

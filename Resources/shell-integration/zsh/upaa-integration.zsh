@@ -41,3 +41,12 @@ builtin zmodload zsh/parameter
 typeset -ga precmd_functions preexec_functions
 precmd_functions+=(_upaa_precmd)
 preexec_functions+=(_upaa_preexec)
+
+# claude loads upaa's Claude Code plugin, which tells it about the upaa command, when the app gives its folder (#255).
+# The user's own claude wins: a function from their .zshenv, read before this file, or a function or alias from their
+# .zshrc, read after it. The function keyword keeps an alias of that name from being expanded here.
+if [[ -d $UPAA_CLAUDE_PLUGIN ]] && (( ! ${+functions[claude]} )); then
+  function claude {
+    command claude --plugin-dir "$UPAA_CLAUDE_PLUGIN" "$@"
+  }
+fi

@@ -26,6 +26,13 @@ final class Config {
     let problems: [(key: String, text: String)]
     /// Whether the app opens the socket that the upaa command reaches it through from a pane (RemoteControl).
     let remoteControl: Bool
+    /// Whether claude started in a pane loads upaa's Claude Code plugin (AppDelegate.shareClaudePlugin).
+    let claudePlugin: Bool
+    /// Whether the windows have the right panel's changes and links, and the AI tools' usage, with their menu items,
+    /// buttons and reads (TabbedWindow.applyPanels).
+    let changesPanel: Bool
+    let linksPanel: Bool
+    let usagePanel: Bool
     /// Whether the app checks every hour for a newer release (UpdateCheck).
     let autoUpdate: Bool
     /// Whether the file names a foreground or a background, instead of following light and dark mode.
@@ -42,6 +49,12 @@ final class Config {
     let appearance: NSAppearance.Name?
     /// The domains whose links open without asking, subdomains included (link-trusted-domain lines, LinkOpener).
     let trustedDomains: [String]
+    /// Which Option keys type as Alt (macos-option-as-alt), as UPAA_OPTION_AS_ALT_*; optionIsAlt reads it.
+    let optionAsAlt: Int
+    /// The keys bound to upaa's commands (keybind lines over the defaults in core/src/Config.zig): the command's name,
+    /// and the key as a menu item's key equivalent. A command's first key is the one its menu item shows
+    /// (UpaaApp.bindKeys).
+    let keybinds: [(action: String, key: String, modifiers: NSEvent.ModifierFlags)]
 
     /// With no text, every setting is the default. Snapshots use this, so the baseline images do not depend on the user's file.
     init(text: String = "") {
@@ -57,6 +70,10 @@ final class Config {
         rows = Int(values.window_height)
         mascot = values.mascot
         remoteControl = values.remote_control
+        claudePlugin = values.claude_plugin
+        changesPanel = values.changes_panel
+        linksPanel = values.links_panel
+        usagePanel = values.usage_panel
         autoUpdate = values.auto_update
         customColors = values.custom_colors
         closedTabDays = Int(values.closed_tab_days)
@@ -64,6 +81,18 @@ final class Config {
         language = Self.languages[Int(values.language)]
         appearance = Self.appearances[Int(values.appearance)]
         trustedDomains = String(cString: values.link_trusted_domains).split(separator: "\n").map(String.init)
+        optionAsAlt = Int(values.option_as_alt)
+        keybinds = UnsafeBufferPointer(start: values.keybinds, count: values.keybind_count).map { bind in
+            var modifiers = NSEvent.ModifierFlags()
+            for (mod, flag) in Config.modifierFlags where Int(bind.mods) & mod != 0 { modifiers.insert(flag) }
+            var key = UnicodeScalar(bind.key).map { String(Character($0)) } ?? ""
+            // A menu item says Shift with a letter by the capital letter.
+            if modifiers.contains(.shift), key.first?.isLetter == true {
+                key = key.uppercased()
+                modifiers.remove(.shift)
+            }
+            return (action: String(cString: bind.action), key: key, modifiers: modifiers)
+        }
         problems = UnsafeBufferPointer(start: values.problems, count: values.problem_count).map { problem in
             let line = Int(problem.line)
             let start = Int(problem.key_start), end = start + Int(problem.key_len)
@@ -115,6 +144,32 @@ final class Config {
 
     var fontFamilies: [String] { fontFamily.components(separatedBy: "\n") }
 
+    /// The first key bound to the command, as a menu shows it (⇧⌘D), or nil when none is.
+    func keys(for action: String) -> String? {
+        guard let bind = keybinds.first(where: { $0.action == action }) else { return nil }
+        let modifiers = bind.modifiers.union(bind.key.first?.isUppercase == true ? .shift : [])
+        let code = bind.key.unicodeScalars.first.map { Int($0.value) } ?? 0
+        let key = (NSF1FunctionKey...NSF35FunctionKey).contains(code) ? "F\(code - NSF1FunctionKey + 1)"
+            : Self.keySymbols[bind.key] ?? bind.key.uppercased()
+        return Self.modifierSymbols.filter { modifiers.contains($0.flag) }.map(\.symbol).joined() + key
+    }
+
+    /// The modifiers of a keybind (UPAA_MOD_*).
+    private static let modifierFlags: [(Int, NSEvent.ModifierFlags)] = [
+        (UPAA_MOD_SHIFT, .shift), (UPAA_MOD_CTRL, .control), (UPAA_MOD_ALT, .option), (UPAA_MOD_SUPER, .command),
+    ]
+    /// The modifiers' symbols, in the order a menu shows them.
+    private static let modifierSymbols: [(flag: NSEvent.ModifierFlags, symbol: String)] = [
+        (.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘"),
+    ]
+    /// The symbols of the keys core/src/Config.zig's key_names gives with no character to show, by the character or
+    /// AppKit's code for the key (NSUpArrowFunctionKey and the like).
+    private static let keySymbols: [String: String] = [
+        "\r": "↩", "\t": "⇥", "\u{8}": "⌫", "\u{1B}": "⎋", " ": String(localized: "Space"),
+        "\u{F700}": "↑", "\u{F701}": "↓", "\u{F702}": "←", "\u{F703}": "→",
+        "\u{F728}": "⌦", "\u{F729}": "↖", "\u{F72B}": "↘", "\u{F72C}": "⇞", "\u{F72D}": "⇟",
+    ]
+
     /// The key whose lines are the trusted domains, one each.
     static let trustedDomainKey = "link-trusted-domain"
 
@@ -122,6 +177,22 @@ final class Config {
     func check(_ address: String) -> LinkCheck {
         LinkCheck(address, handle: handle)
     }
+
+    /// Whether Option types as Alt in a key press with these modifiers. With both Option keys down, the right one is the
+    /// one that counts, as in Ghostty.
+    func optionIsAlt(_ flags: NSEvent.ModifierFlags) -> Bool {
+        guard flags.contains(.option) else { return false }
+        let right = flags.rawValue & Self.rightOptionBit != 0
+        switch optionAsAlt {
+        case UPAA_OPTION_AS_ALT_TRUE: return true
+        case UPAA_OPTION_AS_ALT_LEFT: return !right
+        case UPAA_OPTION_AS_ALT_RIGHT: return right
+        default: return false
+        }
+    }
+
+    /// The bit of the modifier flags that is set while the right Option key is down (NX_DEVICERALTKEYMASK in IOKit).
+    private static let rightOptionBit: UInt = 0x40
 
     /// The terminal's default background in light or dark mode, as 0xRRGGBB.
     func background(dark: Bool) -> UInt32 {

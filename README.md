@@ -27,12 +27,12 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Windows (Cmd-N, Cmd-Shift-W to close) and tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab with its screen (or one from File > Recent Tabs), Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
 - A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J)
-- A links panel with the web addresses the current tab printed, under a heading for each host, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal. The first link to a domain asks whether to trust it, and an address that may not go where it seems to (text before `@`, an international domain name, a name like a trusted domain's) is marked and warned about
+- A links panel with the web addresses the current tab printed, under a heading for each host, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal. Cmd-click on a file link (`file://`, as `ls --hyperlink` prints) opens a folder in Finder and a file in the editor chosen in Settings. The first link to a domain asks whether to trust it, and an address that may not go where it seems to (text before `@`, an international domain name, a name like a trusted domain's) is marked and warned about
 - Control of other tabs and panes from a pane with the `upaa` command (see Usage)
 - 16-color, 256-color and 24-bit color, full-width characters, and input methods
 - Selecting text with the mouse (double-click for a word, triple-click for a line, Option-drag for a rectangle), Cmd-C, Cmd-A, and Cmd-V that asks first when the text could run a command; files dropped from Finder go in as their escaped paths
 - Find through the screen and the scrollback (Cmd-F, Cmd-G, Cmd-Shift-G), with 10 MB of scrollback
-- The keys of other macOS terminals: Option-Left and Option-Right by word, Cmd-Left and Cmd-Right to the start and end of the line, Cmd-Backspace to delete it, Cmd-K to clear the screen and the scrollback, Cmd-Up and Cmd-Down (with or without Shift) between prompts, Cmd-Home, Cmd-End, Cmd-Page Up and Cmd-Page Down through the scrollback, Ctrl-Tab and Ctrl-Shift-Tab between tabs, Cmd-Option-arrows between panes, Cmd-Control-arrows to resize them and Cmd-Control-= to make them equal, Cmd-Option-W to close a tab, Shift-Cmd-V to paste the last selection, Cmd-Return for full screen; a right-click menu, and Secure Keyboard Entry in the upaa menu
+- The keys of other macOS terminals: Option-Left and Option-Right by word, Cmd-Left and Cmd-Right to the start and end of the line, Cmd-Backspace to delete it, Cmd-K to clear the screen and the scrollback, Cmd-Up and Cmd-Down (with or without Shift) between prompts, Cmd-Home, Cmd-End, Cmd-Page Up and Cmd-Page Down through the scrollback, Ctrl-Tab and Ctrl-Shift-Tab between tabs, Cmd-Option-arrows between panes, Cmd-Control-arrows to resize them and Cmd-Control-= to make them equal, Shift-Cmd-Return to zoom one to the whole tab and back, Cmd-Option-W to close a tab, Shift-Cmd-V to paste the last selection, Cmd-Return for full screen; a right-click menu, and Secure Keyboard Entry in the upaa menu
 - Mouse input for programs that ask for it (vim with `mouse=a`, htop); hold Shift to select instead
 - Settings (Cmd-,) and a config file for the font, colors and window size (see Configuration)
 - A notice in the toolbar when a new release is out, with Update and Restart
@@ -73,6 +73,8 @@ upaa close --pane 4321
 
 Without `--pane`, a command acts on the pane it runs in. `read`, `send` and `close` follow the tab's setting in its menu (right-click the tab): Allow, Ask Each Time (the default, a sheet in the window) or Deny. The setting is not kept after the tab closes or upaa quits. Remote control is off by default; it only guards against typing into the wrong pane by mistake, not against another program of yours, which could turn it on in the config.
 
+Claude Code started in a zsh or fish pane, by hand or from File > New Claude Tab, knows these commands: upaa passes it a plugin with a skill for them (`claude --plugin-dir`). Nothing in `~/.claude` changes, and your own `claude` function or alias, if you have one, is left as it is. Set `claude-plugin = false` in the config to turn this off.
+
 On launch, every hour while it runs, and when you open About upaa, upaa asks GitHub whether a newer release exists. It only tells you; it never updates on its own. Set `auto-update = off` in the config, or `UPAA_NO_UPDATE_CHECK=1` in the environment, to turn the check off.
 
 ## Configuration
@@ -96,8 +98,14 @@ background-gradient = 0.2
 palette = 1=#f38ba8
 # the axolotl at the bottom right, behind the text (default true)
 mascot = false
+# the right panel's changes and links, and the AI tools' usage, each with its button, menu item and shortcut (default true)
+changes-panel = true
+links-panel = false
+usage-panel = false
 # whether upaa checks for a newer release: check or off (default check)
 auto-update = off
+# whether Claude Code started in a pane gets upaa's skill for the upaa command (default true); for panes opened after the change
+claude-plugin = false
 # how long closed tabs and their screens are kept for File > Recent Tabs: none (until upaa quits) or 1d to 365d (default 1d)
 closed-tab-retention = 7d
 # the app the changes panel opens files in, by bundle ID (default: the Mac's default app for the file);
@@ -110,7 +118,14 @@ appearance = dark
 # a domain whose links open without asking, subdomains included; one line each, an empty one clears the list
 # (Trust and Open in the question before a link opens adds a line)
 link-trusted-domain = github.com
+# which Option keys work as Alt (Meta), so that Option-B sends ESC b instead of typing ∫: false, true, left or right (default false)
+macos-option-as-alt = left
+# a key for a command, as in Ghostty: modifiers (cmd, ctrl, alt, shift) and a key joined with +, then = and the command;
+# one line each, a later one for the same key wins; cmd+b=unbind takes a key off, and clear takes off every default
+keybind = cmd+shift+b=toggle_tab_bar
 ```
+
+The commands `keybind` takes, by Ghostty's names where Ghostty has the same command (the menus show their keys): `new_window`, `new_tab`, `new_claude_tab`, `reopen_closed_tab`, `reopen_claude_sessions`, `open_past_claude_session`, `new_split:right`, `new_split:down`, `close_surface`, `close_tab`, `close_window`, `copy_to_clipboard`, `paste_from_clipboard`, `paste_from_selection`, `select_all`, `clear_screen`, `start_search`, `navigate_search:next`, `navigate_search:previous`, `toggle_tab_bar`, `toggle_changes_panel`, `toggle_links_panel`, `toggle_usage_panel`, `jump_to_prompt:-1`, `jump_to_prompt:1`, `scroll_page_up`, `scroll_page_down`, `scroll_to_top`, `scroll_to_bottom`, `reset_font_size`, `increase_font_size:1`, `decrease_font_size:1`, `toggle_fullscreen`, `goto_split:previous`, `goto_split:next`, `goto_split:up` (`down`, `left`, `right`), `toggle_split_zoom`, `equalize_splits`, `resize_split:up,10` (`down`, `left`, `right`), `previous_tab`, `next_tab`, `goto_tab:1` to `goto_tab:8`, `last_tab`, `open_config` (Settings), `toggle_secure_input`, `minimize`, `hide`, `hide_others` and `quit`. A key is a character, `f1` to `f12`, or one of `enter`, `tab`, `backspace`, `delete`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `page_up`, `page_down`, `plus`, `equal`, `minus`, `comma`, `period`, `bracket_left` and `bracket_right`. Option-Left and Option-Right, Cmd-Left, Cmd-Right and Cmd-Backspace, and Ctrl-Tab and Ctrl-Shift-Tab are not set by `keybind`.
 
 Colors are `#rrggbb`, `#rgb` or an X11 name. Without `foreground`, `background` and palette 2 to 5, the colors follow light and dark mode. A line that cannot be read keeps the default, and is shown at the bottom of the window and in Settings until the file is fixed. Changes take effect when the file is saved, except the window size, which is for new windows, and the language.
 

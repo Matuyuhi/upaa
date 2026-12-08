@@ -28,6 +28,18 @@ enum { UPAA_CONFIG_NOT_KEY_VALUE = 0, UPAA_CONFIG_UNKNOWN_KEY = 1, UPAA_CONFIG_I
 enum { UPAA_LANGUAGE_SYSTEM = 0, UPAA_LANGUAGE_EN = 1, UPAA_LANGUAGE_JA = 2 };
 // appearance: the app follows the Mac's light or dark mode, or is always light or dark.
 enum { UPAA_APPEARANCE_SYSTEM = 0, UPAA_APPEARANCE_LIGHT = 1, UPAA_APPEARANCE_DARK = 2 };
+// macos-option-as-alt: no Option key types as Alt, both do, or only the left or the right one.
+enum { UPAA_OPTION_AS_ALT_FALSE = 0, UPAA_OPTION_AS_ALT_TRUE = 1, UPAA_OPTION_AS_ALT_LEFT = 2, UPAA_OPTION_AS_ALT_RIGHT = 3 };
+// A key bound to an action (keybind).
+typedef struct {
+    // The action's name, as in a keybind line (new_split:right). NUL-terminated. Static.
+    const char *action;
+    // A character, or AppKit's code for a key that has none (NSUpArrowFunctionKey and the like), as a menu item's key
+    // equivalent. A letter is lowercase, with its Shift in mods.
+    uint32_t key;
+    // UPAA_MOD_* values added together.
+    uint8_t mods;
+} UpaaKeybind;
 
 typedef struct {
     // The font, then its fallbacks, one per line (one font-family line each). NUL-terminated. Valid while the config lives.
@@ -66,6 +78,19 @@ typedef struct {
     // The domains whose links open without asking, subdomains included, one per line (link-trusted-domain).
     // NUL-terminated. Valid while the config lives.
     const char *link_trusted_domains;
+    // UPAA_OPTION_AS_ALT_*: which Option keys type as Alt (UpaaKeyEvent's option_as_alt).
+    uint8_t option_as_alt;
+    // Whether claude started in a pane loads upaa's Claude Code plugin (claude-plugin = true).
+    bool claude_plugin;
+    // Whether the windows have the right panel's changes and links, and the AI tools' usage (changes-panel,
+    // links-panel, usage-panel).
+    bool changes_panel;
+    bool links_panel;
+    bool usage_panel;
+    // The keys bound to actions (the defaults, then keybind lines), an action's first key first. Valid while the
+    // config lives.
+    const UpaaKeybind *keybinds;
+    size_t keybind_count;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.
@@ -134,6 +159,8 @@ typedef struct {
     void (*on_exit)(void *userdata);
     // The program set the title (OSC 0 or 2). Read it with upaa_session_title.
     void (*on_title)(void *userdata);
+    // The program rang the bell (BEL).
+    void (*on_bell)(void *userdata);
 } UpaaSessionCallbacks;
 
 // If command is NULL, starts the login shell; otherwise starts /bin/sh -c command. cwd NULL starts in the home
@@ -162,6 +189,8 @@ typedef struct {
     // Characters this key inputs (UTF-8). NULL if none.
     const uint8_t *text;
     size_t text_len;
+    // Option types as Alt in this press (macos-option-as-alt): text is the key's without Option, and ESC goes before it.
+    bool option_as_alt;
 } UpaaKeyEvent;
 
 enum { UPAA_KEY_RELEASE = 0, UPAA_KEY_PRESS = 1, UPAA_KEY_REPEAT = 2 };
