@@ -180,6 +180,7 @@
 "It stops while nothing happens." = "何もしていない間は止まります。";
 "Tell the time on the hour" = "毎正時に時刻を知らせる";
 "In a bubble, with how many tabs Claude is waiting in." = "吹き出しで、Claude が返事を待っているタブの数も知らせます。";
+"In a bubble." = "吹き出しで知らせます。";
 "It's %@." = "%@だよ";
 "It's %@. Claude is waiting in a tab." = "%@だよ。Claudeが1タブで返事待ち";
 "It's %@. Claude is waiting in %lld tabs." = "%@だよ。Claudeが%lldタブで返事待ち";
