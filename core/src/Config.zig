@@ -565,7 +565,8 @@ const default_keybinds = [_][]const u8{
     // Cmd-= as well, since + needs Shift on a US keyboard.
     "cmd+equal=increase_font_size:1",
     "cmd+minus=decrease_font_size:1",
-    // Besides Control-Cmd-F on the item that AppKit adds to the View menu itself (#276).
+    "cmd+ctrl+f=toggle_fullscreen",
+    // Cmd-Return as well, as in Ghostty.
     "cmd+enter=toggle_fullscreen",
     "cmd+m=minimize",
     "cmd+[=goto_split:previous",
