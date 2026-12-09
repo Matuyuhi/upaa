@@ -33,8 +33,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         var keys: Set<String> {
             switch self {
             case .general:
-                return ["language", "appearance", "mascot", "mascot-chime", "changes-panel", "links-panel", "usage-panel", "auto-update",
-                        "closed-tab-retention", "editor"]
+                return ["language", "appearance", "mascot", "mascot-chime", "changes-panel", "links-panel", "usage-panel", "claude",
+                        "auto-update", "closed-tab-retention", "editor"]
             case .font: return ["font-family", "font-size"]
             case .colors: return ["foreground", "background", "palette", "background-opacity", "background-gradient"]
             case .window: return ["window-width", "window-height"]
@@ -69,9 +69,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private let mascotSwitch = NSSwitch()
     private let chimeSwitch = NSSwitch()
     private let updateSwitch = NSSwitch()
-    /// The panels a window has, each switch's key in the file.
-    private let panelSwitches: [(key: String, control: NSSwitch)] =
-        [("changes-panel", NSSwitch()), ("links-panel", NSSwitch()), ("usage-panel", NSSwitch())]
+    /// The panels a window has, and whether upaa works with Claude Code, each switch's key in the file.
+    private let featureSwitches: [(key: String, control: NSSwitch)] =
+        [("changes-panel", NSSwitch()), ("links-panel", NSSwitch()), ("usage-panel", NSSwitch()), ("claude", NSSwitch())]
     /// How many days closed tabs are kept, each item's tag; 0 until upaa quits.
     private let retentionButton = NSPopUpButton()
     /// The app the Changes panel opens files in, each item's represented object its bundle identifier; "" the default app.
@@ -222,7 +222,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         chimeSwitch.state = config.mascotChime ? .on : .off
         chimeSwitch.isEnabled = config.mascot
         updateSwitch.state = config.autoUpdate ? .on : .off
-        for (on, control) in zip([config.changesPanel, config.linksPanel, config.usagePanel], panelSwitches.map(\.control)) {
+        for (on, control) in zip([config.changesPanel, config.linksPanel, config.usagePanel, config.claude],
+                                 featureSwitches.map(\.control)) {
             control.state = on ? .on : .off
         }
         retentionButton.removeAllItems()
@@ -490,9 +491,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         chimeSwitch.action = #selector(chimeChanged(_:))
         updateSwitch.target = self
         updateSwitch.action = #selector(updateChanged(_:))
-        for (_, control) in panelSwitches {
+        for (_, control) in featureSwitches {
             control.target = self
-            control.action = #selector(panelChanged(_:))
+            control.action = #selector(featureChanged(_:))
         }
         retentionButton.target = self
         retentionButton.action = #selector(retentionChanged(_:))
@@ -513,8 +514,15 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                          detail: String(localized: "In a bubble, with how many tabs Claude is waiting in."), [chimeSwitch]),
             ]),
             Self.group(String(localized: "Panels"), zip([String(localized: "Changes"), String(localized: "Links"), String(localized: "Usage")],
-                                                         panelSwitches).map { Self.row($0, [$1.control]) },
+                                                         featureSwitches).map { Self.row($0, [$1.control]) },
                        note: String(localized: "A panel turned off is taken out of the window, with its button, its menu item and its shortcut.")),
+            Self.group(String(localized: "Claude Code"), [
+                Self.row(String(localized: "Work with Claude Code"), [featureSwitches[featureSwitches.count - 1].control]),
+            ], note: String(localized: """
+                Off, the tabs do not show what Claude Code does or follow its folder, a closed tab does not resume its \
+                session, File has no Claude items, and Claude Code started in a pane does not get the skill for the upaa \
+                command.
+                """)),
             Self.group(String(localized: "Updates"), [
                 Self.row(String(localized: "Check for a new version every hour"),
                          detail: String(localized: "When there is one, upaa tells you; it does not update by itself."), [updateSwitch]),
@@ -561,8 +569,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         save("mascot-chime", ["\(sender.state == .on)"], nil)
     }
 
-    @objc private func panelChanged(_ sender: NSSwitch) {
-        guard let key = panelSwitches.first(where: { $0.control === sender })?.key else { return }
+    @objc private func featureChanged(_ sender: NSSwitch) {
+        guard let key = featureSwitches.first(where: { $0.control === sender })?.key else { return }
         save(key, ["\(sender.state == .on)"], nil)
     }
 

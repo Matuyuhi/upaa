@@ -111,14 +111,21 @@ public enum UpaaApp {
         return item
     }
 
+    /// File > New Claude Tab In, which has no command of its own.
+    private static var claudeIn: NSMenuItem?
+    /// The commands File has for Claude Code, hidden with claude = false.
+    private static let claudeCommands = ["new_claude_tab", "reopen_claude_sessions", "open_past_claude_session"]
+
     /// Gives upaa's commands in the main menu the keys the config binds them to (Config.keybinds): a command's first key
-    /// is on its item, and each other key on a hidden copy after it. Called again when the config changes.
+    /// is on its item, and each other key on a hidden copy after it. The Claude Code items are hidden with claude =
+    /// false, and get no keys. Called again when the config changes.
     static func bindKeys(_ config: Config) {
         for copy in keyCopies { copy.menu?.removeItem(copy) }
         keyCopies = []
         for item in commands.values { item.keyEquivalent = "" }
+        for item in claudeCommands.compactMap({ commands[$0] }) + [claudeIn].compactMap({ $0 }) { item.isHidden = !config.claude }
         for bind in config.keybinds {
-            guard var item = commands[bind.action] else { continue }
+            guard var item = commands[bind.action], config.claude || !claudeCommands.contains(bind.action) else { continue }
             if !item.keyEquivalent.isEmpty, let menu = item.menu {
                 let copy = NSMenuItem(title: item.title, action: item.action, keyEquivalent: "")
                 copy.target = item.target
@@ -168,7 +175,8 @@ public enum UpaaApp {
         add(fileMenu, String(localized: "New Claude Tab"), #selector(TabbedWindow.newClaudeTab(_:)), "new_claude_tab")
         let claudeMenu = NSMenu(title: String(localized: "New Claude Tab In"))
         claudeMenu.delegate = claudeFolders
-        fileMenu.addItem(withTitle: String(localized: "New Claude Tab In"), action: nil, keyEquivalent: "").submenu = claudeMenu
+        claudeIn = fileMenu.addItem(withTitle: String(localized: "New Claude Tab In"), action: nil, keyEquivalent: "")
+        claudeIn?.submenu = claudeMenu
         add(fileMenu, String(localized: "Reopen Closed Tab"), #selector(TabbedWindow.reopenClosedTab(_:)), "reopen_closed_tab")
         add(fileMenu, String(localized: "Reopen Claude Sessions from Last Time"), #selector(AppDelegate.reopenLastClaudeSessions(_:)),
             "reopen_claude_sessions")
@@ -222,10 +230,9 @@ public enum UpaaApp {
         add(viewMenu, String(localized: "Default Font Size"), #selector(AppDelegate.defaultFontSize(_:)), "reset_font_size")
         add(viewMenu, String(localized: "Bigger"), #selector(AppDelegate.biggerFont(_:)), "increase_font_size:1")
         add(viewMenu, String(localized: "Smaller"), #selector(AppDelegate.smallerFont(_:)), "decrease_font_size:1")
-        // Only a key, besides the item that AppKit adds to this menu itself (#276).
-        let fullScreen = add(viewMenu, String(localized: "Toggle Full Screen"), #selector(TabbedWindow.fullScreen(_:)), "toggle_fullscreen")
-        fullScreen.isHidden = true
-        fullScreen.allowsKeyEquivalentWhenHidden = true
+        viewMenu.addItem(.separator())
+        // Control-Cmd-F, as in other macOS apps, and Cmd-Return as in Ghostty (#276).
+        add(viewMenu, String(localized: "Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "toggle_fullscreen")
         mainMenu.addItem(viewItem)
 
         // upaa draws its own tabs, so AppKit's window tabs (and the menu items it adds for them) are turned off.

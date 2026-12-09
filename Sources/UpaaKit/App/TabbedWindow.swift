@@ -121,7 +121,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// How many Claude Code sessions the last quit left to open again (#147). The toolbar has a button that opens them
     /// while there are any, beside the update's.
     var lastClaudeSessions = 0 {
-        didSet { if lastClaudeSessions != oldValue { show(Self.lastClaudeButton, lastClaudeSessions > 0) } }
+        didSet { if lastClaudeSessions != oldValue { show(Self.lastClaudeButton, lastClaudeSessions > 0 && config().claude) } }
     }
 
     /// Puts a button of its own after the header into the toolbar, or takes it out.
@@ -172,11 +172,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let sidePanelMaxWidth: CGFloat = 480
     /// What the traffic lights and the toolbar's buttons take of the window's width, beside the tabs along the top.
     private static let toolbarButtonsWidth: CGFloat = 376
-    /// What of the terminal's column the header leaves to the toolbar, measured on macOS 26 (#183): its margins and the
-    /// buttons over the column with the right panel hidden and shown, and each button added to them. The toolbar wants
-    /// more than its 8 points between the header and the buttons, or it moves the buttons into its overflow menu; the
-    /// window's own title left 15 in the CI shots, and these leave 22.
-    private static let headerReserve = (panelHidden: CGFloat(252), panelShown: CGFloat(154), button: CGFloat(40))
+    /// The toolbar's buttons' widths, which the toolbar does not give (#290): as their accessibility frames have them on
+    /// macOS 27, the update button's as the last sessions'. The toolbar moves its buttons into its overflow menu rather
+    /// than narrow the header, so the header is given the room the buttons leave (fitHeader).
+    private static let buttonWidths: [NSToolbarItem.Identifier: CGFloat] = [
+        splitRight: 40, splitDown: 39, findButton: 42, panelSwitch: 53, panelButton: 44, updateButton: 40, lastClaudeButton: 40,
+    ]
+    /// What of the terminal's column the header leaves to the toolbar besides the buttons (#183): its margins, and
+    /// more than the 8 points it wants between the header and the buttons; the window's own title left 15 in the CI
+    /// shots, and this leaves 22.
+    private static let headerMargin: CGFloat = 34
     /// Design A3 puts the text this far from the window's edges while the tabs are along the top.
     private static let topTabsTextInset: CGFloat = 18
     /// Whether the tabs were last along the top (the tab list hidden), so that the next window, and the next launch,
@@ -300,13 +305,33 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         window.invalidateRestorableState()
     }
 
-    /// The header gets the terminal's column less the toolbar's buttons over it: all of them while the right panel is
-    /// hidden, else those left of the panel, and the update and last sessions buttons while they show.
+    /// The header gets the terminal's column less the toolbar's buttons over it, those in the toolbar now: all of them
+    /// while the right panel is hidden, else those left of the panel.
     @objc private func fitHeader() {
         let column = columns.splitViewItems[1].viewController.view.frame.width
-        let extra = window.toolbar?.items.filter { [Self.updateButton, Self.lastClaudeButton].contains($0.itemIdentifier) }.count ?? 0
-        let buttons = panel.isCollapsed ? Self.headerReserve.panelHidden : Self.headerReserve.panelShown
-        header.room = max(0, column - buttons - CGFloat(extra) * Self.headerReserve.button)
+        let overPanel: Set = panel.isCollapsed ? [] : [Self.panelSwitch, Self.panelButton]
+        let buttons = window.toolbar?.items.map(\.itemIdentifier).filter { !overPanel.contains($0) }
+            .compactMap { Self.buttonWidths[$0] }.reduce(0, +) ?? 0
+        header.room = max(0, column - buttons - Self.headerMargin)
+    }
+
+    /// In full screen the toolbar moves into a window of its own, and AppKit puts an opaque gray box behind its part
+    /// over a full-height tab list (measured on macOS 27). Not full height, the tab list still runs up under the toolbar
+    /// there; in a window it would run up under the traffic lights instead of below them.
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        columns.splitViewItems[0].allowsFullHeightLayout = false
+    }
+
+    func windowWillExitFullScreen(_ notification: Notification) {
+        columns.splitViewItems[0].allowsFullHeightLayout = true
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        columns.splitViewItems[0].allowsFullHeightLayout = true
+    }
+
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        columns.splitViewItems[0].allowsFullHeightLayout = false
     }
 
     /// The frame kept for the system's saved window (willEncodeRestorableState) is kept again after a move or a resize.
@@ -699,7 +724,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     static let enter = "\r"
 
     /// Cmd-Shift-T. Opens the last closed tab again at the place it was kept at, with a new shell in its directory below the screen it
-    /// had; the program that ran in it is gone, except Claude Code, whose session the shell resumes.
+    /// had; the program that ran in it is gone, except Claude Code, whose session the shell resumes unless claude = false.
     @objc func reopenClosedTab(_ sender: Any?) {
         reopen(nil)
     }
@@ -717,7 +742,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let index = min(taken.tab.index, tabs.count)
         tabs.insert(Tab(terminal), at: index)
         select(index)
-        if let claude = taken.tab.claude { terminal.session.write(ClaudeCode.command(resuming: claude) + Self.enter) }
+        if config().claude, let claude = taken.tab.claude { terminal.session.write(ClaudeCode.command(resuming: claude) + Self.enter) }
     }
 
     /// Closes the focused pane, and the tab with its last pane, asking first while it runs a program.
@@ -856,12 +881,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         split.arrangedSubviews.forEach(equalizeAll)
     }
 
-    /// Cmd-Return, as in Ghostty. Not toggleFullScreen(_:) itself in the menu, so as not to stop AppKit from adding its
-    /// own item with Control-Cmd-F (#276).
-    @objc func fullScreen(_ sender: Any?) {
-        window.toggleFullScreen(sender)
-    }
-
     @objc func showNextTab(_ sender: Any?) {
         select((selected + 1) % tabs.count)
     }
@@ -953,9 +972,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Takes out the views the config turns off (changes-panel, links-panel, usage-panel), with their buttons, and
     /// puts back those it turns on; their menu items are off with them (validateMenuItem). A panel open on a view
     /// turned off closes at once, not sliding, so the other view does not show in it on the way, and opens next with
-    /// the other view, if that is on. Called with each refresh, so a change to the file comes in without one of its own.
+    /// the other view, if that is on. The tab list's New Claude Tab button and the last sessions' button follow claude.
+    /// Called with each refresh, so a change to the file comes in without one of its own.
     private func applyPanels() {
         let config = config()
+        tabList.hasClaude = config.claude
         let either = config.changesPanel || config.linksPanel
         if links.isHidden ? !config.changesPanel : !config.linksPanel {
             if !panel.isCollapsed { panel.isCollapsed = true }
@@ -975,6 +996,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             at = put(identifier, shown, at: at)
         }
         showUsageButton(config.usagePanel && toolbar.items.contains { $0.itemIdentifier == Self.tabsItem })
+        if let space = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
+            put(Self.lastClaudeButton, lastClaudeSessions > 0 && config.claude, at: space)
+        }
         if toolbar.items.count != count { fitHeader() }
     }
 
@@ -1194,9 +1218,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// read while it still runs, so the session resumes in that pane's directory, where it was started; with none, the
     /// focused pane.
     private func keep(_ tab: Tab, at index: Int) {
-        let claude = ([tab.focus] + tab.panes).lazy.compactMap { pane in
+        let claude = config().claude ? ([tab.focus] + tab.panes).lazy.compactMap { pane in
             Self.claude(in: pane).map { (pane: pane, cwd: $0.cwd, session: $0.session) }
-        }.first
+        }.first : nil
         if let (pane, cwd) = claude.map({ ($0.pane, $0.cwd) }) ?? tab.focus.session.cwd.map({ (tab.focus, $0) }) {
             closed.add(title: name(of: tab), cwd: cwd, index: index, screen: pane.session.history(), claude: claude?.session)
         }
@@ -1423,8 +1447,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// A Claude Code tab gets the dot once its turn ends, or it starts to ask for an answer, while another tab is shown,
     /// not for its output (watch), so the output before Claude Code was first read does not count. With Claude Code in
-    /// several panes, any one's change counts, even while another works.
+    /// several panes, any one's change counts, even while another works. With claude = false none is read, so the
+    /// tabs show no Claude Code, keep no session and follow the shells' directories.
     private func readClaude() {
+        guard config().claude else {
+            for tab in tabs { tab.claudes = [:] }
+            return
+        }
         for tab in tabs {
             let now = Dictionary(uniqueKeysWithValues: tab.panes.compactMap { pane in
                 let id = ObjectIdentifier(pane)

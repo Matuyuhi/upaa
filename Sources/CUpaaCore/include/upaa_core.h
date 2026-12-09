@@ -87,6 +87,8 @@ typedef struct {
     bool changes_panel;
     bool links_panel;
     bool usage_panel;
+    // Whether upaa works with Claude Code: its state in the panes, the Claude tabs and sessions, the plugin (claude).
+    bool claude;
     // The keys bound to actions (the defaults, then keybind lines), an action's first key first. Valid while the
     // config lives.
     const UpaaKeybind *keybinds;

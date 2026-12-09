@@ -173,9 +173,9 @@ jobs:
           # dark mode by its file while the runner is in light mode, for the appearance setting.
           printf '%s\n' 'background-gradient = 0' 'appearance = dark' > "$dir/plain/upaa/config"
           echo 'background-opacity = 0.6' > "$dir/clear/upaa/config"
-          # The changes and the usage turned off: the links' button alone in place of the two-button switch, and no gauge
-          # under the tab list.
-          printf '%s\n' 'changes-panel = false' 'usage-panel = false' > "$dir/panels/upaa/config"
+          # The changes, the usage and Claude Code turned off: the links' button alone in place of the two-button switch,
+          # no gauge under the tab list and no New Claude Tab button over it.
+          printf '%s\n' 'changes-panel = false' 'usage-panel = false' 'claude = false' > "$dir/panels/upaa/config"
           # Prints the id of the window owned by the given process, to photograph that window alone.
           # With "wait", it first waits up to 15 seconds for the window to show, for a launch to go on as soon as it has,
           # and fails if none shows, so a launch with no window stops the step instead of passing a later check.
@@ -880,7 +880,7 @@ jobs:
           config|With a config file
           plain|background-gradient = 0 and appearance = dark, with the runner in light mode
           clear|background-opacity = 0.6, over the desktop
-          panels|changes-panel = false and usage-panel = false: the links button alone, no usage gauge
+          panels|changes-panel, usage-panel and claude = false: the links button alone, no usage gauge, no New Claude Tab button
           top|Tabs along the top (Cmd-B), the first with a bell rung
           tabs|A second tab running less, the first with new output
           split|A second tab split right (Cmd-D), the mascot in its right pane only
