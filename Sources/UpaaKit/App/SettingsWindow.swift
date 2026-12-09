@@ -33,8 +33,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         var keys: Set<String> {
             switch self {
             case .general:
-                return ["language", "appearance", "mascot", "changes-panel", "links-panel", "usage-panel", "claude", "auto-update",
-                        "closed-tab-retention", "editor"]
+                return ["language", "appearance", "mascot", "mascot-chime", "changes-panel", "links-panel", "usage-panel", "claude",
+                        "auto-update", "closed-tab-retention", "editor"]
             case .font: return ["font-family", "font-size"]
             case .colors: return ["foreground", "background", "palette", "background-opacity", "background-gradient"]
             case .window: return ["window-width", "window-height"]
@@ -67,6 +67,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         labels: [String(localized: "System"), String(localized: "Light"), String(localized: "Dark")], trackingMode: .selectOne,
         target: nil, action: nil)
     private let mascotSwitch = NSSwitch()
+    private let chimeSwitch = NSSwitch()
     private let updateSwitch = NSSwitch()
     /// The panels a window has, and whether upaa works with Claude Code, each switch's key in the file.
     private let featureSwitches: [(key: String, control: NSSwitch)] =
@@ -218,6 +219,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         languageButton.selectItem(at: config.language.flatMap { Self.languageChoices.firstIndex(of: $0) }.map { $0 + 1 } ?? 0)
         appearanceControl.selectedSegment = Self.appearanceChoices.firstIndex(of: config.appearance) ?? 0
         mascotSwitch.state = config.mascot ? .on : .off
+        chimeSwitch.state = config.mascotChime ? .on : .off
+        chimeSwitch.isEnabled = config.mascot
         updateSwitch.state = config.autoUpdate ? .on : .off
         for (on, control) in zip([config.changesPanel, config.linksPanel, config.usagePanel, config.claude],
                                  featureSwitches.map(\.control)) {
@@ -484,6 +487,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         appearanceControl.action = #selector(appearanceChanged(_:))
         mascotSwitch.target = self
         mascotSwitch.action = #selector(mascotChanged(_:))
+        chimeSwitch.target = self
+        chimeSwitch.action = #selector(chimeChanged(_:))
         updateSwitch.target = self
         updateSwitch.action = #selector(updateChanged(_:))
         for (_, control) in featureSwitches {
@@ -505,6 +510,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             Self.group(String(localized: "Mascot"), [
                 Self.row(String(localized: "Show the axolotl behind the text"),
                          detail: String(localized: "It stops while nothing happens."), [mascotSwitch]),
+                Self.row(String(localized: "Tell the time on the hour"),
+                         detail: String(localized: "In a bubble, with how many tabs Claude is waiting in."), [chimeSwitch]),
             ]),
             Self.group(String(localized: "Panels"), zip([String(localized: "Changes"), String(localized: "Links"), String(localized: "Usage")],
                                                          featureSwitches).map { Self.row($0, [$1.control]) },
@@ -556,6 +563,10 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
 
     @objc private func mascotChanged(_ sender: NSSwitch) {
         save("mascot", ["\(sender.state == .on)"], nil)
+    }
+
+    @objc private func chimeChanged(_ sender: NSSwitch) {
+        save("mascot-chime", ["\(sender.state == .on)"], nil)
     }
 
     @objc private func featureChanged(_ sender: NSSwitch) {

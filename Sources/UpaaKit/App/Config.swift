@@ -22,6 +22,8 @@ final class Config {
     let rows: Int
     /// Whether the axolotl is drawn behind the text.
     let mascot: Bool
+    /// Whether the axolotl tells the time on the hour in a bubble, with the tabs where Claude waits (Chime).
+    let mascotChime: Bool
     /// The lines that could not be read, each with its key (empty when the line has none) and in the user's language.
     let problems: [(key: String, text: String)]
     /// Whether the app opens the socket that the upaa command reaches it through from a pane (RemoteControl).
@@ -72,6 +74,7 @@ final class Config {
         cols = Int(values.window_width)
         rows = Int(values.window_height)
         mascot = values.mascot
+        mascotChime = values.mascot_chime
         remoteControl = values.remote_control
         claudePlugin = values.claude_plugin
         changesPanel = values.changes_panel

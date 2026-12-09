@@ -228,6 +228,13 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         }
     }
 
+    /// The mascot says words in a bubble beside it, if this pane draws it (#262).
+    func say(_ words: String) {
+        guard renderer.mascot else { return }
+        renderer.say(words)
+        redraw()
+    }
+
     /// Turns the mascot on (with its greeting) or off.
     func setMascot(_ on: Bool) {
         guard on != renderer.mascot else { return }

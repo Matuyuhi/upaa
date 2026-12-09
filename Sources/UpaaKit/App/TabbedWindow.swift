@@ -66,6 +66,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     var onBells: ((_ rang: Bool) -> Void)?
     /// How many of its tabs have a bell not seen yet.
     var bells: Int { tabs.filter(\.bell).count }
+    /// The tabs where Claude Code waits for an answer.
+    var waitingTabs: Int { tabs.filter { $0.claude == .asking }.count }
+
+    /// The window's mascot says words in a bubble beside it (#262). Every pane is told, and the one that draws it says them.
+    func say(_ words: String) {
+        for tab in tabs { tab.panes.forEach { $0.say(words) } }
+    }
     private var timer: Timer?
 
     /// The tab list, the selected tab and the right panel, side by side.

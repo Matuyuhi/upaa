@@ -93,6 +93,8 @@ typedef struct {
     // config lives.
     const UpaaKeybind *keybinds;
     size_t keybind_count;
+    // Whether the mascot tells the time on the hour in a bubble (mascot-chime = true).
+    bool mascot_chime;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.
@@ -382,6 +384,9 @@ void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);
 // Something happened in the pane (output, a key, a click), so the mascot's idle loop goes on for a while longer.
 // After a while with nothing, it rests and mascot_next_ms is 0.
 void upaa_renderer_wake_mascot(UpaaRenderer *renderer);
+// The mascot says words (UTF-8, len bytes) in a bubble beside it for a while, opening its mouth. Nothing when the pane
+// does not draw it.
+void upaa_renderer_say_mascot(UpaaRenderer *renderer, const char *words, size_t len);
 // Plays the mascot's greeting again if the cell (col, row) is on it. Returns whether it was.
 bool upaa_renderer_poke_mascot(UpaaRenderer *renderer, int32_t col, int32_t row);
 // Writes the session's current screen into cells. cells may point directly at the contents of the Metal buffer.
