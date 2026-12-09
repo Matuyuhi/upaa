@@ -41,6 +41,12 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             if !hasUsage, showsUsage { toggleUsage() }
         }
     }
+    /// Whether the heading has the New Claude Tab button (claude).
+    var hasClaude = true {
+        didSet { claudeButton.isHidden = !hasClaude }
+    }
+    private let claudeButton = TabList.headingButton("sparkles", String(localized: "New Claude Tab"), String(localized: "New Claude Tab"),
+                                             #selector(TabbedWindow.newClaudeTab(_:)))
     /// The most of the tab list's height the usage takes. Rows beyond it scroll.
     private static let usageMaxFraction: CGFloat = 1 / 2
     /// Sizes from the design (M5): the card, its margin from the window's edges and its shadow; a row (7 above and
@@ -121,8 +127,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         // The heading's buttons' actions go up the responder chain to the window's TabbedWindow.
         let heading = NSStackView(views: [
             Chrome.label(String(localized: "Tabs"), size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), NSView(),
-            Self.headingButton("sparkles", String(localized: "New Claude Tab"), String(localized: "New Claude Tab"),
-                               #selector(TabbedWindow.newClaudeTab(_:))),
+            claudeButton,
             Self.headingButton("plus", String(localized: "New Tab"), String(localized: "New Tab (⌘T)"), #selector(TabbedWindow.newTab(_:))),
         ])
         gauge = Self.tool(gaugeSymbol, String(localized: "Usage"), String(localized: "Usage (⌥⌘J)")) {

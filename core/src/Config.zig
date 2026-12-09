@@ -38,6 +38,9 @@ claude_plugin: bool = true,
 changes_panel: bool = true,
 links_panel: bool = true,
 usage_panel: bool = true,
+/// Whether upaa works with Claude Code (claude = false turns it off, #287): reads what it does in the panes, has the
+/// Claude tabs and sessions in its menus, and passes it the claude-plugin.
+claude: bool = true,
 /// Whether the app checks every hour for a newer release (auto-update = check), or not (off). Ghostty's key; upaa only
 /// checks and tells, so Ghostty's download is not taken.
 auto_update: bool = true,
@@ -193,6 +196,7 @@ pub const Values = extern struct {
     changes_panel: bool,
     links_panel: bool,
     usage_panel: bool,
+    claude: bool,
     /// The keys bound to actions, an action's first key first.
     keybinds: [*]const Keybind,
     keybind_count: usize,
@@ -252,6 +256,7 @@ pub fn values(config: *const Config) Values {
         .changes_panel = config.changes_panel,
         .links_panel = config.links_panel,
         .usage_panel = config.usage_panel,
+        .claude = config.claude,
         .keybinds = &config.keybinds,
         .keybind_count = config.keybind_count,
     };
@@ -366,6 +371,8 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.links_panel = try boolean(value);
     } else if (std.mem.eql(u8, key, "usage-panel")) {
         config.usage_panel = try boolean(value);
+    } else if (std.mem.eql(u8, key, "claude")) {
+        config.claude = try boolean(value);
     } else if (std.mem.eql(u8, key, "auto-update")) {
         if (std.mem.eql(u8, value, "check")) config.auto_update = true else if (std.mem.eql(u8, value, "off")) config.auto_update = false else return error.InvalidValue;
     } else if (std.mem.eql(u8, key, "closed-tab-retention")) {
@@ -777,6 +784,11 @@ test "the panels are on unless the file turns them off" {
     try std.testing.expect(on.changes_panel and on.links_panel and on.usage_panel);
     const off = parse("changes-panel = false\nlinks-panel = false\nusage-panel = false").values();
     try std.testing.expect(!off.changes_panel and !off.links_panel and !off.usage_panel);
+}
+
+test "upaa works with Claude Code unless the file turns it off" {
+    try std.testing.expect(parse("").values().claude);
+    try std.testing.expect(!parse("claude = false").values().claude);
 }
 
 test "each font-family line after the first adds a fallback, and an empty one starts again" {

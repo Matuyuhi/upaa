@@ -114,7 +114,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// How many Claude Code sessions the last quit left to open again (#147). The toolbar has a button that opens them
     /// while there are any, beside the update's.
     var lastClaudeSessions = 0 {
-        didSet { if lastClaudeSessions != oldValue { show(Self.lastClaudeButton, lastClaudeSessions > 0) } }
+        didSet { if lastClaudeSessions != oldValue { show(Self.lastClaudeButton, lastClaudeSessions > 0 && config().claude) } }
     }
 
     /// Puts a button of its own after the header into the toolbar, or takes it out.
@@ -717,7 +717,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     static let enter = "\r"
 
     /// Cmd-Shift-T. Opens the last closed tab again at the place it was kept at, with a new shell in its directory below the screen it
-    /// had; the program that ran in it is gone, except Claude Code, whose session the shell resumes.
+    /// had; the program that ran in it is gone, except Claude Code, whose session the shell resumes unless claude = false.
     @objc func reopenClosedTab(_ sender: Any?) {
         reopen(nil)
     }
@@ -735,7 +735,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let index = min(taken.tab.index, tabs.count)
         tabs.insert(Tab(terminal), at: index)
         select(index)
-        if let claude = taken.tab.claude { terminal.session.write(ClaudeCode.command(resuming: claude) + Self.enter) }
+        if config().claude, let claude = taken.tab.claude { terminal.session.write(ClaudeCode.command(resuming: claude) + Self.enter) }
     }
 
     /// Closes the focused pane, and the tab with its last pane, asking first while it runs a program.
@@ -965,9 +965,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Takes out the views the config turns off (changes-panel, links-panel, usage-panel), with their buttons, and
     /// puts back those it turns on; their menu items are off with them (validateMenuItem). A panel open on a view
     /// turned off closes at once, not sliding, so the other view does not show in it on the way, and opens next with
-    /// the other view, if that is on. Called with each refresh, so a change to the file comes in without one of its own.
+    /// the other view, if that is on. The tab list's New Claude Tab button and the last sessions' button follow claude.
+    /// Called with each refresh, so a change to the file comes in without one of its own.
     private func applyPanels() {
         let config = config()
+        tabList.hasClaude = config.claude
         let either = config.changesPanel || config.linksPanel
         if links.isHidden ? !config.changesPanel : !config.linksPanel {
             if !panel.isCollapsed { panel.isCollapsed = true }
@@ -987,6 +989,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             at = put(identifier, shown, at: at)
         }
         showUsageButton(config.usagePanel && toolbar.items.contains { $0.itemIdentifier == Self.tabsItem })
+        if let space = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
+            put(Self.lastClaudeButton, lastClaudeSessions > 0 && config.claude, at: space)
+        }
         if toolbar.items.count != count { fitHeader() }
     }
 
@@ -1206,9 +1211,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// read while it still runs, so the session resumes in that pane's directory, where it was started; with none, the
     /// focused pane.
     private func keep(_ tab: Tab, at index: Int) {
-        let claude = ([tab.focus] + tab.panes).lazy.compactMap { pane in
+        let claude = config().claude ? ([tab.focus] + tab.panes).lazy.compactMap { pane in
             Self.claude(in: pane).map { (pane: pane, cwd: $0.cwd, session: $0.session) }
-        }.first
+        }.first : nil
         if let (pane, cwd) = claude.map({ ($0.pane, $0.cwd) }) ?? tab.focus.session.cwd.map({ (tab.focus, $0) }) {
             closed.add(title: name(of: tab), cwd: cwd, index: index, screen: pane.session.history(), claude: claude?.session)
         }
@@ -1435,8 +1440,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// A Claude Code tab gets the dot once its turn ends, or it starts to ask for an answer, while another tab is shown,
     /// not for its output (watch), so the output before Claude Code was first read does not count. With Claude Code in
-    /// several panes, any one's change counts, even while another works.
+    /// several panes, any one's change counts, even while another works. With claude = false none is read, so the
+    /// tabs show no Claude Code, keep no session and follow the shells' directories.
     private func readClaude() {
+        guard config().claude else {
+            for tab in tabs { tab.claudes = [:] }
+            return
+        }
         for tab in tabs {
             let now = Dictionary(uniqueKeysWithValues: tab.panes.compactMap { pane in
                 let id = ObjectIdentifier(pane)
