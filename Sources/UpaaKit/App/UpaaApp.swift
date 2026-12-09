@@ -222,10 +222,9 @@ public enum UpaaApp {
         add(viewMenu, String(localized: "Default Font Size"), #selector(AppDelegate.defaultFontSize(_:)), "reset_font_size")
         add(viewMenu, String(localized: "Bigger"), #selector(AppDelegate.biggerFont(_:)), "increase_font_size:1")
         add(viewMenu, String(localized: "Smaller"), #selector(AppDelegate.smallerFont(_:)), "decrease_font_size:1")
-        // Only a key, besides the item that AppKit adds to this menu itself (#276).
-        let fullScreen = add(viewMenu, String(localized: "Toggle Full Screen"), #selector(TabbedWindow.fullScreen(_:)), "toggle_fullscreen")
-        fullScreen.isHidden = true
-        fullScreen.allowsKeyEquivalentWhenHidden = true
+        viewMenu.addItem(.separator())
+        // Control-Cmd-F, as in other macOS apps, and Cmd-Return as in Ghostty (#276).
+        add(viewMenu, String(localized: "Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "toggle_fullscreen")
         mainMenu.addItem(viewItem)
 
         // upaa draws its own tabs, so AppKit's window tabs (and the menu items it adds for them) are turned off.
