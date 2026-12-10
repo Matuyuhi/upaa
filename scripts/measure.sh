@@ -178,6 +178,44 @@ record idle_in_repo_cpu_percent "$(cpu_over 20)"
 timed cat_15mb "cat $PWD/build/bench.txt"
 timed yes_2m_lines "sh -c 'yes | head -n 2000000'"
 
+# As Claude Code draws while it works: a spinner in the window's title, a block of lines drawn again in place under it,
+# or both, each tick. Each runs for claude_s and is measured over its middle claude_measure_s.
+claude_s=16
+claude_measure_s=10
+claude_settle_s=3
+# After each, for its last frame and the clear.
+claude_gap_s=1
+cat > "$out/claude.pl" <<'PERL'
+use strict;
+use Time::HiRes qw(sleep time);
+my ($what, $seconds) = @ARGV;
+my $tick_s = 0.1;
+my $block_lines = 6;
+my $orange = 208;
+my $tokens_per_tick = 37;
+my @spinner = map { chr } (0x2802, 0x2804, 0x2810, 0x2820, 0x2840, 0x2880);
+binmode STDOUT, ':utf8';
+$| = 1;
+my $end = time + $seconds;
+for (my $i = 0; time < $end; $i++) {
+  my $spin = $spinner[$i % @spinner];
+  print "\e]0;$spin Fixing the build\a" if $what ne 'screen';
+  if ($what ne 'title') {
+    print "\e[${block_lines}A" if $i;
+    printf "\e[38;5;%dm%s Working\x{2026} (%ds, %d tokens)\e[0m\e[K\n", $orange, $spin, $i * $tick_s, $i * $tokens_per_tick;
+    print "\e[2m  line $_ of the block\e[0m\e[K\n" for 2 .. $block_lines;
+  }
+  sleep $tick_s;
+}
+PERL
+for what in title screen both; do
+  keys -e "tell application \"System Events\" to keystroke \"perl $out/claude.pl $what $claude_s; clear\"" \
+    -e 'tell application "System Events" to key code 36'
+  sleep "$claude_settle_s"
+  record "claude_${what}_cpu_percent" "$(cpu_over "$claude_measure_s")"
+  sleep "$(( claude_s - claude_settle_s - claude_measure_s + claude_gap_s ))"
+done
+
 # Four tabs, the last split in two: five shells.
 keys -e 'tell application "System Events" to keystroke "t" using command down' -e 'delay 1' \
   -e 'tell application "System Events" to keystroke "t" using command down' -e 'delay 1' \
