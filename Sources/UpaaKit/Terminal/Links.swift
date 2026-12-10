@@ -39,12 +39,22 @@ enum Links {
     /// How recent a cut address must be to be taken as one still being printed.
     private static let printing: TimeInterval = 10
 
-    /// Adds the addresses found, seen at now, to links (oldest first, each once).
+    /// Adds the addresses found, seen at now, to links (oldest first, each once). By address, so a long list is not gone
+    /// through again for each address found, which a program printing thousands of them again and again would (#300).
     static func add(_ found: [String], to links: inout [Link], now: Date) {
-        for address in found where !links.contains(where: { $0.address == address }) {
-            // An address read while it was still being printed comes again longer. The cut one goes, unless it was
-            // printed whole on its own too.
-            links.removeAll { address.hasPrefix($0.address) && !found.contains($0.address) && now.timeIntervalSince($0.seen) < printing }
+        var seen = [String: Date](links.map { ($0.address, $0.seen) }, uniquingKeysWith: min)
+        let whole = Set(found)
+        for address in found where seen[address] == nil {
+            // An address read while it was still being printed comes again longer. The cut one, a start of it, goes,
+            // unless it was printed whole on its own too.
+            let cut = address.indices.map { String(address[..<$0]) }.filter {
+                seen[$0].map { now.timeIntervalSince($0) < printing } == true && !whole.contains($0)
+            }
+            if !cut.isEmpty {
+                links.removeAll { cut.contains($0.address) }
+                for gone in cut { seen[gone] = nil }
+            }
+            seen[address] = now
             links.append(Link(address: address, seen: now))
         }
     }
