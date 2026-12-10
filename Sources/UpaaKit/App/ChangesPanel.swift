@@ -610,7 +610,8 @@ final class ChangesPanel: NSView {
     /// it is one of the submodules, is marked. Without the optional locks, so the read every few seconds does not take
     /// the index from a git the user runs.
     private static func status(in root: String, submodules: Set<String>) -> (branch: String?, files: [File]) {
-        // "## <branch>[...<upstream> ...]" first, then "XY <path>" each, with a rename's or a copy's old path after it.
+        // "## <branch>[...<upstream> ...]" first, then "XY <path>" each, with the old path after a rename or a copy
+        // (R or C in either column: staged, or in the working tree after git add -N).
         let arguments = ["--no-optional-locks", "status", "--porcelain=v1", "-z", "-b", "--untracked-files=all"]
         var entries = (git(arguments, in: root) ?? "").split(separator: "\0")[...]
         var branch: String?
@@ -629,7 +630,7 @@ final class ChangesPanel: NSView {
         var files: [File] = []
         while let entry = entries.popFirst() {
             let code = entry.prefix(2), path = String(entry.dropFirst(3))
-            if code.first == "R" || code.first == "C" { entries = entries.dropFirst() }
+            if code.contains("R") || code.contains("C") { entries = entries.dropFirst() }
             let untracked = code == "??"
             files.append(File(path: path, isNew: untracked || unborn,
                               isRepository: untracked ? path.hasSuffix("/") : submodules.contains(path)))
