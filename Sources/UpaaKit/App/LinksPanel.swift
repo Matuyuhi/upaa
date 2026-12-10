@@ -7,6 +7,8 @@ final class LinksPanel: NSView {
     /// The config the links are checked against, as it is now.
     var config: () -> Config = { Config() }
     private var shown: (links: [Link], config: Config)?
+    /// The links last given, listed once the panel shows.
+    private var latest: [Link] = []
     private let rows = NSStackView()
     /// Sizes from the design (A3, 5): the space above a note, a group's heading and each link, and a link's row.
     private static let gap = (note: CGFloat(6), group: CGFloat(10), link: CGFloat(2))
@@ -27,7 +29,11 @@ final class LinksPanel: NSView {
     }
 
     /// Lists links, which are newest first. They are listed again when the config changes, as what is trusted may have.
+    /// Not while the panel is hidden, which it is unless the links are picked: a row for each of thousands of links
+    /// took most of a second each time new ones came (#300).
     func show(_ links: [Link]) {
+        latest = links
+        guard !isHiddenOrHasHiddenAncestor else { return }
         let config = self.config()
         guard shown.map({ $0.links != links || $0.config !== config }) ?? true else { return }
         shown = (links, config)
@@ -56,6 +62,11 @@ final class LinksPanel: NSView {
             add(heading, inset: Chrome.noteInset, top: Self.gap.group)
             for member in members { add(row(member.link, member.check), top: Self.gap.link) }
         }
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        show(latest)
     }
 
     private func row(_ link: Link, _ check: LinkCheck) -> NSView {
