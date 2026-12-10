@@ -1062,7 +1062,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Follows the pane's title, output, focus and shell. Its shell exiting closes the pane.
     private func watch(_ terminal: TerminalView) {
-        terminal.session.onTitle = { [weak self] in if TabbedWindow.exp != "skip" { self?.refresh() } }
+        terminal.session.onTitle = { [weak self] in self?.refresh() }
         terminal.onOutput = { [weak self, weak terminal] in
             guard let self, let terminal, let tab = self.tab(of: terminal), tab !== self.tabs[self.selected],
                   !tab.unseen, tab.claude == nil else { return }
@@ -1369,22 +1369,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     // MARK: Layout
 
     /// Brings the tab list, the panes and the window's title up to date.
-    static let exp = ProcessInfo.processInfo.environment["UPAA_EXP"] ?? ""
     func refresh() {
         let tab = tabs[selected]
         let titles = tabs.map(name(of:))
         // The title still names the window in the Window menu and Mission Control; the header shows it.
-        if Self.exp != "noheader" {
         window.title = titles[selected]
         header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: tab.claude == .asking)
-        }
-        if Self.exp != "notable" {
         tabList.show(zip(titles, tabs).map {
             let (lead, rest) = detail(of: $1)
             return (title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking, bell: $1.bell)
         }, selected: selected)
-        }
-        if Self.exp == "nolayout" { return }
         tabStrip.show(zip(tabs, titles).map {
             (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.bell)
         }, selected: selected)

@@ -314,10 +314,20 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         guard !table.dragging else { return pending = (items, selected) }
         pending = nil
         reloading = true
-        // Rows rebuilt under the pointer would lose its hover, so only a change in a row rebuilds them.
-        if !items.elementsEqual(self.items, by: { $0 == $1 }) {
-            self.items = items
-            table.reloadData()
+        // Rows rebuilt under the pointer would lose its hover, and rebuilding the rows took most of what a title change
+        // cost (Claude Code changes its title as it works), so only the rows that changed are rebuilt, and one whose
+        // name alone changed keeps its views; all of them only when rows come or go.
+        let shown = self.items
+        self.items = items
+        if items.count != shown.count { table.reloadData() }
+        for row in items.indices where items.count == shown.count && items[row] != shown[row] {
+            var renamed = shown[row]
+            renamed.title = items[row].title
+            if renamed == items[row], let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? Row {
+                cell.textField?.stringValue = items[row].title
+            } else {
+                table.reloadData(forRowIndexes: [row], columnIndexes: [0])
+            }
         }
         table.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false)
         reloading = false

@@ -21,8 +21,6 @@ run() {
   echo "EXP variant=$1 tabs=$2 what=$3 idle=$idle cpu=$(awk "BEGIN { printf \"%.2f\", ($(cpu) - $b) / 10 * 100 }")"
   kill "$pid"; wait "$pid" || true; sleep 2
 }
-for v in normal skip notable noheader nolayout; do run "$v" 1 title; done
+run normal 1 title
 run normal 6 title
-run skip 6 title
-run notable 6 title
 run normal 1 screen
