@@ -175,7 +175,7 @@ final class RemoteControl {
                 id = value
             } else if word == "--down" {
                 down = true
-            } else if let part = Self.colorOptions[word] {
+            } else if command == "color", let part = Self.colorOptions[word] {
                 guard let value = rest.popFirst(), value == Self.noColor || TabColor(rawValue: value) != nil else {
                     return usage()
                 }
