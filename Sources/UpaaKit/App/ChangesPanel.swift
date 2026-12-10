@@ -629,10 +629,15 @@ final class ChangesPanel: NSView {
         }
         var files: [File] = []
         while let entry = entries.popFirst() {
-            let code = entry.prefix(2), path = String(entry.dropFirst(3))
-            if code.contains("R") || code.contains("C") { entries = entries.dropFirst() }
-            // Added, then deleted from the working tree: in neither HEAD nor the working tree, so no change from HEAD.
-            guard code != "AD" else { continue }
+            let code = entry.prefix(2)
+            var path = String(entry.dropFirst(3))
+            let from = code.contains("R") || code.contains("C") ? entries.popFirst().map(String.init) : nil
+            // Added, moved or copied, then deleted from the working tree: what differs from HEAD is only a moved file's
+            // old path, as git diff HEAD has it.
+            if code.last == "D", "ARC".contains(code.first ?? " ") {
+                guard code.first == "R", let from else { continue }
+                path = from
+            }
             let untracked = code == "??"
             files.append(File(path: path, isNew: untracked || unborn,
                               isRepository: untracked ? path.hasSuffix("/") : submodules.contains(path)))
