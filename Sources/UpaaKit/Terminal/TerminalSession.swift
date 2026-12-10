@@ -51,7 +51,9 @@ final class TerminalSession {
             },
             on_title: { userdata in
                 let events = Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
+                if ProcessInfo.processInfo.environment["UPAA_EXP"] == "coalesce" { events.retitle() } else {
                 DispatchQueue.main.async { events.onTitle?() }
+                }
             },
             on_bell: { userdata in
                 Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue().ring()
@@ -310,22 +312,33 @@ final class TerminalSession {
         var onExit: (() -> Void)?
         var onTitle: (() -> Void)?
         var onBell: (() -> Void)?
-        /// A bell waits for the main thread, which takes the rings until then as one, so a program that rings
-        /// thousands of times (yes $'\a', a binary printed) does not pile them up there (#270).
-        private let bellLock = NSLock()
+        /// A bell or a title waits for the main thread, which takes those until then as one, so a program that rings
+        /// thousands of times (yes $'\a', a binary printed, #270) or sets its title many times in one read (#300) does
+        /// not pile them up there.
+        private let lock = NSLock()
         private var bellQueued = false
+        private var titleQueued = false
 
         /// Called from the read thread for each bell.
         func ring() {
-            bellLock.lock()
-            defer { bellLock.unlock() }
-            guard !bellQueued else { return }
-            bellQueued = true
+            once(\.bellQueued) { $0.onBell?() }
+        }
+
+        /// Called from the read thread for each title the program sets.
+        func retitle() {
+            once(\.titleQueued) { $0.onTitle?() }
+        }
+
+        private func once(_ queued: ReferenceWritableKeyPath<Events, Bool>, _ call: @escaping (Events) -> Void) {
+            lock.lock()
+            defer { lock.unlock() }
+            guard !self[keyPath: queued] else { return }
+            self[keyPath: queued] = true
             DispatchQueue.main.async { [self] in
-                bellLock.lock()
-                bellQueued = false
-                bellLock.unlock()
-                onBell?()
+                lock.lock()
+                self[keyPath: queued] = false
+                lock.unlock()
+                call(self)
             }
         }
     }

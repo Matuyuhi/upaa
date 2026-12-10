@@ -1373,8 +1373,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let tab = tabs[selected]
         let titles = tabs.map(name(of:))
         // The title still names the window in the Window menu and Mission Control; the header shows it.
-        window.title = titles[selected]
-        header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: tab.claude == .asking)
+        let exp = ProcessInfo.processInfo.environment["UPAA_EXP"]
+        if exp != "nowindowtitle" { window.title = titles[selected] }
+        if exp != "noheader" { header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: tab.claude == .asking) }
         tabList.show(zip(titles, tabs).map {
             let (lead, rest) = detail(of: $1)
             return (title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking, bell: $1.bell)

@@ -172,7 +172,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.requestUserAttention(.informationalRequest)
         }
         let count = windows.map(\.bells).reduce(0, +)
-        NSApp.dockTile.badgeLabel = count == 0 ? nil : String(count)
+        let label = count == 0 ? nil : String(count)
+        if ProcessInfo.processInfo.environment["UPAA_EXP"] != "badgeguard" || NSApp.dockTile.badgeLabel != label { NSApp.dockTile.badgeLabel = label }
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
