@@ -57,7 +57,7 @@ jobs:
 
       - name: Measure
         run: |
-          sh scripts/exp.sh; exit 0
+          sh scripts/measure.sh
           jq -r 'to_entries[] | "| \(.key) | \(.value) |"' build/measure/results.json \
             | { printf '| Measure | Value |\n|---|---|\n'; cat; } >> "$GITHUB_STEP_SUMMARY"
 
