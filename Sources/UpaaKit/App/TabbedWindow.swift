@@ -1363,7 +1363,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         var listed = Set<String>()
         let shown = tabs[selected].panes.flatMap(\.session.links).sorted { $0.seen < $1.seen }
             .filter { listed.insert($0.address).inserted }.reversed()
-        links.show(Array(shown))
+        if ProcessInfo.processInfo.environment["UPAA_EXP"] != "noshow" { links.show(Array(shown)) }
     }
 
     // MARK: Layout

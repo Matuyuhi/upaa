@@ -65,25 +65,20 @@ for (my $i = 0; time < $end; $i++) {
 unlink "$dir/sessions/$$.json";
 PERL
 
-shot() { screencapture -x -o -l"$("$out/window" "$pid")" "$out/$1.png"; }
-echo "## the Dock badge, again: base and badgeguard twice, alternately"
-for exp in base badgeguard base badgeguard; do
+echo "## reprint 2000 lines with 4000 links every second for 40 s, measured over 0-10, 15-25 and 30-40 s"
+for exp in base noshow nofind setadd; do
   launch "$exp" ""
-  run "title1_$exp" "perl $out/title.pl 1 16"
+  type_cmd "perl $out/reprint.pl 2000 1 42; clear"
+  echo "reprint_${exp}: $(cpu_over 10) $(sleep 5; cpu_over 10) $(sleep 5; cpu_over 10)"
+  sleep 4
   quit
 done
-echo "## reprint 2000 lines every second: no links, and 4000 links as before (base and setadd)"
-for links in true false; do
-  launch base "links-panel = $links"
-  run "reprint_text_links_$links" "perl $out/reprint.pl 2000 1 16 text"
+echo "## transcript: how often upaa opens it (fs_usage), Claude on and off"
+for claude in true false; do
+  launch base "claude = $claude"
+  type_cmd "perl $out/transcript.pl $out/claude 256 0.5 16; clear"; sleep 4
+  b=$(cpu); sudo fs_usage -w -t 8 -f filesys "$pid" > "$out/fs_$claude.txt" 2>&1 || true
+  echo "transcript_claude_$claude: $(calc 2 "($(cpu) - $b) / 8 * 100") opens of jsonl: $(grep -c 'jsonl' "$out/fs_$claude.txt") of sessions: $(grep -c 'sessions/' "$out/fs_$claude.txt")"
+  sleep 6
   quit
 done
-for exp in base setadd; do
-  launch "$exp" ""
-  run "reprint_links_$exp" "perl $out/reprint.pl 2000 1 16"
-  quit
-done
-echo "## transcript, with a picture to show Claude Code was found"
-launch base ""
-type_cmd "perl $out/transcript.pl $out/claude 256 0.5 16; clear"; sleep 7; shot transcript; sleep 10
-quit

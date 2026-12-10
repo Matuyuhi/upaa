@@ -291,7 +291,7 @@ final class TerminalSession {
         guard !out.isEmpty else { return }
         let now = Date()
         Self.linkSearch.async {
-            let addresses = Links.find(in: String(decoding: out, as: UTF8.self))
+            let addresses = ProcessInfo.processInfo.environment["UPAA_EXP"] == "nofind" ? [] : Links.find(in: String(decoding: out, as: UTF8.self))
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 Links.add(addresses, to: &self.links, now: now)
