@@ -24,7 +24,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 
 ## Features
 
-- Windows (Cmd-N, Cmd-Shift-W to close) and tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab with its screen (or one from File > Recent Tabs), Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9
+- Windows (Cmd-N, Cmd-Shift-W to close) and tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab with its screen (or one from File > Recent Tabs), Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9; a color for a tab's name and background from its right-click menu
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
 - A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J)
 - A links panel with the web addresses the current tab printed, under a heading for each host, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal. Cmd-click on a file link (`file://`, as `ls --hyperlink` prints) opens a folder in Finder and a file in the editor chosen in Settings. The first link to a domain asks whether to trust it, and an address that may not go where it seems to (text before `@`, an international domain name, a name like a trusted domain's) is marked and warned about
@@ -66,6 +66,7 @@ upaa list                          # one line per pane: ID, window, tab, focus, 
 upaa focus --pane 4321             # a pane's ID is its shell's process ID
 upaa new-tab                       # prints the new pane's ID
 upaa split --down
+upaa color --background blue       # the tab's background; --text for its name, none to take a color off
 upaa read --pane 4321              # the screen's text, without the scrollback
 upaa send --pane 4321 $'ls\n'      # typed as is; write the Enter yourself
 upaa close --pane 4321

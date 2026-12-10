@@ -7,9 +7,9 @@ enum RemoteAccess: Int {
 
 /// The upaa command's way into the app from a pane (#65). With remote-control = true in the config, the app listens on
 /// a Unix socket of its own (UPAA_SOCKET, which every pane's shell gets); `upaa list`, `focus`, `new-tab`, `split`,
-/// `read`, `close` and `send` send their arguments there and print what comes back. The arguments are read here, on
-/// the app's side, only. A pane is named by its shell's process ID. Reading, typing into and closing a pane follow what
-/// its tab is set to in the tab's menu, which asks in a sheet until it is set otherwise.
+/// `color`, `read`, `close` and `send` send their arguments there and print what comes back. The arguments are read
+/// here, on the app's side, only. A pane is named by its shell's process ID. Reading, typing into and closing a pane
+/// follow what its tab is set to in the tab's menu, which asks in a sheet until it is set otherwise.
 final class RemoteControl {
     /// One per app, from its process ID, in the user's own temporary folder.
     static let path = FileManager.default.temporaryDirectory.appendingPathComponent("upaa-\(getpid()).sock").path
@@ -129,7 +129,13 @@ final class RemoteControl {
     }
 
     /// The commands that go to the app.
-    private static let commands = ["list", "focus", "new-tab", "split", "read", "close", "send"]
+    private static let commands = ["list", "focus", "new-tab", "split", "color", "read", "close", "send"]
+    /// color's options, for the name's color and the background's (#302).
+    private static let colorOptions: [String: WritableKeyPath<TabColors, TabColor?>] = [
+        "--text": \.text, "--background": \.background,
+    ]
+    /// What color's options take for no color.
+    private static let noColor = "none"
     private static let usage = """
         usage: upaa
                upaa update [--force] [TAG]
@@ -137,6 +143,7 @@ final class RemoteControl {
                upaa focus [--pane ID]
                upaa new-tab [--pane ID]
                upaa split [--down] [--pane ID]
+               upaa color [--pane ID] [--text COLOR] [--background COLOR]
                upaa read [--pane ID]
                upaa close [--pane ID]
                upaa send [--pane ID] TEXT
@@ -146,7 +153,10 @@ final class RemoteControl {
         """
     /// What upaa -h prints, and what a command that is not understood gets.
     static var help: String {
-        usage + String(localized: "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in.") + "\n"
+        let colors = (TabColor.allCases.map(\.rawValue) + [noColor]).joined(separator: ", ")
+        return usage + String(localized: "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in.") + "\n"
+            + String(localized: "color colors the pane's tab: its name with --text and its background with --background. COLOR is one of \(colors).")
+            + "\n"
     }
 
     private func handle(_ arguments: [String], from connection: Connection, caller: TerminalView?) {
@@ -154,6 +164,7 @@ final class RemoteControl {
         let command = rest.popFirst() ?? ""
         var id: String?
         var down = false
+        var colors: [(part: WritableKeyPath<TabColors, TabColor?>, color: TabColor?)] = []
         var words: [String] = []
         let usage = {
             connection.answer(Self.usageCode, Self.help)
@@ -164,11 +175,18 @@ final class RemoteControl {
                 id = value
             } else if word == "--down" {
                 down = true
+            } else if command == "color", let part = Self.colorOptions[word] {
+                guard let value = rest.popFirst(), value == Self.noColor || TabColor(rawValue: value) != nil else {
+                    return usage()
+                }
+                colors.append((part, TabColor(rawValue: value)))
             } else {
                 words.append(word)
             }
         }
-        guard Self.commands.contains(command), words.count == (command == "send" ? 1 : 0), !down || command == "split" else {
+        guard Self.commands.contains(command), words.count == (command == "send" ? 1 : 0), !down || command == "split",
+              colors.isEmpty == (command != "color")
+        else {
             return usage()
         }
         let windows = self.windows()
@@ -197,6 +215,11 @@ final class RemoteControl {
             let new = command == "new-tab" ? window.openTab(after: pane) : window.split(pane, vertical: !down)
             guard let new else { return connection.answer(1, "upaa: " + String(localized: "Could not start a shell.") + "\n") }
             connection.answer(0, "\(new.session.pid)\n")
+        case "color":
+            window.paint(pane) { tab in
+                for (part, color) in colors { tab[keyPath: part] = color }
+            }
+            connection.answer(0, "")
         default:
             let question = command == "read" ? String(localized: "Allow reading this pane’s screen?")
                 : command == "close" ? String(localized: "Allow closing this pane?")

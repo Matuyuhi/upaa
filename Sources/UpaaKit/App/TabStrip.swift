@@ -2,10 +2,11 @@ import AppKit
 
 /// The tabs along the top, in the toolbar while the tab list is hidden (design A3). A tab shows its name, a dot before
 /// it while the tab has output not seen yet (orange while its Claude Code waits for the user, #233; an orange bell for a
-/// bell not seen yet, #270), and a close button while the pointer is on it; dragging a tab moves it among the others,
-/// and the middle button closes it. A tab that opens widens from nothing and one that closes narrows to nothing, and
-/// when they do not all fit, they all narrow, as tabs do in Safari. VoiceOver reads each tab as a tab with its name,
-/// whether it is selected and what its dot means, in the order they are shown, and selects it with a press (#175).
+/// bell not seen yet, #270), its colors (#302), and a close button while the pointer is on it; dragging a tab moves it
+/// among the others, and the middle button closes it. A tab that opens widens from nothing and one that closes narrows
+/// to nothing, and when they do not all fit, they all narrow, as tabs do in Safari. VoiceOver reads each tab as a tab
+/// with its name, whether it is selected and what its dot means, in the order they are shown, and selects it with a
+/// press (#175).
 final class TabStrip: NSView {
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
@@ -42,7 +43,7 @@ final class TabStrip: NSView {
     }
 
     /// `dot` is what the tab's dot means, as the tab list says it, or nil for no dot.
-    typealias Item = (id: ObjectIdentifier, title: String, dot: String?, waiting: Bool, bell: Bool)
+    typealias Item = (id: ObjectIdentifier, title: String, dot: String?, waiting: Bool, bell: Bool, colors: TabColors)
 
     /// The tabs by their owner's identity, so that one that opens, closes or moves is told from the others. While a
     /// tab is being dragged, the tabs stay as the drag left them, and the last ones shown come once it ends.
@@ -57,6 +58,7 @@ final class TabStrip: NSView {
             tab.dot = item.dot
             tab.waiting = item.waiting
             tab.bell = item.bell
+            tab.colors = item.colors
             tab.isSelected = index == selected
             return tab
         }
@@ -264,6 +266,10 @@ private final class Tab: NSView {
     var bell = false {
         didSet { needsDisplay = true }
     }
+    /// The name's color and the tint behind it (#302); a tinted tab shows its tint in the selected pill's place.
+    var colors = TabColors() {
+        didSet { needsDisplay = true }
+    }
 
     private let close = NSButton()
     /// Sizes from the design (A3, 3): the close button's symbol and its place, and the room kept on each side of the
@@ -311,14 +317,20 @@ private final class Tab: NSView {
         style.lineBreakMode = .byTruncatingTail
         return NSAttributedString(string: title, attributes: [
             .font: NSFont.systemFont(ofSize: Chrome.text, weight: selected ? .semibold : .regular),
-            .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
+            .foregroundColor: colors.text?.textColor ?? NSColor.labelColor, .paragraphStyle: style,
         ])
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let back = isSelected ? Chrome.pill : hovering ? Chrome.hover : .clear
-        back.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+        let shape = NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2)
+        if let tint = colors.background {
+            tint.tint(selected: isSelected).setFill()
+            shape.fill()
+        }
+        if let back = isSelected ? (colors.background == nil ? Chrome.pill : nil) : hovering ? Chrome.hover : nil {
+            back.setFill()
+            shape.fill()
+        }
         let name = name(selected: isSelected)
         let size = name.size()
         let height = ceil(size.height)
