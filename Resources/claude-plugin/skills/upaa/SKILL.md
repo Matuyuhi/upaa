@@ -19,6 +19,7 @@ This session runs in a pane of upaa, a macOS terminal. The `upaa` command acts o
 - `upaa split [--down]` puts a new pane to the right (below with `--down`); `upaa new-tab` opens a tab after this one and shows it. Both start the user's shell in this pane's directory and print the new pane's ID. Keep the ID for the next commands.
 - `upaa send --pane ID TEXT` types TEXT as is. It does not press Return, so end the text with a newline: `upaa send --pane "$id" $'npm run dev\n'`.
 - `upaa read --pane ID` prints the text on that pane's screen, without the scrollback.
+- `upaa color --pane ID [--text COLOR] [--background COLOR]` colors a pane's tab: its name and its background. COLOR is red, orange, yellow, green, blue, purple or gray, or none to take the color off. Use it when the user asks, or to tell apart the tabs you open for them; leave the colors the user set on other tabs alone.
 - `upaa focus --pane ID` gives a pane the keyboard; `upaa focus` alone gives it back to this pane, for example after `new-tab`.
 - `upaa close --pane ID` closes a pane, and ends what runs in it.
 - Without `--pane`, a command acts on the pane this session runs in. So pass `--pane` to `read`, `send` and `close`: `upaa close` alone closes your own pane.

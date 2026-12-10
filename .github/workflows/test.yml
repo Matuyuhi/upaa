@@ -162,7 +162,7 @@ jobs:
           # The shell prompt shows the host name, which differs on every runner; one name keeps it out of the comparison.
           sudo scutil --set HostName upaa-ci
           dir=build/screenshots
-          mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/plain/upaa" "$dir/clear/upaa" "$dir/panels/upaa" "$dir/zsh"
+          mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/plain/upaa" "$dir/clear/upaa" "$dir/panels/upaa" "$dir/remote/upaa" "$dir/zsh"
           # zsh's own startup files for the shots that start zsh: none, so zsh does not ask to make them. upaa starts the
           # account's login shell, bash on the runner, so those shots switch the account to zsh while they run.
           : > "$dir/zsh/.zshrc"
@@ -176,6 +176,8 @@ jobs:
           # The changes, the usage and Claude Code turned off: the links' button alone in place of the two-button switch,
           # no gauge under the tab list and no New Claude Tab button over it.
           printf '%s\n' 'changes-panel = false' 'usage-panel = false' 'claude = false' > "$dir/panels/upaa/config"
+          # For the colors shots: the upaa command on.
+          echo 'remote-control = true' > "$dir/remote/upaa/config"
           # Prints the id of the window owned by the given process, to photograph that window alone.
           # With "wait", it first waits up to 15 seconds for the window to show, for a launch to go on as soon as it has,
           # and fails if none shows, so a launch with no window stops the step instead of passing a later check.
@@ -261,6 +263,18 @@ jobs:
           clear
           exec sleep 600
           SH
+          # For the colors shots: this tab with a blue background, then four more after it: one with a red name, one green
+          # in both, one with no color and one orange, and this tab shown again.
+          cat > "$dir/colors.sh" <<SH
+          u="$PWD/build/upaa.app/Contents/Resources/bin/upaa"
+          clear
+          "\$u" color --background blue
+          a=\$("\$u" new-tab) && "\$u" color --pane "\$a" --text red
+          b=\$("\$u" new-tab --pane "\$a") && "\$u" color --pane "\$b" --text green --background green
+          c=\$("\$u" new-tab --pane "\$b")
+          d=\$("\$u" new-tab --pane "\$c") && "\$u" color --pane "\$d" --background orange
+          "\$u" focus
+          SH
           # Prints where the largest window owned by the given process is (the terminal's, not a popover's, which is on
           # the same layer), as screencapture -R takes it, for a shot that has to show a popover over the window.
           cat > "$dir/bounds.swift" <<'SWIFT'
@@ -273,7 +287,7 @@ jobs:
               print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
           }
           SWIFT
-          for name in default config plain clear panels top tabs split reopen recent past find ja changes links usage usage-top dark usage-dark close close-ja update waiting; do
+          for name in default config plain clear panels top tabs colors colors-top split reopen recent past find ja changes links usage usage-top dark usage-dark close close-ja update waiting colors-dark; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one rings the bell and prints a line, for its bell mark (#270).
             # tabs: no config file, with a second tab (Cmd-T) showing /etc/shells in less, whose screen is the same on every run, while the first one prints a line, for its dot of new output.
@@ -297,6 +311,8 @@ jobs:
             # Cmd-W pressed, so the sheet asking whether to close the window shows over it, in English and in Japanese.
             # waiting: no config file, in English, with the stand-in Claude Code above waiting in the repository above,
             # for the tab list's second line and the header.
+            # colors, colors-top, colors-dark: remote control on, with the script above coloring the tabs (#302); colors-top
+            # with the tab list hidden (Cmd-B), colors-dark in dark mode, as every shot after dark is.
             # update: no config file, in Japanese, with the update check's last result a newer version, checked just now
             # so that GitHub is not asked, for the toolbar's update button and its notice. It runs a copy outside the
             # checkout, as an installed app, so that the notice has Update and Restart in place of the command.
@@ -305,6 +321,7 @@ jobs:
             shell="$login"
             case "$name" in close*) shell=/bin/zsh ;; esac
             case "$name" in top | tabs | split | reopen | recent | past | find | changes | links | usage* | close | waiting) conf=default ;; esac
+            case "$name" in colors*) conf=remote ;; esac
             if [ "$name" = ja ]; then conf=config; lang=ja; fi
             if [ "$name" = close-ja ] || [ "$name" = update ]; then conf=default; lang=ja; fi
             if [ "$name" = dark ]; then
@@ -439,6 +456,17 @@ jobs:
                 -e 'tell application "System Events" to keystroke "j" using {command down, option down}' || echo "could not press Option-Cmd-J"
               # The usage is read in the background when it shows.
               sleep 4 ;;
+            esac
+            case "$name" in colors*)
+              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+                -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/colors.sh\"" \
+                -e 'tell application "System Events" to key code 36' || echo "could not type sh"
+              sleep 3
+              if [ "$name" = colors-top ]; then
+                osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+                  -e 'tell application "System Events" to keystroke "b" using command down' || echo "could not press Cmd-B"
+                sleep 1
+              fi ;;
             esac
             if [ "$name" = waiting ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -883,6 +911,8 @@ jobs:
           panels|changes-panel, usage-panel and claude = false: the links button alone, no usage gauge, no New Claude Tab button
           top|Tabs along the top (Cmd-B), the first with a bell rung
           tabs|A second tab running less, the first with new output
+          colors|Tabs colored with upaa color: a blue background, a red name, both green, none, orange
+          colors-top|The same along the top (Cmd-B)
           split|A second tab split right (Cmd-D), the mascot in its right pane only
           reopen|A closed tab opened again in /usr below its screen (Cmd-Shift-T)
           recent|File > Recent Tabs with two closed tabs
@@ -899,6 +929,7 @@ jobs:
           close-ja|The same in Japanese
           update|A newer version published, in Japanese
           waiting|Claude Code waiting for an answer, in a folder with a long path
+          colors-dark|The colored tabs in dark mode
           close-zsh|Cmd-W in zsh with nothing running left the window open
           close-bash|Cmd-W in bash with nothing running left the window open
           open-folder|/usr/share opened with upaa (open -a) while it runs: a new tab there
