@@ -64,7 +64,9 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: measurements
-          path: build/measure/results.json
+          path: |
+            build/measure/results.json
+            build/exp/*.png
 
   report:
     needs: measure

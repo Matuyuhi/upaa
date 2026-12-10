@@ -231,7 +231,7 @@ final class ChangesPanel: NSView {
         guard let state else { return counted() }
         let repositories = state.repositories, root = state.root
         DispatchQueue.global(qos: .userInitiated).async {
-            let counts = repositories.map { Self.working(in: $0.path, submodules: []).count }
+            let counts = repositories.map { Self.status(in: $0.path, submodules: []).files.count }
             DispatchQueue.main.async { [weak self, weak button] in
                 counted()
                 guard let self, let button, self.state?.repositories == repositories else { return }
@@ -510,7 +510,8 @@ final class ChangesPanel: NSView {
         let folderRoot = top?.isEmpty == false ? top : nil
         let home = folderRoot ?? directory
         let homeSubmodules = folderRoot.map(Self.submodules(in:)) ?? []
-        let homeWorking = folderRoot.map { Self.working(in: $0, submodules: Set(homeSubmodules)) } ?? []
+        let homeStatus = folderRoot.map { Self.status(in: $0, submodules: Set(homeSubmodules)) }
+        let homeWorking = homeStatus?.files ?? []
         var repositories: [Repository]
         if let folderRoot {
             let inside = homeSubmodules.map { ($0, Repository.Kind.submodule) }
@@ -533,8 +534,8 @@ final class ChangesPanel: NSView {
         }
         guard let root = (picked ?? repositories.first)?.path else { return nil }
         let limit = root == shown ? limit : commitStep
-        let branch = Self.branch(in: root)
-        let working = root == folderRoot ? homeWorking : Self.working(in: root, submodules: Set(submodules(in: root)))
+        let (branch, working) = (root == folderRoot ? homeStatus : nil)
+            ?? Self.status(in: root, submodules: Set(submodules(in: root)))
         // One more than listed, to know whether there are earlier ones. Fields: short hash, commit time, subject.
         var commits = (git(["log", "-n", String(limit + 1), "--format=%h%x09%ct%x09%s"], in: root) ?? "")
             .split(separator: "\n").compactMap { line -> Commit? in
@@ -577,7 +578,7 @@ final class ChangesPanel: NSView {
             if whole { diff.append(DiffLine(text: Substring(file.path), file: file.path, line: nil)) }
             diff += numbered(text ?? "", file: file.path)
         }
-        let folderBranch = root == folderRoot ? branch : folderRoot.flatMap(Self.branch(in:))
+        let folderBranch = homeStatus?.branch
         return State(home: home, repositories: repositories, root: root, branch: branch, folderBranch: folderBranch,
                      changed: working.count, commits: commits, more: more, commit: commit,
                      files: files, selected: pick?.path, whole: whole,
@@ -603,15 +604,37 @@ final class ChangesPanel: NSView {
         }
     }
 
-    /// The files the working tree of the repository at root changes from HEAD, new ones included. A repository has no HEAD
-    /// before its first commit, so then only its new files show. A repository inside, which git lists as a folder ending
-    /// in / when it does not track it, or by its path when it is one of the submodules, is marked.
-    private static func working(in root: String, submodules: Set<String>) -> [File] {
-        (git(["diff", "HEAD", "--name-only"], in: root) ?? "").split(separator: "\n").map {
-            File(path: String($0), isNew: false, isRepository: submodules.contains(String($0)))
-        } + (git(["ls-files", "--others", "--exclude-standard"], in: root) ?? "").split(separator: "\n").map {
-            File(path: String($0), isNew: true, isRepository: $0.hasSuffix("/"))
+    /// The branch of the repository at root (nil on a detached HEAD), and the files its working tree changes from HEAD,
+    /// new ones included, from one git status rather than one git each (#297). Before the first commit every file is
+    /// new. A repository inside, which git lists as a folder ending in / when it does not track it, or by its path when
+    /// it is one of the submodules, is marked. Without the optional locks, so the read every few seconds does not take
+    /// the index from a git the user runs.
+    private static func status(in root: String, submodules: Set<String>) -> (branch: String?, files: [File]) {
+        // "## <branch>[...<upstream> ...]" first, then "XY <path>" each, with a rename's or a copy's old path after it.
+        let arguments = ["--no-optional-locks", "status", "--porcelain=v1", "-z", "-b", "--untracked-files=all"]
+        var entries = (git(arguments, in: root) ?? "").split(separator: "\0")[...]
+        var branch: String?
+        var unborn = false
+        if let first = entries.first, first.hasPrefix("## ") {
+            entries = entries.dropFirst()
+            let head = first.dropFirst(3)
+            let unbornPrefix = "No commits yet on "
+            if head.hasPrefix(unbornPrefix) {
+                unborn = true
+                branch = String(head.dropFirst(unbornPrefix.count))
+            } else if head != "HEAD (no branch)" {
+                branch = String(head.range(of: "...").map { head[..<$0.lowerBound] } ?? head)
+            }
         }
+        var files: [File] = []
+        while let entry = entries.popFirst() {
+            let code = entry.prefix(2), path = String(entry.dropFirst(3))
+            if code.first == "R" || code.first == "C" { entries = entries.dropFirst() }
+            let untracked = code == "??"
+            files.append(File(path: path, isNew: untracked || unborn,
+                              isRepository: untracked ? path.hasSuffix("/") : submodules.contains(path)))
+        }
+        return (branch, files)
     }
 
     /// The paths of the submodules of the repository at root that are checked out, as .gitmodules names them.

@@ -43,9 +43,9 @@ for (my $i = 0; time < $end; $i++) { print join '', map { "\e]0;$sp[($i + $_) % 
 PERL
 cat > "$out/reprint.pl" <<'PERL'
 use Time::HiRes qw(sleep time); $| = 1;
-my ($lines, $tick, $s) = @ARGV; my $end = time + $s;
+my ($lines, $tick, $s, $text) = @ARGV; my $end = time + $s;
 for (my $i = 0; time < $end; $i++) {
-  print "\e[H\e[2J\e[3J", map { "$_ of $i: see https://example.com/issues/$_ and https://github.com/a/b/pull/$_\n" } 1 .. $lines;
+  print "\e[H\e[2J\e[3J", map { $text ? "$_ of $i: see the issue and the pull request about it\n" : "$_ of $i: see https://example.com/issues/$_ and https://github.com/a/b/pull/$_\n" } 1 .. $lines;
   sleep $tick;
 }
 PERL
@@ -65,29 +65,25 @@ for (my $i = 0; time < $end; $i++) {
 unlink "$dir/sessions/$$.json";
 PERL
 
-echo "## title changes, 10 a second (1) and 10 at a time 10 a second (10)"
-for exp in base coalesce noheader nowindowtitle badgeguard; do
+shot() { screencapture -x -o -l"$("$out/window" "$pid")" "$out/$1.png"; }
+echo "## the Dock badge, again: base and badgeguard twice, alternately"
+for exp in base badgeguard base badgeguard; do
   launch "$exp" ""
   run "title1_$exp" "perl $out/title.pl 1 16"
-  run "title10_$exp" "perl $out/title.pl 10 16"
   quit
 done
-echo "## reprint 2000 lines with links every second"
+echo "## reprint 2000 lines every second: no links, and 4000 links as before (base and setadd)"
 for links in true false; do
   launch base "links-panel = $links"
-  run "reprint_links_$links" "perl $out/reprint.pl 2000 1 16"
+  run "reprint_text_links_$links" "perl $out/reprint.pl 2000 1 16 text"
   quit
 done
-echo "## transcript: 256 KiB entries with cwd first, two a second"
-for claude in true false; do
-  launch base "claude = $claude"
-  run "transcript_claude_$claude" "perl $out/transcript.pl $out/claude 256 0.5 16"
+for exp in base setadd; do
+  launch "$exp" ""
+  run "reprint_links_$exp" "perl $out/reprint.pl 2000 1 16"
   quit
 done
-echo "## git, 20 times each, in this repository"
-time_git() { s=$(now); for i in $(seq 20); do eval "$1" > /dev/null 2>&1; done; echo "$2: $(calc 3 "($(now) - $s) / 20 * 1000") ms"; }
-d=$PWD
-time_git "git -C $d rev-parse --show-toplevel; git -C $d diff HEAD --name-only; git -C $d ls-files --others --exclude-standard; git -C $d branch --show-current; git -C $d log -n 51 --format=%h; git -C $d diff HEAD -- README.md" now_6
-time_git "git -C $d rev-parse --show-toplevel; git -C $d status --porcelain=v1 -z -b --untracked-files=all; git -C $d log -n 51 --format=%h; git -C $d diff HEAD -- README.md" status_4
-time_git "git -C $d diff HEAD --name-only; git -C $d ls-files --others --exclude-standard; git -C $d branch --show-current" three
-time_git "git -C $d status --porcelain=v1 -z -b --untracked-files=all" status
+echo "## transcript, with a picture to show Claude Code was found"
+launch base ""
+type_cmd "perl $out/transcript.pl $out/claude 256 0.5 16; clear"; sleep 7; shot transcript; sleep 10
+quit

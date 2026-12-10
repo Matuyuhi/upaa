@@ -41,6 +41,22 @@ enum Links {
 
     /// Adds the addresses found, seen at now, to links (oldest first, each once).
     static func add(_ found: [String], to links: inout [Link], now: Date) {
+        if ProcessInfo.processInfo.environment["UPAA_EXP"] == "setadd" {
+            var seen = [String: Date](links.map { ($0.address, $0.seen) }, uniquingKeysWith: min)
+            let whole = Set(found)
+            for address in found where seen[address] == nil {
+                let cut = address.indices.map { String(address[..<$0]) }.filter {
+                    seen[$0].map { now.timeIntervalSince($0) < printing } == true && !whole.contains($0)
+                }
+                if !cut.isEmpty {
+                    links.removeAll { cut.contains($0.address) }
+                    for gone in cut { seen[gone] = nil }
+                }
+                seen[address] = now
+                links.append(Link(address: address, seen: now))
+            }
+            return
+        }
         for address in found where !links.contains(where: { $0.address == address }) {
             // An address read while it was still being printed comes again longer. The cut one goes, unless it was
             // printed whole on its own too.
