@@ -38,6 +38,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         /// Whether the upaa command may read, type into and close its panes; set in the tab's menu.
         var access = RemoteAccess.ask
+        /// The name's color and the background's, set in the tab's menu or with the upaa command (#302).
+        var colors = TabColors()
         /// While the focused pane fills the tab (Shift-Cmd-Return), what holds its place among the other panes.
         var zoom: ZoomSlot?
 
@@ -740,7 +742,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         watch(terminal)
         let index = min(taken.tab.index, tabs.count)
-        tabs.insert(Tab(terminal), at: index)
+        let tab = Tab(terminal)
+        tab.colors = taken.tab.colors ?? TabColors()
+        tabs.insert(tab, at: index)
         select(index)
         if config().claude, let claude = taken.tab.claude { terminal.session.write(ClaudeCode.command(resuming: claude) + Self.enter) }
     }
@@ -1007,6 +1011,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// with none there (#274), and those that size or zoom panes without a divider to move.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(reopenClosedTab(_:)) { return !closed.tabs.isEmpty }
+        if item.action == #selector(clearColors(_:)) { return (item.representedObject as? Tab)?.colors != TabColors() }
         if item.action == #selector(showNextPane(_:)) || item.action == #selector(showPreviousPane(_:)) {
             return tabs[selected].panes.count > 1
         }
@@ -1222,7 +1227,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             Self.claude(in: pane).map { (pane: pane, cwd: $0.cwd, session: $0.session) }
         }.first : nil
         if let (pane, cwd) = claude.map({ ($0.pane, $0.cwd) }) ?? tab.focus.session.cwd.map({ (tab.focus, $0) }) {
-            closed.add(title: name(of: tab), cwd: cwd, index: index, screen: pane.session.history(), claude: claude?.session)
+            closed.add(title: name(of: tab), cwd: cwd, index: index, screen: pane.session.history(),
+                       claude: claude?.session, colors: tab.colors)
         }
     }
 
@@ -1289,6 +1295,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tab(of: pane) != nil
     }
 
+    /// Changes the colors of the pane's tab (#302).
+    func paint(_ pane: TerminalView, _ change: (inout TabColors) -> Void) {
+        guard let tab = tab(of: pane) else { return }
+        change(&tab.colors)
+        refresh()
+    }
+
     /// Selects the pane's tab and gives the pane the keyboard.
     func focus(_ pane: TerminalView) {
         guard let index = tabs.firstIndex(where: { $0.panes.contains(pane) }) else { return }
@@ -1322,10 +1335,30 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         return nil
     }
 
-    /// The tab's menu, in the tab list and along the top: whether the upaa command may read, type into and close the
-    /// tab's panes. It starts at Ask Each Time and is not kept.
+    /// The tab's menu, in the tab list and along the top: the tab's colors (#302), a row of swatches for the name and
+    /// one for the background, and whether the upaa command may read, type into and close the tab's panes, which starts
+    /// at Ask Each Time and is not kept.
     private func fillMenu(_ menu: NSMenu, tab index: Int) {
         let tab = tabs[index]
+        let colors = NSMenu()
+        let parts: [(String, WritableKeyPath<TabColors, TabColor?>)] = [
+            (String(localized: "Text"), \.text), (String(localized: "Background"), \.background),
+        ]
+        for (title, part) in parts {
+            let item = NSMenuItem()
+            item.view = SwatchRow(title, chosen: tab.colors[keyPath: part]) { [weak self] color in
+                tab.colors[keyPath: part] = color
+                self?.refresh()
+            }
+            colors.addItem(item)
+        }
+        colors.addItem(.separator())
+        let clear = colors.addItem(withTitle: String(localized: "Clear Color"), action: #selector(clearColors(_:)),
+                                   keyEquivalent: "")
+        clear.target = self
+        clear.representedObject = tab
+        menu.addItem(withTitle: String(localized: "Tab Color"), action: nil, keyEquivalent: "").submenu = colors
+        menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Remote Control"), action: nil, keyEquivalent: "")
         let choices: [(RemoteAccess, String)] = [
             (.allow, String(localized: "Allow")), (.ask, String(localized: "Ask Each Time")), (.deny, String(localized: "Deny")),
@@ -1342,6 +1375,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     @objc private func setAccess(_ item: NSMenuItem) {
         (item.representedObject as? Tab)?.access = RemoteAccess(rawValue: item.tag) ?? .ask
+    }
+
+    @objc private func clearColors(_ item: NSMenuItem) {
+        (item.representedObject as? Tab)?.colors = TabColors()
+        refresh()
     }
 
     /// Reads the git state of the focused pane's directory, for the panel, the change count and the branch; and what
@@ -1377,10 +1415,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: tab.claude == .asking)
         tabList.show(zip(titles, tabs).map {
             let (lead, rest) = detail(of: $1)
-            return (title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking, bell: $1.bell)
+            return TabList.Item(title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking,
+                                bell: $1.bell, colors: $1.colors)
         }, selected: selected)
         tabStrip.show(zip(tabs, titles).map {
-            (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.bell)
+            (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.bell,
+             colors: $0.colors)
         }, selected: selected)
 
         // A split or a closed pane can change which panes are along the top.

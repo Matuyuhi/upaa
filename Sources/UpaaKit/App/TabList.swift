@@ -306,8 +306,16 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// The second line is lead and then detail. When the row is too narrow, detail is shortened in the middle first,
     /// so what Claude Code is doing still shows beside a long folder (#235), and lead only in the narrowest list. dot is what the row's dot says to VoiceOver,
     /// nil without a dot; waiting makes it orange, for a Claude Code that waits for the user (#233), and bell, short of
-    /// that, an orange bell, for a bell not seen yet (#270).
-    typealias Item = (title: String, lead: String, detail: String, dot: String?, waiting: Bool, bell: Bool)
+    /// that, an orange bell, for a bell not seen yet (#270). colors are the name's color and the row's tint (#302).
+    struct Item: Equatable {
+        var title: String
+        var lead: String
+        var detail: String
+        var dot: String?
+        var waiting: Bool
+        var bell: Bool
+        var colors: TabColors
+    }
 
     /// While a row is being dragged, the rows stay as the drag left them, and the last ones shown come once it ends.
     func show(_ items: [Item], selected: Int) {
@@ -327,6 +335,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
                 cell.textField?.stringValue = items[row].title
             } else {
                 table.reloadData(forRowIndexes: [row], columnIndexes: [0])
+                (table.rowView(atRow: row, makeIfNecessary: false) as? PillRow)?.tint = items[row].colors.background
             }
         }
         table.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false)
@@ -343,7 +352,11 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         }
     }
 
-    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { PillRow() }
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let rowView = PillRow()
+        rowView.tint = items[row].colors.background
+        return rowView
+    }
 
     func numberOfRows(in tableView: NSTableView) -> Int {
         items.count
@@ -351,7 +364,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let item = items[row]
-        let title = Chrome.label(item.title, size: Chrome.largeText)
+        let title = Chrome.label(item.title, size: Chrome.largeText, color: item.colors.text?.textColor ?? .labelColor)
         let line = NSStackView(views: [title])
         line.spacing = Chrome.dotGap
         if let description = item.dot {
@@ -492,10 +505,15 @@ private final class Row: NSTableCellView {
 }
 
 /// A tab's row as the design draws it: the selected one in a gray pill with its name in semibold, its text in the
-/// label's colors, as in a list that does not have the keyboard.
+/// label's colors, as in a list that does not have the keyboard. A row with a background color (#302) is a pill of
+/// its tint, a little stronger in the gray pill's place.
 private final class PillRow: GrayRow {
     /// The pill's corner (M5).
     private static let radius: CGFloat = 10
+
+    var tint: TabColor? {
+        didSet { needsDisplay = true }
+    }
 
     override var isSelected: Bool {
         didSet { weigh() }
@@ -506,8 +524,17 @@ private final class PillRow: GrayRow {
         weigh()
     }
 
+    override func drawBackground(in dirtyRect: NSRect) {
+        super.drawBackground(in: dirtyRect)
+        if let tint, !isSelected { fillPill(tint.tint(selected: false)) }
+    }
+
     override func drawSelection(in dirtyRect: NSRect) {
-        Chrome.pill.setFill()
+        fillPill(tint?.tint(selected: true) ?? Chrome.pill)
+    }
+
+    private func fillPill(_ color: NSColor) {
+        color.setFill()
         // The row's view takes the space between rows too, which stays clear.
         let pill = bounds.insetBy(dx: 0, dy: TabList.rowGap / 2)
         NSBezierPath(roundedRect: pill, xRadius: Self.radius, yRadius: Self.radius).fill()

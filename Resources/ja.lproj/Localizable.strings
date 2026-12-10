@@ -245,6 +245,18 @@
 "Font not found: %@" = "フォントが見つかりません: %@";
 "%@ (%lld more)" = "%@（ほか%lld件）";
 
+/* The tab's colors (#302), in the tab's menu */
+"Tab Color" = "タブの色";
+"Clear Color" = "色を消す";
+"None" = "なし";
+"Red" = "赤";
+"Orange" = "オレンジ";
+"Yellow" = "黄";
+"Green" = "緑";
+"Blue" = "青";
+"Purple" = "紫";
+"Gray" = "グレー";
+
 /* The upaa command from a pane (RemoteControl): the tab's menu, the sheet that asks, and the command's messages */
 "Remote Control" = "リモート操作";
 "Allow" = "許可";
@@ -263,6 +275,7 @@
 "The tab did not allow this." = "タブがこの操作を許可しませんでした。";
 "The window is already asking something. Answer it, then try again." = "ウィンドウがほかのことを確認中です。それに答えてから、もう一度試してください。";
 "Run this in an upaa pane." = "upaa のペインの中で実行してください。";
+"color colors the pane's tab: its name with --text and its background with --background. COLOR is one of %@." = "color はペインのタブに色を付けます。--text で名前、--background で背景の色を指定し、COLOR は %@ のいずれかです。";
 "Remote control is off. Add “remote-control = true” to %@." = "リモート操作が無効です。%@ に「remote-control = true」を書いてください。";
 "upaa did not answer." = "upaa から返事がありませんでした。";
 "The answer from upaa was cut off." = "upaa からの返事が途中で切れました。";

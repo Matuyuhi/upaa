@@ -20,6 +20,8 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         let index: Int
         /// The Claude Code session that ran in it, resumed when it opens again (#146).
         let claude: String?
+        /// Its colors, which it takes again (#302); nil in a file from before them.
+        let colors: TabColors?
     }
 
     /// The most tabs kept.
@@ -66,8 +68,8 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
     }
 
     /// Keeps a tab that has just closed.
-    func add(title: String, cwd: String, index: Int, screen: [UInt8], claude: String?) {
-        let tab = Tab(id: UUID(), title: title, cwd: cwd, closed: Date(), index: index, claude: claude)
+    func add(title: String, cwd: String, index: Int, screen: [UInt8], claude: String?, colors: TabColors) {
+        let tab = Tab(id: UUID(), title: title, cwd: cwd, closed: Date(), index: index, claude: claude, colors: colors)
         tabs.insert(tab, at: 0)
         if days == 0 || !write(tab, screen: screen) { screens[tab.id] = Data(screen) }
         prune()
