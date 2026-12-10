@@ -631,6 +631,8 @@ final class ChangesPanel: NSView {
         while let entry = entries.popFirst() {
             let code = entry.prefix(2), path = String(entry.dropFirst(3))
             if code.contains("R") || code.contains("C") { entries = entries.dropFirst() }
+            // Added, then deleted from the working tree: in neither HEAD nor the working tree, so no change from HEAD.
+            guard code != "AD" else { continue }
             let untracked = code == "??"
             files.append(File(path: path, isNew: untracked || unborn,
                               isRepository: untracked ? path.hasSuffix("/") : submodules.contains(path)))
