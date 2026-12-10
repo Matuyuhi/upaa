@@ -68,6 +68,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         target: nil, action: nil)
     private let mascotSwitch = NSSwitch()
     private let chimeSwitch = NSSwitch()
+    /// What the hourly bubble says, which leaves out Claude while upaa does not work with it.
+    private let chimeDetail = NSTextField(wrappingLabelWithString: "")
     private let updateSwitch = NSSwitch()
     /// The panels a window has, and whether upaa works with Claude Code, each switch's key in the file.
     private let featureSwitches: [(key: String, control: NSSwitch)] =
@@ -221,6 +223,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         mascotSwitch.state = config.mascot ? .on : .off
         chimeSwitch.state = config.mascotChime ? .on : .off
         chimeSwitch.isEnabled = config.mascot
+        chimeDetail.stringValue = config.claude
+            ? String(localized: "In a bubble, with how many tabs Claude is waiting in.") : String(localized: "In a bubble.")
         updateSwitch.state = config.autoUpdate ? .on : .off
         for (on, control) in zip([config.changesPanel, config.linksPanel, config.usagePanel, config.claude],
                                  featureSwitches.map(\.control)) {
@@ -451,10 +455,10 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     }
 
     /// A setting's row: its name, a line about it under that, and its control at the end.
-    private static func row(_ name: String, detail: String? = nil, _ controls: [NSView]) -> NSView {
+    /// `detailField` is a detail the window changes later, in place of `detail`.
+    private static func row(_ name: String, detail: String? = nil, detailField: NSTextField? = nil, _ controls: [NSView]) -> NSView {
         var names: [NSView] = [NSTextField(labelWithString: name)]
-        if let detail {
-            let text = NSTextField(wrappingLabelWithString: detail)
+        if let text = detailField ?? detail.map(NSTextField.init(wrappingLabelWithString:)) {
             text.font = .systemFont(ofSize: Chrome.smallText)
             text.textColor = .secondaryLabelColor
             names.append(text)
@@ -511,7 +515,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                 Self.row(String(localized: "Show the axolotl behind the text"),
                          detail: String(localized: "It stops while nothing happens."), [mascotSwitch]),
                 Self.row(String(localized: "Tell the time on the hour"),
-                         detail: String(localized: "In a bubble, with how many tabs Claude is waiting in."), [chimeSwitch]),
+                         detailField: chimeDetail, [chimeSwitch]),
             ]),
             Self.group(String(localized: "Panels"), zip([String(localized: "Changes"), String(localized: "Links"), String(localized: "Usage")],
                                                          featureSwitches).map { Self.row($0, [$1.control]) },
