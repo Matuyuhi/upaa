@@ -161,9 +161,13 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         layer?.isOpaque = renderer.backgroundOpacity >= 1
         // The layer keeps three drawables of the view's size in pixels. Out of the window (a hidden tab) none is drawn,
         // so it gives up the two it does not show (#319); the one it shows stays until the frame drawn below.
+        // The view's own drawableSize, which the grid is fitted to, stays as it was (MTKView does not document that);
+        // where it followed the layer's instead, the layer takes its size back at once.
         if let metal = layer as? CAMetalLayer {
             if window == nil {
+                let size = drawableSize
                 metal.drawableSize = Self.hiddenDrawableSize
+                if drawableSize != size { metal.drawableSize = size }
             } else if metal.drawableSize == Self.hiddenDrawableSize {
                 metal.drawableSize = drawableSize
             }
