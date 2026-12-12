@@ -245,10 +245,12 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         self.view = view
     }
 
-    /// Shows the row of tools with the usage, and ends the rows at it, or at the card's bottom without it.
+    /// Shows the row of tools with the usage, and ends the rows at it, or at the card's bottom without it. The usage's
+    /// section goes with the row: its line is there while the usage is hidden, on the row of tools' own.
     private func showTools() {
         guard aboveTools != nil else { return }
         toolsView.isHidden = !hasUsage
+        usage.superview?.isHidden = !hasUsage
         NSLayoutConstraint.deactivate([hasUsage ? aboveCardBottom : aboveTools])
         NSLayoutConstraint.activate([hasUsage ? aboveTools : aboveCardBottom])
     }
