@@ -86,6 +86,9 @@ jobs:
     env:
       # The image default is Xcode 27.1. Use 27.2, the same as local.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      # Where a shot that captures a part of the screen first puts its window, from the screen's top left: a launch
+      # centers the window, a pixel higher on one run than on another.
+      WINDOW_PLACE: "60, 60"
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
@@ -202,7 +205,10 @@ jobs:
           repo="$PWD/$dir/repo"
           git init -q "$repo"
           printf '%s\n' 'func show() {' '    let panel = ChangesPanel()' '    panel.refresh(directory: root)' '}' > "$repo/Sample.swift"
-          git -C "$repo" add . && git -C "$repo" -c user.name=ci -c user.email=ci@localhost commit -qm base
+          # The panel shows the commit's hash and age: a fixed date keeps the hash the same on every run, and one years
+          # back keeps the age's words the same for a year.
+          git -C "$repo" add . && GIT_AUTHOR_DATE=2020-01-01T00:00:00Z GIT_COMMITTER_DATE=2020-01-01T00:00:00Z \
+            git -C "$repo" -c user.name=ci -c user.email=ci@localhost commit -qm base
           printf '%s\n' 'func show() {' '    let panel = ChangesPanel(frame: NSRect(x: 0, y: 0, width: Chrome.sidePanelWidth, height: 400))' \
             '    // 長い行はパネルの幅で折り返し、横にスクロールしなくても最後まで読める。' '    panel.refresh(directory: root)' '}' > "$repo/Sample.swift"
           # A repository inside it that git does not track, for the heading's repository menu (#259).
@@ -264,7 +270,8 @@ jobs:
           exec sleep 600
           SH
           # For the colors shots: this tab with a blue background, then four more after it: one with a red name, one green
-          # in both, one with no color and one orange, and this tab shown again.
+          # in both, one with no color and one orange, and this tab shown again. Its last line makes a file, for the step
+          # to know that it is done.
           cat > "$dir/colors.sh" <<SH
           u="$PWD/build/upaa.app/Contents/Resources/bin/upaa"
           clear
@@ -274,6 +281,7 @@ jobs:
           c=\$("\$u" new-tab --pane "\$b")
           d=\$("\$u" new-tab --pane "\$c") && "\$u" color --pane "\$d" --background orange
           "\$u" focus
+          touch "$PWD/$dir/colored"
           SH
           # Prints where the largest window owned by the given process is (the terminal's, not a popover's, which is on
           # the same layer), as screencapture -R takes it, for a shot that has to show a popover over the window.
@@ -287,6 +295,30 @@ jobs:
               print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
           }
           SWIFT
+          # Takes a picture of a window with the mascot: the picture's file, then screencapture's arguments. The mascot's
+          # gills sway and it blinks, so one capture keeps whichever pose shows at that moment. This captures again and
+          # again for a few seconds and keeps the picture taken most often: the pose with the mouth closed, which the
+          # idle loop (core/src/render/Mascot.zig) holds for over half of its time, between the others.
+          cat > "$dir/shoot.sh" <<'SH'
+          out="$1"
+          shift
+          takes="$(mktemp -d)"
+          seconds=4
+          count=0
+          SECONDS=0
+          while [ "$SECONDS" -lt "$seconds" ]; do
+            count=$((count + 1))
+            screencapture "$@" "$takes/$count.png" || exit
+          done
+          read -r most kept <<< "$(shasum "$takes"/*.png | awk '{ seen[$1]++; file[$1] = $2 } END { for (sum in seen) if (seen[sum] > most) { most = seen[sum]; kept = file[sum] } print most, kept }')"
+          echo "$out: the picture taken $most times of $count"
+          mv "$kept" "$out"
+          SH
+          # Waits up to 10 seconds for the given command to succeed, for a shot to go on once the screen is as it should be.
+          reached() { for _ in $(seq 50); do "$@" && return; sleep 0.2; done; return 1; }
+          # Which runner image and screen took the pictures. Pictures from another differ all over (the window's size, the
+          # edges of the text), so screenshots-comment compares these only with main's from the same.
+          echo "${ImageOS:-} ${ImageVersion:-} $(system_profiler SPDisplaysDataType | awk '/Resolution/ { print $2 "x" $4 }' | tr '\n' ' ')" | tee "$dir/runner.txt"
           for name in default config plain clear panels top tabs colors colors-top split reopen recent past find ja changes links usage usage-top dark usage-dark close close-ja update waiting colors-dark; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one rings the bell and prints a line, for its bell mark (#270).
@@ -328,6 +360,9 @@ jobs:
               conf=default
               osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
             fi
+            # On the hour the mascot says the time for a few seconds (#262), which no shot is for: a launch that could
+            # be running then waits until that is over.
+            while [ "$(date +%M)" = 59 ] || [ "$(date +%M%S)" -lt 0010 ]; do sleep 1; done
             # Each launch starts at the config's size, not where the last one left its window, and with no closed tabs.
             defaults delete com.matuyuhi.upaa 2>/dev/null || true
             rm -rf "$HOME/Library/Caches/com.matuyuhi.upaa/closed-tabs"
@@ -392,6 +427,7 @@ jobs:
             fi
             if [ "$name" = recent ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+                -e "tell application \"System Events\" to set position of window 1 of (first process whose unix id is $pid) to {$WINDOW_PLACE}" \
                 -e 'tell application "System Events" to keystroke "t" using command down' \
                 -e 'delay 1' \
                 -e 'tell application "System Events" to keystroke "cd /usr"' \
@@ -458,10 +494,13 @@ jobs:
               sleep 4 ;;
             esac
             case "$name" in colors*)
+              rm -f "$dir/colored"
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/colors.sh\"" \
                 -e 'tell application "System Events" to key code 36' || echo "could not type sh"
-              sleep 3
+              # The tab list reads the tabs' names every 3 seconds, so once more after the script is done.
+              reached test -e "$dir/colored" || echo "the colors script did not end"
+              sleep 4
               if [ "$name" = colors-top ]; then
                 osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                   -e 'tell application "System Events" to keystroke "b" using command down' || echo "could not press Cmd-B"
@@ -476,29 +515,41 @@ jobs:
               sleep 5
             fi
             case "$name" in close*)
+              pkill -fx 'sleep 600' || true
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "sleep 600 &"' \
-                -e 'tell application "System Events" to key code 36' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "w" using command down' || echo "could not press Cmd-W"
-              sleep 2 ;;
+                -e 'tell application "System Events" to key code 36' || echo "could not type sleep"
+              reached pgrep -fx 'sleep 600' > /dev/null || echo "zsh did not start the job"
+              # Cmd-W, pressed again while no sheet shows: now and then a run had none after one press (#323). Without
+              # the sheet there is no picture, rather than one of another screen.
+              sheet() { [ "$(osascript -e "tell application \"System Events\" to exists sheet 1 of window 1 of (first process whose unix id is $pid)")" = true ]; }
+              for _ in 1 2 3; do
+                osascript -e 'tell application "System Events" to keystroke "w" using command down' || echo "could not press Cmd-W"
+                ! reached sheet || break
+              done
+              if ! sheet; then
+                echo "no sheet showed after Cmd-W ($name), so it has no picture"
+                kill "$pid"
+                wait "$pid" || true
+                continue
+              fi ;;
             esac
             id="$(swift "$dir/window.swift" "$pid")"
             [ -n "$id" ] || { echo "upaa opened no window ($name)"; exit 1; }
             if [ "$name" = update ] || [ "$name" = clear ] || [ "$name" = usage-top ] || [ "$name" = past ]; then
-              screencapture -x -R "$(swift "$dir/bounds.swift" "$pid")" "$dir/$name.png"
+              bash "$dir/shoot.sh" "$dir/$name.png" -x -R "$(swift "$dir/bounds.swift" "$pid")"
             elif [ "$name" = recent ]; then
               # The whole screen if the menu bar or the window is not found.
               bar="$(osascript -e "tell application \"System Events\" to get item 2 of (get size of menu bar 1 of (first process whose unix id is $pid))")" || bar=
               bounds="$(swift "$dir/bounds.swift" "$pid")" || bounds=
               if [ -n "$bar" ] && [ -n "$bounds" ]; then
                 IFS=, read -r x y w h <<< "$bounds"
-                screencapture -x -R "0,$bar,$((x + w)),$((y + h - bar))" "$dir/$name.png"
+                bash "$dir/shoot.sh" "$dir/$name.png" -x -R "0,$bar,$((x + w)),$((y + h - bar))"
               else
                 screencapture -x "$dir/$name.png"
               fi
             else
-              screencapture -x -o -l "$id" "$dir/$name.png"
+              bash "$dir/shoot.sh" "$dir/$name.png" -x -o -l "$id"
             fi
             sips -g pixelWidth -g pixelHeight "$dir/$name.png"; wc -c "$dir/$name.png"
             if [ "$name" = ja ]; then
@@ -573,7 +624,7 @@ jobs:
           [ "$(pgrep -x upaa | wc -l)" -eq 1 ] || { echo "open -a started another upaa"; pkill -x upaa; exit 1; }
           id="$(swift "$dir/window.swift" "$pid")"
           [ -n "$id" ] || { echo "upaa has no window after open -a"; kill "$pid"; exit 1; }
-          screencapture -x -o -l "$id" "$dir/open-folder.png"
+          bash "$dir/shoot.sh" "$dir/open-folder.png" -x -o -l "$id"
           kill "$pid"
           wait "$pid" || true
 
@@ -655,8 +706,9 @@ jobs:
           swift "$dir/window.swift" "$pid" wait > /dev/null
           sleep 1
           menu="menu bar item 2 of menu bar 1 of (first process whose unix id is $pid)"
-          osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" ||
-            echo "could not bring upaa to the front"
+          osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+            -e "tell application \"System Events\" to set position of window 1 of (first process whose unix id is $pid) to {$WINDOW_PLACE}" ||
+            echo "could not bring upaa to the front and place its window"
           # A click that opens a menu returns only once the menu closes, so it runs in the background while the menu is
           # photographed, and Escape closes the menu.
           osascript -e "tell application \"System Events\" to click $menu" &
@@ -783,6 +835,7 @@ jobs:
           path: |
             build/screenshots/*.png
             build/screenshots/*.mov
+            build/screenshots/runner.txt
           if-no-files-found: ignore
 
       - name: Keep the exported screens
@@ -837,14 +890,24 @@ jobs:
           current() { [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }; }
           current
           gh run download "$GITHUB_RUN_ID" --name launch-screenshots --dir shots || { echo "screens kept no pictures"; exit 0; }
-          # main's pictures: those of the commit this pull request was tested on, or else the latest ones of main.
+          # main's pictures: those of the commit this pull request was tested on, or else the latest ones of main, of the
+          # few latest the first from the same runner image and screen as these (runner.txt, from screens): pictures from
+          # another differ all over, so they are not compared. Pictures from before runner.txt count as from the same.
           runs="$(gh api "repos/$GH_REPO/actions/artifacts?name=launch-screenshots&per_page=100" --paginate \
             --jq ".artifacts[] | select(.expired | not) | select(.workflow_run.head_repository_id == .workflow_run.repository_id)
               | select(.workflow_run.head_sha == \"$BASE\" or .workflow_run.head_branch == \"main\")
               | \"\(.workflow_run.head_sha) \(.workflow_run.id)\"")"
-          main="$(printf '%s\n' "$runs" | awk -v base="$BASE" '$1 == base { print; exit }')"
-          [ -n "$main" ] || main="$(printf '%s\n' "$runs" | awk 'NR == 1')"
-          [ -z "$main" ] || gh run download "${main#* }" --name launch-screenshots --dir main || main=
+          none="main has no pictures to compare them with."
+          main= tries=4
+          while read -r sha run; do
+            rm -rf main
+            [ -n "$run" ] && gh run download "$run" --name launch-screenshots --dir main || continue
+            if [ ! -f main/runner.txt ] || cmp -s main/runner.txt shots/runner.txt; then
+              main="$sha $run"
+              break
+            fi
+            none="main's latest pictures are from another runner ($(cat main/runner.txt), here $(cat shots/runner.txt)), so they are not compared."
+          done <<< "$({ printf '%s\n' "$runs" | awk -v base="$BASE" '$1 == base'; printf '%s\n' "$runs"; } | awk 'NF && !seen[$0]++' | head -n "$tries")"
           command -v compare > /dev/null && command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick ffmpeg > /dev/null; }
           out="pr-$PR/$SHA"
           mkdir -p "$out"
@@ -868,9 +931,11 @@ jobs:
           idle|4|40 seconds with nothing happening, then a key, at 4x speed
           CLIPS
           # A pixel counts as changed when its color moves by more than 20%, which leaves out anti-aliasing,
-          # and a screen when over 0.05% of its pixels changed, which leaves out the mascot's gills swaying between poses.
+          # and a screen when over 0.05% of its pixels changed, which leaves out what differs from run to run in a few
+          # pixels (the number of a background job). A screen that shows the time of day has, after its label, the share
+          # that the time's digits change instead (#323).
           changed= all=
-          while IFS='|' read -r name label; do
+          while IFS='|' read -r name label allowed; do
             if [ ! -f "shots/$name.png" ]; then
               [ ! -f "main/$name.png" ] || changed="$changed### $label: not taken, though main has it"$'\n\n'
               continue
@@ -897,7 +962,7 @@ jobs:
               continue
             fi
             share="$(awk -v p="$pixels" -v size="$after" 'BEGIN { split(size, s, "x"); printf "%.2f", 100 * p / (s[1] * s[2]) }')"
-            if awk -v share="$share" 'BEGIN { exit !(share > 0.05) }'; then
+            if awk -v share="$share" -v allowed="${allowed:-0.05}" 'BEGIN { exit !(share > allowed) }'; then
               changed="$changed### $label: $share% changed"$'\n\n'"| main | this pull request | difference |"$'\n'"| --- | --- | --- |"$'\n'
               changed="$changed| ![main]($url/main-$name.png) | ![$name]($url/$name.png) | ![difference]($url/diff-$name.png) |"$'\n\n'
             else
@@ -914,13 +979,13 @@ jobs:
           colors|Tabs colored with upaa color: a blue background, a red name, both green, none, orange
           colors-top|The same along the top (Cmd-B)
           split|A second tab split right (Cmd-D), the mascot in its right pane only
-          reopen|A closed tab opened again in /usr below its screen (Cmd-Shift-T)
+          reopen|A closed tab opened again in /usr below its screen (Cmd-Shift-T)|0.3
           recent|File > Recent Tabs with two closed tabs
           past|File > Open Past Claude Session, with two sessions renamed with /rename
           find|Find (Cmd-F)
           ja|In Japanese, with the config file
           changes|Changes panel with lines wider than it (Cmd-J)
-          links|Links panel with addresses printed, wrapped and hyperlinked (Shift-Cmd-J)
+          links|Links panel with addresses printed, wrapped and hyperlinked (Shift-Cmd-J)|0.5
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
           usage-top|The same in a popover, with the tabs along the top (Cmd-B)
           usage-dark|Usage under the tab list in dark mode
@@ -943,10 +1008,10 @@ jobs:
           SHOTS
           {
             if [ -z "$main" ]; then
-              printf '%s\n\n%s' "Launch screenshots for $SHA. main has no pictures to compare them with." "$all"
+              printf '%s\n\n%s' "Launch screenshots for $SHA. $none" "$all"
             else
               note=
-              [ "${main%% *}" = "$BASE" ] || note=" (the base $BASE has no pictures yet or skipped them, so these are main's latest)"
+              [ "${main%% *}" = "$BASE" ] || note=" (the base $BASE has no pictures from this runner yet or skipped them, so these are main's latest)"
               if [ -n "$changed" ]; then
                 printf '%s\n\n%s' "Screens changed from main at ${main%% *} in $SHA$note:" "$changed"
               else
