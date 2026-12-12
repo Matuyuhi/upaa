@@ -1034,6 +1034,8 @@ jobs:
         with:
           path: ${{ env.PAGE }}
           archive: false
+          # A run of this job alone again puts its page in place of the one its last try left.
+          overwrite: true
 
       - name: Post the comment
         if: steps.compare.outputs.made
