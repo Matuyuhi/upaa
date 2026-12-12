@@ -130,7 +130,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private func show(_ button: NSToolbarItem.Identifier, _ shown: Bool) {
         guard let space = window.toolbar?.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) else { return }
         put(button, shown, at: space)
-        fitHeader()
+        fitToolbar()
     }
 
     /// Puts the item into the toolbar at the index if it is not there, or takes it out, and returns where the item to
@@ -172,18 +172,22 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// How far the tab list can be dragged, and the right panel widened.
     private static let tabListWidths = (min: CGFloat(180), max: CGFloat(360))
     private static let sidePanelMaxWidth: CGFloat = 480
-    /// What the traffic lights and the toolbar's buttons take of the window's width, beside the tabs along the top.
-    private static let toolbarButtonsWidth: CGFloat = 376
     /// The toolbar's buttons' widths, which the toolbar does not give (#290): as their accessibility frames have them on
-    /// macOS 27, the update button's as the last sessions'. The toolbar moves its buttons into its overflow menu rather
-    /// than narrow the header, so the header is given the room the buttons leave (fitHeader).
+    /// macOS 27, the update, new tab and usage buttons' as the last sessions'. The toolbar moves its buttons into its
+    /// overflow menu rather than narrow the header or the tabs along the top, so those are given the room the buttons
+    /// leave (fitToolbar).
     private static let buttonWidths: [NSToolbarItem.Identifier: CGFloat] = [
         splitRight: 40, splitDown: 39, findButton: 42, panelSwitch: 53, panelButton: 44, updateButton: 40, lastClaudeButton: 40,
+        newTabButton: 40, usageButton: 40,
     ]
     /// What of the terminal's column the header leaves to the toolbar besides the buttons (#183): its margins, and
     /// more than the 8 points it wants between the header and the buttons; the window's own title left 15 in the CI
     /// shots, and this leaves 22.
     private static let headerMargin: CGFloat = 34
+    /// What of the terminal's column the tabs along the top leave besides the buttons (#293): the traffic lights before
+    /// them and the toolbar's margins. With every button in the toolbar it leaves the tabs what they had while the
+    /// buttons' widths were one fixed sum.
+    private static let tabsMargin: CGFloat = 78
     /// Design A3 puts the text this far from the window's edges while the tabs are along the top.
     private static let topTabsTextInset: CGFloat = 18
     /// Whether the tabs were last along the top (the tab list hidden), so that the next window, and the next launch,
@@ -254,7 +258,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         // view's own notification does not always reach the end of.
         let column = columns.splitViewItems[1].viewController.view
         column.postsFrameChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(fitHeader),
+        NotificationCenter.default.addObserver(self, selector: #selector(fitToolbar),
                                                name: NSView.frameDidChangeNotification, object: column)
         tabList.onSelect = { [weak self] index in
             guard let self, index != self.selected else { return }
@@ -288,7 +292,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         root.view.layoutSubtreeIfNeeded()
         columns.splitView.setPosition(Chrome.tabPanelWidth, ofDividerAt: 0)
         sidebar.isCollapsed = top
-        windowDidResize(Notification(name: NSWindow.didResizeNotification))
+        fitToolbar()
 
         watch(first)
         tabs.append(Tab(first))
@@ -301,20 +305,19 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
     }
 
-    /// The tabs along the top get the window's width less what the traffic lights and the buttons beside them take.
     func windowDidResize(_ notification: Notification) {
-        tabStrip.room = max(0, window.frame.width - Self.toolbarButtonsWidth)
         window.invalidateRestorableState()
     }
 
-    /// The header gets the terminal's column less the toolbar's buttons over it, those in the toolbar now: all of them
-    /// while the right panel is hidden, else those left of the panel.
-    @objc private func fitHeader() {
+    /// The header, and the tabs along the top in its place, get the terminal's column less the toolbar's buttons over
+    /// it, those in the toolbar now: all of them while the right panel is hidden, else those left of the panel.
+    @objc private func fitToolbar() {
         let column = columns.splitViewItems[1].viewController.view.frame.width
         let overPanel: Set = panel.isCollapsed ? [] : [Self.panelSwitch, Self.panelButton]
         let buttons = window.toolbar?.items.map(\.itemIdentifier).filter { !overPanel.contains($0) }
             .compactMap { Self.buttonWidths[$0] }.reduce(0, +) ?? 0
         header.room = max(0, column - buttons - Self.headerMargin)
+        tabStrip.room = max(0, column - buttons - Self.tabsMargin)
     }
 
     /// In full screen the toolbar moves into a window of its own, and AppKit puts an opaque gray box behind its part
@@ -620,8 +623,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                     context.duration = Chrome.animation
                     self.header.animator().alphaValue = 1
                 }
+                self.fitToolbar()
             }
         }
+        // The buttons that came or went with the tabs change the room.
+        fitToolbar()
         // The terminal keeps its own padding inside the host.
         let edge: CGFloat = top ? Self.topTabsTextInset - Renderer.paddingPoints.horizontal : 0
         if hostEdges[0].constant != edge { hostEdges.forEach { $0.animator().constant = edge } }
@@ -1003,7 +1009,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if let space = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
             put(Self.lastClaudeButton, lastClaudeSessions > 0 && config.claude, at: space)
         }
-        if toolbar.items.count != count { fitHeader() }
+        if toolbar.items.count != count { fitToolbar() }
     }
 
     /// View > Changes Panel and Links Panel have a checkmark while their view shows, and Usage while it shows under the
