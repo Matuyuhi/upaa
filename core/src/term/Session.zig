@@ -1036,9 +1036,9 @@ fn copiedText(request: [*c]const vt.GhosttyClipboardWrite) ?[]const u8 {
 }
 
 /// Answers what kind of terminal this is (CSI c and its variants) as the library does by default, a VT220 with color,
-/// and adds clipboard access as Ghostty does, so that a program that asks first (Vim's osc52 package, newer Neovim) knows
-/// its copies arrive (onClipboardWrite). Neovim 0.11 asks for the Ms capability instead (XTGETTCAP), which libghostty-vt
-/// does not answer, so there OSC 52 is set by hand (vim.g.clipboard = 'osc52').
+/// and adds clipboard access as Ghostty does, so that a program that asks first (Vim's osc52 package, Neovim from 0.12)
+/// knows its copies arrive (onClipboardWrite). Neovim 0.10 and 0.11 ask for the Ms capability instead (XTGETTCAP),
+/// which libghostty-vt answers by itself (#306).
 fn onDeviceAttributes(_: vt.GhosttyTerminal, _: ?*anyopaque, out: [*c]vt.GhosttyDeviceAttributes) callconv(.c) bool {
     const features = [_]u16{ vt.GHOSTTY_DA_FEATURE_ANSI_COLOR, vt.GHOSTTY_DA_FEATURE_CLIPBOARD };
     out.*.primary.conformance_level = vt.GHOSTTY_DA_CONFORMANCE_VT220;
@@ -1154,12 +1154,14 @@ test "text a program copies with OSC 52 reaches on_copy, when it is for the syst
 }
 
 test "a program that asks what the terminal is learns that it takes copies (#304)" {
-    // Device attributes (CSI c).
-    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '\\033[c'; cat" });
+    // Device attributes (CSI c), then the Ms capability (XTGETTCAP, "Ms" in hex), which Neovim 0.10 and 0.11 ask for.
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '\\033[c\\033P+q4D73\\033\\\\'; cat" });
     defer self.destroy();
     var out: [4096]u8 = undefined;
-    // The reply comes as input, which the terminal echoes with the escape as ^[.
+    // The replies come as input, which the terminal echoes with the escape as ^[. Ms is OSC 52, in upper-case hex
+    // ("\\E]52;%p1%s;%p2%s\\007"), which Neovim reads as its start, an escape and "]52".
     try self.waitForText("[?62;22;52c", &out);
+    try self.waitForText("P1+r4D73=" ++ std.fmt.bytesToHex("\\E]52;%p1%s;%p2%s\\007", .upper), &out);
 }
 
 test "a title set by the program can be read back" {
