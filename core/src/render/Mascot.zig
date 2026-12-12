@@ -3,7 +3,8 @@
 //! The pictures are braille text with 24-bit colors (mascot/*.ans), made with the drawing tool on the art branch. Over a
 //! light background, each dot's color has its lightness turned over and is lifted toward white, so the picture reads as
 //! the same one, inverted, with the eyes and mouth still gaps.
-//! On the hour the app has it say the time (say), in a bubble of the same dots left of the picture (#262).
+//! On the hour the app has it say the time (say), in a bubble of the same dots left of the picture (#262), and when a
+//! program's copy arrives, that it did (#320).
 const Mascot = @This();
 
 const std = @import("std");

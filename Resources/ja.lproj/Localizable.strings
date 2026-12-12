@@ -184,6 +184,7 @@
 "It's %@." = "%@だよ";
 "It's %@. Claude is waiting in a tab." = "%@だよ。Claudeが1タブで返事待ち";
 "It's %@. Claude is waiting in %lld tabs." = "%@だよ。Claudeが%lldタブで返事待ち";
+"Copied." = "コピーしたよ";
 "Panels" = "パネル";
 "A panel turned off is taken out of the window, with its button, its menu item and its shortcut." = "オフにしたパネルは、ボタン・メニュー項目・ショートカットごとウインドウからなくなります。";
 "Claude Code" = "Claude Code";

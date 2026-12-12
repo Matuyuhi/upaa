@@ -287,7 +287,7 @@ jobs:
               print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
           }
           SWIFT
-          for name in default config plain clear panels top tabs colors colors-top split reopen recent past find ja changes links usage usage-top dark usage-dark close close-ja update waiting colors-dark; do
+          for name in default config plain clear panels top tabs colors colors-top split reopen recent past find ja changes links usage usage-top copied dark usage-dark close close-ja update waiting colors-dark; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one rings the bell and prints a line, for its bell mark (#270).
             # tabs: no config file, with a second tab (Cmd-T) showing /etc/shells in less, whose screen is the same on every run, while the first one prints a line, for its dot of new output.
@@ -303,6 +303,7 @@ jobs:
             # links: no config file, with the script above run and the links panel shown (Shift-Cmd-J).
             # usage, usage-dark: no config file, with the usage shown under the tab list (Option-Cmd-J); usage-dark in dark mode.
             # usage-top: the same with the tab list hidden (Cmd-B), so the usage shows in a popover under the toolbar's button.
+            # copied: no config file, with a program's copy arriving (OSC 52), so the mascot says so in its bubble (#320).
             # ja: with the config file, in Japanese, and its Settings window (Cmd-,) as well, so the problems show in Japanese.
             # plain, clear, panels: the config files above. clear is photographed with what is behind the window.
             # The others are in English.
@@ -320,7 +321,7 @@ jobs:
             lang=en
             shell="$login"
             case "$name" in close*) shell=/bin/zsh ;; esac
-            case "$name" in top | tabs | split | reopen | recent | past | find | changes | links | usage* | close | waiting) conf=default ;; esac
+            case "$name" in top | tabs | split | reopen | recent | past | find | changes | links | usage* | copied | close | waiting) conf=default ;; esac
             case "$name" in colors*) conf=remote ;; esac
             if [ "$name" = ja ]; then conf=config; lang=ja; fi
             if [ "$name" = close-ja ] || [ "$name" = update ]; then conf=default; lang=ja; fi
@@ -468,6 +469,13 @@ jobs:
                 sleep 1
               fi ;;
             esac
+            if [ "$name" = copied ]; then
+              # The bubble stays for 8 seconds (bubble_ms in core/src/render/Mascot.zig), the mouth moves for the first 2.
+              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+                -e 'tell application "System Events" to keystroke "printf \\\\033]52\\;c\\;dXBhYQ==\\\\a"' \
+                -e 'tell application "System Events" to key code 36' || echo "could not type printf"
+              sleep 3
+            fi
             if [ "$name" = waiting ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e "tell application \"System Events\" to keystroke \"cd $repo && sh $PWD/$dir/waiting.sh\"" \
@@ -923,6 +931,7 @@ jobs:
           links|Links panel with addresses printed, wrapped and hyperlinked (Shift-Cmd-J)
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
           usage-top|The same in a popover, with the tabs along the top (Cmd-B)
+          copied|A program's copy arrived (OSC 52): the mascot says "Copied."
           usage-dark|Usage under the tab list in dark mode
           dark|In dark mode
           close|Cmd-W in zsh with a job in the background
