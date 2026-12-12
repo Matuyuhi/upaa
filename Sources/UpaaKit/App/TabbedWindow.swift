@@ -185,9 +185,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// shots, and this leaves 22.
     private static let headerMargin: CGFloat = 34
     /// What of the terminal's column the tabs along the top leave besides the buttons (#293): the traffic lights before
-    /// them and the toolbar's margins. With every button in the toolbar it leaves the tabs what they had while the
-    /// buttons' widths were one fixed sum.
-    private static let tabsMargin: CGFloat = 78
+    /// them and the toolbar's margins, which came to 100 in the CI shots (a strip any wider sent buttons into the
+    /// overflow menu), and 8 more, so that the tabs' capsule stays 15 from the buttons, as the window's own title did.
+    private static let tabsMargin: CGFloat = 108
     /// Design A3 puts the text this far from the window's edges while the tabs are along the top.
     private static let topTabsTextInset: CGFloat = 18
     /// Whether the tabs were last along the top (the tab list hidden), so that the next window, and the next launch,

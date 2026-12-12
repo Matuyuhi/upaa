@@ -287,11 +287,12 @@ jobs:
               print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
           }
           SWIFT
-          for name in default config plain clear panels top top-many tabs colors colors-top split reopen recent past find ja changes links usage usage-top dark usage-dark close close-ja update waiting colors-dark; do
+          for name in default config plain clear panels top top-many top-panel tabs colors colors-top split reopen recent past find ja changes links usage usage-top dark usage-dark close close-ja update waiting colors-dark; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one rings the bell and prints a line, for its bell mark (#270).
-            # top-many: no config file, with the tab list hidden (Cmd-B) and eleven more tabs opened there (Cmd-T), more
-            # than fit, so they scroll with the last one, which is selected, in view (#293).
+            # top-many, top-panel: no config file, with the tab list hidden (Cmd-B) and eleven more tabs opened there
+            # (Cmd-T), more than fit, so they scroll with the last one, which is selected, in view (#293); top-panel with
+            # the right panel shown too (Cmd-J), which leaves the tabs the room left of it.
             # tabs: no config file, with a second tab (Cmd-T) showing /etc/shells in less, whose screen is the same on every run, while the first one prints a line, for its dot of new output.
             # split: no config file, with a second tab (Cmd-T) split right (Cmd-D), so that the one mascot of the window shows
             # in its right pane only.
@@ -322,7 +323,7 @@ jobs:
             lang=en
             shell="$login"
             case "$name" in close*) shell=/bin/zsh ;; esac
-            case "$name" in top | top-many | tabs | split | reopen | recent | past | find | changes | links | usage* | close | waiting) conf=default ;; esac
+            case "$name" in top* | tabs | split | reopen | recent | past | find | changes | links | usage* | close | waiting) conf=default ;; esac
             case "$name" in colors*) conf=remote ;; esac
             if [ "$name" = ja ]; then conf=config; lang=ja; fi
             if [ "$name" = close-ja ] || [ "$name" = update ]; then conf=default; lang=ja; fi
@@ -361,7 +362,7 @@ jobs:
                 -e 'tell application "System Events" to keystroke "t" using command down' || echo "could not press Cmd-B, Cmd-T"
               sleep 4
             fi
-            if [ "$name" = top-many ]; then
+            if [ "$name" = top-many ] || [ "$name" = top-panel ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "b" using command down' \
                 -e 'delay 1' \
@@ -369,6 +370,8 @@ jobs:
                 -e 'tell application "System Events" to keystroke "t" using command down' \
                 -e 'delay 0.5' \
                 -e 'end repeat' || echo "could not press Cmd-B, Cmd-T"
+              [ "$name" = top-many ] || osascript -e 'tell application "System Events" to keystroke "j" using command down' ||
+                echo "could not press Cmd-J"
               sleep 2
             fi
             if [ "$name" = tabs ]; then
@@ -923,6 +926,7 @@ jobs:
           panels|changes-panel, usage-panel and claude = false: the links button alone, no usage gauge, no New Claude Tab button
           top|Tabs along the top (Cmd-B), the first with a bell rung
           top-many|Twelve tabs along the top (Cmd-B), more than fit: they scroll, the selected one in view
+          top-panel|The same with the right panel shown (Cmd-J)
           tabs|A second tab running less, the first with new output
           colors|Tabs colored with upaa color: a blue background, a red name, both green, none, orange
           colors-top|The same along the top (Cmd-B)
