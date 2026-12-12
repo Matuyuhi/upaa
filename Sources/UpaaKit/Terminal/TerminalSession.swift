@@ -34,6 +34,12 @@ final class TerminalSession {
         set { events.onBell = newValue }
     }
 
+    /// A program's copy went onto the clipboard (OSC 52). Called on the main thread.
+    var onCopy: (() -> Void)? {
+        get { events.onCopy }
+        set { events.onCopy = newValue }
+    }
+
     /// If command is nil, starts the login shell; otherwise starts /bin/sh -c command. cwd nil starts in the home directory
     /// (or the current one for a command). screen is shown before the shell's output: history() of a closed tab opened again.
     /// The colors are libghostty-vt's until setColors; config gives the ones it names.
@@ -57,11 +63,13 @@ final class TerminalSession {
                 Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue().ring()
             },
             // A program on the far side of ssh copies through the terminal (OSC 52): onto the clipboard, as Copy (#304).
-            on_copy: { _, text, len in
+            on_copy: { userdata, text, len in
+                let events = Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
                 let copied = String(decoding: UnsafeBufferPointer(start: text, count: len), as: UTF8.self)
                 DispatchQueue.main.async {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(copied, forType: .string)
+                    events.onCopy?()
                 }
             }
         )
@@ -318,6 +326,7 @@ final class TerminalSession {
         var onExit: (() -> Void)?
         var onTitle: (() -> Void)?
         var onBell: (() -> Void)?
+        var onCopy: (() -> Void)?
         /// A bell or a title waits for the main thread, which takes those until then as one, so a program that rings
         /// thousands of times (yes $'\a', a binary printed, #270) or sets its title many times in one read (#300) does
         /// not pile them up there.
