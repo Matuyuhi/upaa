@@ -165,6 +165,9 @@ typedef struct {
     void (*on_title)(void *userdata);
     // The program rang the bell (BEL).
     void (*on_bell)(void *userdata);
+    // The program copied text (UTF-8, len bytes) for the system clipboard (OSC 52, as programs on the far side of ssh
+    // do). text is valid only during the call.
+    void (*on_copy)(void *userdata, const uint8_t *text, size_t len);
 } UpaaSessionCallbacks;
 
 // If command is NULL, starts the login shell; otherwise starts /bin/sh -c command. cwd NULL starts in the home
