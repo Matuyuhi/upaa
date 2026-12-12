@@ -318,7 +318,7 @@ jobs:
           reached() { for _ in $(seq 50); do "$@" && return; sleep 0.2; done; return 1; }
           # Which runner image and screen took the pictures. Pictures from another differ all over (the window's size, the
           # edges of the text), so screenshots-comment compares these only with main's from the same.
-          echo "${ImageOS:-} ${ImageVersion:-} $(system_profiler SPDisplaysDataType | awk '/Resolution/ { print $2 "x" $4 }' | tr '\n' ' ')" | tee "$dir/runner.txt"
+          echo "${ImageOS:-} ${ImageVersion:-}, screen $(osascript -e 'tell application "Finder" to get bounds of window of desktop' || true)" | tee "$dir/runner.txt"
           for name in default config plain clear panels top tabs colors colors-top split reopen recent past find ja changes links usage usage-top dark usage-dark close close-ja update waiting colors-dark; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one rings the bell and prints a line, for its bell mark (#270).
@@ -933,7 +933,7 @@ jobs:
           # A pixel counts as changed when its color moves by more than 20%, which leaves out anti-aliasing,
           # and a screen when over 0.05% of its pixels changed, which leaves out what differs from run to run in a few
           # pixels (the number of a background job). A screen that shows the time of day has, after its label, the share
-          # that the time's digits change instead (#323).
+          # for it instead: the most that its times changed between the runs measured in #323, and the 0.05% more.
           changed= all=
           while IFS='|' read -r name label allowed; do
             if [ ! -f "shots/$name.png" ]; then
@@ -979,13 +979,13 @@ jobs:
           colors|Tabs colored with upaa color: a blue background, a red name, both green, none, orange
           colors-top|The same along the top (Cmd-B)
           split|A second tab split right (Cmd-D), the mascot in its right pane only
-          reopen|A closed tab opened again in /usr below its screen (Cmd-Shift-T)|0.3
+          reopen|A closed tab opened again in /usr below its screen (Cmd-Shift-T)|0.2
           recent|File > Recent Tabs with two closed tabs
           past|File > Open Past Claude Session, with two sessions renamed with /rename
           find|Find (Cmd-F)
           ja|In Japanese, with the config file
           changes|Changes panel with lines wider than it (Cmd-J)
-          links|Links panel with addresses printed, wrapped and hyperlinked (Shift-Cmd-J)|0.5
+          links|Links panel with addresses printed, wrapped and hyperlinked (Shift-Cmd-J)|0.35
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
           usage-top|The same in a popover, with the tabs along the top (Cmd-B)
           usage-dark|Usage under the tab list in dark mode
