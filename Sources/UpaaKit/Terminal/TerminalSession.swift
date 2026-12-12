@@ -1,5 +1,5 @@
+import AppKit
 import CUpaaCore
-import Foundation
 
 /// Wraps the Zig-side terminal session (PTY, shell, libghostty-vt terminal).
 final class TerminalSession {
@@ -55,6 +55,14 @@ final class TerminalSession {
             },
             on_bell: { userdata in
                 Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue().ring()
+            },
+            // A program on the far side of ssh copies through the terminal (OSC 52): onto the clipboard, as Copy (#304).
+            on_copy: { _, text, len in
+                let copied = String(decoding: UnsafeBufferPointer(start: text, count: len), as: UTF8.self)
+                DispatchQueue.main.async {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(copied, forType: .string)
+                }
             }
         )
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear

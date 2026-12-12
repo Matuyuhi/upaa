@@ -55,6 +55,9 @@ pub const Callbacks = extern struct {
     on_title: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
     /// The program rang the bell (BEL). Called from the read thread with the lock held.
     on_bell: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
+    /// The program copied text (UTF-8) for the system clipboard, as onClipboardWrite tells. text is valid only during
+    /// the call. Called from the read thread with the lock held.
+    on_copy: ?*const fn (userdata: ?*anyopaque, text: [*]const u8, len: usize) callconv(.c) void = null,
 };
 
 /// One key press (release). Same layout as UpaaKeyEvent in Sources/CUpaaCore.
@@ -555,7 +558,7 @@ pub fn paste(self: *Session, text: []const u8, allow_unsafe: bool) PasteResult {
     defer self.unlock();
 
     var source = text;
-    const mime: vt.GhosttyString = .{ .ptr = "text/plain", .len = "text/plain".len };
+    const mime: vt.GhosttyString = .{ .ptr = text_mime, .len = text_mime.len };
     const request: vt.GhosttyPaste = .{
         .size = @sizeOf(vt.GhosttyPaste),
         .location = vt.GHOSTTY_CLIPBOARD_LOCATION_STANDARD,
@@ -998,6 +1001,50 @@ fn onBell(_: vt.GhosttyTerminal, userdata: ?*anyopaque) callconv(.c) void {
     if (self.callbacks.on_bell) |f| f(self.callbacks.userdata);
 }
 
+/// The kind of data upaa pastes and takes as a copy: plain text.
+const text_mime = "text/plain";
+
+/// A program copies by itself (OSC 52, as tmux, Neovim and Claude Code do on the far side of ssh, where they cannot
+/// reach the Mac's clipboard; also iTerm2's OSC 1337 Copy and Kitty's OSC 5522): gives the text to on_copy, without
+/// asking, as Ghostty does by default (clipboard-write = allow), and refuses what copiedText leaves out (#304).
+/// Called from inside ghostty_terminal_vt_write, so the mutex is already held.
+fn onClipboardWrite(_: vt.GhosttyTerminal, userdata: ?*anyopaque, write: [*c]const vt.GhosttyClipboardWrite) callconv(.c) void {
+    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
+    var reply = std.mem.zeroes(vt.GhosttyClipboardWriteReply);
+    reply.size = @sizeOf(vt.GhosttyClipboardWriteReply);
+    reply.result = vt.GHOSTTY_CLIPBOARD_WRITE_RESULT_UNSUPPORTED;
+    if (self.callbacks.on_copy) |copy| if (copiedText(write)) |text| {
+        copy(self.callbacks.userdata, text.ptr, text.len);
+        reply.result = vt.GHOSTTY_CLIPBOARD_WRITE_RESULT_SUCCESS;
+    };
+    if (write.*.reply) |answer| answer(write, &reply);
+}
+
+/// The plain text of a copy for the system clipboard. null for the selection and the primary one, which macOS does
+/// not have, for other kinds of data, for no text, and for an order to clear the clipboard.
+fn copiedText(write: [*c]const vt.GhosttyClipboardWrite) ?[]const u8 {
+    if (write.*.location != vt.GHOSTTY_CLIPBOARD_LOCATION_STANDARD) return null;
+    var i: usize = 0;
+    while (i < write.*.contents_len) : (i += 1) {
+        const content = write.*.contents[i];
+        if (content.data.len == 0 or content.mime.len < text_mime.len) continue;
+        if (std.mem.startsWith(u8, content.mime.ptr[0..content.mime.len], text_mime)) return content.data.ptr[0..content.data.len];
+    }
+    return null;
+}
+
+/// Answers what kind of terminal this is (CSI c and its variants) as the library does by default, a VT220 with color,
+/// and adds clipboard access as Ghostty does, so that a program that asks first (Vim's osc52 package, Neovim) knows
+/// its copies arrive (onClipboardWrite).
+fn onDeviceAttributes(_: vt.GhosttyTerminal, _: ?*anyopaque, out: [*c]vt.GhosttyDeviceAttributes) callconv(.c) bool {
+    const features = [_]u16{ vt.GHOSTTY_DA_FEATURE_ANSI_COLOR, vt.GHOSTTY_DA_FEATURE_CLIPBOARD };
+    out.*.primary.conformance_level = vt.GHOSTTY_DA_CONFORMANCE_VT220;
+    @memcpy(out.*.primary.features[0..features.len], &features);
+    out.*.primary.num_features = features.len;
+    out.*.secondary.device_type = vt.GHOSTTY_DA_DEVICE_TYPE_VT220;
+    return true;
+}
+
 /// The most processes of the shell's jobs that upaa follows. A shell with more counts as one that does not report.
 const max_job_pids = 32;
 const jobs_prefix = "7385;jobs=";
@@ -1074,6 +1121,43 @@ test "a bell the program rings reaches on_bell (#270)" {
     var out: [4096]u8 = undefined;
     try self.waitForText("bell-sent", &out);
     try std.testing.expectEqual(@as(u32, 1), rings.load(.monotonic));
+}
+
+test "text a program copies with OSC 52 reaches on_copy, when it is for the system clipboard (#304)" {
+    const Copied = struct {
+        text: [32]u8 = undefined,
+        len: usize = 0,
+
+        fn copy(userdata: ?*anyopaque, text: [*]const u8, len: usize) callconv(.c) void {
+            const copied: *@This() = @ptrCast(@alignCast(userdata.?));
+            @memcpy(copied.text[copied.len..][0..len], text[0..len]);
+            copied.text[copied.len + len] = '\n';
+            copied.len += len + 1;
+        }
+    };
+    var copied: Copied = .{};
+    // "hello" for the clipboard, "primary" for the primary selection, "tmux" for no place named (as tmux sends it),
+    // nothing, and an order to clear.
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = "printf '\\033]52;c;aGVsbG8=\\007\\033]52;p;cHJpbWFyeQ==\\007\\033]52;;dG11eA==\\007\\033]52;c;\\007\\033]52;c;!\\007copy-sent'; read _",
+        .callbacks = .{ .userdata = &copied, .on_copy = &Copied.copy },
+    });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    // on_copy runs with the lock that reading the screen takes, and before the text after it is drawn.
+    try self.waitForText("copy-sent", &out);
+    try std.testing.expectEqualStrings("hello\ntmux\n", copied.text[0..copied.len]);
+}
+
+test "a program that asks what the terminal is learns that it takes copies (#304)" {
+    // Device attributes (CSI c), then the Ms capability (XTGETTCAP, "Ms" in hex), which Neovim 0.11 asks for instead.
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '\\033[c\\033P+q4d73\\033\\\\'; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    // The replies come as input, which the terminal echoes with the escape as ^[.
+    try self.waitForText("[?62;22;52c", &out);
+    try self.waitForText("1+r4d73=", &out);
 }
 
 test "a title set by the program can be read back" {
