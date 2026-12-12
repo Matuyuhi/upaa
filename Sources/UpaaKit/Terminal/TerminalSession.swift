@@ -64,13 +64,8 @@ final class TerminalSession {
             },
             // A program on the far side of ssh copies through the terminal (OSC 52): onto the clipboard, as Copy (#304).
             on_copy: { userdata, text, len in
-                let events = Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
-                let copied = String(decoding: UnsafeBufferPointer(start: text, count: len), as: UTF8.self)
-                DispatchQueue.main.async {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(copied, forType: .string)
-                    events.onCopy?()
-                }
+                Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
+                    .copy(String(decoding: UnsafeBufferPointer(start: text, count: len), as: UTF8.self))
             }
         )
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
@@ -327,12 +322,14 @@ final class TerminalSession {
         var onTitle: (() -> Void)?
         var onBell: (() -> Void)?
         var onCopy: (() -> Void)?
-        /// A bell or a title waits for the main thread, which takes those until then as one, so a program that rings
-        /// thousands of times (yes $'\a', a binary printed, #270) or sets its title many times in one read (#300) does
-        /// not pile them up there.
+        /// A bell, a title or a copy waits for the main thread, which takes those until then as one, so a program that
+        /// rings thousands of times (yes $'\a', a binary printed, #270), sets its title many times in one read (#300) or
+        /// copies many times (#320) does not pile them up there.
         private let lock = NSLock()
         private var bellQueued = false
         private var titleQueued = false
+        /// The newest copy that waits for the main thread, the only one of them that reaches the clipboard.
+        private var copied: String?
 
         /// Called from the read thread for each bell.
         func ring() {
@@ -342,6 +339,25 @@ final class TerminalSession {
         /// Called from the read thread for each title the program sets.
         func retitle() {
             once(\.titleQueued) { $0.onTitle?() }
+        }
+
+        /// Called from the read thread for each copy a program makes: onto the clipboard, as Copy, then onCopy.
+        func copy(_ text: String) {
+            lock.lock()
+            let queued = copied != nil
+            copied = text
+            lock.unlock()
+            guard !queued else { return }
+            DispatchQueue.main.async { [self] in
+                lock.lock()
+                let text = copied
+                copied = nil
+                lock.unlock()
+                guard let text else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                onCopy?()
+            }
         }
 
         private func once(_ queued: ReferenceWritableKeyPath<Events, Bool>, _ call: @escaping (Events) -> Void) {
