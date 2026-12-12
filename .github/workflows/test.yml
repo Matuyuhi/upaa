@@ -520,16 +520,13 @@ jobs:
                 -e 'tell application "System Events" to keystroke "sleep 600 &"' \
                 -e 'tell application "System Events" to key code 36' || echo "could not type sleep"
               reached pgrep -fx 'sleep 600' > /dev/null || echo "zsh did not start the job"
-              # Cmd-W, pressed again while no sheet shows: now and then a run had none after one press (#323). Without
-              # the sheet there is no picture, rather than one of another screen.
+              osascript -e 'tell application "System Events" to keystroke "w" using command down' || echo "could not press Cmd-W"
+              # Now and then a run had no sheet two seconds after Cmd-W, with the window still open; why is not known
+              # (#323). Without the sheet there is no picture, rather than one of another screen, and a line for the cause.
               sheet() { [ "$(osascript -e "tell application \"System Events\" to exists sheet 1 of window 1 of (first process whose unix id is $pid)")" = true ]; }
-              for _ in 1 2 3; do
-                osascript -e 'tell application "System Events" to keystroke "w" using command down' || echo "could not press Cmd-W"
-                ! reached sheet || break
-              done
-              if ! sheet; then
-                echo "no sheet showed after Cmd-W ($name), so it has no picture"
-                kill "$pid"
+              if ! reached sheet; then
+                echo "no sheet showed after Cmd-W ($name), so it has no picture; upaa's window, if it still has one: $(swift "$dir/window.swift" "$pid" || true)"
+                kill "$pid" 2>/dev/null || true
                 wait "$pid" || true
                 continue
               fi ;;
