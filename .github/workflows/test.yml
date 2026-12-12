@@ -39,7 +39,7 @@ jobs:
     outputs:
       parts: ${{ steps.pick.outputs.parts }}
     steps:
-      # The whole history for the diff, without file contents, which the ci-screenshots branch is full of.
+      # The whole history for the diff, without file contents, which the list of changed files does not need.
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
@@ -776,7 +776,7 @@ jobs:
 
       # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
       # window's place on the screen with screencapture -v, so anything over the window would show too.
-      # screenshots-comment turns them into GIFs on the pull request. A clip that could not be made does not fail here.
+      # screenshots-comment puts them on the page its comment links to. A clip that could not be made does not fail here.
       # The clips take about 70 seconds. A recording once hung until the job's limit (#125), so the step has a limit of
       # its own, a hang only loses the clips, not the test result, and set -x shows the command it stopped on.
       - name: Motion clips
@@ -857,9 +857,11 @@ jobs:
           echo "changes, mac: $RESULTS"
           case " $RESULTS " in *" failure "* | *" cancelled "*) exit 1 ;; esac
 
-  # Show the launch screenshots on the pull request next to main's, in one comment edited on each push.
-  # gh pr comment --attach refuses the workflow token, so the pictures go on the ci-screenshots branch,
-  # which holds one commit with the latest pictures of each pull request, and the comment links to them.
+  # Show the launch screenshots on the pull request next to main's: one comment, edited on each push, that lists the
+  # screens that changed and links to a page with the pictures and the motion clips. The page is one file with the
+  # pictures inside it, kept as an artifact of this run that is not zipped, so a browser signed in to GitHub opens it.
+  # Nothing goes into the repository: a comment cannot show a picture from an artifact, gh pr comment --attach refuses
+  # the workflow token, and a branch of pictures made every clone and pull fetch all of them.
   # A changed picture does not fail anything: a change to how upaa looks is often the point of the pull request.
   # A separate job, so the job that builds and runs the pull request's code keeps a read-only token.
   # A pull request from a fork never gets write access, so it is skipped there.
@@ -871,7 +873,6 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: read
-      contents: write
       pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -879,13 +880,15 @@ jobs:
       PR: ${{ github.event.pull_request.number }}
       SHA: ${{ github.event.pull_request.head.sha }}
       BASE: ${{ github.event.pull_request.base.sha }}
+      # The page with the pictures. An artifact that is not zipped has the name of its file.
+      PAGE: launch-screenshots.html
     steps:
-      - name: Post the launch screenshots
+      - name: Compare the launch screenshots
+        id: compare
         run: |
-          # A run of an older push that ends after a newer one leaves the pictures and the comment alone. Checked again
-          # just before the push and the comment, as a newer run may have finished meanwhile.
-          current() { [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }; }
-          current
+          # A run of an older push that ends after a newer one leaves the comment alone. Checked again just before the
+          # comment, as a newer run may have finished meanwhile.
+          [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }
           gh run download "$GITHUB_RUN_ID" --name launch-screenshots --dir shots || { echo "screens kept no pictures"; exit 0; }
           # main's pictures: those of the commit this pull request was tested on, or else the latest ones of main, of the
           # few latest the first from the same runner image and screen as these (runner.txt, from screens): pictures from
@@ -906,64 +909,64 @@ jobs:
             none="main's latest pictures are from another runner ($(cat main/runner.txt), here $(cat shots/runner.txt)), so they are not compared."
           done <<< "$({ printf '%s\n' "$runs" | awk -v base="$BASE" '$1 == base'; printf '%s\n' "$runs"; } | awk 'NF && !seen[$0]++' | head -n "$tries")"
           command -v compare > /dev/null && command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick ffmpeg > /dev/null; }
-          out="pr-$PR/$SHA"
-          mkdir -p "$out"
-          cp shots/*.png "$out/"
-          url="https://raw.githubusercontent.com/$GH_REPO/ci-screenshots/$out"
-          # The motion clips, as GIFs that play in the comment, at the window's size and 25 frames a second, with the video
-          # linked for going through it frame by frame. The idle clip plays 4 times as fast, so its 40 seconds take 10.
+          # The page is one file and can link to no other, so a picture or a clip goes into it as text, and the words
+          # from here with their &, < and > written the way a page shows them.
+          esc() { printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+          picture() { printf '<img alt="" src="data:image/png;base64,%s">\n' "$(base64 -w 0 "$1")"; }
+          # The motion clips, as videos the page plays and steps through frame by frame.
           # ffmpeg reads its input from stdin unless told not to, which would take the lines of the list below.
-          clips=
-          while IFS='|' read -r name speed label; do
+          while IFS='|' read -r name label; do
             [ -f "shots/$name.mov" ] || continue
-            ffmpeg -nostdin -loglevel error -i "shots/$name.mov" -an -c:v copy -movflags +faststart "$out/$name.mp4" || continue
-            ffmpeg -nostdin -loglevel error -i "shots/$name.mov" -filter_complex \
-              "setpts=PTS/$speed,fps=25,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" "$out/$name.gif" || continue
-            clips="$clips$label ([video]($url/$name.mp4)):"$'\n\n'"![$name]($url/$name.gif)"$'\n\n'
+            ffmpeg -nostdin -loglevel error -i "shots/$name.mov" -an -c:v copy -movflags +faststart "$name.mp4" || continue
+            printf '<h3>%s</h3>\n<video controls src="data:video/mp4;base64,%s"></video>\n' "$(esc "$label")" "$(base64 -w 0 "$name.mp4")" >> clips.html
           done <<'CLIPS'
-          tabs|1|Two tabs added and closed (Cmd-T, Cmd-W)
-          tabs-top|1|The list hidden, a tab added and closed along the top, and the list shown again (Cmd-B)
-          panels|1|The changes panel and the links panel shown and hidden (Cmd-J, Shift-Cmd-J)
-          find|1|The find bar shown and closed (Cmd-F, Escape)
-          idle|4|40 seconds with nothing happening, then a key, at 4x speed
+          tabs|Two tabs added and closed (Cmd-T, Cmd-W)
+          tabs-top|The list hidden, a tab added and closed along the top, and the list shown again (Cmd-B)
+          panels|The changes panel and the links panel shown and hidden (Cmd-J, Shift-Cmd-J)
+          find|The find bar shown and closed (Cmd-F, Escape)
+          idle|40 seconds with nothing happening, then a key
           CLIPS
+          # A screen that changed: a line of the comment, and the same line on the page over its pictures, which are
+          # given as a caption and a file each.
+          changed=
+          report() {
+            changed="$changed- $1"$'\n'
+            printf '<h3>%s</h3>\n<table><tr>\n' "$(esc "$1")"
+            shift
+            while [ $# -gt 0 ]; do printf '<td>%s<br>\n' "$1"; picture "$2"; shift 2; done
+            printf '</tr></table>\n'
+          }
           # A pixel counts as changed when its color moves by more than 20%, which leaves out anti-aliasing,
           # and a screen when over 0.05% of its pixels changed, which leaves out what differs from run to run in a few
           # pixels (the number of a background job). A screen that shows the time of day has, after its label, the share
           # for it instead: the most that its times changed between the runs measured in #323, and the 0.05% more.
-          changed= all=
           while IFS='|' read -r name label allowed; do
             if [ ! -f "shots/$name.png" ]; then
-              [ ! -f "main/$name.png" ] || changed="$changed### $label: not taken, though main has it"$'\n\n'
+              [ ! -f "main/$name.png" ] || report "$label: not taken, though main has it" >> changed.html
               continue
             fi
-            all="$all$label: ![$name]($url/$name.png)"$'\n\n'
+            { printf '<h3>%s</h3>\n' "$(esc "$label")"; picture "shots/$name.png"; } >> all.html
             [ -n "$main" ] || continue
             if [ ! -f "main/$name.png" ]; then
-              changed="$changed### $label: new"$'\n\n'"![$name]($url/$name.png)"$'\n\n'
+              report "$label: new" 'this pull request' "shots/$name.png" >> changed.html
               continue
             fi
-            cp "main/$name.png" "$out/main-$name.png"
             before="$(identify -format '%wx%h' "main/$name.png")" || before=unreadable
             after="$(identify -format '%wx%h' "shots/$name.png")" || after=unreadable
             if [ "$before" != "$after" ]; then
-              changed="$changed### $label: $before → $after"$'\n\n'"| main | this pull request |"$'\n'"| --- | --- |"$'\n'
-              changed="$changed| ![main]($url/main-$name.png) | ![$name]($url/$name.png) |"$'\n\n'
+              report "$label: $before → $after" main "main/$name.png" 'this pull request' "shots/$name.png" >> changed.html
               continue
             fi
             # compare exits with 1 when the pictures differ, and with 2 when it could not compare them.
             status=0
-            pixels="$(compare -fuzz 20% -metric AE "main/$name.png" "shots/$name.png" "$out/diff-$name.png" 2>&1)" || status=$?
+            pixels="$(compare -fuzz 20% -metric AE "main/$name.png" "shots/$name.png" difference.png 2>&1)" || status=$?
             if [ "$status" -gt 1 ]; then
-              changed="$changed### $label: could not compare ($pixels)"$'\n\n'"![$name]($url/$name.png)"$'\n\n'
+              report "$label: could not compare ($pixels)" 'this pull request' "shots/$name.png" >> changed.html
               continue
             fi
             share="$(awk -v p="$pixels" -v size="$after" 'BEGIN { split(size, s, "x"); printf "%.2f", 100 * p / (s[1] * s[2]) }')"
             if awk -v share="$share" -v allowed="${allowed:-0.05}" 'BEGIN { exit !(share > allowed) }'; then
-              changed="$changed### $label: $share% changed"$'\n\n'"| main | this pull request | difference |"$'\n'"| --- | --- | --- |"$'\n'
-              changed="$changed| ![main]($url/main-$name.png) | ![$name]($url/$name.png) | ![difference]($url/diff-$name.png) |"$'\n\n'
-            else
-              rm "$out/diff-$name.png"
+              report "$label: $share% changed" main "main/$name.png" 'this pull request' "shots/$name.png" difference difference.png >> changed.html
             fi
           done <<'SHOTS'
           default|Without a config file
@@ -1003,45 +1006,40 @@ jobs:
           licenses-menu|The app menu with Licenses
           licenses|Licenses (upaa > Licenses)
           SHOTS
+          if [ -z "$main" ]; then
+            summary="Launch screenshots for $SHA. $none"
+          else
+            note=
+            [ "${main%% *}" = "$BASE" ] || note=" (the base $BASE has no pictures from this runner yet or skipped them, so these are main's latest)"
+            summary="No screen changed from main at ${main%% *} in $SHA$note."
+            [ -z "$changed" ] || summary="Screens changed from main at ${main%% *} in $SHA$note:"
+          fi
+          printf '%s\n\n%s\n' "$summary" "$changed" > comment.md
+          section() { [ ! -f "$2" ] || { printf '<h2>%s</h2>\n' "$1"; cat "$2"; }; }
           {
-            if [ -z "$main" ]; then
-              printf '%s\n\n%s' "Launch screenshots for $SHA. $none" "$all"
-            else
-              note=
-              [ "${main%% *}" = "$BASE" ] || note=" (the base $BASE has no pictures from this runner yet or skipped them, so these are main's latest)"
-              if [ -n "$changed" ]; then
-                printf '%s\n\n%s' "Screens changed from main at ${main%% *} in $SHA$note:" "$changed"
-              else
-                printf '%s\n\n' "No screen changed from main at ${main%% *} in $SHA$note."
-              fi
-              printf '<details><summary>%s</summary>\n\n%s</details>\n' 'All screenshots of this pull request' "$all"
-            fi
-            [ -z "$clips" ] || printf '<details><summary>%s</summary>\n\n%s</details>\n' 'Motion clips of this pull request' "$clips"
-          } > comment.md
-          git init -q store
-          cd store
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GH_REPO.git"
-          # The pictures of pull requests closed over 14 days ago are dropped, so the branch does not grow with every one.
-          # Their comments then show broken pictures.
-          keep="$(gh api "repos/$GH_REPO/pulls?state=all&per_page=100" --paginate \
-            --jq '.[] | select(.state == "open" or (.closed_at | fromdateiso8601) > now - 14 * 86400) | "pr-\(.number)"')"
-          # Pull requests push here at the same time, so the push is made again on the latest commit if another one won.
-          for attempt in 1 2 3; do
-            last=
-            if git fetch -q --depth 1 origin ci-screenshots; then git checkout -q -f FETCH_HEAD; last="$(git rev-parse HEAD)"; fi
-            # A new commit with no parent each time, so old pictures do not pile up in the history.
-            git checkout -q --orphan "next-$attempt"
-            for kept in pr-*; do printf '%s\n' "$keep" | grep -qx "$kept" || rm -rf "$kept"; done
-            rm -rf "pr-$PR"
-            mkdir -p "pr-$PR"
-            cp -R "../$out" "pr-$PR/"
-            git add -A
-            git commit -q -m "Launch screenshots of #$PR at $SHA"
-            current
-            git push -q --force-with-lease="ci-screenshots:$last" origin HEAD:ci-screenshots && break
-            [ "$attempt" != 3 ] || exit 1
-          done
-          current
-          gh pr comment "$PR" --edit-last --create-if-none --body-file ../comment.md
+            printf '<!DOCTYPE html>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width">\n'
+            printf '<meta name="color-scheme" content="light dark">\n<title>Launch screenshots of #%s</title>\n' "$PR"
+            printf '<style>body { font-family: system-ui } table { table-layout: fixed; width: 100%% } td { vertical-align: top } img, video { max-width: 100%% }</style>\n'
+            printf '<p>%s</p>\n' "$(esc "$summary")"
+            section 'Screens that changed' changed.html
+            section 'All screenshots of this pull request' all.html
+            section 'Motion clips of this pull request' clips.html
+          } > "$PAGE"
+          echo made=true >> "$GITHUB_OUTPUT"
+
+      - name: Keep the page
+        id: page
+        if: steps.compare.outputs.made
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: ${{ env.PAGE }}
+          archive: false
+
+      - name: Post the comment
+        if: steps.compare.outputs.made
+        env:
+          URL: ${{ steps.page.outputs.artifact-url }}
+        run: |
+          [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }
+          printf '[The pictures and the motion clips](%s) are one page, which a browser signed in to GitHub opens.\n' "$URL" >> comment.md
+          gh pr comment "$PR" --edit-last --create-if-none --body-file comment.md
