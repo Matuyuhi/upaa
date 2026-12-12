@@ -1008,25 +1008,25 @@ const text_mime = "text/plain";
 /// reach the Mac's clipboard; also iTerm2's OSC 1337 Copy and Kitty's OSC 5522): gives the text to on_copy, without
 /// asking, as Ghostty does by default (clipboard-write = allow), and refuses what copiedText leaves out (#304).
 /// Called from inside ghostty_terminal_vt_write, so the mutex is already held.
-fn onClipboardWrite(_: vt.GhosttyTerminal, userdata: ?*anyopaque, write: [*c]const vt.GhosttyClipboardWrite) callconv(.c) void {
+fn onClipboardWrite(_: vt.GhosttyTerminal, userdata: ?*anyopaque, request: [*c]const vt.GhosttyClipboardWrite) callconv(.c) void {
     const self: *Session = @ptrCast(@alignCast(userdata orelse return));
     var reply = std.mem.zeroes(vt.GhosttyClipboardWriteReply);
     reply.size = @sizeOf(vt.GhosttyClipboardWriteReply);
     reply.result = vt.GHOSTTY_CLIPBOARD_WRITE_RESULT_UNSUPPORTED;
-    if (self.callbacks.on_copy) |copy| if (copiedText(write)) |text| {
+    if (self.callbacks.on_copy) |copy| if (copiedText(request)) |text| {
         copy(self.callbacks.userdata, text.ptr, text.len);
         reply.result = vt.GHOSTTY_CLIPBOARD_WRITE_RESULT_SUCCESS;
     };
-    if (write.*.reply) |answer| answer(write, &reply);
+    if (request.*.reply) |answer| answer(request, &reply);
 }
 
 /// The plain text of a copy for the system clipboard. null for the selection and the primary one, which macOS does
 /// not have, for other kinds of data, for no text, and for an order to clear the clipboard.
-fn copiedText(write: [*c]const vt.GhosttyClipboardWrite) ?[]const u8 {
-    if (write.*.location != vt.GHOSTTY_CLIPBOARD_LOCATION_STANDARD) return null;
+fn copiedText(request: [*c]const vt.GhosttyClipboardWrite) ?[]const u8 {
+    if (request.*.location != vt.GHOSTTY_CLIPBOARD_LOCATION_STANDARD) return null;
     var i: usize = 0;
-    while (i < write.*.contents_len) : (i += 1) {
-        const content = write.*.contents[i];
+    while (i < request.*.contents_len) : (i += 1) {
+        const content = request.*.contents[i];
         if (content.data.len == 0 or content.mime.len < text_mime.len) continue;
         if (std.mem.startsWith(u8, content.mime.ptr[0..content.mime.len], text_mime)) return content.data.ptr[0..content.data.len];
     }
