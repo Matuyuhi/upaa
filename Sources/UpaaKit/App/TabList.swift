@@ -3,7 +3,8 @@ import AppKit
 /// The window's sidebar: a list of the tabs, each with its name, a dot while it has news not seen yet (orange while its
 /// Claude Code waits for the user, #233; an orange bell for a bell not seen yet, #270), and the directory and program
 /// of its focused pane under them (design M5), under a heading with the buttons for a new Claude tab and a new tab, and
-/// over the design's row of tools, which opens the AI tools' usage and Settings (#157).
+/// over the design's row of tools, which opens the AI tools' usage and Settings (#157); with the usage turned off the
+/// row is not there, and the rows go down to the card's bottom.
 /// All of it sits on a card of the design's glass color, in from the window's edges (option 1 of #188), and the
 /// selected row is a gray pill, as the right panel's. A row shows a close button while the pointer is on it, the middle
 /// button closes it too, and a row can be dragged to another place, as the tabs along the top can. AppKit's sidebar
@@ -33,14 +34,21 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// The usage's height: its rows' while it shows, 0 while it is hidden.
     private var usageHeight: NSLayoutConstraint!
     private(set) var showsUsage = false
-    /// Whether the row of tools has the usage's button (usage-panel); without it the usage is hidden too.
+    /// Whether the tab list has the usage (usage-panel). Without it the row of tools is not there either, Settings'
+    /// button with it, which the menu and Cmd-, still open, and the usage is hidden too.
     var hasUsage = true {
         didSet {
             guard hasUsage != oldValue else { return }
-            gauge?.superview?.isHidden = !hasUsage
+            showTools()
             if !hasUsage, showsUsage { toggleUsage() }
         }
     }
+    /// The row of tools, and what ends the usage's section, and so the rows over it: the row of tools' top, or without
+    /// it the card's bottom, as far in as the rows are from the card's sides, so that a row does not show past the
+    /// card's round corners.
+    private let toolsView = NSView()
+    private var aboveTools: NSLayoutConstraint!
+    private var aboveCardBottom: NSLayoutConstraint!
     /// Whether the heading has the New Claude Tab button (claude).
     var hasClaude = true {
         didSet { claudeButton.isHidden = !hasClaude }
@@ -154,14 +162,12 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             ])
             return part
         })
-        gauge.superview?.isHidden = !hasUsage
         row.distribution = .fillEqually
         row.spacing = 0
-        let tools = NSView()
         let toolsLine = Fill(Chrome.line)
         for part in [toolsLine, row] {
             part.translatesAutoresizingMaskIntoConstraints = false
-            tools.addSubview(part)
+            toolsView.addSubview(part)
         }
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -183,7 +189,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             section.addSubview(part)
         }
         let spec = Fill(Self.spec)
-        for subview in [ground, cardView, spec, heading, scroll, section, tools] {
+        for subview in [ground, cardView, spec, heading, scroll, section, toolsView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
@@ -211,18 +217,17 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             scroll.bottomAnchor.constraint(equalTo: section.topAnchor),
             section.leadingAnchor.constraint(equalTo: cardView.leadingAnchor),
             section.trailingAnchor.constraint(equalTo: cardView.trailingAnchor),
-            section.bottomAnchor.constraint(equalTo: tools.topAnchor),
-            tools.leadingAnchor.constraint(equalTo: cardView.leadingAnchor),
-            tools.trailingAnchor.constraint(equalTo: cardView.trailingAnchor),
-            tools.bottomAnchor.constraint(equalTo: cardView.bottomAnchor),
-            toolsLine.topAnchor.constraint(equalTo: tools.topAnchor),
-            toolsLine.leadingAnchor.constraint(equalTo: tools.leadingAnchor),
-            toolsLine.trailingAnchor.constraint(equalTo: tools.trailingAnchor),
+            toolsView.leadingAnchor.constraint(equalTo: cardView.leadingAnchor),
+            toolsView.trailingAnchor.constraint(equalTo: cardView.trailingAnchor),
+            toolsView.bottomAnchor.constraint(equalTo: cardView.bottomAnchor),
+            toolsLine.topAnchor.constraint(equalTo: toolsView.topAnchor),
+            toolsLine.leadingAnchor.constraint(equalTo: toolsView.leadingAnchor),
+            toolsLine.trailingAnchor.constraint(equalTo: toolsView.trailingAnchor),
             toolsLine.heightAnchor.constraint(equalToConstant: Chrome.lineWidth),
             row.topAnchor.constraint(equalTo: toolsLine.bottomAnchor, constant: Self.tools.padding),
-            row.bottomAnchor.constraint(equalTo: tools.bottomAnchor, constant: -Self.tools.padding),
-            row.leadingAnchor.constraint(equalTo: tools.leadingAnchor, constant: Self.tools.padding),
-            row.trailingAnchor.constraint(equalTo: tools.trailingAnchor, constant: -Self.tools.padding),
+            row.bottomAnchor.constraint(equalTo: toolsView.bottomAnchor, constant: -Self.tools.padding),
+            row.leadingAnchor.constraint(equalTo: toolsView.leadingAnchor, constant: Self.tools.padding),
+            row.trailingAnchor.constraint(equalTo: toolsView.trailingAnchor, constant: -Self.tools.padding),
             usageHeight,
             section.heightAnchor.constraint(lessThanOrEqualTo: view.heightAnchor, multiplier: Self.usageMaxFraction),
             line.topAnchor.constraint(equalTo: section.topAnchor),
@@ -234,7 +239,18 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             usage.trailingAnchor.constraint(equalTo: section.trailingAnchor, constant: -Chrome.sideInset),
             usage.bottomAnchor.constraint(equalTo: section.bottomAnchor),
         ])
+        aboveTools = section.bottomAnchor.constraint(equalTo: toolsView.topAnchor)
+        aboveCardBottom = section.bottomAnchor.constraint(equalTo: cardView.bottomAnchor, constant: -Self.rowsInset)
+        showTools()
         self.view = view
+    }
+
+    /// Shows the row of tools with the usage, and ends the rows at it, or at the card's bottom without it.
+    private func showTools() {
+        guard aboveTools != nil else { return }
+        toolsView.isHidden = !hasUsage
+        NSLayoutConstraint.deactivate([hasUsage ? aboveCardBottom : aboveTools])
+        NSLayoutConstraint.activate([hasUsage ? aboveTools : aboveCardBottom])
     }
 
     /// A borderless button of the heading, whose action goes up the responder chain.
