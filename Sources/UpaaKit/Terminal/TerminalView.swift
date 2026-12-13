@@ -246,12 +246,20 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     }
 
     func draw(in view: MTKView) {
-        // Register to receive the next change notification before drawing.
-        _ = session.takeDirty()
         if wakesMascot { renderer.wakeMascot() }
         wakesMascot = false
-        guard window?.occlusionState.contains(.visible) == true,
-              let pass = currentRenderPassDescriptor,
+        guard window?.occlusionState.contains(.visible) == true else {
+            // No frame waits for the display here, so asking for the next change at once would have each read of a
+            // program's output wake the main thread (#344). The tab's mark of new output (onOutput) needs it only now
+            // and then.
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.hiddenWakeDelay) { [session] in
+                _ = session.takeDirty()
+            }
+            return
+        }
+        // Register to receive the next change notification before drawing.
+        _ = session.takeDirty()
+        guard let pass = currentRenderPassDescriptor,
               let drawable = currentDrawable,
               let commandBuffer = commandQueue.makeCommandBuffer()
         else { return }
@@ -770,6 +778,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     private static let hiddenDrawableSize = CGSize(width: 1, height: 1)
     /// How long a change of size waits before the grid follows it (mtkView(_:drawableSizeWillChange:)).
     private static let resizeDelay: TimeInterval = 0.025
+    /// How long a view that is not shown waits before it hears of the next output (draw(in:)).
+    private static let hiddenWakeDelay: TimeInterval = 0.25
     /// How often a selection dragged past the edge scrolls.
     private static let autoscrollInterval: TimeInterval = 0.05
     /// The find bar's distance from the pane's bottom.

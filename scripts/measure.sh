@@ -143,164 +143,86 @@ launch_time() {
     quit
   done
 }
-# THROWAWAY for #344, not for main: lines written one at a time through upaa's window, through a pty read by a program
-# that does nothing with them (by how it reads), and through Terminal.app, in the same run.
-cat > "$out/ptybench.c" <<'PTYBENCH'
-// Throwaway: how fast lines written one at a time come through a pty, by how the master side reads.
-#include <errno.h>
-#include <fcntl.h>
-#include <poll.h>
-#include <sched.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/ioctl.h>
-#include <sys/resource.h>
-#include <sys/time.h>
-#include <sys/wait.h>
-#include <time.h>
-#include <unistd.h>
-#if defined(__APPLE__)
-#include <util.h>
-#else
-#include <pty.h>
-#endif
-
-static double now(void) {
-  struct timespec t;
-  clock_gettime(CLOCK_MONOTONIC, &t);
-  return t.tv_sec + t.tv_nsec / 1e9;
-}
-static double cpu(int who) {
-  struct rusage r;
-  getrusage(who, &r);
-  return r.ru_utime.tv_sec + r.ru_utime.tv_usec / 1e6 + r.ru_stime.tv_sec + r.ru_stime.tv_usec / 1e6;
-}
-static void spin(double us) {
-  double end = now() + us / 1e6;
-  while (now() < end) {}
-}
-static void yield_for(double us) {
-  double end = now() + us / 1e6;
-  while (now() < end) sched_yield();
-}
-
-// modes: poll, block, drain (nonblocking until EAGAIN, then poll), sleep:<us>, spin:<us>, yield:<us>,
-// busy:<us> (nonblocking; after EAGAIN keep trying for <us> before poll),
-// lag:<us> (after a read that came within <gap> of the one before, spin <us> before the next read)
-int main(int argc, char **argv) {
-  const char *mode = argv[1];
-  const char *command = argv[2];
-  double arg = 0;
-  const char *colon = strchr(mode, ':');
-  if (colon) arg = atof(colon + 1);
-
-  if (!strcmp(mode, "gran")) {
-    for (int us = 1; us <= 1000; us *= 10) {
-      double t = now();
-      for (int i = 0; i < 200; i++) usleep(us);
-      printf("usleep(%d) takes %.1f us\n", us, (now() - t) / 200 * 1e6);
-    }
-    double t = now();
-    for (int i = 0; i < 100000; i++) sched_yield();
-    printf("sched_yield takes %.2f us\n", (now() - t) / 100000 * 1e6);
-    return 0;
-  }
-  struct winsize size = {24, 80, 0, 0};
-  int master;
-  double start = now();
-  pid_t pid = forkpty(&master, NULL, NULL, &size);
-  if (pid == 0) {
-    execl("/bin/sh", "sh", "-c", command, (char *)NULL);
-    _exit(127);
-  }
-  int nonblocking = !strncmp(mode, "drain", 5) || !strncmp(mode, "busy", 4);
-  if (nonblocking) fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK);
-
-  static char buf[64 * 1024];
-  long reads = 0, bytes = 0, polls = 0, empty = 0, largest = 0;
-  struct pollfd fds[1] = {{master, POLLIN, 0}};
-  double last = 0;
-  for (;;) {
-    if (!strncmp(mode, "block", 5)) {
-    } else if (nonblocking) {
-    } else {
-      polls++;
-      if (poll(fds, 1, -1) < 0) break;
-    }
-    ssize_t n = read(master, buf, sizeof buf);
-    if (n < 0 && errno == EAGAIN) {
-      empty++;
-      if (!strncmp(mode, "busy", 4)) {
-        double end = now() + arg / 1e6;
-        while ((n = read(master, buf, sizeof buf)) < 0 && errno == EAGAIN && now() < end) empty++;
-      }
-      if (n < 0 && errno == EAGAIN) {
-        polls++;
-        if (poll(fds, 1, -1) < 0) break;
-        continue;
-      }
-    }
-    if (n <= 0) break;
-    reads++;
-    bytes += n;
-    if (n > largest) largest = n;
-    if (!strncmp(mode, "sleep", 5)) usleep((useconds_t)arg);
-    if (!strncmp(mode, "spin", 4)) spin(arg);
-    if (!strncmp(mode, "yield", 5)) yield_for(arg);
-    if (!strncmp(mode, "lag", 3)) {
-      double t = now();
-      if (t - last < 50e-6) spin(arg);
-      last = now();
-    }
-  }
-  int status;
-  waitpid(pid, &status, 0);
-  printf("%-10s wall %6.2f s  reader cpu %5.2f s  children cpu %5.2f s  reads %8ld  polls %8ld  empty %9ld  bytes/read %7.1f  largest %ld\n",
-         mode, now() - start, cpu(RUSAGE_SELF), cpu(RUSAGE_CHILDREN), reads, polls, empty, reads ? (double)bytes / reads : 0, largest);
-  return 0;
-}
-PTYBENCH
-cc -O2 -o "$out/ptybench" "$out/ptybench.c"
-sysctl hw.ncpu || true
+# THROWAWAY for #344, not for main: the app's CPU while 2M lines come one at a time, with the window shown, with the app
+# hidden (Cmd-H), and in a tab that is not the selected one (Cmd-T). First as built (the fix), then with the fix taken out.
 lines="yes | head -n 2000000"
-printf '#!/bin/sh\n/usr/bin/time -p sh -c "%s" 2> %s/terminal.time\n' "$lines" "$out" > "$out/terminal.command"
-chmod +x "$out/terminal.command"
-launch
-wait_window
-sleep 6
-for round in 1 2 3; do
-  echo "=== round $round"
-  timed "upaa_$round" "sh -c '$lines'"
-  for mode in poll block drain sleep:50; do "$out/ptybench" "$mode" "$lines"; done
-  # The same with upaa hidden (Cmd-H), so it draws nothing: the command waits 4 seconds for that first.
-  file="$out/hidden_$round.time"
+# Types the command, which waits 4 seconds, does $2 meanwhile, and prints the seconds, the app's CPU seconds and their ratio.
+away() {
+  file="$out/$1.time"
   before=$(cpu)
   keys -e "tell application \"System Events\" to keystroke \"sleep 4; /usr/bin/time -p sh -c '$lines' 2> $file; clear\"" \
     -e 'tell application "System Events" to key code 36'
   sleep 1
-  osascript -e "tell application \"System Events\" to set visible of (first process whose unix id is $pid) to false"
+  eval "$2"
   deadline=$(( $(date +%s) + 120 ))
   until grep -q '^real' "$file" 2>/dev/null; do
-    [ "$(date +%s)" -lt "$deadline" ] || { echo "hidden: did not finish"; break; }
+    [ "$(date +%s)" -lt "$deadline" ] || { echo "$1: did not finish"; break; }
     sleep 0.1
   done
-  echo "upaa hidden: $(awk '/^real/ { print $2 }' "$file") s, app cpu $(calc 2 "$(cpu) - $before") s"
-  osascript -e "tell application \"System Events\" to set visible of (first process whose unix id is $pid) to true"
-  sleep 2
-  rm -f "$out/terminal.time"
-  open -a Terminal "$out/terminal.command" || echo "Terminal.app did not open"
-  deadline=$(( $(date +%s) + 90 ))
-  until grep -q '^real' "$out/terminal.time" 2>/dev/null; do
-    [ "$(date +%s)" -lt "$deadline" ] || { echo "Terminal.app did not finish in 90 seconds"; break; }
-    sleep 0.2
+  used=$(calc 2 "$(cpu) - $before")
+  real=$(awk '/^real/ { print $2 }' "$file")
+  echo "$1: $real s, app cpu $used s, cores $(calc 2 "$used / $real")"
+}
+rounds() {
+  launch
+  wait_window
+  sleep 6
+  for round in 1 2 3; do
+    timed "$1_shown_$round" "sh -c '$lines'"
+    away "$1_hidden_$round" "osascript -e 'tell application \"System Events\" to set visible of (first process whose unix id is $pid) to false'"
+    osascript -e "tell application \"System Events\" to set visible of (first process whose unix id is $pid) to true"
+    sleep 2
+    away "$1_other_tab_$round" "keys -e 'tell application \"System Events\" to keystroke \"t\" using command down'"
+    keys -e 'tell application "System Events" to keystroke "w" using command down'
+    sleep 2
   done
-  echo "Terminal.app: $(awk '/^real/ { print $2 }' "$out/terminal.time" 2>/dev/null) s"
-  sleep 1
-done
-killall Terminal || true
-quit
-pid=
+  quit
+  pid=
+}
+rounds after
+cat > "$out/fix.patch" <<'PATCH'
+diff --git a/Sources/UpaaKit/Terminal/TerminalView.swift b/Sources/UpaaKit/Terminal/TerminalView.swift
+index 9c684e8..5d8d83c 100644
+--- a/Sources/UpaaKit/Terminal/TerminalView.swift
++++ b/Sources/UpaaKit/Terminal/TerminalView.swift
+@@ -246,12 +246,20 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
+     }
+ 
+     func draw(in view: MTKView) {
+-        // Register to receive the next change notification before drawing.
+-        _ = session.takeDirty()
+         if wakesMascot { renderer.wakeMascot() }
+         wakesMascot = false
+-        guard window?.occlusionState.contains(.visible) == true,
+-              let pass = currentRenderPassDescriptor,
++        guard window?.occlusionState.contains(.visible) == true else {
++            // No frame waits for the display here, so asking for the next change at once would have each read of a
++            // program's output wake the main thread (#344). The tab's mark of new output (onOutput) needs it only now
++            // and then.
++            DispatchQueue.main.asyncAfter(deadline: .now() + Self.hiddenWakeDelay) { [session] in
++                _ = session.takeDirty()
++            }
++            return
++        }
++        // Register to receive the next change notification before drawing.
++        _ = session.takeDirty()
++        guard let pass = currentRenderPassDescriptor,
+               let drawable = currentDrawable,
+               let commandBuffer = commandQueue.makeCommandBuffer()
+         else { return }
+@@ -770,6 +778,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
+     private static let hiddenDrawableSize = CGSize(width: 1, height: 1)
+     /// How long a change of size waits before the grid follows it (mtkView(_:drawableSizeWillChange:)).
+     private static let resizeDelay: TimeInterval = 0.025
++    /// How long a view that is not shown waits before it hears of the next output (draw(in:)).
++    private static let hiddenWakeDelay: TimeInterval = 0.25
+     /// How often a selection dragged past the edge scrolls.
+     private static let autoscrollInterval: TimeInterval = 0.05
+     /// The find bar's distance from the pane's bottom.
+PATCH
+patch -R -p1 < "$out/fix.patch"
+CONFIG=release sh scripts/build-app.sh > /dev/null
+rounds before
 echo '{}' > "$out/results.json"
 exit 0
 
