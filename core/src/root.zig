@@ -282,6 +282,11 @@ export fn upaa_renderer_set_font(renderer: *Renderer, font: *Renderer.Font) void
     renderer.font = font;
 }
 
+/// Whether typing goes to the pane. Where it does not, the cursor is a hollow box (#313).
+export fn upaa_renderer_set_focused(renderer: *Renderer, focused: bool) void {
+    renderer.focused = focused;
+}
+
 /// Turns the mascot on (with its greeting) or off.
 export fn upaa_renderer_set_mascot(renderer: *Renderer, on: bool) void {
     renderer.setMascot(on);

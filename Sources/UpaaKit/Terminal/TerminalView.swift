@@ -174,6 +174,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         }
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
         modifierMonitor.map(NSEvent.removeMonitor)
         modifierMonitor = nil
         guard let window else { return }
@@ -182,6 +183,9 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
         NotificationCenter.default.addObserver(
             self, selector: #selector(windowResignedKey), name: NSWindow.didResignKeyNotification, object: window)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowBecameKey), name: NSWindow.didBecomeKeyNotification, object: window)
+        showFocus(window.firstResponder === self)
         modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             self?.showLink()
             return event
@@ -372,6 +376,19 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// Cmd released in another app after Cmd-Tab reaches no window here, so the link is taken off when the window goes.
     @objc private func windowResignedKey() {
         showLink()
+        showFocus(false)
+    }
+
+    @objc private func windowBecameKey() {
+        showFocus(window?.firstResponder === self)
+    }
+
+    /// Typing goes to this pane while it has the keyboard in the key window. Otherwise its cursor is a hollow box (#313).
+    private func showFocus(_ hasKeyboard: Bool) {
+        let focused = hasKeyboard && window?.isKeyWindow == true
+        guard focused != renderer.focused else { return }
+        renderer.focused = focused
+        redraw(wakingMascot: false)
     }
 
     /// While Cmd is held in the key window, underlines the link under the pointer and shows the pointing hand over it, as
@@ -618,7 +635,14 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
+        showFocus(true)
         onFocus?()
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        showFocus(false)
         return true
     }
 

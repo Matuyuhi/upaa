@@ -16,6 +16,12 @@ pub const Cell = extern struct {
         /// The right half of a wide character. The shader ignores it; the cursor covers it with the left half,
         /// and it tells the mascot the cell is taken.
         pub const wide_tail: u32 = 1 << 1;
+        /// The edges of the cell that a cursor other than a filled block draws, in the cursor's color (Frame.Info's
+        /// cursor_color): the left one for a bar, the bottom one for an underline, all around a hollow box.
+        pub const cursor_left: u32 = 1 << 2;
+        pub const cursor_top: u32 = 1 << 3;
+        pub const cursor_right: u32 = 1 << 4;
+        pub const cursor_bottom: u32 = 1 << 5;
     };
 
     comptime {

@@ -342,7 +342,15 @@ typedef struct {
 
 // Draws an underline in the foreground color below the cell.
 // UPAA_CELL_WIDE_TAIL marks the right half of a wide character (not used for drawing).
-enum { UPAA_CELL_UNDERLINE = 1 << 0, UPAA_CELL_WIDE_TAIL = 1 << 1 };
+// UPAA_CELL_CURSOR_* draw that edge of the cell in UpaaFrame's cursor_color, for a cursor that is not a filled block.
+enum {
+    UPAA_CELL_UNDERLINE = 1 << 0,
+    UPAA_CELL_WIDE_TAIL = 1 << 1,
+    UPAA_CELL_CURSOR_LEFT = 1 << 2,
+    UPAA_CELL_CURSOR_TOP = 1 << 3,
+    UPAA_CELL_CURSOR_RIGHT = 1 << 4,
+    UPAA_CELL_CURSOR_BOTTOM = 1 << 5,
+};
 
 typedef struct {
     uint32_t cell_count;
@@ -360,6 +368,8 @@ typedef struct {
     bool searching;
     // Milliseconds until the mascot changes, when the screen should be drawn again. 0 if nothing is waiting (it rests).
     uint32_t mascot_next_ms;
+    // The color of the cursor's edges (UPAA_CELL_CURSOR_*): the one the program set (OSC 12), or the default foreground.
+    uint8_t cursor_color[4];
 } UpaaFrame;
 
 // A font and its glyph atlas, shared by the renderers of every pane that draws with it.
@@ -381,6 +391,8 @@ void upaa_renderer_free(UpaaRenderer *renderer);
 // Draws with another font from the next frame on, as when the pane moves to a screen of another scale. font must
 // outlive the renderer.
 void upaa_renderer_set_font(UpaaRenderer *renderer, UpaaFont *font);
+// Whether typing goes to the pane (it starts so). Where it does not, the cursor is a hollow box.
+void upaa_renderer_set_focused(UpaaRenderer *renderer, bool focused);
 // Turns the mascot on (with its greeting) or off. The axolotl is drawn faintly behind the text, in cells nothing else
 // uses.
 void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);

@@ -38,6 +38,11 @@ final class Renderer {
         didSet { upaa_renderer_set_mascot(handle, mascot) }
     }
 
+    /// Whether typing goes to this pane. Where it does not, the cursor is a hollow box (#313).
+    var focused = true {
+        didSet { upaa_renderer_set_focused(handle, focused) }
+    }
+
     /// The axolotl says words in a bubble beside it for a while, if it is drawn here.
     func say(_ words: String) {
         words.withCString { upaa_renderer_say_mascot(handle, $0, words.utf8.count) }
@@ -114,13 +119,15 @@ final class Renderer {
         defer { encoder.endEncoding() }
         guard frame.cell_count > 0 else { return cursor }
 
+        let edge = frame.cursor_color
         var uniforms = Uniforms(
             viewport: SIMD2(Float(viewport.width), Float(viewport.height)),
             cell: SIMD2(Float(cellSize.width), Float(cellSize.height)),
             atlas: SIMD2(repeating: Float(cache.atlasTexture.width)),
             origin: SIMD2(Float(padding.horizontal), Float(padding.top)),
             underline: cache.underline,
-            background: SIMD4(Float(bg.0) / 255, Float(bg.1) / 255, Float(bg.2) / 255, Float(alpha)))
+            background: SIMD4(Float(bg.0) / 255, Float(bg.1) / 255, Float(bg.2) / 255, Float(alpha)),
+            cursor: SIMD4(Float(edge.0) / 255, Float(edge.1) / 255, Float(edge.2) / 255, 1))
         encoder.setVertexBuffer(cellBuffer, offset: 0, index: 0)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
         encoder.setFragmentTexture(cache.atlasTexture, index: 0)
@@ -154,5 +161,6 @@ final class Renderer {
         var origin: SIMD2<Float>
         var underline: SIMD2<Float>
         var background: SIMD4<Float>
+        var cursor: SIMD4<Float>
     }
 }

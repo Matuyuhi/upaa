@@ -27,6 +27,28 @@ pub const Info = extern struct {
     searching: bool = false,
     /// Milliseconds until the mascot changes, when the screen should be drawn again. 0 if nothing is waiting.
     mascot_next_ms: u32 = 0,
+    /// The color of the cursor's edges (Cell.Flags.cursor_*): the one the program set (OSC 12), or the default foreground.
+    cursor_color: [4]u8 = .{ 0, 0, 0, 255 },
+};
+
+/// How the cursor is drawn (#313). It does not blink.
+const Cursor = struct {
+    /// The block, or the edges of the other shapes: the color the program set (OSC 12), or the default foreground.
+    color: [4]u8,
+    /// The character under a block: the default background.
+    text: [4]u8,
+    shape: Shape,
+
+    /// The shape the program asked for (DECSCUSR), a block until it does. Where typing does not go to the pane it is
+    /// a hollow box, whatever the program asked for, as in Ghostty and Terminal.
+    const Shape = enum { block, bar, underline, hollow };
+
+    fn shapeOf(style: vt.GhosttyCursorStyle, focused: bool) Shape {
+        if (!focused or style == vt.GHOSTTY_CURSOR_STYLE_BLOCK_HOLLOW) return .hollow;
+        if (style == vt.GHOSTTY_CURSOR_STYLE_BAR) return .bar;
+        if (style == vt.GHOSTTY_CURSOR_STYLE_UNDERLINE) return .underline;
+        return .block;
+    }
 };
 
 pub fn init() error{OutOfMemory}!Frame {
@@ -47,9 +69,9 @@ pub fn deinit(frame: Frame) void {
 /// Writes all cells of the screen to out. If out is too small, writes as many as fit.
 /// preedit is the IME composing string (UTF-8). If not empty, it is overlaid with an underline starting at the cursor position.
 /// matches are the find bar's matches in view (Session.updateRenderState), marked in yellow. link is the web address
-/// under the pointer while Cmd is held, underlined.
+/// under the pointer while Cmd is held, underlined. focused is whether typing goes to the pane (Cursor.Shape).
 pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *Atlas, preedit: []const u8,
-    matches: []const Session.Match, link: ?Session.Match, out: []Cell) Info {
+    matches: []const Session.Match, link: ?Session.Match, focused: bool, out: []Cell) Info {
     var info: Info = .{};
     _ = vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_COLS, &info.cols);
     _ = vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_ROWS, &info.rows);
@@ -65,6 +87,12 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
     cursor.size = @sizeOf(vt.GhosttyRenderStateCursor);
     _ = vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_CURSOR, &cursor);
     const cursor_shown = cursor.visible and cursor.viewport_has_value;
+    const look: Cursor = .{
+        .color = if (colors.cursor_has_value) rgba(colors.cursor) else default_fg,
+        .text = default_bg,
+        .shape = Cursor.shapeOf(cursor.visual_style, focused),
+    };
+    info.cursor_color = look.color;
     if (cursor_shown) {
         info.cursor_visible = true;
         // On the right half of a wide character, the cursor covers the whole character, from its left half.
@@ -104,12 +132,12 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
         const line = if (cursor_shown) out[@as(usize, info.cursor_row) * info.cols ..][0..info.cols] else out[0..0];
         // The cursor goes under the find bar's matches, the composing string over them.
         // While composing, the cursor is drawn after the composing string instead.
-        if (cursor_shown and preedit.len == 0) drawCursor(line, info.cursor_col, default_fg, default_bg);
+        if (cursor_shown and preedit.len == 0) drawCursor(line, info.cursor_col, look);
         markMatches(out[0..n], info.cols, matches, default_bg);
         if (link) |span| for (cellsOf(out[0..n], info.cols, span)) |*cell| {
             cell.flags |= Cell.Flags.underline;
         };
-        if (cursor_shown and preedit.len > 0) overlayPreedit(line, info.cursor_col, preedit, face, atlas, default_fg, default_bg);
+        if (cursor_shown and preedit.len > 0) overlayPreedit(line, info.cursor_col, preedit, face, atlas, default_fg, default_bg, look);
     }
 
     info.cell_count = @intCast(n);
@@ -149,7 +177,7 @@ pub fn isDark(background: [4]u8) bool {
 }
 
 /// Overlays the composing string on the line from column start, with an underline. Clipped at the end of the line (no wrapping).
-fn overlayPreedit(line: []Cell, start: u16, preedit: []const u8, face: Face, atlas: *Atlas, fg: [4]u8, bg: [4]u8) void {
+fn overlayPreedit(line: []Cell, start: u16, preedit: []const u8, face: Face, atlas: *Atlas, fg: [4]u8, bg: [4]u8, cursor: Cursor) void {
     const view = std.unicode.Utf8View.init(preedit) catch return;
     var it = view.iterator();
     var col: usize = start;
@@ -170,17 +198,29 @@ fn overlayPreedit(line: []Cell, start: u16, preedit: []const u8, face: Face, atl
         col += width;
     }
     // The cursor sits right after the composing string.
-    drawCursor(line, col, fg, bg);
+    drawCursor(line, col, cursor);
 }
 
-/// Draws a block cursor at column col of the line, in the default colors swapped, over both halves of a wide character.
-/// Distinguishing cursor shapes is not implemented yet.
-fn drawCursor(line: []Cell, col: usize, fg: [4]u8, bg: [4]u8) void {
+/// Draws the cursor at column col of the line, over both halves of a wide character: a block in the cells' colors, the
+/// other shapes as edges the shader draws over the cells.
+fn drawCursor(line: []Cell, col: usize, cursor: Cursor) void {
     if (col >= line.len) return;
     const wide = col + 1 < line.len and line[col + 1].flags & Cell.Flags.wide_tail != 0;
-    for (line[col..][0..if (wide) 2 else 1]) |*cell| {
-        cell.bg = fg;
-        cell.fg = bg;
+    const cells = line[col..][0..if (wide) 2 else 1];
+    switch (cursor.shape) {
+        .block => for (cells) |*cell| {
+            cell.bg = cursor.color;
+            cell.fg = cursor.text;
+        },
+        .bar => cells[0].flags |= Cell.Flags.cursor_left,
+        .underline => for (cells) |*cell| {
+            cell.flags |= Cell.Flags.cursor_bottom;
+        },
+        .hollow => {
+            for (cells) |*cell| cell.flags |= Cell.Flags.cursor_top | Cell.Flags.cursor_bottom;
+            cells[0].flags |= Cell.Flags.cursor_left;
+            cells[cells.len - 1].flags |= Cell.Flags.cursor_right;
+        },
     }
 }
 
@@ -247,7 +287,7 @@ test "cells carry glyphs, colors and the cursor" {
     defer frame.deinit();
 
     var cells: [64]Cell = undefined;
-    const info = frame.build(state, face, &atlas, "", &.{}, null, &cells);
+    const info = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
     try std.testing.expectEqual(@as(u32, 30), info.cell_count);
     try std.testing.expectEqual(@as(u16, 10), info.cols);
 
@@ -280,7 +320,7 @@ test "cells carry glyphs, colors and the cursor" {
     try std.testing.expectEqual(@as(u16, 1), info.cursor_row);
 
     // The composing string overlays from the cursor position (row 2, column 2) with an underline, and the cursor moves after it.
-    const composing = frame.build(state, face, &atlas, "かa", &.{}, null, &cells);
+    const composing = frame.build(state, face, &atlas, "かa", &.{}, null, true, &cells);
     try std.testing.expectEqual(@as(u32, 30), composing.cell_count);
     try std.testing.expect(cells[11].glyph.width > face.metrics.cell_width);
     try std.testing.expectEqual(Cell.Flags.underline, cells[11].flags);
@@ -297,7 +337,7 @@ test "cells carry glyphs, colors and the cursor" {
         .{ .start = .{ .x = 0, .y = 0 }, .end = .{ .x = 1, .y = 0 } },
         .{ .start = .{ .x = 9, .y = 0 }, .end = .{ .x = 0, .y = 1 }, .selected = true },
     };
-    _ = frame.build(state, face, &atlas, "", &matches, null, &cells);
+    _ = frame.build(state, face, &atlas, "", &matches, null, true, &cells);
     try std.testing.expect(!std.mem.eql(u8, &a.bg, &cells[0].bg));
     try std.testing.expectEqual(a.fg, cells[0].fg);
     try std.testing.expectEqual(cells[0].bg, cells[1].bg);
@@ -306,7 +346,7 @@ test "cells carry glyphs, colors and the cursor" {
     try std.testing.expectEqual([4]u8{ 0, 0, 0, 0xff }, cells[10].fg);
 
     // The link under the pointer with Cmd held: underlined, also where it wraps onto the next row.
-    _ = frame.build(state, face, &atlas, "", &.{}, .{ .start = .{ .x = 8, .y = 0 }, .end = .{ .x = 1, .y = 1 } }, &cells);
+    _ = frame.build(state, face, &atlas, "", &.{}, .{ .start = .{ .x = 8, .y = 0 }, .end = .{ .x = 1, .y = 1 } }, true, &cells);
     try std.testing.expectEqual(@as(u32, 0), cells[7].flags & Cell.Flags.underline);
     for (cells[8..12]) |cell| try std.testing.expect(cell.flags & Cell.Flags.underline != 0);
     try std.testing.expectEqual(@as(u32, 0), cells[12].flags & Cell.Flags.underline);
@@ -317,7 +357,7 @@ test "cells carry glyphs, colors and the cursor" {
     _ = vt.ghostty_terminal_grid_ref(terminal, .{ .tag = vt.GHOSTTY_POINT_TAG_ACTIVE, .value = .{ .coordinate = .{ .x = 1, .y = 0 } } }, &selection.end);
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_SELECTION, &selection);
     try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
-    _ = frame.build(state, face, &atlas, "", &.{}, null, &cells);
+    _ = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
     try std.testing.expectEqual(a.fg, cells[0].bg);
     try std.testing.expectEqual(a.bg, cells[0].fg);
     try std.testing.expectEqual(a.bg, cells[2].fg);
@@ -343,7 +383,7 @@ test "the cursor covers both halves of a wide character" {
     const input = "aあb\x1b[3D";
     vt.ghostty_terminal_vt_write(terminal, input.ptr, input.len);
     try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
-    var info = frame.build(state, face, &atlas, "", &.{}, null, &cells);
+    var info = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
     const fg = cells[0].fg;
     const bg = cells[0].bg;
     try std.testing.expectEqual(@as(u16, 1), info.cursor_col);
@@ -356,7 +396,7 @@ test "the cursor covers both halves of a wide character" {
     const tail = "\x1b[3G";
     vt.ghostty_terminal_vt_write(terminal, tail.ptr, tail.len);
     try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
-    info = frame.build(state, face, &atlas, "", &.{}, null, &cells);
+    info = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
     try std.testing.expectEqual(@as(u16, 1), info.cursor_col);
     try std.testing.expectEqual(fg, cells[1].bg);
     try std.testing.expectEqual(fg, cells[2].bg);
@@ -366,7 +406,7 @@ test "the cursor covers both halves of a wide character" {
     const home = "\r";
     vt.ghostty_terminal_vt_write(terminal, home.ptr, home.len);
     try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
-    _ = frame.build(state, face, &atlas, "x", &.{}, null, &cells);
+    _ = frame.build(state, face, &atlas, "x", &.{}, null, true, &cells);
     try std.testing.expectEqual(Cell.Flags.underline, cells[0].flags);
     try std.testing.expectEqual(fg, cells[1].bg);
     try std.testing.expectEqual(fg, cells[2].bg);
@@ -376,8 +416,63 @@ test "the cursor covers both halves of a wide character" {
     const narrow = "\x1b[4G";
     vt.ghostty_terminal_vt_write(terminal, narrow.ptr, narrow.len);
     try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
-    _ = frame.build(state, face, &atlas, "", &.{}, null, &cells);
+    _ = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
     try std.testing.expectEqual(fg, cells[3].bg);
     try std.testing.expectEqual(bg, cells[2].bg);
     try std.testing.expectEqual(bg, cells[4].bg);
+}
+
+test "the cursor takes the shape and color the program asks for, and is hollow where typing does not go" {
+    var terminal: vt.GhosttyTerminal = null;
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_terminal_new(null, &terminal, 4, 1));
+    defer vt.ghostty_terminal_free(terminal);
+    var state: vt.GhosttyRenderState = null;
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_new(null, &state));
+    defer vt.ghostty_render_state_free(state);
+
+    const face = try Face.init("Menlo", 26);
+    defer face.deinit();
+    var atlas = try Atlas.init();
+    defer atlas.deinit();
+    var frame = try Frame.init();
+    defer frame.deinit();
+    var cells: [4]Cell = undefined;
+    const flags = Cell.Flags;
+
+    // A bar (DECSCUSR 6) on あ: the left edge of its left half in the default foreground, the cells' colors as they were.
+    const bar = "あ\r\x1b[6 q";
+    vt.ghostty_terminal_vt_write(terminal, bar.ptr, bar.len);
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
+    var info = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
+    const fg = cells[2].fg;
+    const bg = cells[2].bg;
+    try std.testing.expectEqual(flags.cursor_left, cells[0].flags);
+    try std.testing.expectEqual(flags.wide_tail, cells[1].flags);
+    try std.testing.expectEqual(bg, cells[0].bg);
+    try std.testing.expectEqual(fg, info.cursor_color);
+
+    // An underline (DECSCUSR 4) under both halves.
+    const underline = "\x1b[4 q";
+    vt.ghostty_terminal_vt_write(terminal, underline.ptr, underline.len);
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
+    _ = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
+    try std.testing.expectEqual(flags.cursor_bottom, cells[0].flags);
+    try std.testing.expectEqual(flags.wide_tail | flags.cursor_bottom, cells[1].flags);
+
+    // Where typing does not go, a hollow box around the whole character, whatever the shape.
+    _ = frame.build(state, face, &atlas, "", &.{}, null, false, &cells);
+    try std.testing.expectEqual(flags.cursor_left | flags.cursor_top | flags.cursor_bottom, cells[0].flags);
+    try std.testing.expectEqual(flags.wide_tail | flags.cursor_top | flags.cursor_bottom | flags.cursor_right, cells[1].flags);
+    try std.testing.expectEqual(bg, cells[0].bg);
+
+    // A block (DECSCUSR 2) in the color the program set (OSC 12), the character in the default background.
+    const red = "\x1b[2 q\x1b]12;#ff0000\x07";
+    vt.ghostty_terminal_vt_write(terminal, red.ptr, red.len);
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
+    info = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
+    try std.testing.expectEqual([4]u8{ 0xff, 0, 0, 0xff }, info.cursor_color);
+    try std.testing.expectEqual(info.cursor_color, cells[0].bg);
+    try std.testing.expectEqual(info.cursor_color, cells[1].bg);
+    try std.testing.expectEqual(bg, cells[0].fg);
+    try std.testing.expectEqual(flags.wide_tail, cells[1].flags);
 }
