@@ -25,6 +25,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// A pane rang the bell while the tab was not being looked at (another tab was shown, or upaa was not the
         /// active app), and the tab has not been seen since (#270).
         var bell = false
+        /// The newest notification a program in the tab sent while the tab was not being looked at, until it is seen
+        /// with its bell (#314).
+        var notice: String?
+        /// How far along a program in the tab says it is: the focused pane's, or else the first pane's that says (#314).
+        var progress: TerminalSession.Progress? {
+            focus.session.progress ?? panes.lazy.compactMap(\.session.progress).first
+        }
         /// What the Claude Code in each of its panes is doing and where it works; read with the directories and programs.
         var claudes: [ObjectIdentifier: ClaudeCode] = [:]
         /// The Claude Code that needs the user most, nil without one.
@@ -68,6 +75,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     var onBells: ((_ rang: Bool) -> Void)?
     /// How many of its tabs have a bell not seen yet.
     var bells: Int { tabs.filter(\.bell).count }
+    /// A program's notification arrived while upaa is behind other apps (#314): its tab's name, its words and its pane.
+    var onNotice: ((_ tab: String, _ words: String, _ pane: TerminalView) -> Void)?
     /// The tabs where Claude Code waits for an answer.
     var waitingTabs: Int { tabs.filter { $0.claude == .asking }.count }
 
@@ -300,6 +309,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         // The tabs follow the shells' directories and programs, and the panel the files and links, without a signal from any.
         timer = Timer.scheduledTimer(withTimeInterval: Self.readInterval, repeats: true) { [weak self] _ in
             self?.readClaude()
+            self?.endProgress()
             self?.refresh()
             self?.readPanels()
         }
@@ -337,6 +347,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     func windowDidFailToExitFullScreen(_ window: NSWindow) {
         columns.splitViewItems[0].allowsFullHeightLayout = false
+    }
+
+    /// A notification that came to the selected tab while another of upaa's windows was the key one is seen (#314).
+    func windowDidBecomeKey(_ notification: Notification) {
+        seeBell()
     }
 
     /// The frame kept for the system's saved window (willEncodeRestorableState) is kept again after a move or a resize.
@@ -1087,6 +1102,25 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             self.refresh()
             self.onBells?(true)
         }
+        // A program's notification (#314): the mascot says it in the tab being looked at, the one shown in upaa's key
+        // window. Another tab keeps it, with the bell's mark, until the tab is seen, and so does that tab with the
+        // mascot off, until a key is pressed in it. With upaa behind other apps it goes to the app as well, for macOS's
+        // notifications. A title of the program's own (OSC 777) comes before its words.
+        terminal.session.onNotify = { [weak self, weak terminal] title, body in
+            let words = [title, body].filter { !$0.isEmpty }.joined(separator: ": ")
+            guard let self, let terminal, let tab = self.tab(of: terminal), !words.isEmpty else { return }
+            if terminal.session.config?.mascot == true, NSApp.isActive, self.window.isKeyWindow,
+               self.selected < self.tabs.count, tab === self.tabs[self.selected] {
+                return self.say(words)
+            }
+            tab.notice = words
+            tab.bell = true
+            self.refresh()
+            self.onBells?(true)
+            if !NSApp.isActive { self.onNotice?(self.name(of: tab), words, terminal) }
+        }
+        terminal.onKey = { [weak self] in self?.seeBell() }
+        terminal.session.onProgress = { [weak self] in self?.refresh() }
         // Nothing else shows that a program's copy arrived, so the mascot says so (#320).
         terminal.session.onCopy = { [weak self] in self?.say(String(localized: "Copied.")) }
         terminal.onResize = { [weak self] in self?.showSize() }
@@ -1253,17 +1287,23 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if tab.top.superview == nil { show(tab) }
         selected = index
         tab.unseen = false
-        if NSApp.isActive { tab.bell = false }
+        if NSApp.isActive { see(tab) }
         window.makeFirstResponder(tab.focus)
         refresh()
         readPanels()
     }
 
-    /// upaa became the active app, so the selected tab's bell is seen.
+    /// upaa became the active app or its window the key one, or a key was pressed in the selected tab: its bell is seen.
     func seeBell() {
         guard selected < tabs.count, tabs[selected].bell else { return }
-        tabs[selected].bell = false
+        see(tabs[selected])
         refresh()
+    }
+
+    /// The tab's bell is seen, with the notification that came with it.
+    private func see(_ tab: Tab) {
+        tab.bell = false
+        tab.notice = nil
     }
 
     /// Puts the tab in the host, in place of the one shown. A pane that was in a split view keeps what the split view
@@ -1424,11 +1464,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tabList.show(zip(titles, tabs).map {
             let (lead, rest) = detail(of: $1)
             return TabList.Item(title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking,
-                                bell: $1.bell, colors: $1.colors)
+                                bell: $1.bell, colors: $1.colors, notice: $1.notice, progress: $1.progress)
         }, selected: selected)
         tabStrip.show(zip(tabs, titles).map {
             (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.bell,
-             colors: $0.colors)
+             colors: $0.colors, progress: $0.progress)
         }, selected: selected)
 
         // A split or a closed pane can change which panes are along the top.
@@ -1485,10 +1525,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// What the tab list's dot says to VoiceOver: why the tab has it (#169), nil without one. A Claude Code that waits
     /// for the user has it while it waits, even in the selected tab (#233). Claude Code that has gone back to work
     /// since it finished still finished a turn that was not seen. A bell not seen yet comes before output, and the
-    /// dot is a bell then (#270).
+    /// dot is a bell then (#270); with a program's notification, it says the notification (#314).
     private func dot(of tab: Tab) -> String? {
         if tab.claude == .asking { return String(localized: "Claude is waiting") }
-        if tab.bell { return String(localized: "Bell") }
+        if tab.bell { return tab.notice ?? String(localized: "Bell") }
         guard tab.unseen else { return nil }
         return tab.claude == nil ? String(localized: "New output") : String(localized: "Claude finished")
     }
@@ -1513,6 +1553,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             }
             if needsUser, tab !== tabs[selected] { tab.unseen = true }
             tab.claudes = now
+        }
+    }
+
+    /// A program that ended without taking its progress off leaves it in the terminal (libghostty-vt keeps it until a
+    /// reset), so it goes once the pane's shell is back at its prompt (#314).
+    private func endProgress() {
+        for pane in tabs.flatMap(\.panes) where pane.session.progress != nil && pane.session.foreground == nil {
+            pane.session.progress = nil
         }
     }
 

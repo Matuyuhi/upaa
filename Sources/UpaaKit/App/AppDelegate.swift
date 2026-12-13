@@ -31,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The socket the upaa command reaches the app through from a pane, open while the config turns it on. Made with
     /// the delegate, so that the panes' shells get its path from the first one on.
     private let remote = RemoteControl()
+    /// macOS's notifications, for a program's notification that arrives while upaa is behind other apps (#314).
+    private let notifications = Notifications()
     /// Tabs closed in any window, for Cmd-Shift-T and File > Recent Tabs, whose menu it fills.
     private(set) lazy var closedTabs = ClosedTabs(days: config.closedTabDays)
     /// Points Cmd-+ and Cmd-− added to the config's size.
@@ -92,6 +94,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSNotification.Name(kCTFontManagerRegisteredFontsChangedNotification as String), object: nil,
             queue: .main) { [weak self] _ in self?.reloadFont() }
         remote.windows = { [weak self] in self?.windows ?? [] }
+        notifications.onOpen = { [weak self] shell in
+            guard let self, let pane = self.windows.flatMap(\.panes).first(where: { $0.pane.session.pid == shell })?.pane
+            else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            self.windows.first { $0.contains(pane) }?.focus(pane)
+        }
         remote.enabled = config.remoteControl
         if config.autoUpdate { checkForUpdate() }
         scheduleChime()
@@ -161,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The selected tabs are seen now, with their bells.
     func applicationDidBecomeActive(_ notification: Notification) {
         bounced = false
+        notifications.clear()
         windows.forEach { $0.seeBell() }
     }
 
@@ -506,6 +515,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.showBells(rang: false)
         }
         tabs.onBells = { [weak self] in self?.showBells(rang: $0) }
+        tabs.onNotice = { [weak self] tab, words, pane in
+            if self?.config.notifications == true { self?.notifications.post(title: tab, body: words, pane: pane.session.pid) }
+        }
         tabs.problems = problems.map(\.text)
         tabs.update = update
         tabs.lastClaudeSessions = lastClaudeSessions.count

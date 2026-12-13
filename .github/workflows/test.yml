@@ -165,7 +165,7 @@ jobs:
           # The shell prompt shows the host name, which differs on every runner; one name keeps it out of the comparison.
           sudo scutil --set HostName upaa-ci
           dir=build/screenshots
-          mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/plain/upaa" "$dir/clear/upaa" "$dir/panels/upaa" "$dir/remote/upaa" "$dir/zsh"
+          mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/plain/upaa" "$dir/clear/upaa" "$dir/panels/upaa" "$dir/remote/upaa" "$dir/quiet/upaa" "$dir/alone/upaa" "$dir/zsh"
           # zsh's own startup files for the shots that start zsh: none, so zsh does not ask to make them. upaa starts the
           # account's login shell, bash on the runner, so those shots switch the account to zsh while they run.
           : > "$dir/zsh/.zshrc"
@@ -181,6 +181,9 @@ jobs:
           printf '%s\n' 'changes-panel = false' 'usage-panel = false' 'claude = false' > "$dir/panels/upaa/config"
           # For the colors shots: the upaa command on.
           echo 'remote-control = true' > "$dir/remote/upaa/config"
+          # For the notice shots: no macOS notification, which would ask the runner for permission if upaa were not in front.
+          echo 'notifications = false' > "$dir/quiet/upaa/config"
+          printf '%s\n' 'notifications = false' 'mascot = false' > "$dir/alone/upaa/config"
           # Prints the id of the window owned by the given process, to photograph that window alone.
           # With "wait", it first waits up to 15 seconds for the window to show, for a launch to go on as soon as it has,
           # and fails if none shows, so a launch with no window stops the step instead of passing a later check.
@@ -319,7 +322,7 @@ jobs:
           # Which runner image and screen took the pictures. Pictures from another differ all over (the window's size, the
           # edges of the text), so screenshots-comment compares these only with main's from the same.
           echo "${ImageOS:-} ${ImageVersion:-}, screen $(osascript -e 'tell application "Finder" to get bounds of window of desktop' || true)" | tee "$dir/runner.txt"
-          for name in default config plain clear panels top top-many top-panel tabs colors colors-top split reopen recent past find ja changes links usage usage-top copied dark usage-dark close close-ja update waiting colors-dark; do
+          for name in default config plain clear panels top top-many top-panel tabs colors colors-top split reopen recent past find ja changes links usage usage-top copied notice notice-top notice-here dark usage-dark close close-ja update waiting colors-dark; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one rings the bell and prints a line, for its bell mark (#270).
             # top-many, top-panel: no config file, with the tab list hidden (Cmd-B) and eleven more tabs opened there
@@ -349,6 +352,12 @@ jobs:
             # for the tab list's second line and the header.
             # colors, colors-top, colors-dark: remote control on, with the script above coloring the tabs (#302); colors-top
             # with the tab list hidden (Cmd-B), colors-dark in dark mode, as every shot after dark is.
+            # notice, notice-top: a program in the first tab sends a notification and its progress at 62% (OSC 9 and
+            # OSC 9;4) while a second tab (Cmd-T) is shown, where the cursor is set to a bar: the first tab's bell mark, the
+            # notification's words on its second line and the line along its bottom (#314), and the bar (#313);
+            # notice-top with the tab list hidden (Cmd-B).
+            # notice-here: the mascot off, with a program's notification in the one tab, the one looked at: it stays on
+            # the tab, with the bell's mark (#314).
             # update: no config file, in Japanese, with the update check's last result a newer version, checked just now
             # so that GitHub is not asked, for the toolbar's update button and its notice. It runs a copy outside the
             # checkout, as an installed app, so that the notice has Update and Restart in place of the command.
@@ -358,6 +367,8 @@ jobs:
             case "$name" in close*) shell=/bin/zsh ;; esac
             case "$name" in top* | tabs | split | reopen | recent | past | find | changes | links | usage* | copied | close | waiting) conf=default ;; esac
             case "$name" in colors*) conf=remote ;; esac
+            case "$name" in notice*) conf=quiet ;; esac
+            if [ "$name" = notice-here ]; then conf=alone; fi
             if [ "$name" = ja ]; then conf=config; lang=ja; fi
             if [ "$name" = close-ja ] || [ "$name" = update ]; then conf=default; lang=ja; fi
             if [ "$name" = dark ]; then
@@ -531,6 +542,27 @@ jobs:
                 -e 'tell application "System Events" to key code 36' || echo "could not type printf"
               sleep 1
             fi
+            if [ "$name" = notice-here ]; then
+              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+                -e 'tell application "System Events" to keystroke "printf \\\\033]9\\;Tests\\ passed\\\\a"' \
+                -e 'tell application "System Events" to key code 36' || echo "could not type printf"
+              sleep 1
+            fi
+            case "$name" in notice | notice-top)
+              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+                -e 'tell application "System Events" to keystroke "sleep 3; printf \\\\033]9\\;Tests\\ passed\\\\a\\\\033]9\\;4\\;1\\;62\\\\a; sleep 60"' \
+                -e 'tell application "System Events" to key code 36' \
+                -e 'delay 0.5' \
+                -e 'tell application "System Events" to keystroke "t" using command down' \
+                -e 'delay 1' \
+                -e 'tell application "System Events" to keystroke "printf \\\\033[6\\ q"' \
+                -e 'tell application "System Events" to key code 36' || echo "could not type printf, press Cmd-T"
+              if [ "$name" = notice-top ]; then
+                osascript -e 'tell application "System Events" to keystroke "b" using command down' || echo "could not press Cmd-B"
+              fi
+              # The tab list reads the programs every 3 seconds.
+              sleep 6 ;;
+            esac
             if [ "$name" = waiting ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e "tell application \"System Events\" to keystroke \"cd $repo && sh $PWD/$dir/waiting.sh\"" \
@@ -1015,6 +1047,9 @@ jobs:
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
           usage-top|The same in a popover, with the tabs along the top (Cmd-B)
           copied|A program's copy arrived (OSC 52): the mascot says "Copied."
+          notice|A program's notification and progress in the first tab, a bar cursor in the second
+          notice-top|The same along the top (Cmd-B)
+          notice-here|A program's notification in the tab looked at, with the mascot off: it stays on the tab
           usage-dark|Usage under the tab list in dark mode
           dark|In dark mode
           close|Cmd-W in zsh with a job in the background
