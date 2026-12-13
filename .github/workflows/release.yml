@@ -198,7 +198,6 @@ jobs:
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-      GH_TOKEN: ${{ github.token }}
     timeout-minutes: 30
     permissions:
       # Create the tag and Release
@@ -243,8 +242,10 @@ jobs:
 
       # The tag is placed on the commit that has the version (the version job's).
       # GitHub's generated notes (the "Full Changelog" link) are appended after Claude's notes.
+      # Only this step gets the token that can write: the steps above run fetched code.
       - name: Create the tag and Release
         env:
+          GH_TOKEN: ${{ github.token }}
           NOTES: ${{ needs.notes.outputs.notes }}
         run: |
           if printf '%s' "$NOTES" | jq -er '.notes | select(test("\\S"))' > "$RUNNER_TEMP/notes.md"; then
