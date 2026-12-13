@@ -95,6 +95,9 @@ typedef struct {
     size_t keybind_count;
     // Whether the mascot tells the time on the hour in a bubble (mascot-chime = true).
     bool mascot_chime;
+    // Whether a program's notification that arrives while upaa is behind other apps goes to macOS's notifications
+    // (notifications = true).
+    bool notifications;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.
@@ -168,7 +171,22 @@ typedef struct {
     // The program copied text (UTF-8, len bytes) for the system clipboard (OSC 52, as programs on the far side of ssh
     // do). text is valid only during the call.
     void (*on_copy)(void *userdata, const uint8_t *text, size_t len);
+    // The program sent a notification (OSC 9, or OSC 777 with a title): its title, title_len 0 without one, and its
+    // body, in UTF-8, valid only during the call.
+    void (*on_notify)(void *userdata, const uint8_t *title, size_t title_len, const uint8_t *body, size_t body_len);
+    // The program reported how far along it is (OSC 9;4): progress is UPAA_PROGRESS_*, percent 0 to 100, or -1 when
+    // it gave none.
+    void (*on_progress)(void *userdata, uint8_t progress, int8_t percent);
 } UpaaSessionCallbacks;
+
+// What a program reports of its progress: none takes the report off, busy has no percentage.
+enum {
+    UPAA_PROGRESS_NONE = 0,
+    UPAA_PROGRESS_PERCENT = 1,
+    UPAA_PROGRESS_FAILED = 2,
+    UPAA_PROGRESS_BUSY = 3,
+    UPAA_PROGRESS_PAUSED = 4,
+};
 
 // If command is NULL, starts the login shell; otherwise starts /bin/sh -c command. cwd NULL starts in the home
 // directory (login shell) or the current one (command). integration_dir is the directory with upaa's startup files for
