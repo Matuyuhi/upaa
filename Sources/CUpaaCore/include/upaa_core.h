@@ -95,6 +95,9 @@ typedef struct {
     size_t keybind_count;
     // Whether the mascot tells the time on the hour in a bubble (mascot-chime = true).
     bool mascot_chime;
+    // Whether a program's notification that arrives while upaa is behind other apps goes to macOS's notifications
+    // (notifications = true).
+    bool notifications;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.
@@ -168,7 +171,22 @@ typedef struct {
     // The program copied text (UTF-8, len bytes) for the system clipboard (OSC 52, as programs on the far side of ssh
     // do). text is valid only during the call.
     void (*on_copy)(void *userdata, const uint8_t *text, size_t len);
+    // The program sent a notification (OSC 9, or OSC 777 with a title): its title, title_len 0 without one, and its
+    // body, in UTF-8, valid only during the call.
+    void (*on_notify)(void *userdata, const uint8_t *title, size_t title_len, const uint8_t *body, size_t body_len);
+    // The program reported how far along it is (OSC 9;4): progress is UPAA_PROGRESS_*, percent 0 to 100, or -1 when
+    // it gave none.
+    void (*on_progress)(void *userdata, uint8_t progress, int8_t percent);
 } UpaaSessionCallbacks;
+
+// What a program reports of its progress: none takes the report off, busy has no percentage.
+enum {
+    UPAA_PROGRESS_NONE = 0,
+    UPAA_PROGRESS_PERCENT = 1,
+    UPAA_PROGRESS_FAILED = 2,
+    UPAA_PROGRESS_BUSY = 3,
+    UPAA_PROGRESS_PAUSED = 4,
+};
 
 // If command is NULL, starts the login shell; otherwise starts /bin/sh -c command. cwd NULL starts in the home
 // directory (login shell) or the current one (command). integration_dir is the directory with upaa's startup files for
@@ -267,8 +285,9 @@ bool upaa_session_underline_link(UpaaSession *session, const UpaaPointer *pointe
 // Returns UPAA_PASTE_REJECTED for text that could run a command by itself (such as a line break outside bracketed
 // paste) unless allow_unsafe; ask the user, then call again with allow_unsafe.
 uint8_t upaa_session_paste(UpaaSession *session, const uint8_t *text, size_t len, bool allow_unsafe);
-// What upaa_session_scroll's amount counts: rows or shell prompts (up is negative), or the top or bottom (amount unused).
-enum { UPAA_SCROLL_ROWS = 0, UPAA_SCROLL_PROMPTS = 1, UPAA_SCROLL_TOP = 2, UPAA_SCROLL_BOTTOM = 3 };
+// What upaa_session_scroll's amount counts: rows or shell prompts (up is negative), the top or bottom (amount unused),
+// or the row to put at the top of the view, counted from the top of the scrollback (UpaaFrame's scroll_top).
+enum { UPAA_SCROLL_ROWS = 0, UPAA_SCROLL_PROMPTS = 1, UPAA_SCROLL_TOP = 2, UPAA_SCROLL_BOTTOM = 3, UPAA_SCROLL_ROW = 4 };
 // Moves the view through the scrollback (by is a UPAA_SCROLL_* value). Writing input moves it back to the bottom.
 // By prompts needs the shell to mark them (OSC 133, as upaa's zsh and fish startup files do); without one it does nothing.
 void upaa_session_scroll(UpaaSession *session, uint8_t by, ptrdiff_t amount);
@@ -342,7 +361,15 @@ typedef struct {
 
 // Draws an underline in the foreground color below the cell.
 // UPAA_CELL_WIDE_TAIL marks the right half of a wide character (not used for drawing).
-enum { UPAA_CELL_UNDERLINE = 1 << 0, UPAA_CELL_WIDE_TAIL = 1 << 1 };
+// UPAA_CELL_CURSOR_* draw that edge of the cell in UpaaFrame's cursor_color, for a cursor that is not a filled block.
+enum {
+    UPAA_CELL_UNDERLINE = 1 << 0,
+    UPAA_CELL_WIDE_TAIL = 1 << 1,
+    UPAA_CELL_CURSOR_LEFT = 1 << 2,
+    UPAA_CELL_CURSOR_TOP = 1 << 3,
+    UPAA_CELL_CURSOR_RIGHT = 1 << 4,
+    UPAA_CELL_CURSOR_BOTTOM = 1 << 5,
+};
 
 typedef struct {
     uint32_t cell_count;
@@ -360,6 +387,13 @@ typedef struct {
     bool searching;
     // Milliseconds until the mascot changes, when the screen should be drawn again. 0 if nothing is waiting (it rests).
     uint32_t mascot_next_ms;
+    // The color of the cursor's edges (UPAA_CELL_CURSOR_*): the one the program set (OSC 12), or the default foreground.
+    uint8_t cursor_color[4];
+    // The rows there are to scroll through (the scrollback and the screen), the row at the top of the view, and the
+    // rows in view, for the scroller.
+    uint64_t scroll_total;
+    uint64_t scroll_top;
+    uint64_t scroll_visible;
 } UpaaFrame;
 
 // A font and its glyph atlas, shared by the renderers of every pane that draws with it.
@@ -381,6 +415,8 @@ void upaa_renderer_free(UpaaRenderer *renderer);
 // Draws with another font from the next frame on, as when the pane moves to a screen of another scale. font must
 // outlive the renderer.
 void upaa_renderer_set_font(UpaaRenderer *renderer, UpaaFont *font);
+// Whether typing goes to the pane (it starts so). Where it does not, the cursor is a hollow box.
+void upaa_renderer_set_focused(UpaaRenderer *renderer, bool focused);
 // Turns the mascot on (with its greeting) or off. The axolotl is drawn faintly behind the text, in cells nothing else
 // uses.
 void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);

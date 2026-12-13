@@ -71,8 +71,10 @@ final class TabStrip: NSView {
         fatalError("init(coder:) is not used")
     }
 
-    /// `dot` is what the tab's dot means, as the tab list says it, or nil for no dot.
-    typealias Item = (id: ObjectIdentifier, title: String, dot: String?, waiting: Bool, bell: Bool, colors: TabColors)
+    /// `dot` is what the tab's dot means, as the tab list says it, or nil for no dot; `progress` how far along a program
+    /// in the tab says it is, a line under the name (#314).
+    typealias Item = (id: ObjectIdentifier, title: String, dot: String?, waiting: Bool, bell: Bool, colors: TabColors,
+                      progress: TerminalSession.Progress?)
 
     /// The tabs by their owner's identity, so that one that opens, closes or moves is told from the others. While a
     /// tab is being dragged, the tabs stay as the drag left them, and the last ones shown come once it ends.
@@ -88,6 +90,7 @@ final class TabStrip: NSView {
             tab.waiting = item.waiting
             tab.bell = item.bell
             tab.colors = item.colors
+            tab.progress.progress = item.progress
             if index == selected, !tab.isSelected { reveal = tab }
             tab.isSelected = index == selected
             return tab
@@ -372,6 +375,11 @@ private final class Tab: NSView {
         didSet { needsDisplay = true }
     }
 
+    /// A program's progress, a line between the name and the tab's bottom (#314).
+    let progress = ProgressLine()
+    /// How far the line's ends stay from the tab's, where its round ends are, and how far it is above the tab's bottom.
+    private static let progressInset: CGFloat = 16
+    private static let progressRise: CGFloat = 2
     private let close = NSButton()
     /// Sizes from the design (A3, 3): the close button's symbol and its place, and the room kept on each side of the
     /// name for it. The symbol is a point smaller than Chrome.closeSymbolSize, as the name is (Chrome.text, not
@@ -401,6 +409,7 @@ private final class Tab: NSView {
         close.target = self
         close.action = #selector(closeTab)
         addSubview(close)
+        addSubview(progress)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
                                        owner: self, userInfo: nil))
     }
@@ -458,11 +467,13 @@ private final class Tab: NSView {
         }
     }
 
-    /// The strip sets the tab's frame as it animates; the close button and the drawing follow it at once.
+    /// The strip sets the tab's frame as it animates; the close button, the progress and the drawing follow it at once.
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         close.frame = NSRect(x: Self.closeInset, y: (bounds.height - Chrome.closeSize) / 2, width: Chrome.closeSize,
                              height: Chrome.closeSize)
+        progress.frame = NSRect(x: Self.progressInset, y: Self.progressRise,
+                                width: max(0, bounds.width - 2 * Self.progressInset), height: Chrome.progressHeight)
         needsDisplay = true
     }
 

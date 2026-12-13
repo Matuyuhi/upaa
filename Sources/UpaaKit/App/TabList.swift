@@ -325,6 +325,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// so what Claude Code is doing still shows beside a long folder (#235), and lead only in the narrowest list. dot is what the row's dot says to VoiceOver,
     /// nil without a dot; waiting makes it orange, for a Claude Code that waits for the user (#233), and bell, short of
     /// that, an orange bell, for a bell not seen yet (#270). colors are the name's color and the row's tint (#302).
+    /// notice is a program's notification not seen yet, which takes the second line, and progress how far along a
+    /// program in the tab says it is, a line along the row's bottom (#314).
     struct Item: Equatable {
         var title: String
         var lead: String
@@ -333,6 +335,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         var waiting: Bool
         var bell: Bool
         var colors: TabColors
+        var notice: String?
+        var progress: TerminalSession.Progress?
     }
 
     /// While a row is being dragged, the rows stay as the drag left them, and the last ones shown come once it ends.
@@ -342,15 +346,17 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         reloading = true
         // Rows rebuilt under the pointer would lose its hover, and rebuilding the rows took most of what a title change
         // cost (Claude Code changes its title as it works), so only the rows that changed are rebuilt, and one whose
-        // name alone changed keeps its views; all of them only when rows come or go.
+        // name or progress alone changed keeps its views; all of them only when rows come or go.
         let shown = self.items
         self.items = items
         if items.count != shown.count { table.reloadData() }
         for row in items.indices where items.count == shown.count && items[row] != shown[row] {
             var renamed = shown[row]
             renamed.title = items[row].title
+            renamed.progress = items[row].progress
             if renamed == items[row], let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? Row {
                 cell.textField?.stringValue = items[row].title
+                cell.progress.progress = items[row].progress
             } else {
                 table.reloadData(forRowIndexes: [row], columnIndexes: [0])
                 (table.rowView(atRow: row, makeIfNecessary: false) as? PillRow)?.tint = items[row].colors.background
@@ -393,11 +399,14 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             dot.contentTintColor = item.waiting || bell ? Chrome.warning : .controlAccentColor
             line.addArrangedSubview(dot)
         }
-        let second = NSStackView(views: [item.lead, item.detail].filter { !$0.isEmpty }.map {
+        // A program's notification takes the line, in the name's kind of text, until the tab is seen (#314).
+        let notice = item.notice.map { Chrome.label($0, size: Chrome.smallText) }
+        notice?.lineBreakMode = .byTruncatingTail
+        let second = NSStackView(views: notice.map { [$0] } ?? [item.lead, item.detail].filter { !$0.isEmpty }.map {
             Chrome.label($0, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
         })
         second.spacing = 0
-        if !item.lead.isEmpty {
+        if notice == nil, !item.lead.isEmpty {
             second.arrangedSubviews[0].setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         }
         let stack = NSStackView(views: [line, second])
@@ -413,10 +422,16 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         }
         cell.addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
+        cell.progress.progress = item.progress
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: Self.rowPadding),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: cell.close.leadingAnchor, constant: -Self.rowInset),
             stack.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            // Along the pill's bottom edge, between its corners.
+            cell.progress.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: Self.rowPadding),
+            cell.progress.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -Self.rowPadding),
+            cell.progress.bottomAnchor.constraint(equalTo: cell.bottomAnchor),
+            cell.progress.heightAnchor.constraint(equalToConstant: Chrome.progressHeight),
         ])
         return cell
     }
@@ -547,9 +562,10 @@ private final class Table: NSTableView {
     }
 }
 
-/// A tab's row, with a close button at its right while the pointer is on it.
+/// A tab's row, with a close button at its right while the pointer is on it, and a program's progress along its bottom.
 private final class Row: NSTableCellView {
     let close = NSButton()
+    let progress = ProgressLine()
     var onClose: (() -> Void)?
     private static let closeInset: CGFloat = 4
 
@@ -565,6 +581,8 @@ private final class Row: NSTableCellView {
         close.action = #selector(closeTab)
         close.translatesAutoresizingMaskIntoConstraints = false
         addSubview(close)
+        progress.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(progress)
         NSLayoutConstraint.activate([
             close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.closeInset),
             close.centerYAnchor.constraint(equalTo: centerYAnchor),
