@@ -326,14 +326,17 @@ const color_scheme_report = .{ .dark = "\x1b[?997;1n", .light = "\x1b[?997;2n" }
 /// Sets the default colors for light or dark mode (Config.applyColors), and tells a program that asked to hear of a
 /// switch between the two (DEC mode 2031, as Neovim 0.11 sets) when this is one (#317).
 pub fn setColors(self: *Session, config: *const Config, dark: bool) void {
-    self.lock();
-    defer self.unlock();
-    config.applyColors(self.terminal, dark);
-    if (self.dark) |was| if (was == dark) return;
-    self.dark = dark;
-    var asked: vt.GhosttyTerminalModeConfig = .{ .mode = vt.GHOSTTY_MODE_REPORT_COLOR_SCHEME, .value = false };
-    if (vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MODE, &asked) != vt.GHOSTTY_SUCCESS or !asked.value) return;
-    _ = self.pty.writeAll(if (dark) color_scheme_report.dark else color_scheme_report.light);
+    const tell = tell: {
+        self.lock();
+        defer self.unlock();
+        config.applyColors(self.terminal, dark);
+        if (self.dark) |was| if (was == dark) break :tell false;
+        self.dark = dark;
+        var asked: vt.GhosttyTerminalModeConfig = .{ .mode = vt.GHOSTTY_MODE_REPORT_COLOR_SCHEME, .value = false };
+        break :tell vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MODE, &asked) == vt.GHOSTTY_SUCCESS and asked.value;
+    };
+    // Without the lock, as write: a program that does not read its input would hold the read thread up with it.
+    if (tell) _ = self.pty.writeAll(if (dark) color_scheme_report.dark else color_scheme_report.light);
 }
 
 /// True if the screen changed since the previous call. Resets so that the next on_wakeup is received.
