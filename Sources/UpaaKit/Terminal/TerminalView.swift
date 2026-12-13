@@ -30,6 +30,10 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     private var wakesMascot = false
     /// A grid resize is waiting to follow the drawable's size.
     private var resizeQueued = false
+    /// The view's place in the scrollback, along the right edge (#315).
+    private let scroller = TerminalScroller()
+    /// Keeps the scroller below the chrome that floats over the top of the pane (topInset).
+    private var scrollerTop: NSLayoutConstraint?
     /// The find bar (Cmd-F), floating over the bottom of the pane. Made the first time it opens.
     private var findBar: FindBar?
     private var finding = false
@@ -37,6 +41,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     var cacheForScale: ((Double) -> RenderCache?)?
     /// This view took the keyboard (a click on it, or the window choosing it).
     var onFocus: (() -> Void)?
+    /// A key was pressed in this view.
+    var onKey: (() -> Void)?
     /// The grid changed size.
     var onResize: (() -> Void)?
     /// The screen changed (the program wrote something), whether or not the view is in the window.
@@ -70,6 +76,22 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
                                        owner: self))
         registerForDraggedTypes([.fileURL])
+
+        scroller.onScroll = { [weak self] row in
+            self?.session.scroll(toRow: row)
+            self?.redraw()
+            self?.showLink()
+        }
+        scroller.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(scroller)
+        let top = scroller.topAnchor.constraint(equalTo: topAnchor)
+        scrollerTop = top
+        NSLayoutConstraint.activate([
+            top,
+            scroller.bottomAnchor.constraint(equalTo: bottomAnchor),
+            scroller.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scroller.widthAnchor.constraint(equalToConstant: TerminalScroller.width),
+        ])
     }
 
     @available(*, unavailable)
@@ -88,6 +110,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         didSet {
             guard topInset != oldValue else { return }
             renderer.extraTop = topInset
+            scrollerTop?.constant = topInset
             if drawableSize.width > 0 { mtkView(self, drawableSizeWillChange: drawableSize) }
         }
     }
@@ -174,6 +197,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         }
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
         modifierMonitor.map(NSEvent.removeMonitor)
         modifierMonitor = nil
         guard let window else { return }
@@ -182,6 +206,9 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
         NotificationCenter.default.addObserver(
             self, selector: #selector(windowResignedKey), name: NSWindow.didResignKeyNotification, object: window)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowBecameKey), name: NSWindow.didBecomeKeyNotification, object: window)
+        showFocus(window.firstResponder === self)
         modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             self?.showLink()
             return event
@@ -232,6 +259,9 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         commandBuffer.present(drawable)
         commandBuffer.commit()
         if finding { findBar?.show(count: session.findCount) }
+        scroller.show(
+            total: renderer.scroll.total, top: renderer.scroll.top, visible: renderer.scroll.visible,
+            rowHeight: CGFloat(renderer.cellSize.height) / scale)
 
         redrawTimer?.invalidate()
         redrawTimer = renderer.redrawDelay.map { delay in
@@ -273,6 +303,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             return
         }
         session.scroll(rows: -Int(whole))
+        scroller.flashScrollers()
         redraw()
         showLink()
     }
@@ -372,6 +403,19 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// Cmd released in another app after Cmd-Tab reaches no window here, so the link is taken off when the window goes.
     @objc private func windowResignedKey() {
         showLink()
+        showFocus(false)
+    }
+
+    @objc private func windowBecameKey() {
+        showFocus(window?.firstResponder === self)
+    }
+
+    /// Typing goes to this pane while it has the keyboard in the key window. Otherwise its cursor is a hollow box (#313).
+    private func showFocus(_ hasKeyboard: Bool) {
+        let focused = hasKeyboard && window?.isKeyWindow == true
+        guard focused != renderer.focused else { return }
+        renderer.focused = focused
+        redraw(wakingMascot: false)
     }
 
     /// While Cmd is held in the key window, underlines the link under the pointer and shows the pointing hand over it, as
@@ -506,6 +550,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// Moves the view with the session and the screen's rows, then draws it.
     private func scrollView(_ move: (TerminalSession, Int) -> Void) {
         move(session, gridSize.rows)
+        scroller.flashScrollers()
         redraw()
         showLink()
     }
@@ -618,11 +663,19 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
+        showFocus(true)
         onFocus?()
         return true
     }
 
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        showFocus(false)
+        return true
+    }
+
     override func keyDown(with event: NSEvent) {
+        onKey?()
         if !hasMarkedText(), let binding = Self.binding(for: event) {
             switch binding {
             case .text(let text): session.write(text)

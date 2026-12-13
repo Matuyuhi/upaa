@@ -18,6 +18,11 @@ enum Chrome {
     static let bellSize: CGFloat = 9
     /// The space between a dot and the words beside it: a tab's name, or the header's "Claude is waiting".
     static let dotGap: CGFloat = 6
+    /// A program's progress along the bottom of its tab (ProgressLine, #314): how thick the line is, how much of it
+    /// the part that goes back and forth takes while the program gives no percentage, and how long one way takes.
+    static let progressHeight: CGFloat = 2
+    static let progressSegment = 0.3
+    static let progressSweep: TimeInterval = 1
     /// A tab's close button, in the tab list and along the top.
     static let closeSize: CGFloat = 16
     /// The ✕ in a close button: a tab's in the tab list, and the right panel heading's. A tab along the top has a
@@ -47,7 +52,7 @@ enum Chrome {
     /// A line between two parts of a panel (A3, 7: line), as wide as the design draws it.
     static let line = NSColor(name: nil) { $0.isDark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.12) }
     static let lineWidth: CGFloat = 0.5
-    /// How long a row's change of color takes.
+    /// How long a row's change of color takes, and a progress line's fade.
     static let animation: TimeInterval = 0.2
     /// The design's orange: something in the config that could not be used, and a Claude Code waiting for the user
     /// (#233).
@@ -132,7 +137,7 @@ enum Chrome {
     }
 }
 
-private final class FlippedView: NSView {
+final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
@@ -214,6 +219,82 @@ final class Fill: NSView {
         layer.backgroundColor = new
         layer.borderColor = edge?.cgColor
         layer.borderWidth = edge == nil ? 0 : Chrome.lineWidth
+    }
+}
+
+/// A program's progress as a thin line along the bottom of its tab (#314): filled as far as the program says it is
+/// done, a short part that goes back and forth when it gives no percentage, red when it failed. Clear without one: it
+/// fades in and out where it is on screen, and a tab's row built anew with a progress has its line at once.
+final class ProgressLine: NSView {
+    var progress: TerminalSession.Progress? {
+        didSet {
+            guard progress != oldValue else { return }
+            needsDisplay = true
+            let alpha: CGFloat = progress == nil ? 0 : 1
+            guard window != nil else { return alphaValue = alpha }
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = Chrome.animation
+                animator().alphaValue = alpha
+            }, completionHandler: { [weak self] in
+                // What it showed last stays while it fades out.
+                if let self, self.progress == nil { self.bar.removeAnimation(forKey: Self.sweepKey) }
+            })
+        }
+    }
+
+    private let bar = CALayer()
+    private static let sweepKey = "sweep"
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = Chrome.progressHeight / 2
+        layer?.masksToBounds = true
+        layer?.addSublayer(bar)
+        alphaValue = 0
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    /// The tab under the line takes the clicks.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsDisplay = true
+    }
+
+    /// A layer loses its animation while its view is out of a window (the tabs moving between the list and the top).
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        needsDisplay = true
+    }
+
+    override func updateLayer() {
+        // Called with this view's appearance current, so the colors resolve for light or dark mode.
+        guard let layer, let progress else { return }
+        layer.backgroundColor = Chrome.pill.cgColor
+        bar.backgroundColor = (progress.failed ? NSColor.systemRed : .controlAccentColor).cgColor
+        let width = bounds.width * CGFloat(progress.done ?? Chrome.progressSegment)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        bar.frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
+        CATransaction.commit()
+        bar.removeAnimation(forKey: Self.sweepKey)
+        guard progress.done == nil else { return }
+        let sweep = CABasicAnimation(keyPath: "position.x")
+        sweep.fromValue = width / 2
+        sweep.toValue = bounds.width - width / 2
+        sweep.duration = Chrome.progressSweep
+        sweep.autoreverses = true
+        sweep.repeatCount = .infinity
+        sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        bar.add(sweep, forKey: Self.sweepKey)
     }
 }
 
