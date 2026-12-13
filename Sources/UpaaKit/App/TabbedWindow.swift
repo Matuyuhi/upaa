@@ -349,12 +349,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         columns.splitViewItems[0].allowsFullHeightLayout = false
     }
 
-    /// The frame kept for the system's saved window (willEncodeRestorableState) is kept again after a move or a resize.
     /// A notification that came to the selected tab while another of upaa's windows was the key one is seen (#314).
     func windowDidBecomeKey(_ notification: Notification) {
         seeBell()
     }
 
+    /// The frame kept for the system's saved window (willEncodeRestorableState) is kept again after a move or a resize.
     func windowDidMove(_ notification: Notification) {
         window.invalidateRestorableState()
     }
