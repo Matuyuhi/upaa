@@ -289,7 +289,16 @@ bool upaa_session_underline_link(UpaaSession *session, const UpaaPointer *pointe
 uint8_t upaa_session_paste(UpaaSession *session, const uint8_t *text, size_t len, bool allow_unsafe);
 // What upaa_session_scroll's amount counts: rows or shell prompts (up is negative), the top or bottom (amount unused),
 // or the row to put at the top of the view, counted from the top of the scrollback (UpaaFrame's scroll_top).
-enum { UPAA_SCROLL_ROWS = 0, UPAA_SCROLL_PROMPTS = 1, UPAA_SCROLL_TOP = 2, UPAA_SCROLL_BOTTOM = 3, UPAA_SCROLL_ROW = 4 };
+// Rows of the wheel are rows, except in a full-screen program (the alternate screen) that does not ask for the mouse:
+// it gets an up or down key for each, unless it turned that off (DEC mode 1007).
+enum {
+    UPAA_SCROLL_ROWS = 0,
+    UPAA_SCROLL_PROMPTS = 1,
+    UPAA_SCROLL_TOP = 2,
+    UPAA_SCROLL_BOTTOM = 3,
+    UPAA_SCROLL_ROW = 4,
+    UPAA_SCROLL_WHEEL = 5,
+};
 // Moves the view through the scrollback (by is a UPAA_SCROLL_* value). Writing input moves it back to the bottom.
 // By prompts needs the shell to mark them (OSC 133, as upaa's zsh and fish startup files do); without one it does nothing.
 void upaa_session_scroll(UpaaSession *session, uint8_t by, ptrdiff_t amount);

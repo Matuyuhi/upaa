@@ -304,7 +304,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             }
             return
         }
-        session.scroll(rows: -Int(whole))
+        session.wheel(rows: -Int(whole))
         scroller.flashScrollers()
         redraw()
         showLink()
