@@ -1,6 +1,6 @@
 .{
     .name = .upaa,
-    .version = "1.5.1",
+    .version = "1.5.2",
     .fingerprint = 0x6f07ecca554367b4,
     .minimum_zig_version = "0.17.0",
     .paths = .{
