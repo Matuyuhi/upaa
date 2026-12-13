@@ -7,6 +7,7 @@ const vt = @import("ghostty");
 const Atlas = @import("../font/Atlas.zig");
 const Face = @import("../font/Face.zig");
 const Session = @import("../term/Session.zig");
+const clock = @import("../clock.zig");
 const Cell = @import("Cell.zig").Cell;
 const Frame = @import("Frame.zig");
 const Mascot = @import("Mascot.zig");
@@ -27,7 +28,7 @@ rows: u16 = 0,
 pub const Font = struct {
     face: Face,
     atlas: Atlas,
-    /// When a full atlas was last cleared (nowMs).
+    /// When a full atlas was last cleared (clock.nowMs).
     cleared_ms: u64 = 0,
 
     /// A full atlas is cleared at most this often.
@@ -93,7 +94,7 @@ pub fn buildFrame(self: *Renderer, session: *Session, preedit: []const u8, out: 
     // draw theirs again in their next frames, which build every cell. What still does not fit stays blank until the
     // next clear, so a screen too big for the atlas, or panes too big for it together, do not clear it on every frame.
     if (self.font.atlas.full) {
-        const now = nowMs();
+        const now = clock.nowMs();
         if (now - self.font.cleared_ms >= Font.clear_interval_ms) {
             self.font.atlas.clear();
             self.font.cleared_ms = now;
@@ -102,6 +103,7 @@ pub fn buildFrame(self: *Renderer, session: *Session, preedit: []const u8, out: 
         self.font.atlas.full = false;
     }
     info.searching = update.searching;
+    if (update.hold_ms > 0) info.next_ms = if (info.next_ms == 0) update.hold_ms else @min(info.next_ms, update.hold_ms);
     return info;
 }
 
@@ -113,7 +115,7 @@ fn build(self: *Renderer, preedit: []const u8, matches: []const Session.Match, l
     self.rows = info.rows;
     if (info.cell_count == @as(u32, info.cols) * info.rows) {
         const cells = out[0..info.cell_count];
-        if (self.mascot) |mascot| info.mascot_next_ms = mascot.draw(cells, info.cols, info.rows, info.background, face, atlas, nowMs());
+        if (self.mascot) |mascot| info.next_ms = mascot.draw(cells, info.cols, info.rows, info.background, face, atlas, clock.nowMs());
         info.atlas_generation = atlas.generation;
     }
     return info;
@@ -122,30 +124,24 @@ fn build(self: *Renderer, preedit: []const u8, matches: []const Session.Match, l
 /// Turns the mascot on (with its greeting) or off.
 pub fn setMascot(self: *Renderer, on: bool) void {
     if (on == (self.mascot != null)) return;
-    self.mascot = if (on) .init(nowMs()) else null;
+    self.mascot = if (on) .init(clock.nowMs()) else null;
 }
 
 /// Something happened in the pane, so the mascot's idle loop goes on for a while longer.
 pub fn wakeMascot(self: *Renderer) void {
-    if (self.mascot) |*mascot| mascot.wake(nowMs());
+    if (self.mascot) |*mascot| mascot.wake(clock.nowMs());
 }
 
 /// The mascot says words in a bubble beside it, opening its mouth (#262). Nothing when it is not drawn.
 pub fn sayMascot(self: *Renderer, words: []const u8) void {
-    if (self.mascot) |*mascot| mascot.say(words, nowMs());
+    if (self.mascot) |*mascot| mascot.say(words, clock.nowMs());
 }
 
 /// Plays the mascot's greeting again if the cell (col, row) is on it. Returns whether it was.
 pub fn pokeMascot(self: *Renderer, col: i32, row: i32) bool {
     if (self.mascot) |*mascot| if (Mascot.covers(self.cols, self.rows, col, row)) {
-        mascot.poke(nowMs());
+        mascot.poke(clock.nowMs());
         return true;
     };
     return false;
-}
-
-fn nowMs() u64 {
-    var ts: std.c.timespec = undefined;
-    _ = std.c.clock_gettime(.MONOTONIC, &ts);
-    return @as(u64, @intCast(ts.sec)) * 1000 + @as(u64, @intCast(ts.nsec)) / std.time.ns_per_ms;
 }

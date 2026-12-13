@@ -358,8 +358,9 @@ typedef struct {
     bool cursor_visible;
     // The find bar's search has more of the scrollback to go through: draw again soon.
     bool searching;
-    // Milliseconds until the mascot changes, when the screen should be drawn again. 0 if nothing is waiting (it rests).
-    uint32_t mascot_next_ms;
+    // Milliseconds until the screen should be drawn again: the mascot changes, or a program has held the screen for as
+    // long as it may (synchronized output). 0 if nothing is waiting (the mascot rests).
+    uint32_t next_ms;
 } UpaaFrame;
 
 // A font and its glyph atlas, shared by the renderers of every pane that draws with it.
@@ -385,7 +386,7 @@ void upaa_renderer_set_font(UpaaRenderer *renderer, UpaaFont *font);
 // uses.
 void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);
 // Something happened in the pane (output, a key, a click), so the mascot's idle loop goes on for a while longer.
-// After a while with nothing, it rests and mascot_next_ms is 0.
+// After a while with nothing, it rests and next_ms no longer counts it.
 void upaa_renderer_wake_mascot(UpaaRenderer *renderer);
 // The mascot says words (UTF-8, len bytes) in a bubble beside it for a while, opening its mouth. Nothing when the pane
 // does not draw it.

@@ -101,7 +101,7 @@ final class Renderer {
         let frame = upaa_renderer_frame(handle, session.handle, preeditBytes, preeditBytes.count, cells, capacity)
         cache.uploadAtlas(generation: frame.atlas_generation)
         // While the find bar's search goes through the scrollback, it goes on every frame.
-        redrawDelay = frame.searching ? Chrome.frameInterval : frame.mascot_next_ms > 0 ? Double(frame.mascot_next_ms) / 1000 : nil
+        redrawDelay = frame.searching ? Chrome.frameInterval : frame.next_ms > 0 ? Double(frame.next_ms) / 1000 : nil
 
         // Colors are premultiplied by alpha, as Core Animation composites them.
         let bg = frame.background

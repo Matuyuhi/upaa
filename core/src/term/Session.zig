@@ -10,6 +10,7 @@ const vt = @import("ghostty");
 const Pty = @import("Pty.zig");
 const keymap = @import("keymap.zig");
 const Config = @import("../Config.zig");
+const clock = @import("../clock.zig");
 
 const alloc = std.heap.c_allocator;
 
@@ -44,6 +45,9 @@ job_count: i32 = -1,
 link_mark: vt.GhosttyTrackedGridRef = null,
 /// The web address under the pointer while Cmd is held (underlineLink), which the screen underlines.
 underlined_link: ?Match = null,
+/// When the program began to hold the screen (onRenderHold, clock.nowMs). null while it does not. Read and written
+/// with the mutex held.
+hold_started_ms: ?u64 = null,
 
 pub const Callbacks = extern struct {
     userdata: ?*anyopaque = null,
@@ -145,6 +149,7 @@ pub fn create(opts: Options) !*Session {
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, @ptrCast(&onClipboardWrite));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES, @ptrCast(&onDeviceAttributes));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_SEQUENCE, @ptrCast(&onUnknownSequence));
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_RENDER_HOLD, @ptrCast(&onRenderHold));
     var unknown_max: usize = jobs_sequence_max;
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_MAX_BYTES, &unknown_max);
     // The library default (10,000 bytes) keeps only a few hundred lines of scrollback.
@@ -343,22 +348,49 @@ pub const Update = struct {
     link: ?Match = null,
     /// The search has more of the scrollback to go through, so the screen should be drawn again soon.
     searching: bool = false,
+    /// Milliseconds until the program has held the screen for as long as it may (holdLeft), when the screen should be
+    /// drawn again. 0 while it does not hold it.
+    hold_ms: u32 = 0,
 };
 
 /// Syncs the render state with the current screen, and writes the find bar's matches in view to matches (as many as
-/// fit). Holds the lock only while touching the terminal. null on failure.
+/// fit). While the program holds the screen (holdLeft), the render state stays as it is. Holds the lock only while
+/// touching the terminal. null on failure.
 pub fn updateRenderState(self: *Session, state: vt.GhosttyRenderState, matches: []Match) ?Update {
     var update: Update = .{};
     {
         self.lock();
         defer self.unlock();
-        if (vt.ghostty_render_state_begin_update(state, self.terminal) != vt.GHOSTTY_SUCCESS) return null;
+        update.hold_ms = self.holdLeft(state);
+        if (update.hold_ms == 0 and vt.ghostty_render_state_begin_update(state, self.terminal) != vt.GHOSTTY_SUCCESS) return null;
         if (self.search != null) update.matches = self.matchesInView(matches);
         update.link = self.underlined_link;
     }
     if (vt.ghostty_render_state_end_update(state) != vt.GHOSTTY_SUCCESS) return null;
     if (self.search != null) update.searching = self.searchScrollback();
     return update;
+}
+
+/// The longest a program holds the screen, as in Ghostty. After it the screen follows the program again, so one that
+/// crashed or forgot to let go does not freeze it.
+const hold_limit_ms = 1000;
+
+/// Milliseconds for which state still keeps the screen it has: a program that draws a screen in several steps asks
+/// that the last finished one stays until the next is whole (synchronized output, mode 2026), and libghostty-vt's
+/// render state would take the half-drawn one (#311). 0 when state should follow the terminal: nothing holds the
+/// screen, state has no screen yet to keep, or the hold has lasted hold_limit_ms, which ends it. Called with the
+/// mutex held.
+fn holdLeft(self: *Session, state: vt.GhosttyRenderState) u32 {
+    const held_ms = clock.nowMs() -| (self.hold_started_ms orelse return 0);
+    var cols: u16 = 0;
+    _ = vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_COLS, &cols);
+    if (cols == 0) return 0;
+    if (held_ms < hold_limit_ms) return @intCast(hold_limit_ms - held_ms);
+    // The library does not tell onRenderHold about a mode set from here.
+    var sync: vt.GhosttyTerminalModeConfig = .{ .mode = vt.GHOSTTY_MODE_SYNCHRONIZED_OUTPUT, .value = false };
+    _ = vt.ghostty_terminal_set(self.terminal, vt.GHOSTTY_TERMINAL_OPT_MODE, &sync);
+    self.hold_started_ms = null;
+    return 0;
 }
 
 /// Starts the find bar's search for needle through the screen and the scrollback, and selects the newest match.
@@ -1001,6 +1033,14 @@ fn onTitleChanged(_: vt.GhosttyTerminal, userdata: ?*anyopaque) callconv(.c) voi
 fn onBell(_: vt.GhosttyTerminal, userdata: ?*anyopaque) callconv(.c) void {
     const self: *Session = @ptrCast(@alignCast(userdata orelse return));
     if (self.callbacks.on_bell) |f| f(self.callbacks.userdata);
+}
+
+/// The program asks that the screen stays as it is (held) until it has drawn the next one, or lets it go: by itself,
+/// with a full reset, or because the terminal was resized (holdLeft). Called from inside libghostty-vt, so the mutex
+/// is already held.
+fn onRenderHold(_: vt.GhosttyTerminal, userdata: ?*anyopaque, held: bool) callconv(.c) void {
+    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
+    self.hold_started_ms = if (held) clock.nowMs() else null;
 }
 
 /// The kind of data upaa pastes and takes as a copy: plain text.
@@ -1714,6 +1754,61 @@ test "the find bar's search finds the matches in view and moves between them" {
     update = self.updateRenderState(state, &matches) orelse return error.UpdateFailed;
     try std.testing.expectEqual(@as(usize, 0), update.matches);
     try std.testing.expectEqual(@as(usize, 0), self.findCount(&selected));
+}
+
+test "the screen stays while a program holds it (synchronized output), for hold_limit_ms at most (#311)" {
+    // The program prints nothing by itself, so the test feeds the terminal what one would.
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 3 }, .command = "read _" });
+    defer self.destroy();
+    var state: vt.GhosttyRenderState = null;
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_new(null, &state));
+    defer vt.ghostty_render_state_free(state);
+    var matches: [1]Match = undefined;
+    // Whether the render state took a changed screen since the last look.
+    const Screen = struct {
+        fn changed(of: vt.GhosttyRenderState) bool {
+            var dirty: vt.GhosttyRenderStateDirty = vt.GHOSTTY_RENDER_STATE_DIRTY_FALSE;
+            _ = vt.ghostty_render_state_get(of, vt.GHOSTTY_RENDER_STATE_DATA_DIRTY, &dirty);
+            _ = vt.ghostty_render_state_clean(of);
+            return dirty != vt.GHOSTTY_RENDER_STATE_DIRTY_FALSE;
+        }
+    };
+
+    // A hold that began before the render state had any screen does not leave it empty.
+    self.feed("\x1b[?2026hfirst");
+    var update = self.updateRenderState(state, &matches) orelse return error.UpdateFailed;
+    try std.testing.expectEqual(@as(u32, 0), update.hold_ms);
+    try std.testing.expect(Screen.changed(state));
+    self.feed("\x1b[?2026l");
+    _ = self.updateRenderState(state, &matches) orelse return error.UpdateFailed;
+    _ = Screen.changed(state);
+
+    // Half of the next screen is drawn: the one shown stays.
+    self.feed("\x1b[?2026h\x1b[2J\x1b[Hsec");
+    update = self.updateRenderState(state, &matches) orelse return error.UpdateFailed;
+    try std.testing.expect(update.hold_ms > 0 and update.hold_ms <= hold_limit_ms);
+    try std.testing.expect(!Screen.changed(state));
+
+    // The program lets go, and the whole screen comes.
+    self.feed("ond\x1b[?2026l");
+    update = self.updateRenderState(state, &matches) orelse return error.UpdateFailed;
+    try std.testing.expectEqual(@as(u32, 0), update.hold_ms);
+    try std.testing.expect(Screen.changed(state));
+
+    // A program that never lets go holds the screen only as long as it may. Then the mode is off again, so its next
+    // hold counts.
+    self.feed("\x1b[?2026hthird");
+    self.hold_started_ms.? -= hold_limit_ms;
+    update = self.updateRenderState(state, &matches) orelse return error.UpdateFailed;
+    try std.testing.expectEqual(@as(u32, 0), update.hold_ms);
+    try std.testing.expect(Screen.changed(state));
+    try std.testing.expectEqual(@as(?u64, null), self.hold_started_ms);
+    self.feed("\x1b[?2026h");
+    try std.testing.expect(self.hold_started_ms != null);
+
+    // A resize ends a hold, so the screen comes in its new size.
+    self.resize(.{ .cols = 30, .rows = 3 }, 8, 16);
+    try std.testing.expectEqual(@as(?u64, null), self.hold_started_ms);
 }
 
 test "newText joins a wrapped address, keeps a hyperlink's target, next time leaves out what scrolled up before, and then gives nothing" {
