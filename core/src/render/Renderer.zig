@@ -104,6 +104,9 @@ pub fn buildFrame(self: *Renderer, session: *Session, preedit: []const u8, out: 
         self.font.atlas.full = false;
     }
     info.searching = update.searching;
+    info.scroll_total = update.scrollbar.total;
+    info.scroll_top = update.scrollbar.offset;
+    info.scroll_visible = update.scrollbar.len;
     return info;
 }
 

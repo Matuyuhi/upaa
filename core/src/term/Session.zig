@@ -343,6 +343,8 @@ pub const Update = struct {
     link: ?Match = null,
     /// The search has more of the scrollback to go through, so the screen should be drawn again soon.
     searching: bool = false,
+    /// The rows there are to scroll through, the row at the top of the view, and the rows in view, for the scroller.
+    scrollbar: vt.GhosttyTerminalScrollbar = .{ .total = 0, .offset = 0, .len = 0 },
 };
 
 /// Syncs the render state with the current screen, and writes the find bar's matches in view to matches (as many as
@@ -355,6 +357,7 @@ pub fn updateRenderState(self: *Session, state: vt.GhosttyRenderState, matches: 
         if (vt.ghostty_render_state_begin_update(state, self.terminal) != vt.GHOSTTY_SUCCESS) return null;
         if (self.search != null) update.matches = self.matchesInView(matches);
         update.link = self.underlined_link;
+        _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &update.scrollbar);
     }
     if (vt.ghostty_render_state_end_update(state) != vt.GHOSTTY_SUCCESS) return null;
     if (self.search != null) update.searching = self.searchScrollback();
@@ -1470,6 +1473,17 @@ test "scrollback keeps history, and input returns to the live screen" {
     _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
     self.unlock();
     try std.testing.expectEqual(bar.total - bar.len, bar.offset);
+
+    // The scroller dragged to a row puts that row at the top of the view, and the next frame's update says so (#315).
+    var state: vt.GhosttyRenderState = null;
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_new(null, &state));
+    defer vt.ghostty_render_state_free(state);
+    var matches: [1]Match = undefined;
+    self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW, .value = .{ .row = 7 } });
+    const update = self.updateRenderState(state, &matches) orelse return error.UpdateFailed;
+    try std.testing.expectEqual(@as(u64, 7), update.scrollbar.offset);
+    try std.testing.expectEqual(bar.total, update.scrollbar.total);
+    try std.testing.expectEqual(bar.len, update.scrollbar.len);
 }
 
 test "clear erases the scrollback and the screen (#264)" {

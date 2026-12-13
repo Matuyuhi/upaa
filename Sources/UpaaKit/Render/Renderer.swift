@@ -31,6 +31,10 @@ final class Renderer {
     /// more of the scrollback to go through), or nil if nothing waits on it.
     private(set) var redrawDelay: TimeInterval?
 
+    /// The last frame's place in the scrollback, in rows: how many there are (the scrollback and the screen), the one
+    /// at the top of the view, and how many are in view.
+    private(set) var scroll = (total: 0, top: 0, visible: 0)
+
     /// How much of the default background color covers what is behind the view (0 to 1).
     let backgroundOpacity: Double
     /// Whether the axolotl is drawn behind the text. Turning it on plays its greeting.
@@ -105,6 +109,7 @@ final class Renderer {
         let preeditBytes = Array(preedit.utf8)
         let frame = upaa_renderer_frame(handle, session.handle, preeditBytes, preeditBytes.count, cells, capacity)
         cache.uploadAtlas(generation: frame.atlas_generation)
+        scroll = (Int(clamping: frame.scroll_total), Int(clamping: frame.scroll_top), Int(clamping: frame.scroll_visible))
         // While the find bar's search goes through the scrollback, it goes on every frame.
         redrawDelay = frame.searching ? Chrome.frameInterval : frame.mascot_next_ms > 0 ? Double(frame.mascot_next_ms) / 1000 : nil
 

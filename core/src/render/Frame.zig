@@ -29,6 +29,11 @@ pub const Info = extern struct {
     mascot_next_ms: u32 = 0,
     /// The color of the cursor's edges (Cell.Flags.cursor_*): the one the program set (OSC 12), or the default foreground.
     cursor_color: [4]u8 = .{ 0, 0, 0, 255 },
+    /// The rows there are to scroll through (the scrollback and the screen), the row at the top of the view, and the
+    /// rows in view, for the scroller (Session.Update's scrollbar).
+    scroll_total: u64 = 0,
+    scroll_top: u64 = 0,
+    scroll_visible: u64 = 0,
 };
 
 /// How the cursor is drawn (#313). It does not blink.

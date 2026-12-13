@@ -267,8 +267,9 @@ bool upaa_session_underline_link(UpaaSession *session, const UpaaPointer *pointe
 // Returns UPAA_PASTE_REJECTED for text that could run a command by itself (such as a line break outside bracketed
 // paste) unless allow_unsafe; ask the user, then call again with allow_unsafe.
 uint8_t upaa_session_paste(UpaaSession *session, const uint8_t *text, size_t len, bool allow_unsafe);
-// What upaa_session_scroll's amount counts: rows or shell prompts (up is negative), or the top or bottom (amount unused).
-enum { UPAA_SCROLL_ROWS = 0, UPAA_SCROLL_PROMPTS = 1, UPAA_SCROLL_TOP = 2, UPAA_SCROLL_BOTTOM = 3 };
+// What upaa_session_scroll's amount counts: rows or shell prompts (up is negative), the top or bottom (amount unused),
+// or the row to put at the top of the view, counted from the top of the scrollback (UpaaFrame's scroll_top).
+enum { UPAA_SCROLL_ROWS = 0, UPAA_SCROLL_PROMPTS = 1, UPAA_SCROLL_TOP = 2, UPAA_SCROLL_BOTTOM = 3, UPAA_SCROLL_ROW = 4 };
 // Moves the view through the scrollback (by is a UPAA_SCROLL_* value). Writing input moves it back to the bottom.
 // By prompts needs the shell to mark them (OSC 133, as upaa's zsh and fish startup files do); without one it does nothing.
 void upaa_session_scroll(UpaaSession *session, uint8_t by, ptrdiff_t amount);
@@ -370,6 +371,11 @@ typedef struct {
     uint32_t mascot_next_ms;
     // The color of the cursor's edges (UPAA_CELL_CURSOR_*): the one the program set (OSC 12), or the default foreground.
     uint8_t cursor_color[4];
+    // The rows there are to scroll through (the scrollback and the screen), the row at the top of the view, and the
+    // rows in view, for the scroller.
+    uint64_t scroll_total;
+    uint64_t scroll_top;
+    uint64_t scroll_visible;
 } UpaaFrame;
 
 // A font and its glyph atlas, shared by the renderers of every pane that draws with it.
