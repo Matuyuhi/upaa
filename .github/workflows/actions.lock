@@ -4,6 +4,10 @@
 version: 'v0.0.3'
 workflows:
     '.github/workflows/bump-version.yml': []
+    '.github/workflows/codeql.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'github/codeql-action/analyze@v4.39.6'
+        - 'github/codeql-action/init@v4.39.6'
     '.github/workflows/measure.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -56,6 +60,16 @@ dependencies:
         repo_id: 986421638
         uses:
             - 'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6'
+    'github/codeql-action/analyze@v4.39.6':
+        ref: 'v4.39.6'
+        commit: 'sha1-819595899d1cfe1cc8699600736abce75d59edb3'
+        owner_id: 9919
+        repo_id: 259445878
+    'github/codeql-action/init@v4.39.6':
+        ref: 'v4.39.6'
+        commit: 'sha1-819595899d1cfe1cc8699600736abce75d59edb3'
+        owner_id: 9919
+        repo_id: 259445878
     'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6':
         ref: 'v2.2.0'
         commit: 'sha1-0c5077e51419868618aeaa5fe8019c62421857d6'
