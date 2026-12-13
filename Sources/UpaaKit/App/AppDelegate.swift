@@ -169,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The selected tabs are seen now, with their bells.
     func applicationDidBecomeActive(_ notification: Notification) {
         bounced = false
+        notifications.clear()
         windows.forEach { $0.seeBell() }
     }
 

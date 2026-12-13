@@ -56,8 +56,10 @@ final class TerminalScroller: NSScrollView {
         shown.rowHeight > 0 ? Int((contentView.bounds.origin.y / shown.rowHeight).rounded()) : 0
     }
 
+    /// The document moved. Not the user's scrolling while show moves it, or when the pane's height changed, which makes
+    /// AppKit keep the document inside the new height: the next show puts it back where the terminal is.
     @objc private func scrolled() {
-        if !showing { onScroll?(row) }
+        if !showing, contentSize.height == shown.height { onScroll?(row) }
     }
 
     /// Only the scroller takes the mouse. Everywhere else, and while the scroller is not shown, it goes through to the

@@ -350,6 +350,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// The frame kept for the system's saved window (willEncodeRestorableState) is kept again after a move or a resize.
+    /// A notification that came to the selected tab while another of upaa's windows was the key one is seen (#314).
+    func windowDidBecomeKey(_ notification: Notification) {
+        seeBell()
+    }
+
     func windowDidMove(_ notification: Notification) {
         window.invalidateRestorableState()
     }
@@ -1097,13 +1102,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             self.refresh()
             self.onBells?(true)
         }
-        // A program's notification (#314): the mascot says it in the tab being looked at. Another tab keeps it, with
-        // the bell's mark, until the tab is seen, and with upaa behind other apps it goes to the app as well, for macOS's
-        // notifications. A title of the program's own (OSC 777) comes before its words.
+        // A program's notification (#314): the mascot says it in the tab being looked at, the one shown in upaa's key
+        // window. Another tab keeps it, with the bell's mark, until the tab is seen, and with upaa behind other apps it
+        // goes to the app as well, for macOS's notifications. A title of the program's own (OSC 777) comes before its words.
         terminal.session.onNotify = { [weak self, weak terminal] title, body in
             let words = [title, body].filter { !$0.isEmpty }.joined(separator: ": ")
             guard let self, let terminal, let tab = self.tab(of: terminal), !words.isEmpty else { return }
-            if NSApp.isActive, self.selected < self.tabs.count, tab === self.tabs[self.selected] { return self.say(words) }
+            if NSApp.isActive, self.window.isKeyWindow, self.selected < self.tabs.count, tab === self.tabs[self.selected] {
+                return self.say(words)
+            }
             tab.notice = words
             tab.bell = true
             self.refresh()

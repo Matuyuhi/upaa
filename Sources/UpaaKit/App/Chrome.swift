@@ -52,7 +52,7 @@ enum Chrome {
     /// A line between two parts of a panel (A3, 7: line), as wide as the design draws it.
     static let line = NSColor(name: nil) { $0.isDark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.12) }
     static let lineWidth: CGFloat = 0.5
-    /// How long a row's change of color takes.
+    /// How long a row's change of color takes, and a progress line's fade.
     static let animation: TimeInterval = 0.2
     /// The design's orange: something in the config that could not be used, and a Claude Code waiting for the user
     /// (#233).
@@ -223,13 +223,22 @@ final class Fill: NSView {
 }
 
 /// A program's progress as a thin line along the bottom of its tab (#314): filled as far as the program says it is
-/// done, a short part that goes back and forth when it gives no percentage, red when it failed. Hidden without one.
+/// done, a short part that goes back and forth when it gives no percentage, red when it failed. Clear without one: it
+/// fades in and out where it is on screen, and a tab's row built anew with a progress has its line at once.
 final class ProgressLine: NSView {
     var progress: TerminalSession.Progress? {
         didSet {
             guard progress != oldValue else { return }
-            isHidden = progress == nil
             needsDisplay = true
+            let alpha: CGFloat = progress == nil ? 0 : 1
+            guard window != nil else { return alphaValue = alpha }
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = Chrome.animation
+                animator().alphaValue = alpha
+            }, completionHandler: { [weak self] in
+                // What it showed last stays while it fades out.
+                if let self, self.progress == nil { self.bar.removeAnimation(forKey: Self.sweepKey) }
+            })
         }
     }
 
@@ -242,7 +251,7 @@ final class ProgressLine: NSView {
         layer?.cornerRadius = Chrome.progressHeight / 2
         layer?.masksToBounds = true
         layer?.addSublayer(bar)
-        isHidden = true
+        alphaValue = 0
     }
 
     @available(*, unavailable)

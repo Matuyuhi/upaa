@@ -26,8 +26,15 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
             content.title = title
             content.body = body
             content.userInfo = [Self.paneKey: Int(pane)]
-            center.add(UNNotificationRequest(identifier: String(pane), content: content, trigger: nil))
+            center.add(UNNotificationRequest(identifier: String(pane), content: content, trigger: nil)) { error in
+                if let error { NSLog("upaa: cannot post a notification: %@", error.localizedDescription) }
+            }
         }
+    }
+
+    /// Takes the ones posted out of Notification Center: upaa is in front again, where the tabs show them.
+    func clear() {
+        center?.removeAllDeliveredNotifications()
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
