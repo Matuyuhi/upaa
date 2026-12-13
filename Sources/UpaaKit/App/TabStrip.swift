@@ -4,18 +4,25 @@ import AppKit
 /// it while the tab has output not seen yet (orange while its Claude Code waits for the user, #233; an orange bell for a
 /// bell not seen yet, #270), its colors (#302), and a close button while the pointer is on it; dragging a tab moves it
 /// among the others, and the middle button closes it. A tab that opens widens from nothing and one that closes narrows
-/// to nothing, and when they do not all fit, they all narrow, as tabs do in Safari. VoiceOver reads each tab as a tab
-/// with its name, whether it is selected and what its dot means, in the order they are shown, and selects it with a
-/// press (#175).
+/// to nothing, and when they do not all fit, they narrow as far as their names can still be read and then scroll
+/// sideways, with two fingers or the wheel, fading at the ends they go past; the selected tab is brought into view
+/// (#293). VoiceOver reads each tab as a tab with its name, whether it is selected and what its dot means, in the order
+/// they are shown, and selects it with a press (#175).
 final class TabStrip: NSView {
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
     var onMove: ((_ from: Int, _ to: Int) -> Void)?
     /// Fills a tab's menu (a right click).
     var onMenu: ((Int, NSMenu) -> Void)?
-    /// The widest the strip may be, from the window's width, which the window sets before the first tab is shown.
+    /// The widest the strip may be, from what the toolbar's buttons leave, which the window sets before the first tab
+    /// is shown.
     var room: CGFloat = 0 {
-        didSet { invalidateIntrinsicContentSize() }
+        didSet {
+            guard room != oldValue else { return }
+            reveal = tabs.first { $0.isSelected }
+            invalidateIntrinsicContentSize()
+            needsLayout = true
+        }
     }
 
     /// In order, with the closing ones still in their places until they have narrowed.
@@ -25,16 +32,30 @@ final class TabStrip: NSView {
     private var held: (tab: Tab, from: Int, start: CGFloat, offset: CGFloat, moved: Bool)?
     /// What the owner showed while a tab was being dragged, shown once the drag ends.
     private var pending: (items: [Item], selected: Int)?
+    /// How far the tabs are moved to the left, while they do not all fit.
+    private var scroll: CGFloat = 0
+    /// The tab to bring into view at the next layout: the one just selected, until the tabs have stopped widening.
+    private weak var reveal: Tab?
+    /// Fades the ends the tabs are scrolled past.
+    private let ends = CAGradientLayer()
 
     private static let height: CGFloat = 28
     private static let gap: CGFloat = 2
     private static let widest: CGFloat = 200
-    private static let narrowest: CGFloat = 44
+    /// A tab narrows no further than this, where about four letters of its name still show; a shorter name's tab keeps
+    /// its own width.
+    private static let narrowest = 2 * Tab.nameInset + Tab.shortestName
+    /// How far from an end the tabs fade, once they are scrolled this far past it.
+    private static let fade: CGFloat = 16
+    /// How far one step of a wheel that turns in steps moves the tabs.
+    private static let wheelStep: CGFloat = 10
 
     init() {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.masksToBounds = true
+        ends.startPoint = CGPoint(x: 0, y: 0.5)
+        ends.endPoint = CGPoint(x: 1, y: 0.5)
     }
 
     @available(*, unavailable)
@@ -59,6 +80,7 @@ final class TabStrip: NSView {
             tab.waiting = item.waiting
             tab.bell = item.bell
             tab.colors = item.colors
+            if index == selected, !tab.isSelected { reveal = tab }
             tab.isSelected = index == selected
             return tab
         }
@@ -68,6 +90,8 @@ final class TabStrip: NSView {
         }
         tabs = order
         animate()
+        // With no width on its way, the tabs slide to where the selected one is in view.
+        if reveal != nil, animation == nil { slide() }
     }
 
     /// Coming into the toolbar, the tabs widen from nothing.
@@ -75,6 +99,7 @@ final class TabStrip: NSView {
         super.viewDidMoveToWindow()
         guard window != nil else { return }
         tabs.forEach { $0.shown = 0 }
+        reveal = tabs.first { $0.isSelected }
         animate()
     }
 
@@ -131,34 +156,71 @@ final class TabStrip: NSView {
         needsLayout = true
     }
 
-    /// Each tab's width: its name's, shrunk with the others to fit the room, and eased in or out while it opens or
-    /// closes.
+    /// Each tab's width: its name's, eased in or out while it opens or closes. To fit the room, each gives up the same
+    /// share of what it has above the narrowest; with nothing left to give up, the tabs are wider than the room, and
+    /// scroll.
     private func widths() -> [CGFloat] {
         let natural = tabs.map { min(Self.widest, $0.naturalWidth) * ease($0.shown) }
-        let total = natural.reduce(0, +) + gaps
-        let fit = total > room ? max(0, room - gaps) / max(1, natural.reduce(0, +)) : 1
-        return zip(natural, tabs).map { max($0 * fit, Self.narrowest * ease($1.shown)) }
+        let spare = zip(natural, tabs).map { max(0, $0 - Self.narrowest * ease($1.shown)) }
+        let over = natural.reduce(0, +) + gaps - room
+        let share = over > 0 ? min(1, over / max(1, spare.reduce(0, +))) : 0
+        return zip(natural, spare).map { $0 - $1 * share }
     }
 
     private var gaps: CGFloat { tabs.dropFirst().map { Self.gap * ease($0.shown) }.reduce(0, +) }
 
+    /// The tabs' width side by side, which is more than the room while they scroll.
+    private var content: CGFloat { widths().reduce(0, +) + gaps }
+
     private func ease(_ t: CGFloat) -> CGFloat { t * t * (3 - 2 * t) }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: min(room, widths().reduce(0, +) + gaps), height: Self.height)
+        NSSize(width: min(room, content), height: Self.height)
     }
 
     override func layout() {
         super.layout()
+        let widths = self.widths()
+        var starts: [CGFloat] = []
         var x: CGFloat = 0
-        for (index, (tab, width)) in zip(tabs, widths()).enumerated() {
+        for (index, (tab, width)) in zip(tabs, widths).enumerated() {
             if index > 0 { x += Self.gap * ease(tab.shown) }
-            if tab !== held?.tab || held?.moved != true {
-                tab.frame = NSRect(x: x, y: (bounds.height - Self.height) / 2, width: width, height: Self.height)
-            }
-            tab.alphaValue = ease(tab.shown)
+            starts.append(x)
             x += width
         }
+        // The tab to show comes clear of the fade at either end.
+        if let reveal, let index = tabs.firstIndex(of: reveal) {
+            scroll = min(starts[index] - Self.fade, max(scroll, starts[index] + widths[index] + Self.fade - bounds.width))
+            if animation == nil { self.reveal = nil }
+        }
+        let most = max(0, x - bounds.width)
+        scroll = min(max(0, scroll), most)
+        for (index, tab) in tabs.enumerated() {
+            if tab !== held?.tab || held?.moved != true {
+                tab.frame = NSRect(x: starts[index] - scroll, y: (bounds.height - Self.height) / 2, width: widths[index],
+                                   height: Self.height)
+            }
+            tab.alphaValue = ease(tab.shown)
+        }
+        // An end fades in over the first points the tabs are scrolled past it, not at once.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.mask = ends
+        ends.frame = bounds
+        let edge = min(0.5, Self.fade / max(1, bounds.width))
+        ends.locations = [0, edge, 1 - edge, 1].map { NSNumber(value: Double($0)) }
+        ends.colors = [scroll, 0, 0, most - scroll].map { CGColor(gray: 0, alpha: 1 - min(1, $0 / Self.fade)) }
+        CATransaction.commit()
+    }
+
+    /// Two fingers or the wheel move the tabs sideways while they do not all fit; a wheel that turns only up and down
+    /// moves them too, as it does Safari's tabs.
+    override func scrollWheel(with event: NSEvent) {
+        guard content > bounds.width else { return super.scrollWheel(with: event) }
+        let delta = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
+        reveal = nil
+        scroll -= delta * (event.hasPreciseScrollingDeltas ? 1 : Self.wheelStep)
+        needsLayout = true
     }
 
     override func isAccessibilityElement() -> Bool { true }
@@ -277,7 +339,9 @@ private final class Tab: NSView {
     /// Chrome.largeText).
     private static let closeSymbolSize: CGFloat = 9
     private static let closeInset: CGFloat = 6
-    private static let nameInset: CGFloat = 22
+    static let nameInset: CGFloat = 22
+    /// Room for about four letters of the name, which the strip's narrowest tab keeps (#293).
+    static let shortestName: CGFloat = 36
     private var hovering = false {
         didSet {
             close.isHidden = !hovering
