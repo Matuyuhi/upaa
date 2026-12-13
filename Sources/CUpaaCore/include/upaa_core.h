@@ -396,8 +396,9 @@ typedef struct {
     bool cursor_visible;
     // The find bar's search has more of the scrollback to go through: draw again soon.
     bool searching;
-    // Milliseconds until the mascot changes, when the screen should be drawn again. 0 if nothing is waiting (it rests).
-    uint32_t mascot_next_ms;
+    // Milliseconds until the screen should be drawn again: the mascot changes, or a program has held the screen for as
+    // long as it may (synchronized output). 0 if nothing is waiting (the mascot rests).
+    uint32_t next_ms;
     // The color of the cursor's edges (UPAA_CELL_CURSOR_*): the one the program set (OSC 12), or the default foreground.
     uint8_t cursor_color[4];
     // The rows there are to scroll through (the scrollback and the screen), the row at the top of the view, and the
@@ -432,7 +433,7 @@ void upaa_renderer_set_focused(UpaaRenderer *renderer, bool focused);
 // uses.
 void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);
 // Something happened in the pane (output, a key, a click), so the mascot's idle loop goes on for a while longer.
-// After a while with nothing, it rests and mascot_next_ms is 0.
+// After a while with nothing, it rests and next_ms no longer counts it.
 void upaa_renderer_wake_mascot(UpaaRenderer *renderer);
 // The mascot says words (UTF-8, len bytes) in a bubble beside it for a while, opening its mouth. Nothing when the pane
 // does not draw it.

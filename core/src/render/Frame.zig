@@ -25,8 +25,9 @@ pub const Info = extern struct {
     cursor_visible: bool = false,
     /// The find bar's search has more of the scrollback to go through: draw again soon.
     searching: bool = false,
-    /// Milliseconds until the mascot changes, when the screen should be drawn again. 0 if nothing is waiting.
-    mascot_next_ms: u32 = 0,
+    /// Milliseconds until the screen should be drawn again: the mascot changes, or a program has held the screen for
+    /// as long as it may (Session.Update.hold_ms). 0 if nothing is waiting.
+    next_ms: u32 = 0,
     /// The color of the cursor's edges (Cell.Flags.cursor_*): the one the program set (OSC 12), or the default foreground.
     cursor_color: [4]u8 = .{ 0, 0, 0, 255 },
     /// The rows there are to scroll through (the scrollback and the screen), the row at the top of the view, and the
