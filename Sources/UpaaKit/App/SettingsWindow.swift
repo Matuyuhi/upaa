@@ -33,7 +33,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         var keys: Set<String> {
             switch self {
             case .general:
-                return ["language", "appearance", "mascot", "mascot-chime", "changes-panel", "links-panel", "usage-panel", "claude",
+                return ["language", "appearance", "mascot", "mascot-chime", "notifications", "changes-panel", "links-panel", "usage-panel", "claude",
                         "auto-update", "closed-tab-retention", "editor"]
             case .font: return ["font-family", "font-size"]
             case .colors: return ["foreground", "background", "palette", "background-opacity", "background-gradient"]
@@ -71,9 +71,12 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     /// What the hourly bubble says, which leaves out Claude while upaa does not work with it.
     private let chimeDetail = NSTextField(wrappingLabelWithString: "")
     private let updateSwitch = NSSwitch()
-    /// The panels a window has, and whether upaa works with Claude Code, each switch's key in the file.
+    /// The panels a window has, whether upaa works with Claude Code, and whether it uses macOS's notifications, each
+    /// switch's key in the file.
     private let featureSwitches: [(key: String, control: NSSwitch)] =
-        [("changes-panel", NSSwitch()), ("links-panel", NSSwitch()), ("usage-panel", NSSwitch()), ("claude", NSSwitch())]
+        [("changes-panel", NSSwitch()), ("links-panel", NSSwitch()), ("usage-panel", NSSwitch()), ("claude", NSSwitch()),
+         ("notifications", NSSwitch())]
+    private func featureSwitch(_ key: String) -> NSSwitch { featureSwitches.first { $0.key == key }!.control }
     /// How many days closed tabs are kept, each item's tag; 0 until upaa quits.
     private let retentionButton = NSPopUpButton()
     /// The app the Changes panel opens files in, each item's represented object its bundle identifier; "" the default app.
@@ -226,7 +229,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         chimeDetail.stringValue = config.claude
             ? String(localized: "In a bubble, with how many tabs Claude is waiting in.") : String(localized: "In a bubble.")
         updateSwitch.state = config.autoUpdate ? .on : .off
-        for (on, control) in zip([config.changesPanel, config.linksPanel, config.usagePanel, config.claude],
+        for (on, control) in zip([config.changesPanel, config.linksPanel, config.usagePanel, config.claude, config.notifications],
                                  featureSwitches.map(\.control)) {
             control.state = on ? .on : .off
         }
@@ -517,11 +520,16 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                 Self.row(String(localized: "Tell the time on the hour"),
                          detailField: chimeDetail, [chimeSwitch]),
             ]),
+            Self.group(String(localized: "Notifications"), [
+                Self.row(String(localized: "Use macOS notifications"),
+                         detail: String(localized: "While upaa is behind other apps. In upaa, the tab or the mascot shows a program's notification."),
+                         [featureSwitch("notifications")]),
+            ]),
             Self.group(String(localized: "Panels"), zip([String(localized: "Changes"), String(localized: "Links"), String(localized: "Usage")],
                                                          featureSwitches).map { Self.row($0, [$1.control]) },
                        note: String(localized: "A panel turned off is taken out of the window, with its button, its menu item and its shortcut.")),
             Self.group(String(localized: "Claude Code"), [
-                Self.row(String(localized: "Work with Claude Code"), [featureSwitches[featureSwitches.count - 1].control]),
+                Self.row(String(localized: "Work with Claude Code"), [featureSwitch("claude")]),
             ], note: String(localized: """
                 Off, the tabs do not show what Claude Code does or follow its folder, a closed tab does not resume its \
                 session, File has no Claude items, and Claude Code started in a pane does not get the skill for the upaa \

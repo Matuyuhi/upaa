@@ -58,7 +58,16 @@ pub const Callbacks = extern struct {
     /// The program copied text (UTF-8) for the system clipboard, as onClipboardWrite tells. text is valid only during
     /// the call. Called from the read thread with the lock held.
     on_copy: ?*const fn (userdata: ?*anyopaque, text: [*]const u8, len: usize) callconv(.c) void = null,
+    /// The program sent a notification (OSC 9, or OSC 777 with a title): its title, title_len 0 without one, and its
+    /// body, in UTF-8, valid only during the call. Called from the read thread with the lock held.
+    on_notify: ?*const fn (userdata: ?*anyopaque, title_ptr: ?[*]const u8, title_len: usize, body_ptr: ?[*]const u8, body_len: usize) callconv(.c) void = null,
+    /// The program reported how far along it is (OSC 9;4): percent is 0 to 100, or -1 when it gave none. Called from the
+    /// read thread with the lock held.
+    on_progress: ?*const fn (userdata: ?*anyopaque, progress: Progress, percent: i8) callconv(.c) void = null,
 };
+
+/// What a program reports of its progress. Same values as UPAA_PROGRESS_* in Sources/CUpaaCore.
+pub const Progress = enum(u8) { none, percent, failed, busy, paused };
 
 /// One key press (release). Same layout as UpaaKeyEvent in Sources/CUpaaCore.
 pub const KeyEvent = extern struct {
@@ -143,6 +152,8 @@ pub fn create(opts: Options) !*Session {
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, @ptrCast(&onTitleChanged));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_BELL, @ptrCast(&onBell));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, @ptrCast(&onClipboardWrite));
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION, @ptrCast(&onNotification));
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT, @ptrCast(&onProgress));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES, @ptrCast(&onDeviceAttributes));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_SEQUENCE, @ptrCast(&onUnknownSequence));
     var unknown_max: usize = jobs_sequence_max;
@@ -343,6 +354,8 @@ pub const Update = struct {
     link: ?Match = null,
     /// The search has more of the scrollback to go through, so the screen should be drawn again soon.
     searching: bool = false,
+    /// The rows there are to scroll through, the row at the top of the view, and the rows in view, for the scroller.
+    scrollbar: vt.GhosttyTerminalScrollbar = .{ .total = 0, .offset = 0, .len = 0 },
 };
 
 /// Syncs the render state with the current screen, and writes the find bar's matches in view to matches (as many as
@@ -355,6 +368,7 @@ pub fn updateRenderState(self: *Session, state: vt.GhosttyRenderState, matches: 
         if (vt.ghostty_render_state_begin_update(state, self.terminal) != vt.GHOSTTY_SUCCESS) return null;
         if (self.search != null) update.matches = self.matchesInView(matches);
         update.link = self.underlined_link;
+        _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &update.scrollbar);
     }
     if (vt.ghostty_render_state_end_update(state) != vt.GHOSTTY_SUCCESS) return null;
     if (self.search != null) update.searching = self.searchScrollback();
@@ -1024,6 +1038,28 @@ fn onBell(_: vt.GhosttyTerminal, userdata: ?*anyopaque) callconv(.c) void {
     if (self.callbacks.on_bell) |f| f(self.callbacks.userdata);
 }
 
+/// A program asks for a notification (OSC 9, as Claude Code sends when it needs the user, or OSC 777 with a title, #314).
+fn onNotification(_: vt.GhosttyTerminal, userdata: ?*anyopaque, notification: [*c]const vt.GhosttyTerminalDesktopNotification) callconv(.c) void {
+    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
+    const notify = self.callbacks.on_notify orelse return;
+    const sent = notification.*;
+    notify(self.callbacks.userdata, sent.title.ptr, sent.title.len, sent.body.ptr, sent.body.len);
+}
+
+/// A program reports how far along it is (OSC 9;4, #314). The library keeps a report until the program removes it or
+/// the terminal is reset, also past the program's end; the app takes it off at the shell's prompt.
+fn onProgress(_: vt.GhosttyTerminal, userdata: ?*anyopaque, report: [*c]const vt.GhosttyTerminalProgressReport) callconv(.c) void {
+    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
+    const progress = self.callbacks.on_progress orelse return;
+    progress(self.callbacks.userdata, switch (report.*.state) {
+        vt.GHOSTTY_TERMINAL_PROGRESS_STATE_SET => .percent,
+        vt.GHOSTTY_TERMINAL_PROGRESS_STATE_ERROR => .failed,
+        vt.GHOSTTY_TERMINAL_PROGRESS_STATE_INDETERMINATE => .busy,
+        vt.GHOSTTY_TERMINAL_PROGRESS_STATE_PAUSE => .paused,
+        else => .none,
+    }, report.*.progress);
+}
+
 /// The kind of data upaa pastes and takes as a copy: plain text.
 const text_mime = "text/plain";
 
@@ -1172,6 +1208,38 @@ test "text a program copies with OSC 52 reaches on_copy, when it is for the syst
     // on_copy runs with the lock that reading the screen takes, and before the text after it is drawn.
     try self.waitForText("copy-sent", &out);
     try std.testing.expectEqualStrings("hello\ntmux\n", copied.text[0..copied.len]);
+}
+
+test "a program's notifications and progress reach on_notify and on_progress (#314)" {
+    const Heard = struct {
+        text: [64]u8 = undefined,
+        len: usize = 0,
+
+        fn add(heard: *@This(), comptime line: []const u8, args: anytype) void {
+            heard.len += (std.fmt.bufPrint(heard.text[heard.len..], line, args) catch unreachable).len;
+        }
+
+        fn notify(userdata: ?*anyopaque, title_ptr: ?[*]const u8, title_len: usize, body_ptr: ?[*]const u8, body_len: usize) callconv(.c) void {
+            const heard: *@This() = @ptrCast(@alignCast(userdata.?));
+            heard.add("{s}|{s}\n", .{ if (title_ptr) |t| t[0..title_len] else "", if (body_ptr) |b| b[0..body_len] else "" });
+        }
+
+        fn progress(userdata: ?*anyopaque, state: Progress, percent: i8) callconv(.c) void {
+            const heard: *@This() = @ptrCast(@alignCast(userdata.?));
+            heard.add("{s} {d}\n", .{ @tagName(state), percent });
+        }
+    };
+    var heard: Heard = .{};
+    // A notification without a title (OSC 9) and one with (OSC 777), then progress at 62%, failed, and taken off.
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = "printf '\\033]9;hello\\007\\033]777;notify;Build;done\\007\\033]9;4;1;62\\007\\033]9;4;2\\007\\033]9;4;0\\007notes-sent'; read _",
+        .callbacks = .{ .userdata = &heard, .on_notify = &Heard.notify, .on_progress = &Heard.progress },
+    });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("notes-sent", &out);
+    try std.testing.expectEqualStrings("|hello\nBuild|done\npercent 62\nfailed -1\nnone -1\n", heard.text[0..heard.len]);
 }
 
 test "a program that asks what the terminal is learns that it takes copies (#304)" {
@@ -1491,6 +1559,17 @@ test "scrollback keeps history, and input returns to the live screen" {
     _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
     self.unlock();
     try std.testing.expectEqual(bar.total - bar.len, bar.offset);
+
+    // The scroller dragged to a row puts that row at the top of the view, and the next frame's update says so (#315).
+    var state: vt.GhosttyRenderState = null;
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_new(null, &state));
+    defer vt.ghostty_render_state_free(state);
+    var matches: [1]Match = undefined;
+    self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW, .value = .{ .row = 7 } });
+    const update = self.updateRenderState(state, &matches) orelse return error.UpdateFailed;
+    try std.testing.expectEqual(@as(u64, 7), update.scrollbar.offset);
+    try std.testing.expectEqual(bar.total, update.scrollbar.total);
+    try std.testing.expectEqual(bar.len, update.scrollbar.len);
 }
 
 test "clear erases the scrollback and the screen (#264)" {
