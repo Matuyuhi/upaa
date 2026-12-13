@@ -10,6 +10,7 @@ const vt = @import("ghostty");
 const Pty = @import("Pty.zig");
 const keymap = @import("keymap.zig");
 const Config = @import("../Config.zig");
+const version = @import("../version.zig");
 
 const alloc = std.heap.c_allocator;
 
@@ -44,6 +45,9 @@ job_count: i32 = -1,
 link_mark: vt.GhosttyTrackedGridRef = null,
 /// The web address under the pointer while Cmd is held (underlineLink), which the screen underlines.
 underlined_link: ?Match = null,
+/// Whether setColors last gave the colors of dark mode, for a program that asks (onColorScheme). null until it is
+/// called. Read and written with the mutex held.
+dark: ?bool = null,
 
 pub const Callbacks = extern struct {
     userdata: ?*anyopaque = null,
@@ -144,6 +148,8 @@ pub fn create(opts: Options) !*Session {
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_BELL, @ptrCast(&onBell));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, @ptrCast(&onClipboardWrite));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES, @ptrCast(&onDeviceAttributes));
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_XTVERSION, @ptrCast(&onXtversion));
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_COLOR_SCHEME, @ptrCast(&onColorScheme));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_SEQUENCE, @ptrCast(&onUnknownSequence));
     var unknown_max: usize = jobs_sequence_max;
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_MAX_BYTES, &unknown_max);
@@ -314,11 +320,20 @@ pub fn resize(self: *Session, size: Pty.Size, cell_width_px: u32, cell_height_px
     self.pty.resize(size);
 }
 
-/// Sets the default colors for light or dark mode (Config.applyColors).
+/// What a program hears when the colors switch to dark or light mode, the report the library answers CSI ? 996 n with.
+const color_scheme_report = .{ .dark = "\x1b[?997;1n", .light = "\x1b[?997;2n" };
+
+/// Sets the default colors for light or dark mode (Config.applyColors), and tells a program that asked to hear of a
+/// switch between the two (DEC mode 2031, as Neovim 0.11 sets) when this is one (#317).
 pub fn setColors(self: *Session, config: *const Config, dark: bool) void {
     self.lock();
     defer self.unlock();
     config.applyColors(self.terminal, dark);
+    if (self.dark) |was| if (was == dark) return;
+    self.dark = dark;
+    var asked: vt.GhosttyTerminalModeConfig = .{ .mode = vt.GHOSTTY_MODE_REPORT_COLOR_SCHEME, .value = false };
+    if (vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MODE, &asked) != vt.GHOSTTY_SUCCESS or !asked.value) return;
+    _ = self.pty.writeAll(if (dark) color_scheme_report.dark else color_scheme_report.light);
 }
 
 /// True if the screen changed since the previous call. Resets so that the next on_wakeup is received.
@@ -1048,6 +1063,23 @@ fn onDeviceAttributes(_: vt.GhosttyTerminal, _: ?*anyopaque, out: [*c]vt.Ghostty
     return true;
 }
 
+/// The name and version a program learns when it asks which terminal this is (XTVERSION, CSI > q).
+const xtversion: []const u8 = "upaa " ++ version.current;
+
+/// Answers XTVERSION as upaa, in place of the library's "libghostty", so that a program can tell upaa apart (#317).
+fn onXtversion(_: vt.GhosttyTerminal, _: ?*anyopaque) callconv(.c) vt.GhosttyString {
+    return .{ .ptr = xtversion.ptr, .len = xtversion.len };
+}
+
+/// Answers a program that asks whether the colors are light or dark (CSI ? 996 n) with the mode setColors last gave,
+/// and not at all before it. Called from inside ghostty_terminal_vt_write, so the mutex is already held.
+fn onColorScheme(_: vt.GhosttyTerminal, userdata: ?*anyopaque, out: [*c]vt.GhosttyColorScheme) callconv(.c) bool {
+    const self: *Session = @ptrCast(@alignCast(userdata orelse return false));
+    const scheme: vt.GhosttyColorScheme = if (self.dark orelse return false) vt.GHOSTTY_COLOR_SCHEME_DARK else vt.GHOSTTY_COLOR_SCHEME_LIGHT;
+    out.* = scheme;
+    return true;
+}
+
 /// The most processes of the shell's jobs that upaa follows. A shell with more counts as one that does not report.
 const max_job_pids = 32;
 const jobs_prefix = "7385;jobs=";
@@ -1162,6 +1194,38 @@ test "a program that asks what the terminal is learns that it takes copies (#304
     // ("\\E]52;%p1%s;%p2%s\\007"), which Neovim reads as its start, an escape and "]52".
     try self.waitForText("[?62;22;52c", &out);
     try self.waitForText("P1+r4D73=" ++ std.fmt.bytesToHex("\\E]52;%p1%s;%p2%s\\007", .upper), &out);
+}
+
+test "a program that asks learns that the terminal is upaa, and whether its colors are light or dark (#317)" {
+    // The colors (CSI ? 996 n) and the terminal (XTVERSION, CSI > q), and the colors again after a line of input.
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '\\033[?996n\\033[>q'; read _; printf '\\033[?996n'; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    // The replies come as input, which the terminal echoes with the escape as ^[.
+    try self.waitForText("P>|" ++ xtversion, &out);
+    // The first question, from before the colors were set, got no answer by now, as the answers come in order. A
+    // switch says nothing to a program that did not ask to hear of one, so the one report is the second answer.
+    self.setColors(&Config{}, true);
+    self.setColors(&Config{}, false);
+    self.write("\n");
+    try self.waitForText("[?997;2n", &out);
+    const n = @min(self.plainText(&out).?, out.len);
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out[0..n], "[?997;"));
+}
+
+test "a program that asked to hear of it learns of each switch between light and dark mode (#317)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '\\033[?2031hasked'; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("asked", &out);
+    self.setColors(&Config{}, true);
+    try self.waitForText("[?997;1n", &out);
+    // The same mode again, as when the config file is saved, is no switch.
+    self.setColors(&Config{}, true);
+    self.setColors(&Config{}, false);
+    try self.waitForText("[?997;2n", &out);
+    const n = @min(self.plainText(&out).?, out.len);
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, out[0..n], "[?997;"));
 }
 
 test "a title set by the program can be read back" {
