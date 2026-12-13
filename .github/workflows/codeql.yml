@@ -1,0 +1,51 @@
+name: codeql
+
+# CodeQL (GitHub code scanning) reads the workflows in .github/workflows for security problems: text from an issue or
+# a pull request run as a script, a token with more rights than its job needs, code from a pull request checked out by
+# a job that holds a secret. The workflows release upaa by themselves and hold CLAUDE_CODE_OAUTH_TOKEN, so a mistake
+# in one reaches every user. Findings are alerts under Security > Code scanning, and on the pull request for the lines
+# it changes.
+# Only the workflows are scanned. CodeQL has no Zig. It cannot read Swift 6.4 or trace a build under Xcode 27, which
+# upaa is built with (#340). The C here is headers and the Python one test helper, neither worth a job.
+on:
+  # Every push, with no path filter: an alert is new or fixed by comparison with the commit before.
+  push:
+    branches: [main]
+  # Only the files CodeQL reads here can change its result on a pull request.
+  pull_request:
+    paths:
+      - .github/workflows/**
+  # Once a week, Monday at 10:00 in Japan, an hour after measure.yml and upstream-check.yml: a new CodeQL release
+  # brings new queries, which find problems in files that did not change.
+  schedule:
+    - cron: "0 1 * * 1"
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its run. Runs on main and the weekly one are never cancelled.
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    # A scan of the workflows takes under a minute; this only stops a run that hangs.
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # To upload the findings.
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: github/codeql-action/init@v4.39.6
+        with:
+          languages: actions
+          # Nothing is built: the workflows are read as they are.
+          build-mode: none
+
+      - uses: github/codeql-action/analyze@v4.39.6
+        with:
+          category: /language:actions
