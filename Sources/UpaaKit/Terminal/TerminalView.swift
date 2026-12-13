@@ -19,8 +19,16 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     private var openedLink = false
     /// Cmd is held over a link, which is underlined, with the pointing hand over it (showLink).
     private var overLink = false
-    /// The view has the keyboard in the key window, as the program was last told (reportFocus).
-    private var focused = false
+    /// The view has the keyboard in the key window. The program is told of each change, if it asked to be
+    /// (TerminalSession.reportFocus), and without the keyboard the cursor is a hollow box (#313).
+    private var focused = false {
+        didSet {
+            guard focused != oldValue else { return }
+            session.reportFocus(focused)
+            renderer.focused = focused
+            redraw(wakingMascot: false)
+        }
+    }
     /// Sees Cmd pressed and released while the view is in a window, also when another pane has the keyboard.
     private var modifierMonitor: Any?
     /// Fires when the mascot's picture changes, or the search has more scrollback to go through, since neither waits
@@ -63,6 +71,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         self.renderer = renderer
         commandQueue = renderer.device.makeCommandQueue()!
         super.init(frame: .zero, device: renderer.device)
+        // A renderer starts with the keyboard, for a picture drawn without a view (Snapshot).
+        renderer.focused = focused
         colorPixelFormat = Renderer.pixelFormat
         // Draw only when something changes, and right away (redraw) rather than at the next display update.
         isPaused = true
@@ -184,7 +194,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         // Taken out of the window (another tab chosen, with Cmd held for Cmd-1), it no longer shows a link.
         showLink()
         // Nor does it have the keyboard, whether or not the window took it from the view first.
-        reportFocus(hasKeyboard)
+        focused = hasKeyboard
         layer?.isOpaque = renderer.backgroundOpacity >= 1
         // The layer keeps three drawables of the view's size in pixels. Out of the window (a hidden tab) none is drawn,
         // so it gives up the two it does not show (#319); the one it shows stays until the frame drawn below.
@@ -210,7 +220,6 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         for name in Self.keyChanges {
             NotificationCenter.default.addObserver(self, selector: #selector(windowKeyChanged), name: name, object: window)
         }
-        showFocus(window.firstResponder === self)
         modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             self?.showLink()
             return event
@@ -417,27 +426,11 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// The pane has the keyboard only in the key window.
     @objc private func windowKeyChanged() {
         showLink()
-        reportFocus(hasKeyboard)
-        showFocus(window?.firstResponder === self)
+        focused = hasKeyboard
     }
 
     /// The view is the one typing goes to: the first responder of the key window.
     private var hasKeyboard: Bool { window?.isKeyWindow == true && window?.firstResponder === self }
-
-    /// Tells the program when the pane takes the keyboard or gives it up (Session.reportFocus), once for each change.
-    private func reportFocus(_ now: Bool) {
-        guard now != focused else { return }
-        focused = now
-        session.reportFocus(now)
-    }
-
-    /// Typing goes to this pane while it has the keyboard in the key window. Otherwise its cursor is a hollow box (#313).
-    private func showFocus(_ hasKeyboard: Bool) {
-        let focused = hasKeyboard && window?.isKeyWindow == true
-        guard focused != renderer.focused else { return }
-        renderer.focused = focused
-        redraw(wakingMascot: false)
-    }
 
     /// While Cmd is held in the key window, underlines the link under the pointer and shows the pointing hand over it, as
     /// Cmd-click opens it. Not for Cmd held in another app, whose release does not come here.
@@ -684,17 +677,15 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
-        showFocus(true)
-        onFocus?()
         // The window names the view its first responder only after this returns.
-        reportFocus(window?.isKeyWindow == true)
+        focused = window?.isKeyWindow == true
+        onFocus?()
         return true
     }
 
     override func resignFirstResponder() -> Bool {
         guard super.resignFirstResponder() else { return false }
-        showFocus(false)
-        reportFocus(false)
+        focused = false
         return true
     }
 

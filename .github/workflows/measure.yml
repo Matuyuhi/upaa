@@ -31,6 +31,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       # Only the fetched dependencies, as in test.yml. No build cache, so the build times are of a cold build.
       - name: Fetched dependencies cache
@@ -146,6 +148,7 @@ jobs:
       - if: env.HAS_TOKEN == 'true'
         uses: actions/checkout@v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       # Claude reads only this run's numbers, which the workflow wrote, and the titles of the open Issues by the owner
