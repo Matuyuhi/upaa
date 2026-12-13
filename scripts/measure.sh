@@ -22,6 +22,152 @@ record() {
 }
 kib() { echo $(( $(stat -f%z "$1") / 1024 )); }
 
+# THROWAWAY for #344, not for main: how fast lines written one at a time come through a pty, by how the master is read.
+cat > "$out/ptybench.c" <<'PTYBENCH'
+// Throwaway: how fast lines written one at a time come through a pty, by how the master side reads.
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <sched.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/resource.h>
+#include <sys/time.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+#if defined(__APPLE__)
+#include <util.h>
+#else
+#include <pty.h>
+#endif
+
+static double now(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return t.tv_sec + t.tv_nsec / 1e9;
+}
+static double cpu(int who) {
+  struct rusage r;
+  getrusage(who, &r);
+  return r.ru_utime.tv_sec + r.ru_utime.tv_usec / 1e6 + r.ru_stime.tv_sec + r.ru_stime.tv_usec / 1e6;
+}
+static void spin(double us) {
+  double end = now() + us / 1e6;
+  while (now() < end) {}
+}
+static void yield_for(double us) {
+  double end = now() + us / 1e6;
+  while (now() < end) sched_yield();
+}
+
+// modes: poll, block, drain (nonblocking until EAGAIN, then poll), sleep:<us>, spin:<us>, yield:<us>,
+// busy:<us> (nonblocking; after EAGAIN keep trying for <us> before poll),
+// lag:<us> (after a read that came within <gap> of the one before, spin <us> before the next read)
+int main(int argc, char **argv) {
+  const char *mode = argv[1];
+  const char *command = argv[2];
+  double arg = 0;
+  const char *colon = strchr(mode, ':');
+  if (colon) arg = atof(colon + 1);
+
+  if (!strcmp(mode, "gran")) {
+    for (int us = 1; us <= 1000; us *= 10) {
+      double t = now();
+      for (int i = 0; i < 200; i++) usleep(us);
+      printf("usleep(%d) takes %.1f us\n", us, (now() - t) / 200 * 1e6);
+    }
+    double t = now();
+    for (int i = 0; i < 100000; i++) sched_yield();
+    printf("sched_yield takes %.2f us\n", (now() - t) / 100000 * 1e6);
+    return 0;
+  }
+  struct winsize size = {24, 80, 0, 0};
+  int master;
+  double start = now();
+  pid_t pid = forkpty(&master, NULL, NULL, &size);
+  if (pid == 0) {
+    execl("/bin/sh", "sh", "-c", command, (char *)NULL);
+    _exit(127);
+  }
+  int nonblocking = !strncmp(mode, "drain", 5) || !strncmp(mode, "busy", 4);
+  if (nonblocking) fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK);
+
+  static char buf[64 * 1024];
+  long reads = 0, bytes = 0, polls = 0, empty = 0, largest = 0;
+  struct pollfd fds[1] = {{master, POLLIN, 0}};
+  double last = 0;
+  for (;;) {
+    if (!strncmp(mode, "block", 5)) {
+    } else if (nonblocking) {
+    } else {
+      polls++;
+      if (poll(fds, 1, -1) < 0) break;
+    }
+    ssize_t n = read(master, buf, sizeof buf);
+    if (n < 0 && errno == EAGAIN) {
+      empty++;
+      if (!strncmp(mode, "busy", 4)) {
+        double end = now() + arg / 1e6;
+        while ((n = read(master, buf, sizeof buf)) < 0 && errno == EAGAIN && now() < end) empty++;
+      }
+      if (n < 0 && errno == EAGAIN) {
+        polls++;
+        if (poll(fds, 1, -1) < 0) break;
+        continue;
+      }
+    }
+    if (n <= 0) break;
+    reads++;
+    bytes += n;
+    if (n > largest) largest = n;
+    if (!strncmp(mode, "sleep", 5)) usleep((useconds_t)arg);
+    if (!strncmp(mode, "spin", 4)) spin(arg);
+    if (!strncmp(mode, "yield", 5)) yield_for(arg);
+    if (!strncmp(mode, "lag", 3)) {
+      double t = now();
+      if (t - last < 50e-6) spin(arg);
+      last = now();
+    }
+  }
+  int status;
+  waitpid(pid, &status, 0);
+  printf("%-10s wall %6.2f s  reader cpu %5.2f s  children cpu %5.2f s  reads %8ld  polls %8ld  empty %9ld  bytes/read %7.1f  largest %ld\n",
+         mode, now() - start, cpu(RUSAGE_SELF), cpu(RUSAGE_CHILDREN), reads, polls, empty, reads ? (double)bytes / reads : 0, largest);
+  return 0;
+}
+PTYBENCH
+cc -O2 -o "$out/ptybench" "$out/ptybench.c"
+sysctl -n hw.ncpu machdep.cpu.brand_string || true
+sw_vers || true
+"$out/ptybench" gran x
+for round in 1 2; do
+  echo "=== round $round: yes | head -n 2000000"
+  for mode in poll block drain sleep:50 sleep:200 sleep:1000 spin:5 spin:20 spin:100 spin:300 yield:20 yield:100 busy:20 busy:100 busy:500 lag:20 lag:100 lag:300; do
+    "$out/ptybench" "$mode" "yes | head -n 2000000"
+  done
+done
+echo "=== the same lines in blocks, and seq"
+"$out/ptybench" poll "yes | head -n 2000000 | cat"
+"$out/ptybench" poll "seq 1 1000000"
+"$out/ptybench" busy:100 "seq 1 1000000"
+"$out/ptybench" lag:100 "seq 1 1000000"
+echo "=== Terminal.app"
+for round in 1 2; do
+  rm -f "$out/terminal.time"
+  osascript -e "tell application \"Terminal\" to do script \"/usr/bin/time -p sh -c 'yes | head -n 2000000' 2> $out/terminal.time\"" || echo "Terminal.app could not be scripted"
+  deadline=$(( $(date +%s) + 90 ))
+  until grep -q '^real' "$out/terminal.time" 2>/dev/null; do
+    [ "$(date +%s)" -lt "$deadline" ] || { echo "Terminal.app did not finish in 90 seconds"; break; }
+    sleep 0.2
+  done
+  cat "$out/terminal.time" 2>/dev/null || true
+done
+echo '{}' > "$out/results.json"
+exit 0
+
 # Build
 start=$(now)
 zig build -Doptimize=ReleaseFast --summary all
