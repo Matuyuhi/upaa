@@ -40,6 +40,32 @@ final class TerminalSession {
         set { events.onCopy = newValue }
     }
 
+    /// A program sent a notification (OSC 9 or 777, #314): its title, "" without one, and its body. Of several that
+    /// wait for the main thread, the newest. Called on the main thread.
+    var onNotify: ((_ title: String, _ body: String) -> Void)? {
+        get { events.onNotify }
+        set { events.onNotify = newValue }
+    }
+
+    /// What a program reports of how far along it is (OSC 9;4, #314), nil with no report.
+    struct Progress: Equatable {
+        /// How much is done, 0 to 1; nil when the program does not say.
+        var done: Double?
+        var failed = false
+    }
+
+    /// The program's progress, until it takes the report off or the shell is back at its prompt (the window sets nil).
+    var progress: Progress? {
+        get { events.progress }
+        set { events.progress = newValue }
+    }
+
+    /// progress changed by the program's report. Called on the main thread.
+    var onProgress: (() -> Void)? {
+        get { events.onProgress }
+        set { events.onProgress = newValue }
+    }
+
     /// If command is nil, starts the login shell; otherwise starts /bin/sh -c command. cwd nil starts in the home directory
     /// (or the current one for a command). screen is shown before the shell's output: history() of a closed tab opened again.
     /// The colors are libghostty-vt's until setColors; config gives the ones it names.
@@ -66,6 +92,14 @@ final class TerminalSession {
             on_copy: { userdata, text, len in
                 Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
                     .copy(String(decoding: UnsafeBufferPointer(start: text, count: len), as: UTF8.self))
+            },
+            on_notify: { userdata, title, titleLen, body, bodyLen in
+                Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue().notify(
+                    title: String(decoding: UnsafeBufferPointer(start: title, count: titleLen), as: UTF8.self),
+                    body: String(decoding: UnsafeBufferPointer(start: body, count: bodyLen), as: UTF8.self))
+            },
+            on_progress: { userdata, progress, percent in
+                Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue().report(progress, percent: percent)
             }
         )
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
@@ -117,6 +151,11 @@ final class TerminalSession {
     func reportMouse(_ pointer: UpaaPointer) {
         var pointer = pointer
         upaa_session_report_mouse(handle, &pointer)
+    }
+
+    /// Tells the program that the pane took the keyboard or gave it up, if it asked to be told (DEC mode 1004).
+    func reportFocus(_ gained: Bool) {
+        upaa_session_report_focus(handle, gained)
     }
 
     /// Underlines the web address that address(at:) gives for the pointer until the next call; nil takes it off.
@@ -209,6 +248,11 @@ final class TerminalSession {
     /// Moves the view to the top of the scrollback, or back to the live screen at the bottom.
     func scroll(toTop top: Bool) {
         upaa_session_scroll(handle, UInt8(top ? UPAA_SCROLL_TOP : UPAA_SCROLL_BOTTOM), 0)
+    }
+
+    /// Puts a row of the scrollback, counted from its top, at the top of the view (the scroller dragged there).
+    func scroll(toRow row: Int) {
+        upaa_session_scroll(handle, UInt8(UPAA_SCROLL_ROW), row)
     }
 
     /// Erases the screen and the scrollback. Returns false while a full-screen program shows, which is left as it is, or
@@ -328,14 +372,21 @@ final class TerminalSession {
         var onTitle: (() -> Void)?
         var onBell: (() -> Void)?
         var onCopy: (() -> Void)?
-        /// A bell, a title or a copy waits for the main thread, which takes those until then as one, so a program that
-        /// rings thousands of times (yes $'\a', a binary printed, #270), sets its title many times in one read (#300) or
-        /// copies many times (#320) does not pile them up there.
+        var onNotify: ((_ title: String, _ body: String) -> Void)?
+        var onProgress: (() -> Void)?
+        /// Read and set on the main thread.
+        var progress: Progress?
+        /// A bell, a title, a copy, a notification or a progress report waits for the main thread, which takes those
+        /// until then as one, so a program that rings thousands of times (yes $'\a', a binary printed, #270), sets its
+        /// title many times in one read (#300) or copies many times (#320) does not pile them up there.
         private let lock = NSLock()
         private var bellQueued = false
         private var titleQueued = false
-        /// The newest copy that waits for the main thread, the only one of them that reaches the clipboard.
+        /// The newest copy that waits for the main thread, the only one of them that reaches the clipboard, and the
+        /// newest notification and progress report, likewise.
         private var copied: String?
+        private var notice: (title: String, body: String)?
+        private var reported: (progress: UInt8, percent: Int8)?
 
         /// Called from the read thread for each bell.
         func ring() {
@@ -349,20 +400,47 @@ final class TerminalSession {
 
         /// Called from the read thread for each copy a program makes: onto the clipboard, as Copy, then onCopy.
         func copy(_ text: String) {
+            newest(\.copied, text) { events, text in
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                events.onCopy?()
+            }
+        }
+
+        /// Called from the read thread for each notification a program sends.
+        func notify(title: String, body: String) {
+            newest(\.notice, (title: title, body: body)) { $0.onNotify?($1.title, $1.body) }
+        }
+
+        /// Called from the read thread for each progress report. One that fails or pauses without a percentage stays
+        /// where the last report had it, or is a whole line.
+        func report(_ progress: UInt8, percent: Int8) {
+            newest(\.reported, (progress: progress, percent: percent)) { events, report in
+                let done = report.percent < 0 ? events.progress?.done ?? 1 : Double(report.percent) / 100
+                switch Int(report.progress) {
+                case UPAA_PROGRESS_PERCENT, UPAA_PROGRESS_PAUSED: events.progress = Progress(done: done)
+                case UPAA_PROGRESS_FAILED: events.progress = Progress(done: done, failed: true)
+                case UPAA_PROGRESS_BUSY: events.progress = Progress()
+                default: events.progress = nil
+                }
+                events.onProgress?()
+            }
+        }
+
+        /// Keeps value as the newest of its kind that waits for the main thread, which takes it with call.
+        private func newest<Value>(_ waiting: ReferenceWritableKeyPath<Events, Value?>, _ value: Value,
+                                   _ call: @escaping (Events, Value) -> Void) {
             lock.lock()
-            let queued = copied != nil
-            copied = text
+            let queued = self[keyPath: waiting] != nil
+            self[keyPath: waiting] = value
             lock.unlock()
             guard !queued else { return }
             DispatchQueue.main.async { [self] in
                 lock.lock()
-                let text = copied
-                copied = nil
+                let value = self[keyPath: waiting]
+                self[keyPath: waiting] = nil
                 lock.unlock()
-                guard let text else { return }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
-                onCopy?()
+                if let value { call(self, value) }
             }
         }
 

@@ -31,6 +31,8 @@ window_height: u16 = 24,
 mascot: bool = true,
 /// Whether the axolotl tells the time on the hour in a bubble, with the tabs where Claude waits (#262).
 mascot_chime: bool = true,
+/// Whether a program's notification that arrives while upaa is behind other apps goes to macOS's notifications (#314).
+notifications: bool = true,
 /// Whether the app opens the socket that the upaa command reaches it through from a pane (#65).
 remote_control: bool = false,
 /// Whether claude started in a pane loads upaa's Claude Code plugin, which tells it about the upaa command (#255).
@@ -203,6 +205,7 @@ pub const Values = extern struct {
     keybinds: [*]const Keybind,
     keybind_count: usize,
     mascot_chime: bool,
+    notifications: bool,
 };
 
 /// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
@@ -263,6 +266,7 @@ pub fn values(config: *const Config) Values {
         .keybinds = &config.keybinds,
         .keybind_count = config.keybind_count,
         .mascot_chime = config.mascot_chime,
+        .notifications = config.notifications,
     };
 }
 
@@ -367,6 +371,8 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.mascot = try boolean(value);
     } else if (std.mem.eql(u8, key, "mascot-chime")) {
         config.mascot_chime = try boolean(value);
+    } else if (std.mem.eql(u8, key, "notifications")) {
+        config.notifications = try boolean(value);
     } else if (std.mem.eql(u8, key, "remote-control")) {
         config.remote_control = try boolean(value);
     } else if (std.mem.eql(u8, key, "claude-plugin")) {
@@ -788,6 +794,11 @@ test "claude gets upaa's plugin unless the file turns it off" {
 test "the mascot tells the time unless the file turns it off" {
     try std.testing.expect(parse("").values().mascot_chime);
     try std.testing.expect(!parse("mascot-chime = false").values().mascot_chime);
+}
+
+test "notifications go to macOS unless the file turns them off" {
+    try std.testing.expect(parse("").values().notifications);
+    try std.testing.expect(!parse("notifications = false").values().notifications);
 }
 
 test "the panels are on unless the file turns them off" {
