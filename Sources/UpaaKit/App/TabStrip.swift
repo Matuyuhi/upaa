@@ -6,9 +6,9 @@ import AppKit
 /// among the others, and the middle button closes it. A tab that opens widens from nothing and one that closes narrows
 /// to nothing, and when they do not all fit, they narrow as far as their names can still be read and then scroll
 /// sideways, with two fingers or the wheel, fading at the ends they go past; the selected tab is brought into view
-/// (#293), and a tab dragged to an end brings the tabs past that end to it (#329). VoiceOver reads each tab as a tab
-/// with its name, whether it is selected and what its dot means, in the order they are shown, and selects it with a
-/// press (#175).
+/// (#293) and kept there when the room changes, unless the tabs were scrolled away from it by hand (#330), and a tab
+/// dragged to an end brings the tabs past that end to it (#329). VoiceOver reads each tab as a tab with its name,
+/// whether it is selected and what its dot means, in the order they are shown, and selects it with a press (#175).
 final class TabStrip: NSView {
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
@@ -20,7 +20,10 @@ final class TabStrip: NSView {
     var room: CGFloat = 0 {
         didSet {
             guard room != oldValue else { return }
-            reveal = tabs.first { $0.isSelected }
+            // The selected tab stays in view if most of it was; tabs scrolled away from it by hand stay there (#330).
+            if let selected = tabs.first(where: { $0.isSelected }), 0...bounds.width ~= selected.frame.midX {
+                reveal = selected
+            }
             invalidateIntrinsicContentSize()
             needsLayout = true
         }
