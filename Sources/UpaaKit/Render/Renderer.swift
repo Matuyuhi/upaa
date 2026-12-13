@@ -31,11 +31,20 @@ final class Renderer {
     /// more of the scrollback to go through), or nil if nothing waits on it.
     private(set) var redrawDelay: TimeInterval?
 
+    /// The last frame's place in the scrollback, in rows: how many there are (the scrollback and the screen), the one
+    /// at the top of the view, and how many are in view.
+    private(set) var scroll = (total: 0, top: 0, visible: 0)
+
     /// How much of the default background color covers what is behind the view (0 to 1).
     let backgroundOpacity: Double
     /// Whether the axolotl is drawn behind the text. Turning it on plays its greeting.
     var mascot = false {
         didSet { upaa_renderer_set_mascot(handle, mascot) }
+    }
+
+    /// Whether typing goes to this pane. Where it does not, the cursor is a hollow box (#313).
+    var focused = true {
+        didSet { upaa_renderer_set_focused(handle, focused) }
     }
 
     /// The axolotl says words in a bubble beside it for a while, if it is drawn here.
@@ -100,6 +109,7 @@ final class Renderer {
         let preeditBytes = Array(preedit.utf8)
         let frame = upaa_renderer_frame(handle, session.handle, preeditBytes, preeditBytes.count, cells, capacity)
         cache.uploadAtlas(generation: frame.atlas_generation)
+        scroll = (Int(clamping: frame.scroll_total), Int(clamping: frame.scroll_top), Int(clamping: frame.scroll_visible))
         // While the find bar's search goes through the scrollback, it goes on every frame.
         redrawDelay = frame.searching ? Chrome.frameInterval : frame.next_ms > 0 ? Double(frame.next_ms) / 1000 : nil
 
@@ -114,13 +124,15 @@ final class Renderer {
         defer { encoder.endEncoding() }
         guard frame.cell_count > 0 else { return cursor }
 
+        let edge = frame.cursor_color
         var uniforms = Uniforms(
             viewport: SIMD2(Float(viewport.width), Float(viewport.height)),
             cell: SIMD2(Float(cellSize.width), Float(cellSize.height)),
             atlas: SIMD2(repeating: Float(cache.atlasTexture.width)),
             origin: SIMD2(Float(padding.horizontal), Float(padding.top)),
             underline: cache.underline,
-            background: SIMD4(Float(bg.0) / 255, Float(bg.1) / 255, Float(bg.2) / 255, Float(alpha)))
+            background: SIMD4(Float(bg.0) / 255, Float(bg.1) / 255, Float(bg.2) / 255, Float(alpha)),
+            cursor: SIMD4(Float(edge.0) / 255, Float(edge.1) / 255, Float(edge.2) / 255, 1))
         encoder.setVertexBuffer(cellBuffer, offset: 0, index: 0)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
         encoder.setFragmentTexture(cache.atlasTexture, index: 0)
@@ -154,5 +166,6 @@ final class Renderer {
         var origin: SIMD2<Float>
         var underline: SIMD2<Float>
         var background: SIMD4<Float>
+        var cursor: SIMD4<Float>
     }
 }

@@ -19,6 +19,8 @@ state: vt.GhosttyRenderState,
 frame: Frame,
 /// null when the mascot is not drawn (turned off in the config, in every pane of a window but one, and in snapshots).
 mascot: ?Mascot,
+/// Whether typing goes to this pane. Where it does not, the cursor is a hollow box (Frame.build).
+focused: bool = true,
 /// Grid size of the last frame, to tell whether a click hit the mascot.
 cols: u16 = 0,
 rows: u16 = 0,
@@ -103,6 +105,9 @@ pub fn buildFrame(self: *Renderer, session: *Session, preedit: []const u8, out: 
         self.font.atlas.full = false;
     }
     info.searching = update.searching;
+    info.scroll_total = update.scrollbar.total;
+    info.scroll_top = update.scrollbar.offset;
+    info.scroll_visible = update.scrollbar.len;
     if (update.hold_ms > 0) info.next_ms = if (info.next_ms == 0) update.hold_ms else @min(info.next_ms, update.hold_ms);
     return info;
 }
@@ -110,7 +115,7 @@ pub fn buildFrame(self: *Renderer, session: *Session, preedit: []const u8, out: 
 fn build(self: *Renderer, preedit: []const u8, matches: []const Session.Match, link: ?Session.Match, out: []Cell) Frame.Info {
     const face = self.font.face;
     const atlas = &self.font.atlas;
-    var info = self.frame.build(self.state, face, atlas, preedit, matches, link, out);
+    var info = self.frame.build(self.state, face, atlas, preedit, matches, link, self.focused, out);
     self.cols = info.cols;
     self.rows = info.rows;
     if (info.cell_count == @as(u32, info.cols) * info.rows) {
