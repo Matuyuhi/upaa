@@ -1,10 +1,9 @@
 import AppKit
 
 /// Where a pane's view is in its scrollback, as the Mac's own scroller along the pane's right edge (#315): shown while
-/// scrolling and fading afterwards, or always, as System Settings > Appearance > Show scroll bars says, wider under the
-/// pointer, and dragged to scroll. It is a scroll view as wide as a scroller, over the terminal, with an empty document
-/// as tall as the scrollback, so the scroller is AppKit's in every respect. A full-screen program has no scrollback,
-/// so nothing shows.
+/// scrolling and fading afterwards, wider under the pointer, and dragged to scroll. It is a scroll view as wide as a
+/// scroller, over the terminal, with an empty document as tall as the scrollback, so the scroller is AppKit's in every
+/// respect but its style. A full-screen program has no scrollback, so nothing shows.
 final class TerminalScroller: NSScrollView {
     /// The scroller was dragged, or its track clicked, to put this row of the scrollback at the top of the view.
     var onScroll: ((_ row: Int) -> Void)?
@@ -17,8 +16,17 @@ final class TerminalScroller: NSScrollView {
     /// The width of the Mac's scroller when it always shows, the widest it gets.
     static let width = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
 
+    /// Always the style that shows over the text while scrolling, also where System Settings > Appearance > Show scroll
+    /// bars is Always or a mouse makes it so: the other style would cover the pane's last columns all the time (the
+    /// owner's choice on 2026-12-13, #315). AppKit sets the style again whenever that setting changes.
+    override var scrollerStyle: NSScroller.Style {
+        get { super.scrollerStyle }
+        set { super.scrollerStyle = .overlay }
+    }
+
     init() {
         super.init(frame: .zero)
+        scrollerStyle = .overlay
         drawsBackground = false
         hasVerticalScroller = true
         autohidesScrollers = true
