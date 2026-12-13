@@ -482,25 +482,34 @@ private final class Table: NSTableView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard var hold = held, lifted != nil || abs(event.locationInWindow.y - hold.start) > Chrome.dragDistance else { return }
+        guard let hold = held, lifted != nil || abs(event.locationInWindow.y - hold.start) > Chrome.dragDistance else { return }
         if lifted == nil { lift(hold.row, at: event.locationInWindow) }
-        guard let lifted, let host = lifted.view.superview, let scroll = enclosingScrollView else { return }
+        follow(event.locationInWindow)
+    }
+
+    /// The list scrolled under the picture, so the picture's place among the rows is found again (#331).
+    @objc private func scrolled() {
+        if let window { follow(window.mouseLocationOutsideOfEventStream) }
+    }
+
+    /// The picture goes to the pointer, a point in the window, and the other rows make room for it there.
+    private func follow(_ point: NSPoint) {
+        guard let hold = held, let lifted, let host = lifted.view.superview, let scroll = enclosingScrollView else { return }
         // The picture stays in the list: among the rows, and in what of them shows.
         let list = host.convert(bounds, from: self).intersection(scroll.frame).insetBy(dx: 0, dy: TabList.rowGap / 2)
-        let y = host.convert(event.locationInWindow, from: nil).y - lifted.grab
+        let y = host.convert(point, from: nil).y - lifted.grab
         lifted.view.frame.origin.y = min(max(list.minY, y), list.maxY - lifted.view.frame.height)
         // The others make room where the picture's middle is, as the tabs along the top do.
         let middle = convert(lifted.view.frame, from: host).midY
         let place = (0..<numberOfRows).filter { $0 != hold.row && rect(ofRow: $0).midY < middle }.count
         guard place != hold.row else { return }
+        held?.row = place
         // The table's own row animation is longer, and lagged behind the pointer; this is the one the tabs along the
         // top slide with.
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Chrome.animation
             onMove?(hold.row, place)
         }
-        hold.row = place
-        held = hold
     }
 
     /// Lifts the row over the list: its picture on an opaque pill with a shadow, and the row itself hidden. The
@@ -526,6 +535,12 @@ private final class Table: NSTableView {
         host.addSubview(pill)
         rowView.alphaValue = 0
         lifted = (pill, rowView, host.convert(point, from: nil).y - pill.frame.minY)
+        // Two fingers scroll the list while the row is held too.
+        if let clip = enclosingScrollView?.contentView {
+            clip.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
+                                                   object: clip)
+        }
     }
 
     /// The picture slides into the place the rows left for it, and the row shows again in its stead.
@@ -533,6 +548,7 @@ private final class Table: NSTableView {
         guard let hold = held else { return super.mouseUp(with: event) }
         held = nil
         guard let lifted, let host = lifted.view.superview else { return }
+        NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
         let place = host.convert(rect(ofRow: hold.row).insetBy(dx: 0, dy: TabList.rowGap / 2), from: self)
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = Chrome.animation
