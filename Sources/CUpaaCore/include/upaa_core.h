@@ -256,6 +256,8 @@ enum { UPAA_PASTE_PASTED = 0, UPAA_PASTE_REJECTED = 1, UPAA_PASTE_FAILED = 2 };
 bool upaa_session_wants_mouse(UpaaSession *session);
 // Sends a mouse event to the program in the format it asked for. A wheel step is a press of button 4 (up) or 5 (down).
 void upaa_session_report_mouse(UpaaSession *session, const UpaaPointer *pointer);
+// Tells the program that the pane took the keyboard (gained) or gave it up, if it asked to be told (DEC mode 1004).
+void upaa_session_report_focus(UpaaSession *session, bool gained);
 // What may be a web address under the pointer (UTF-8): the target of a hyperlink (OSC 8) there, or else the word there,
 // wrapped lines joined. Returns the full length (0 for nothing); anything beyond cap is truncated. With too small a cap
 // the length can be more than a call with room for it then writes.
