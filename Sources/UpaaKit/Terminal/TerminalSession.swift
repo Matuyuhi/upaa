@@ -153,6 +153,11 @@ final class TerminalSession {
         upaa_session_report_mouse(handle, &pointer)
     }
 
+    /// Tells the program that the pane took the keyboard or gave it up, if it asked to be told (DEC mode 1004).
+    func reportFocus(_ gained: Bool) {
+        upaa_session_report_focus(handle, gained)
+    }
+
     /// Underlines the web address that address(at:) gives for the pointer until the next call; nil takes it off.
     /// Returns that address, and whether what is underlined changed.
     func underlineLink(at pointer: UpaaPointer?) -> (link: URL?, changed: Bool) {
@@ -227,6 +232,12 @@ final class TerminalSession {
     /// Moves the view through the scrollback by rows (up is negative).
     func scroll(rows: Int) {
         upaa_session_scroll(handle, UInt8(UPAA_SCROLL_ROWS), rows)
+    }
+
+    /// Turns the wheel by rows (up is negative): moves the view through the scrollback, or sends up and down keys to a
+    /// full-screen program that does not ask for the mouse, such as less.
+    func wheel(rows: Int) {
+        upaa_session_scroll(handle, UInt8(UPAA_SCROLL_WHEEL), rows)
     }
 
     /// Moves the view by the shell's prompts (up is negative), where the shell marks them.

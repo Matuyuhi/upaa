@@ -6,8 +6,9 @@ import AppKit
 /// among the others, and the middle button closes it. A tab that opens widens from nothing and one that closes narrows
 /// to nothing, and when they do not all fit, they narrow as far as their names can still be read and then scroll
 /// sideways, with two fingers or the wheel, fading at the ends they go past; the selected tab is brought into view
-/// (#293). VoiceOver reads each tab as a tab with its name, whether it is selected and what its dot means, in the order
-/// they are shown, and selects it with a press (#175).
+/// (#293) and kept there when the room changes, unless the tabs were scrolled away from it by hand (#330), and a tab
+/// dragged to an end brings the tabs past that end to it (#329). VoiceOver reads each tab as a tab with its name,
+/// whether it is selected and what its dot means, in the order they are shown, and selects it with a press (#175).
 final class TabStrip: NSView {
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
@@ -19,7 +20,10 @@ final class TabStrip: NSView {
     var room: CGFloat = 0 {
         didSet {
             guard room != oldValue else { return }
-            reveal = tabs.first { $0.isSelected }
+            // The selected tab stays in view if most of it was; tabs scrolled away from it by hand stay there (#330).
+            if let selected = tabs.first(where: { $0.isSelected }), 0...bounds.width ~= selected.frame.midX {
+                reveal = selected
+            }
             invalidateIntrinsicContentSize()
             needsLayout = true
         }
@@ -38,6 +42,8 @@ final class TabStrip: NSView {
     private weak var reveal: Tab?
     /// Fades the ends the tabs are scrolled past.
     private let ends = CAGradientLayer()
+    /// Scrolls the tabs while one is dragged and kept at an end.
+    private var edging: Timer?
 
     private static let height: CGFloat = 28
     private static let gap: CGFloat = 2
@@ -49,6 +55,8 @@ final class TabStrip: NSView {
     private static let fade: CGFloat = 16
     /// How far one step of a wheel that turns in steps moves the tabs.
     private static let wheelStep: CGFloat = 10
+    /// How fast the tabs scroll under a tab dragged to an end, in points a second.
+    private static let dragScrollSpeed: CGFloat = 240
 
     init() {
         super.init(frame: .zero)
@@ -217,13 +225,16 @@ final class TabStrip: NSView {
     }
 
     /// Two fingers or the wheel move the tabs sideways while they do not all fit; a wheel that turns only up and down
-    /// moves them too, as it does Safari's tabs.
+    /// moves them too, as it does Safari's tabs. A tab held meanwhile stays at the pointer, among the tabs now there.
     override func scrollWheel(with event: NSEvent) {
         guard content > bounds.width else { return super.scrollWheel(with: event) }
         let delta = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
         reveal = nil
         scroll -= delta * (event.hasPreciseScrollingDeltas ? 1 : Self.wheelStep)
         needsLayout = true
+        guard let hold = held, hold.moved else { return }
+        layoutSubtreeIfNeeded()
+        place(hold.tab)
     }
 
     override func isAccessibilityElement() -> Bool { true }
@@ -254,8 +265,13 @@ final class TabStrip: NSView {
         guard hold.moved || abs(x - hold.start) > Chrome.dragDistance else { return }
         hold.moved = true
         held = hold
-        let tab = hold.tab
-        tab.frame.origin.x = min(max(0, x - hold.offset), bounds.width - tab.frame.width)
+        hold.tab.frame.origin.x = min(max(0, x - hold.offset), bounds.width - hold.tab.frame.width)
+        place(hold.tab)
+        if edging == nil { edge() }
+    }
+
+    /// Puts the held tab among the others where its middle is.
+    private func place(_ tab: Tab) {
         let others = open.filter { $0 !== tab }
         let place = others.filter { $0.frame.midX < tab.frame.midX }.count
         guard place != open.firstIndex(of: tab) else { return }
@@ -264,9 +280,32 @@ final class TabStrip: NSView {
         slide()
     }
 
+    /// Until the drag ends: while the held tab is kept at an end, the tabs scroll toward it as far as there are more
+    /// past that end, so that it can be taken to any place among them (#329).
+    private func edge() {
+        var last = CACurrentMediaTime()
+        let timer = Timer(timeInterval: Chrome.frameInterval, repeats: true) { [weak self] timer in
+            guard let self, let tab = self.held?.tab else { return timer.invalidate() }
+            let now = CACurrentMediaTime()
+            let step = TabStrip.dragScrollSpeed * CGFloat(now - last)
+            last = now
+            let toward: CGFloat = tab.frame.minX <= 0 ? -1 : tab.frame.minX >= self.bounds.width - tab.frame.width ? 1 : 0
+            let before = self.scroll
+            self.scroll = min(max(0, before + toward * step), max(0, self.content - self.bounds.width))
+            guard self.scroll != before else { return }
+            self.needsLayout = true
+            self.layoutSubtreeIfNeeded()
+            self.place(tab)
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        edging = timer
+    }
+
     override func mouseUp(with event: NSEvent) {
         guard let hold = held else { return }
         held = nil
+        edging?.invalidate()
+        edging = nil
         guard hold.moved else {
             onSelect?(hold.from)
             return

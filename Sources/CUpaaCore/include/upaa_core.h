@@ -274,6 +274,8 @@ enum { UPAA_PASTE_PASTED = 0, UPAA_PASTE_REJECTED = 1, UPAA_PASTE_FAILED = 2 };
 bool upaa_session_wants_mouse(UpaaSession *session);
 // Sends a mouse event to the program in the format it asked for. A wheel step is a press of button 4 (up) or 5 (down).
 void upaa_session_report_mouse(UpaaSession *session, const UpaaPointer *pointer);
+// Tells the program that the pane took the keyboard (gained) or gave it up, if it asked to be told (DEC mode 1004).
+void upaa_session_report_focus(UpaaSession *session, bool gained);
 // What may be a web address under the pointer (UTF-8): the target of a hyperlink (OSC 8) there, or else the word there,
 // wrapped lines joined. Returns the full length (0 for nothing); anything beyond cap is truncated. With too small a cap
 // the length can be more than a call with room for it then writes.
@@ -287,7 +289,16 @@ bool upaa_session_underline_link(UpaaSession *session, const UpaaPointer *pointe
 uint8_t upaa_session_paste(UpaaSession *session, const uint8_t *text, size_t len, bool allow_unsafe);
 // What upaa_session_scroll's amount counts: rows or shell prompts (up is negative), the top or bottom (amount unused),
 // or the row to put at the top of the view, counted from the top of the scrollback (UpaaFrame's scroll_top).
-enum { UPAA_SCROLL_ROWS = 0, UPAA_SCROLL_PROMPTS = 1, UPAA_SCROLL_TOP = 2, UPAA_SCROLL_BOTTOM = 3, UPAA_SCROLL_ROW = 4 };
+// Rows of the wheel are rows, except in a full-screen program (the alternate screen) that does not ask for the mouse:
+// it gets an up or down key for each, unless it turned that off (DEC mode 1007).
+enum {
+    UPAA_SCROLL_ROWS = 0,
+    UPAA_SCROLL_PROMPTS = 1,
+    UPAA_SCROLL_TOP = 2,
+    UPAA_SCROLL_BOTTOM = 3,
+    UPAA_SCROLL_ROW = 4,
+    UPAA_SCROLL_WHEEL = 5,
+};
 // Moves the view through the scrollback (by is a UPAA_SCROLL_* value). Writing input moves it back to the bottom.
 // By prompts needs the shell to mark them (OSC 133, as upaa's zsh and fish startup files do); without one it does nothing.
 void upaa_session_scroll(UpaaSession *session, uint8_t by, ptrdiff_t amount);
@@ -385,8 +396,9 @@ typedef struct {
     bool cursor_visible;
     // The find bar's search has more of the scrollback to go through: draw again soon.
     bool searching;
-    // Milliseconds until the mascot changes, when the screen should be drawn again. 0 if nothing is waiting (it rests).
-    uint32_t mascot_next_ms;
+    // Milliseconds until the screen should be drawn again: the mascot changes, or a program has held the screen for as
+    // long as it may (synchronized output). 0 if nothing is waiting (the mascot rests).
+    uint32_t next_ms;
     // The color of the cursor's edges (UPAA_CELL_CURSOR_*): the one the program set (OSC 12), or the default foreground.
     uint8_t cursor_color[4];
     // The rows there are to scroll through (the scrollback and the screen), the row at the top of the view, and the
@@ -421,7 +433,7 @@ void upaa_renderer_set_focused(UpaaRenderer *renderer, bool focused);
 // uses.
 void upaa_renderer_set_mascot(UpaaRenderer *renderer, bool on);
 // Something happened in the pane (output, a key, a click), so the mascot's idle loop goes on for a while longer.
-// After a while with nothing, it rests and mascot_next_ms is 0.
+// After a while with nothing, it rests and next_ms no longer counts it.
 void upaa_renderer_wake_mascot(UpaaRenderer *renderer);
 // The mascot says words (UTF-8, len bytes) in a bubble beside it for a while, opening its mouth. Nothing when the pane
 // does not draw it.

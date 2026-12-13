@@ -10,6 +10,8 @@ const vt = @import("ghostty");
 const Pty = @import("Pty.zig");
 const keymap = @import("keymap.zig");
 const Config = @import("../Config.zig");
+const clock = @import("../clock.zig");
+const version = @import("../version.zig");
 
 const alloc = std.heap.c_allocator;
 
@@ -44,6 +46,12 @@ job_count: i32 = -1,
 link_mark: vt.GhosttyTrackedGridRef = null,
 /// The web address under the pointer while Cmd is held (underlineLink), which the screen underlines.
 underlined_link: ?Match = null,
+/// Whether setColors last gave the colors of dark mode, for a program that asks (onColorScheme). null until it is
+/// called. Read and written with the mutex held.
+dark: ?bool = null,
+/// When the program began to hold the screen (onRenderHold, clock.nowMs). null while it does not. Read and written
+/// with the mutex held.
+hold_started_ms: ?u64 = null,
 
 pub const Callbacks = extern struct {
     userdata: ?*anyopaque = null,
@@ -155,7 +163,10 @@ pub fn create(opts: Options) !*Session {
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION, @ptrCast(&onNotification));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT, @ptrCast(&onProgress));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES, @ptrCast(&onDeviceAttributes));
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_XTVERSION, @ptrCast(&onXtversion));
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_COLOR_SCHEME, @ptrCast(&onColorScheme));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_SEQUENCE, @ptrCast(&onUnknownSequence));
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_RENDER_HOLD, @ptrCast(&onRenderHold));
     var unknown_max: usize = jobs_sequence_max;
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_MAX_BYTES, &unknown_max);
     // The library default (10,000 bytes) keeps only a few hundred lines of scrollback.
@@ -238,6 +249,40 @@ pub fn scroll(self: *Session, behavior: vt.GhosttyTerminalScrollViewport) void {
     self.lock();
     defer self.unlock();
     _ = vt.ghostty_terminal_scroll_viewport(self.terminal, behavior);
+}
+
+/// The up and down keys, as the program asked the cursor keys to be sent (DECCKM): normal, then application.
+const up_keys = [_][]const u8{ "\x1b[A", "\x1bOA" };
+const down_keys = [_][]const u8{ "\x1b[B", "\x1bOB" };
+
+/// Turns the wheel by rows (up is negative). It moves the view through the scrollback, except on the alternate
+/// screen, which has none: there a program that does not ask for the mouse (less, man, a pager) gets an up or down
+/// key for each row, as in Ghostty (#310), unless it turned that off (alternate scroll, DEC mode 1007, which
+/// libghostty-vt starts with on).
+pub fn wheel(self: *Session, rows: isize) void {
+    const keys = self.wheelKeys(if (rows < 0) &up_keys else &down_keys) orelse
+        return self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA, .value = .{ .delta = rows } });
+    for (0..@abs(rows)) |_| _ = self.pty.writeAll(keys);
+}
+
+/// The one of keys (normal, application) to send for a row of the wheel, or null when the wheel scrolls the view.
+fn wheelKeys(self: *Session, keys: *const [2][]const u8) ?[]const u8 {
+    self.lock();
+    defer self.unlock();
+    var screen: vt.GhosttyTerminalScreen = vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
+    var tracking: vt.GhosttyMouseTrackingMode = vt.GHOSTTY_MOUSE_TRACKING_NONE;
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking);
+    if (screen != vt.GHOSTTY_TERMINAL_SCREEN_ALTERNATE or tracking != vt.GHOSTTY_MOUSE_TRACKING_NONE) return null;
+    if (!self.mode(vt.GHOSTTY_MODE_MOUSE_ALTERNATE_SCROLL)) return null;
+    return keys[@intFromBool(self.mode(vt.GHOSTTY_MODE_CURSOR_KEYS))];
+}
+
+/// Whether the terminal mode is on. The caller holds the lock.
+fn mode(self: *Session, which: vt.GhosttyMode) bool {
+    var config: vt.GhosttyTerminalModeConfig = .{ .mode = which, .value = false };
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MODE, &config);
+    return config.value;
 }
 
 /// Moves the cursor home, erases the screen (ED 2), then the scrollback (ED 3).
@@ -325,11 +370,23 @@ pub fn resize(self: *Session, size: Pty.Size, cell_width_px: u32, cell_height_px
     self.pty.resize(size);
 }
 
-/// Sets the default colors for light or dark mode (Config.applyColors).
+/// What a program hears when the colors switch to dark or light mode, the report the library answers CSI ? 996 n with.
+const color_scheme_report = .{ .dark = "\x1b[?997;1n", .light = "\x1b[?997;2n" };
+
+/// Sets the default colors for light or dark mode (Config.applyColors), and tells a program that asked to hear of a
+/// switch between the two (DEC mode 2031, as Neovim 0.11 sets) when this is one (#317).
 pub fn setColors(self: *Session, config: *const Config, dark: bool) void {
-    self.lock();
-    defer self.unlock();
-    config.applyColors(self.terminal, dark);
+    const tell = tell: {
+        self.lock();
+        defer self.unlock();
+        config.applyColors(self.terminal, dark);
+        if (self.dark) |was| if (was == dark) break :tell false;
+        self.dark = dark;
+        var asked: vt.GhosttyTerminalModeConfig = .{ .mode = vt.GHOSTTY_MODE_REPORT_COLOR_SCHEME, .value = false };
+        break :tell vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MODE, &asked) == vt.GHOSTTY_SUCCESS and asked.value;
+    };
+    // Without the lock, as write: a program that does not read its input would hold the read thread up with it.
+    if (tell) _ = self.pty.writeAll(if (dark) color_scheme_report.dark else color_scheme_report.light);
 }
 
 /// True if the screen changed since the previous call. Resets so that the next on_wakeup is received.
@@ -356,16 +413,21 @@ pub const Update = struct {
     searching: bool = false,
     /// The rows there are to scroll through, the row at the top of the view, and the rows in view, for the scroller.
     scrollbar: vt.GhosttyTerminalScrollbar = .{ .total = 0, .offset = 0, .len = 0 },
+    /// Milliseconds until the program has held the screen for as long as it may (holdLeft), when the screen should be
+    /// drawn again. 0 while it does not hold it.
+    hold_ms: u32 = 0,
 };
 
 /// Syncs the render state with the current screen, and writes the find bar's matches in view to matches (as many as
-/// fit). Holds the lock only while touching the terminal. null on failure.
+/// fit). While the program holds the screen (holdLeft), the render state stays as it is. Holds the lock only while
+/// touching the terminal. null on failure.
 pub fn updateRenderState(self: *Session, state: vt.GhosttyRenderState, matches: []Match) ?Update {
     var update: Update = .{};
     {
         self.lock();
         defer self.unlock();
-        if (vt.ghostty_render_state_begin_update(state, self.terminal) != vt.GHOSTTY_SUCCESS) return null;
+        update.hold_ms = self.holdLeft(state);
+        if (update.hold_ms == 0 and vt.ghostty_render_state_begin_update(state, self.terminal) != vt.GHOSTTY_SUCCESS) return null;
         if (self.search != null) update.matches = self.matchesInView(matches);
         update.link = self.underlined_link;
         _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &update.scrollbar);
@@ -373,6 +435,28 @@ pub fn updateRenderState(self: *Session, state: vt.GhosttyRenderState, matches: 
     if (vt.ghostty_render_state_end_update(state) != vt.GHOSTTY_SUCCESS) return null;
     if (self.search != null) update.searching = self.searchScrollback();
     return update;
+}
+
+/// The longest a program holds the screen, as in Ghostty. After it the screen follows the program again, so one that
+/// crashed or forgot to let go does not freeze it.
+const hold_limit_ms = 1000;
+
+/// Milliseconds for which state still keeps the screen it has: a program that draws a screen in several steps asks
+/// that the last finished one stays until the next is whole (synchronized output, mode 2026), and libghostty-vt's
+/// render state would take the half-drawn one (#311). 0 when state should follow the terminal: nothing holds the
+/// screen, state has no screen yet to keep, or the hold has lasted hold_limit_ms, which ends it. Called with the
+/// mutex held.
+fn holdLeft(self: *Session, state: vt.GhosttyRenderState) u32 {
+    const held_ms = clock.nowMs() -| (self.hold_started_ms orelse return 0);
+    var cols: u16 = 0;
+    _ = vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_COLS, &cols);
+    if (cols == 0) return 0;
+    if (held_ms < hold_limit_ms) return @intCast(hold_limit_ms - held_ms);
+    // The library does not tell onRenderHold about a mode set from here.
+    var sync: vt.GhosttyTerminalModeConfig = .{ .mode = vt.GHOSTTY_MODE_SYNCHRONIZED_OUTPUT, .value = false };
+    _ = vt.ghostty_terminal_set(self.terminal, vt.GHOSTTY_TERMINAL_OPT_MODE, &sync);
+    self.hold_started_ms = null;
+    return 0;
 }
 
 /// Starts the find bar's search for needle through the screen and the scrollback, and selects the newest match.
@@ -561,6 +645,27 @@ pub fn reportMouse(self: *Session, p: Pointer) void {
         if (vt.ghostty_mouse_encoder_encode(self.mouse_encoder, ev, &buf, buf.len, &len) != vt.GHOSTTY_SUCCESS) return;
     }
     if (len > 0) _ = self.pty.writeAll(buf[0..len]);
+}
+
+/// DEC private mode 1004: the program asks to be told when the terminal takes the keyboard and gives it up.
+/// GHOSTTY_MODE_FOCUS_EVENT in the header, a macro translate-c does not carry over.
+const focus_event_mode = 1004;
+
+/// Tells the program that the pane took the keyboard or gave it up (CSI I, CSI O), if it asked to be told, as Vim and
+/// Neovim do to read again the files changed outside them, and tmux with focus-events.
+pub fn reportFocus(self: *Session, gained: bool) void {
+    {
+        self.lock();
+        defer self.unlock();
+        var asked: vt.GhosttyTerminalModeConfig = .{ .mode = vt.ghostty_mode_new(focus_event_mode, false), .value = false };
+        _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MODE, &asked);
+        if (!asked.value) return;
+    }
+    var buf: [8]u8 = undefined;
+    var len: usize = 0;
+    const event: vt.GhosttyFocusEvent = if (gained) vt.GHOSTTY_FOCUS_GAINED else vt.GHOSTTY_FOCUS_LOST;
+    if (vt.ghostty_focus_encode(event, &buf, buf.len, &len) != vt.GHOSTTY_SUCCESS) return;
+    _ = self.pty.writeAll(buf[0..len]);
 }
 
 pub const PasteResult = enum(u8) { pasted = 0, rejected = 1, failed = 2 };
@@ -1039,6 +1144,14 @@ fn onProgress(_: vt.GhosttyTerminal, userdata: ?*anyopaque, report: [*c]const vt
     }, report.*.progress);
 }
 
+/// The program asks that the screen stays as it is (held) until it has drawn the next one, or lets it go: by itself,
+/// with a full reset, or because the terminal was resized (holdLeft). Called from inside libghostty-vt, so the mutex
+/// is already held.
+fn onRenderHold(_: vt.GhosttyTerminal, userdata: ?*anyopaque, held: bool) callconv(.c) void {
+    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
+    self.hold_started_ms = if (held) clock.nowMs() else null;
+}
+
 /// The kind of data upaa pastes and takes as a copy: plain text.
 const text_mime = "text/plain";
 
@@ -1081,6 +1194,23 @@ fn onDeviceAttributes(_: vt.GhosttyTerminal, _: ?*anyopaque, out: [*c]vt.Ghostty
     @memcpy(out.*.primary.features[0..features.len], &features);
     out.*.primary.num_features = features.len;
     out.*.secondary.device_type = vt.GHOSTTY_DA_DEVICE_TYPE_VT220;
+    return true;
+}
+
+/// The name and version a program learns when it asks which terminal this is (XTVERSION, CSI > q).
+const xtversion: []const u8 = "upaa " ++ version.current;
+
+/// Answers XTVERSION as upaa, in place of the library's "libghostty", so that a program can tell upaa apart (#317).
+fn onXtversion(_: vt.GhosttyTerminal, _: ?*anyopaque) callconv(.c) vt.GhosttyString {
+    return .{ .ptr = xtversion.ptr, .len = xtversion.len };
+}
+
+/// Answers a program that asks whether the colors are light or dark (CSI ? 996 n) with the mode setColors last gave,
+/// and not at all before it. Called from inside ghostty_terminal_vt_write, so the mutex is already held.
+fn onColorScheme(_: vt.GhosttyTerminal, userdata: ?*anyopaque, out: [*c]vt.GhosttyColorScheme) callconv(.c) bool {
+    const self: *Session = @ptrCast(@alignCast(userdata orelse return false));
+    const scheme: vt.GhosttyColorScheme = if (self.dark orelse return false) vt.GHOSTTY_COLOR_SCHEME_DARK else vt.GHOSTTY_COLOR_SCHEME_LIGHT;
+    out.* = scheme;
     return true;
 }
 
@@ -1230,6 +1360,39 @@ test "a program that asks what the terminal is learns that it takes copies (#304
     // ("\\E]52;%p1%s;%p2%s\\007"), which Neovim reads as its start, an escape and "]52".
     try self.waitForText("[?62;22;52c", &out);
     try self.waitForText("P1+r4D73=" ++ std.fmt.bytesToHex("\\E]52;%p1%s;%p2%s\\007", .upper), &out);
+}
+
+test "a program that asks learns that the terminal is upaa, and whether its colors are light or dark (#317)" {
+    // The colors (CSI ? 996 n) and the terminal (XTVERSION, CSI > q), and the colors again after a line of input.
+    // read -r, as the answer to XTVERSION ends in a backslash, which would join the next line to this one.
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '\\033[?996n\\033[>q'; read -r _; printf '\\033[?996n'; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    // The replies come as input, which the terminal echoes with the escape as ^[.
+    try self.waitForText("P>|" ++ xtversion, &out);
+    // The first question, from before the colors were set, got no answer by now, as the answers come in order. A
+    // switch says nothing to a program that did not ask to hear of one, so the one report is the second answer.
+    self.setColors(&Config{}, true);
+    self.setColors(&Config{}, false);
+    self.write("\n");
+    try self.waitForText("[?997;2n", &out);
+    const n = @min(self.plainText(&out).?, out.len);
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out[0..n], "[?997;"));
+}
+
+test "a program that asked to hear of it learns of each switch between light and dark mode (#317)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '\\033[?2031hasked'; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("asked", &out);
+    self.setColors(&Config{}, true);
+    try self.waitForText("[?997;1n", &out);
+    // The same mode again, as when the config file is saved, is no switch.
+    self.setColors(&Config{}, true);
+    self.setColors(&Config{}, false);
+    try self.waitForText("[?997;2n", &out);
+    const n = @min(self.plainText(&out).?, out.len);
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, out[0..n], "[?997;"));
 }
 
 test "a title set by the program can be read back" {
@@ -1795,6 +1958,61 @@ test "the find bar's search finds the matches in view and moves between them" {
     try std.testing.expectEqual(@as(usize, 0), self.findCount(&selected));
 }
 
+test "the screen stays while a program holds it (synchronized output), for hold_limit_ms at most (#311)" {
+    // The program prints nothing by itself, so the test feeds the terminal what one would.
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 3 }, .command = "read _" });
+    defer self.destroy();
+    var state: vt.GhosttyRenderState = null;
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_new(null, &state));
+    defer vt.ghostty_render_state_free(state);
+    var matches: [1]Match = undefined;
+    // Whether the render state took a changed screen since the last look.
+    const Screen = struct {
+        fn changed(of: vt.GhosttyRenderState) bool {
+            var dirty: vt.GhosttyRenderStateDirty = vt.GHOSTTY_RENDER_STATE_DIRTY_FALSE;
+            _ = vt.ghostty_render_state_get(of, vt.GHOSTTY_RENDER_STATE_DATA_DIRTY, &dirty);
+            _ = vt.ghostty_render_state_clean(of);
+            return dirty != vt.GHOSTTY_RENDER_STATE_DIRTY_FALSE;
+        }
+    };
+
+    // A hold that began before the render state had any screen does not leave it empty.
+    self.feed("\x1b[?2026hfirst");
+    var update = self.updateRenderState(state, &matches) orelse return error.UpdateFailed;
+    try std.testing.expectEqual(@as(u32, 0), update.hold_ms);
+    try std.testing.expect(Screen.changed(state));
+    self.feed("\x1b[?2026l");
+    _ = self.updateRenderState(state, &matches) orelse return error.UpdateFailed;
+    _ = Screen.changed(state);
+
+    // Half of the next screen is drawn: the one shown stays.
+    self.feed("\x1b[?2026h\x1b[2J\x1b[Hsec");
+    update = self.updateRenderState(state, &matches) orelse return error.UpdateFailed;
+    try std.testing.expect(update.hold_ms > 0 and update.hold_ms <= hold_limit_ms);
+    try std.testing.expect(!Screen.changed(state));
+
+    // The program lets go, and the whole screen comes.
+    self.feed("ond\x1b[?2026l");
+    update = self.updateRenderState(state, &matches) orelse return error.UpdateFailed;
+    try std.testing.expectEqual(@as(u32, 0), update.hold_ms);
+    try std.testing.expect(Screen.changed(state));
+
+    // A program that never lets go holds the screen only as long as it may. Then the mode is off again, so its next
+    // hold counts.
+    self.feed("\x1b[?2026hthird");
+    self.hold_started_ms.? -= hold_limit_ms;
+    update = self.updateRenderState(state, &matches) orelse return error.UpdateFailed;
+    try std.testing.expectEqual(@as(u32, 0), update.hold_ms);
+    try std.testing.expect(Screen.changed(state));
+    try std.testing.expectEqual(@as(?u64, null), self.hold_started_ms);
+    self.feed("\x1b[?2026h");
+    try std.testing.expect(self.hold_started_ms != null);
+
+    // A resize ends a hold, so the screen comes in its new size.
+    self.resize(.{ .cols = 30, .rows = 3 }, 8, 16);
+    try std.testing.expectEqual(@as(?u64, null), self.hold_started_ms);
+}
+
 test "newText joins a wrapped address, keeps a hyperlink's target, next time leaves out what scrolled up before, and then gives nothing" {
     // 20 columns, so the address wraps, and 3 rows, so the first lines go up into the scrollback.
     const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 3 }, .command = "printf 'see https://example.com/a/long/path\\n\\033]8;;https://example.com/b\\033\\\\label\\033]8;;\\033\\\\\\n'; echo upaa-first; read _; echo upaa-second; read _" });
@@ -1860,4 +2078,64 @@ test "mouse events go to programs that ask for them" {
     self.reportMouse(press);
     // Left button pressed on column 3, row 4 (1-based). The terminal echoes the escape as ^[.
     try self.waitForText("[<0;3;4M", &out);
+}
+
+test "a program that asks is told when the pane takes the keyboard and gives it up (#312)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "echo ready; read _; printf '\\033[?1004h'; echo asked; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("ready", &out);
+
+    // Before the program asks, nothing is sent. A report would be echoed above "asked", the escape as ^[.
+    self.reportFocus(true);
+    self.write("\n");
+    try self.waitForText("asked", &out);
+    const n = self.plainText(&out) orelse return error.FormatFailed;
+    try std.testing.expect(std.mem.indexOf(u8, out[0..@min(n, out.len)], "[I") == null);
+
+    self.reportFocus(true);
+    try self.waitForText("[I", &out);
+    self.reportFocus(false);
+    try self.waitForText("[O", &out);
+}
+
+test "the wheel sends up and down keys to a full-screen program that does not ask for the mouse (#310)" {
+    // Each step waits for a line, which the terminal echoes with what the wheel sent before it (an escape as ^[).
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "echo upaa-primary; read _; printf '\\033[?1049h'; echo upaa-alternate; read _; printf '\\033[?1h'; echo upaa-application; read _; printf '\\033[?1007l'; echo upaa-off; read _; printf '\\033[?1007h\\033[?1000h'; echo upaa-mouse; read _; echo upaa-end; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+
+    // On the primary screen it scrolls the view and sends nothing.
+    try self.waitForText("upaa-primary", &out);
+    self.wheel(-1);
+    self.write("upaa-typed");
+    try self.waitForText("upaa-typed", &out);
+    var n = self.plainText(&out) orelse return error.FormatFailed;
+    try std.testing.expect(std.mem.indexOf(u8, out[0..n], "^[") == null);
+    self.write("\n");
+    try self.waitForText("upaa-alternate", &out);
+
+    self.wheel(-2);
+    self.wheel(1);
+    try self.waitForText("^[[A^[[A^[[B", &out);
+    self.write("\n");
+    try self.waitForText("upaa-application", &out);
+
+    // With the cursor keys in application mode.
+    self.wheel(-1);
+    self.wheel(1);
+    try self.waitForText("^[OA^[OB", &out);
+    self.write("\n");
+    try self.waitForText("upaa-off", &out);
+
+    // Not when the program turned alternate scroll off, or asks for the mouse.
+    self.wheel(-1);
+    self.write("\n");
+    try self.waitForText("upaa-mouse", &out);
+    self.wheel(-1);
+    self.write("\n");
+    try self.waitForText("upaa-end", &out);
+    n = self.plainText(&out) orelse return error.FormatFailed;
+    // Three from the first step, two from the second.
+    try std.testing.expectEqual(@as(usize, 5), std.mem.count(u8, out[0..n], "^["));
 }
