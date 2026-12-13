@@ -102,7 +102,8 @@ palette = 1=#f38ba8
 mascot = false
 # the axolotl tells the time on the hour in a bubble, with how many tabs Claude is waiting in (default true)
 mascot-chime = false
-# the right panel's changes and links, and the AI tools' usage, each with its button, menu item and shortcut (default true)
+# the right panel's changes and links, and the AI tools' usage, each with its button, menu item and shortcut (default true);
+# without the usage, the tab list has no row of tools, and Settings opens from the menu or with Cmd-,
 changes-panel = true
 links-panel = false
 usage-panel = false
