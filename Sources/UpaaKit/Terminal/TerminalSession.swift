@@ -195,6 +195,12 @@ final class TerminalSession {
         upaa_session_scroll(handle, UInt8(UPAA_SCROLL_ROWS), rows)
     }
 
+    /// Turns the wheel by rows (up is negative): moves the view through the scrollback, or sends up and down keys to a
+    /// full-screen program that does not ask for the mouse, such as less.
+    func wheel(rows: Int) {
+        upaa_session_scroll(handle, UInt8(UPAA_SCROLL_WHEEL), rows)
+    }
+
     /// Moves the view by the shell's prompts (up is negative), where the shell marks them.
     func scroll(prompts: Int) {
         upaa_session_scroll(handle, UInt8(UPAA_SCROLL_PROMPTS), prompts)

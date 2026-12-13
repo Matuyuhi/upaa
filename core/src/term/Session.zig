@@ -229,6 +229,40 @@ pub fn scroll(self: *Session, behavior: vt.GhosttyTerminalScrollViewport) void {
     _ = vt.ghostty_terminal_scroll_viewport(self.terminal, behavior);
 }
 
+/// The up and down keys, as the program asked the cursor keys to be sent (DECCKM): normal, then application.
+const up_keys = [_][]const u8{ "\x1b[A", "\x1bOA" };
+const down_keys = [_][]const u8{ "\x1b[B", "\x1bOB" };
+
+/// Turns the wheel by rows (up is negative). It moves the view through the scrollback, except on the alternate
+/// screen, which has none: there a program that does not ask for the mouse (less, man, a pager) gets an up or down
+/// key for each row, as in Ghostty (#310), unless it turned that off (alternate scroll, DEC mode 1007, which
+/// libghostty-vt starts with on).
+pub fn wheel(self: *Session, rows: isize) void {
+    const keys = self.wheelKeys(if (rows < 0) &up_keys else &down_keys) orelse
+        return self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA, .value = .{ .delta = rows } });
+    for (0..@abs(rows)) |_| _ = self.pty.writeAll(keys);
+}
+
+/// The one of keys (normal, application) to send for a row of the wheel, or null when the wheel scrolls the view.
+fn wheelKeys(self: *Session, keys: *const [2][]const u8) ?[]const u8 {
+    self.lock();
+    defer self.unlock();
+    var screen: vt.GhosttyTerminalScreen = vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
+    var tracking: vt.GhosttyMouseTrackingMode = vt.GHOSTTY_MOUSE_TRACKING_NONE;
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking);
+    if (screen != vt.GHOSTTY_TERMINAL_SCREEN_ALTERNATE or tracking != vt.GHOSTTY_MOUSE_TRACKING_NONE) return null;
+    if (!self.mode(vt.GHOSTTY_MODE_MOUSE_ALTERNATE_SCROLL)) return null;
+    return keys[@intFromBool(self.mode(vt.GHOSTTY_MODE_CURSOR_KEYS))];
+}
+
+/// Whether the terminal mode is on. The caller holds the lock.
+fn mode(self: *Session, which: vt.GhosttyMode) bool {
+    var config: vt.GhosttyTerminalModeConfig = .{ .mode = which, .value = false };
+    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MODE, &config);
+    return config.value;
+}
+
 /// Moves the cursor home, erases the screen (ED 2), then the scrollback (ED 3).
 const erase_all = "\x1b[H\x1b[2J" ++ erase_scrollback;
 /// Erases the scrollback (ED 3).
@@ -1781,4 +1815,45 @@ test "mouse events go to programs that ask for them" {
     self.reportMouse(press);
     // Left button pressed on column 3, row 4 (1-based). The terminal echoes the escape as ^[.
     try self.waitForText("[<0;3;4M", &out);
+}
+
+test "the wheel sends up and down keys to a full-screen program that does not ask for the mouse (#310)" {
+    // Each step waits for a line, which the terminal echoes with what the wheel sent before it (an escape as ^[).
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "echo upaa-primary; read _; printf '\\033[?1049h'; echo upaa-alternate; read _; printf '\\033[?1h'; echo upaa-application; read _; printf '\\033[?1007l'; echo upaa-off; read _; printf '\\033[?1007h\\033[?1000h'; echo upaa-mouse; read _; echo upaa-end; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+
+    // On the primary screen it scrolls the view and sends nothing.
+    try self.waitForText("upaa-primary", &out);
+    self.wheel(-1);
+    self.write("upaa-typed");
+    try self.waitForText("upaa-typed", &out);
+    var n = self.plainText(&out) orelse return error.FormatFailed;
+    try std.testing.expect(std.mem.indexOf(u8, out[0..n], "^[") == null);
+    self.write("\n");
+    try self.waitForText("upaa-alternate", &out);
+
+    self.wheel(-2);
+    self.wheel(1);
+    try self.waitForText("^[[A^[[A^[[B", &out);
+    self.write("\n");
+    try self.waitForText("upaa-application", &out);
+
+    // With the cursor keys in application mode.
+    self.wheel(-1);
+    self.wheel(1);
+    try self.waitForText("^[OA^[OB", &out);
+    self.write("\n");
+    try self.waitForText("upaa-off", &out);
+
+    // Not when the program turned alternate scroll off, or asks for the mouse.
+    self.wheel(-1);
+    self.write("\n");
+    try self.waitForText("upaa-mouse", &out);
+    self.wheel(-1);
+    self.write("\n");
+    try self.waitForText("upaa-end", &out);
+    n = self.plainText(&out) orelse return error.FormatFailed;
+    // Three from the first step, two from the second.
+    try std.testing.expectEqual(@as(usize, 5), std.mem.count(u8, out[0..n], "^["));
 }
