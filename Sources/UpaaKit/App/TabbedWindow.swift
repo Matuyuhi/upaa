@@ -71,7 +71,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The tabs where Claude Code waits for an answer.
     var waitingTabs: Int { tabs.filter { $0.claude == .asking }.count }
 
-    /// The window's mascot says words in a bubble beside it (#262). Every pane is told, and the one that draws it says them.
+    /// The window's mascot says words in a bubble beside it (#262, #320). Every pane is told, and the one that draws it says them.
     func say(_ words: String) {
         for tab in tabs { tab.panes.forEach { $0.say(words) } }
     }
@@ -1065,7 +1065,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     // MARK: Tabs and panes
 
-    /// Follows the pane's title, output, focus and shell. Its shell exiting closes the pane.
+    /// Follows the pane's title, output, copies, focus and shell. Its shell exiting closes the pane.
     private func watch(_ terminal: TerminalView) {
         terminal.session.onTitle = { [weak self] in self?.refresh() }
         terminal.onOutput = { [weak self, weak terminal] in
@@ -1081,6 +1081,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             self.refresh()
             self.onBells?(true)
         }
+        // Nothing else shows that a program's copy arrived, so the mascot says so (#320).
+        terminal.session.onCopy = { [weak self] in self?.say(String(localized: "Copied.")) }
         terminal.onResize = { [weak self] in self?.showSize() }
         terminal.onFocus = { [weak self, weak terminal] in
             guard let self, let terminal, let tab = self.tab(of: terminal) else { return }
