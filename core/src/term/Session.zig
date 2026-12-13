@@ -382,8 +382,7 @@ pub fn setColors(self: *Session, config: *const Config, dark: bool) void {
         config.applyColors(self.terminal, dark);
         if (self.dark) |was| if (was == dark) break :tell false;
         self.dark = dark;
-        var asked: vt.GhosttyTerminalModeConfig = .{ .mode = vt.GHOSTTY_MODE_REPORT_COLOR_SCHEME, .value = false };
-        break :tell vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MODE, &asked) == vt.GHOSTTY_SUCCESS and asked.value;
+        break :tell self.mode(vt.GHOSTTY_MODE_REPORT_COLOR_SCHEME);
     };
     // Without the lock, as write: a program that does not read its input would hold the read thread up with it.
     if (tell) _ = self.pty.writeAll(if (dark) color_scheme_report.dark else color_scheme_report.light);
@@ -647,19 +646,13 @@ pub fn reportMouse(self: *Session, p: Pointer) void {
     if (len > 0) _ = self.pty.writeAll(buf[0..len]);
 }
 
-/// DEC private mode 1004: the program asks to be told when the terminal takes the keyboard and gives it up.
-/// GHOSTTY_MODE_FOCUS_EVENT in the header, a macro translate-c does not carry over.
-const focus_event_mode = 1004;
-
-/// Tells the program that the pane took the keyboard or gave it up (CSI I, CSI O), if it asked to be told, as Vim and
-/// Neovim do to read again the files changed outside them, and tmux with focus-events.
+/// Tells the program that the pane took the keyboard or gave it up (CSI I, CSI O), if it asked to be told (DEC mode
+/// 1004), as Vim and Neovim do to read again the files changed outside them, and tmux with focus-events.
 pub fn reportFocus(self: *Session, gained: bool) void {
     {
         self.lock();
         defer self.unlock();
-        var asked: vt.GhosttyTerminalModeConfig = .{ .mode = vt.ghostty_mode_new(focus_event_mode, false), .value = false };
-        _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MODE, &asked);
-        if (!asked.value) return;
+        if (!self.mode(vt.GHOSTTY_MODE_FOCUS_EVENT)) return;
     }
     var buf: [8]u8 = undefined;
     var len: usize = 0;
