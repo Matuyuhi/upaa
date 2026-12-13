@@ -1103,12 +1103,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             self.onBells?(true)
         }
         // A program's notification (#314): the mascot says it in the tab being looked at, the one shown in upaa's key
-        // window. Another tab keeps it, with the bell's mark, until the tab is seen, and with upaa behind other apps it
-        // goes to the app as well, for macOS's notifications. A title of the program's own (OSC 777) comes before its words.
+        // window. Another tab keeps it, with the bell's mark, until the tab is seen, and so does that tab with the
+        // mascot off, until a key is pressed in it. With upaa behind other apps it goes to the app as well, for macOS's
+        // notifications. A title of the program's own (OSC 777) comes before its words.
         terminal.session.onNotify = { [weak self, weak terminal] title, body in
             let words = [title, body].filter { !$0.isEmpty }.joined(separator: ": ")
             guard let self, let terminal, let tab = self.tab(of: terminal), !words.isEmpty else { return }
-            if NSApp.isActive, self.window.isKeyWindow, self.selected < self.tabs.count, tab === self.tabs[self.selected] {
+            if terminal.session.config?.mascot == true, NSApp.isActive, self.window.isKeyWindow,
+               self.selected < self.tabs.count, tab === self.tabs[self.selected] {
                 return self.say(words)
             }
             tab.notice = words
@@ -1117,6 +1119,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             self.onBells?(true)
             if !NSApp.isActive { self.onNotice?(self.name(of: tab), words, terminal) }
         }
+        terminal.onKey = { [weak self] in self?.seeBell() }
         terminal.session.onProgress = { [weak self] in self?.refresh() }
         // Nothing else shows that a program's copy arrived, so the mascot says so (#320).
         terminal.session.onCopy = { [weak self] in self?.say(String(localized: "Copied.")) }
@@ -1290,7 +1293,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         readPanels()
     }
 
-    /// upaa became the active app, so the selected tab's bell is seen.
+    /// upaa became the active app or its window the key one, or a key was pressed in the selected tab: its bell is seen.
     func seeBell() {
         guard selected < tabs.count, tabs[selected].bell else { return }
         see(tabs[selected])

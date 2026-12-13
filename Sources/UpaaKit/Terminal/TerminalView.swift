@@ -41,6 +41,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     var cacheForScale: ((Double) -> RenderCache?)?
     /// This view took the keyboard (a click on it, or the window choosing it).
     var onFocus: (() -> Void)?
+    /// A key was pressed in this view.
+    var onKey: (() -> Void)?
     /// The grid changed size.
     var onResize: (() -> Void)?
     /// The screen changed (the program wrote something), whether or not the view is in the window.
@@ -673,6 +675,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     }
 
     override func keyDown(with event: NSEvent) {
+        onKey?()
         if !hasMarkedText(), let binding = Self.binding(for: event) {
             switch binding {
             case .text(let text): session.write(text)
