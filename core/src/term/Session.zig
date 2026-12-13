@@ -1198,7 +1198,8 @@ test "a program that asks what the terminal is learns that it takes copies (#304
 
 test "a program that asks learns that the terminal is upaa, and whether its colors are light or dark (#317)" {
     // The colors (CSI ? 996 n) and the terminal (XTVERSION, CSI > q), and the colors again after a line of input.
-    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '\\033[?996n\\033[>q'; read _; printf '\\033[?996n'; cat" });
+    // read -r, as the answer to XTVERSION ends in a backslash, which would join the next line to this one.
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '\\033[?996n\\033[>q'; read -r _; printf '\\033[?996n'; cat" });
     defer self.destroy();
     var out: [4096]u8 = undefined;
     // The replies come as input, which the terminal echoes with the escape as ^[.
