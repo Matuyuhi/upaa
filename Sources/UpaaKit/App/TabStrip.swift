@@ -219,13 +219,16 @@ final class TabStrip: NSView {
     }
 
     /// Two fingers or the wheel move the tabs sideways while they do not all fit; a wheel that turns only up and down
-    /// moves them too, as it does Safari's tabs.
+    /// moves them too, as it does Safari's tabs. A tab held meanwhile stays at the pointer, among the tabs now there.
     override func scrollWheel(with event: NSEvent) {
         guard content > bounds.width else { return super.scrollWheel(with: event) }
         let delta = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
         reveal = nil
         scroll -= delta * (event.hasPreciseScrollingDeltas ? 1 : Self.wheelStep)
         needsLayout = true
+        guard let hold = held, hold.moved else { return }
+        layoutSubtreeIfNeeded()
+        place(hold.tab)
     }
 
     override func isAccessibilityElement() -> Bool { true }
