@@ -37,6 +37,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Find through the screen and the scrollback (Cmd-F, Cmd-G, Cmd-Shift-G), with 10 MB of scrollback
 - The keys of other macOS terminals: Option-Left and Option-Right by word, Cmd-Left and Cmd-Right to the start and end of the line, Cmd-Backspace to delete it, Cmd-K to clear the screen and the scrollback, Cmd-Up and Cmd-Down (with or without Shift) between prompts, Cmd-Home, Cmd-End, Cmd-Page Up and Cmd-Page Down through the scrollback, Ctrl-Tab and Ctrl-Shift-Tab between tabs, Cmd-Option-arrows between panes, Cmd-Control-arrows to resize them and Cmd-Control-= to make them equal, Shift-Cmd-Return to zoom one to the whole tab and back, Cmd-Option-W to close a tab, Shift-Cmd-V to paste the last selection, Cmd-Return for full screen; a right-click menu, and Secure Keyboard Entry in the upaa menu
 - Mouse input for programs that ask for it (vim with `mouse=a`, htop); hold Shift to select instead
+- Programs that ask are told when their pane takes the keyboard and gives it up (focus events): Vim and Neovim read again the files changed outside them (`autoread`), and tmux passes it on with `focus-events on`
 - Settings (Cmd-,) and a config file for the font, colors and window size (see Configuration)
 - A notice in the toolbar when a new release is out, with Update and Restart
 

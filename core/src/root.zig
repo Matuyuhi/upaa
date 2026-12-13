@@ -149,6 +149,11 @@ export fn upaa_session_report_mouse(session: *Session, pointer: *const Session.P
     session.reportMouse(pointer.*);
 }
 
+/// Tells the program that the pane took the keyboard (gained) or gave it up, if it asked to be told (DEC mode 1004).
+export fn upaa_session_report_focus(session: *Session, gained: bool) void {
+    session.reportFocus(gained);
+}
+
 /// What may be a web address under the pointer: a hyperlink's target, or the word there. Returns the full length (0 for
 /// nothing); anything beyond cap is truncated.
 export fn upaa_session_link_at(session: *Session, pointer: *const Session.Pointer, out: [*]u8, cap: usize) usize {

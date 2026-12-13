@@ -19,6 +19,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     private var openedLink = false
     /// Cmd is held over a link, which is underlined, with the pointing hand over it (showLink).
     private var overLink = false
+    /// The view has the keyboard in the key window, as the program was last told (reportFocus).
+    private var focused = false
     /// Sees Cmd pressed and released while the view is in a window, also when another pane has the keyboard.
     private var modifierMonitor: Any?
     /// Fires when the mascot's picture changes, or the search has more scrollback to go through, since neither waits
@@ -181,6 +183,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         super.viewDidMoveToWindow()
         // Taken out of the window (another tab chosen, with Cmd held for Cmd-1), it no longer shows a link.
         showLink()
+        // Nor does it have the keyboard, whether or not the window took it from the view first.
+        reportFocus(hasKeyboard)
         layer?.isOpaque = renderer.backgroundOpacity >= 1
         // The layer keeps three drawables of the view's size in pixels. Out of the window (a hidden tab) none is drawn,
         // so it gives up the two it does not show (#319); the one it shows stays until the frame drawn below.
@@ -196,18 +200,16 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             }
         }
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
-        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
-        NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
+        for name in Self.keyChanges { NotificationCenter.default.removeObserver(self, name: name, object: nil) }
         modifierMonitor.map(NSEvent.removeMonitor)
         modifierMonitor = nil
         guard let window else { return }
         followScreenScale()
         NotificationCenter.default.addObserver(
             self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(windowResignedKey), name: NSWindow.didResignKeyNotification, object: window)
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(windowBecameKey), name: NSWindow.didBecomeKeyNotification, object: window)
+        for name in Self.keyChanges {
+            NotificationCenter.default.addObserver(self, selector: #selector(windowKeyChanged), name: name, object: window)
+        }
         showFocus(window.firstResponder === self)
         modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             self?.showLink()
@@ -400,14 +402,25 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         showLink()
     }
 
+    /// The window becoming the key window and no longer being it.
+    private static let keyChanges = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification]
+
     /// Cmd released in another app after Cmd-Tab reaches no window here, so the link is taken off when the window goes.
-    @objc private func windowResignedKey() {
+    /// The pane has the keyboard only in the key window.
+    @objc private func windowKeyChanged() {
         showLink()
-        showFocus(false)
+        reportFocus(hasKeyboard)
+        showFocus(window?.firstResponder === self)
     }
 
-    @objc private func windowBecameKey() {
-        showFocus(window?.firstResponder === self)
+    /// The view is the one typing goes to: the first responder of the key window.
+    private var hasKeyboard: Bool { window?.isKeyWindow == true && window?.firstResponder === self }
+
+    /// Tells the program when the pane takes the keyboard or gives it up (Session.reportFocus), once for each change.
+    private func reportFocus(_ now: Bool) {
+        guard now != focused else { return }
+        focused = now
+        session.reportFocus(now)
     }
 
     /// Typing goes to this pane while it has the keyboard in the key window. Otherwise its cursor is a hollow box (#313).
@@ -665,12 +678,15 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         guard super.becomeFirstResponder() else { return false }
         showFocus(true)
         onFocus?()
+        // The window names the view its first responder only after this returns.
+        reportFocus(window?.isKeyWindow == true)
         return true
     }
 
     override func resignFirstResponder() -> Bool {
         guard super.resignFirstResponder() else { return false }
         showFocus(false)
+        reportFocus(false)
         return true
     }
 

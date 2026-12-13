@@ -563,6 +563,27 @@ pub fn reportMouse(self: *Session, p: Pointer) void {
     if (len > 0) _ = self.pty.writeAll(buf[0..len]);
 }
 
+/// DEC private mode 1004: the program asks to be told when the terminal takes the keyboard and gives it up.
+/// GHOSTTY_MODE_FOCUS_EVENT in the header, a macro translate-c does not carry over.
+const focus_event_mode = 1004;
+
+/// Tells the program that the pane took the keyboard or gave it up (CSI I, CSI O), if it asked to be told, as Vim and
+/// Neovim do to read again the files changed outside them, and tmux with focus-events.
+pub fn reportFocus(self: *Session, gained: bool) void {
+    {
+        self.lock();
+        defer self.unlock();
+        var asked: vt.GhosttyTerminalModeConfig = .{ .mode = vt.ghostty_mode_new(focus_event_mode, false), .value = false };
+        _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MODE, &asked);
+        if (!asked.value) return;
+    }
+    var buf: [8]u8 = undefined;
+    var len: usize = 0;
+    const event: vt.GhosttyFocusEvent = if (gained) vt.GHOSTTY_FOCUS_GAINED else vt.GHOSTTY_FOCUS_LOST;
+    if (vt.ghostty_focus_encode(event, &buf, buf.len, &len) != vt.GHOSTTY_SUCCESS) return;
+    _ = self.pty.writeAll(buf[0..len]);
+}
+
 pub const PasteResult = enum(u8) { pasted = 0, rejected = 1, failed = 2 };
 
 /// Pastes text into the shell, framed for the terminal's current mode (bracketed paste when the program asks for it).
@@ -1860,4 +1881,23 @@ test "mouse events go to programs that ask for them" {
     self.reportMouse(press);
     // Left button pressed on column 3, row 4 (1-based). The terminal echoes the escape as ^[.
     try self.waitForText("[<0;3;4M", &out);
+}
+
+test "a program that asks is told when the pane takes the keyboard and gives it up (#312)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "echo ready; read _; printf '\\033[?1004h'; echo asked; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("ready", &out);
+
+    // Before the program asks, nothing is sent. A report would be echoed above "asked", the escape as ^[.
+    self.reportFocus(true);
+    self.write("\n");
+    try self.waitForText("asked", &out);
+    const n = self.plainText(&out) orelse return error.FormatFailed;
+    try std.testing.expect(std.mem.indexOf(u8, out[0..@min(n, out.len)], "[I") == null);
+
+    self.reportFocus(true);
+    try self.waitForText("[I", &out);
+    self.reportFocus(false);
+    try self.waitForText("[O", &out);
 }
