@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Check the lockfile
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,6 +44,7 @@ jobs:
       # The whole history for the diff, without file contents, which the list of changed files does not need.
       - uses: actions/checkout@v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
           filter: blob:none
 
@@ -92,6 +95,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       # libghostty-vt and Zig. Do not fetch again unless a fetch script (which pins the version) changes.
       - name: Fetched dependencies cache

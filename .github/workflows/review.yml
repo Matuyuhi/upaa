@@ -44,6 +44,7 @@ jobs:
       - if: ${{ !github.event.pull_request.draft }}
         uses: actions/checkout@v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - id: claude
