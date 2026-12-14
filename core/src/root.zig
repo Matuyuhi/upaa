@@ -174,6 +174,11 @@ export fn upaa_session_paste(session: *Session, text: [*]const u8, len: usize, a
     return @intFromEnum(session.paste(text[0..len], allow_unsafe));
 }
 
+/// Answers the clipboard read on_clipboard_read asked about: text when the user lets the program read it, null when not.
+export fn upaa_session_answer_clipboard_read(session: *Session, text: ?[*]const u8, len: usize) void {
+    session.answerClipboardRead(if (text) |bytes| bytes[0..len] else null);
+}
+
 /// The selected text. Returns the full length (0 if nothing is selected); anything beyond cap is truncated. -1 on failure.
 export fn upaa_session_selection_text(session: *Session, out: [*]u8, cap: usize) isize {
     return @intCast(session.selectionText(out[0..cap]) orelse return -1);

@@ -66,7 +66,6 @@ enum LinkOpener {
     /// How wide the address under a question runs before it wraps, and how many lines of it show.
     private static let addressWidth: CGFloat = 300
     private static let addressLines = 4
-    private static let escape = "\u{1b}"
 
     /// Opens address, asking first on window's sheet (or in a window of its own) when the check says to.
     static func open(_ address: String, config: Config, window: NSWindow?) {
@@ -85,8 +84,7 @@ enum LinkOpener {
                 .joined(separator: "\n")
             alert.addButton(withTitle: String(localized: "Trust and Open"))
             alert.addButton(withTitle: String(localized: "Open Once"))
-            // NSAlert gives Escape only to a button titled Cancel in English.
-            alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = escape
+            alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = NSButton.escapeKey
         case .warn:
             alert.alertStyle = .warning
             alert.messageText = String(localized: "This link may go to a different site")
@@ -102,7 +100,7 @@ enum LinkOpener {
         }
         // The warning's Don't Open is not titled Cancel, so NSAlert gives it no Escape: Escape is caught while it shows.
         let escapeMonitor: Any? = check.verdict != .warn ? nil : NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.window === alert.window, event.charactersIgnoringModifiers == escape else { return event }
+            guard event.window === alert.window, event.charactersIgnoringModifiers == NSButton.escapeKey else { return event }
             alert.buttons.first?.performClick(nil)
             return nil
         }

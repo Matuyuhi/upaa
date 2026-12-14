@@ -160,6 +160,11 @@ extension NSAppearance {
     var isDark: Bool { bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
 }
 
+extension NSButton {
+    /// Escape, as the key of a button that cancels or refuses. NSAlert gives it only to a button titled Cancel in English.
+    static let escapeKey = "\u{1b}"
+}
+
 extension NSStackView {
     /// Adds the view as wide as the stack inside its insets, less inset on each side.
     func addFullWidth(_ view: NSView, inset: CGFloat = 0) {

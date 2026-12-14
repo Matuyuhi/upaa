@@ -177,6 +177,10 @@ typedef struct {
     // The program reported how far along it is (OSC 9;4): progress is UPAA_PROGRESS_*, percent 0 to 100, or -1 when
     // it gave none.
     void (*on_progress)(void *userdata, uint8_t progress, int8_t percent);
+    // The program asks what the clipboard holds (OSC 52 with "?", as Neovim's "+p does on the far side of ssh) and
+    // waits: ask the user, then call upaa_session_answer_clipboard_read. The next call comes only after that answer;
+    // a read that comes before it gets an empty clipboard.
+    void (*on_clipboard_read)(void *userdata);
 } UpaaSessionCallbacks;
 
 // What a program reports of its progress: none takes the report off, busy has no percentage.
@@ -287,6 +291,9 @@ bool upaa_session_underline_link(UpaaSession *session, const UpaaPointer *pointe
 // Returns UPAA_PASTE_REJECTED for text that could run a command by itself (such as a line break outside bracketed
 // paste) unless allow_unsafe; ask the user, then call again with allow_unsafe.
 uint8_t upaa_session_paste(UpaaSession *session, const uint8_t *text, size_t len, bool allow_unsafe);
+// Answers the clipboard read on_clipboard_read asked about: with text (UTF-8, len bytes) when the user lets the
+// program read it, with an empty clipboard when text is NULL. Does nothing when no read waits.
+void upaa_session_answer_clipboard_read(UpaaSession *session, const uint8_t *text, size_t len);
 // What upaa_session_scroll's amount counts: rows or shell prompts (up is negative), the top or bottom (amount unused),
 // or the row to put at the top of the view, counted from the top of the scrollback (UpaaFrame's scroll_top).
 // Rows of the wheel are rows, except in a full-screen program (the alternate screen) that does not ask for the mouse:
