@@ -98,7 +98,7 @@
 "Paste text that may run commands?" = "コマンドが実行されるかもしれないテキストをペーストしますか？";
 "The text contains a line break or a control sequence, so the shell may run it as soon as it is pasted." = "改行か制御シーケンスが含まれているため、ペーストしたとたんにシェルが実行するかもしれません。";
 "Let the program read the clipboard?" = "クリップボードを読ませますか？";
-"The program in this tab asks for what the clipboard holds now." = "このタブのプログラムが、いまの中身を求めています。";
+"The program in “%@” asks for what the clipboard holds now." = "「%@」のプログラムが、いまの中身を求めています。";
 "Let It Read" = "読ませる";
 "Don't Let It Read" = "読ませない";
 

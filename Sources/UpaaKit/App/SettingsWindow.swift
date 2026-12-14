@@ -160,8 +160,6 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private static let retentionChoices = [0, 1, 7, 30]
     /// NSFontManager's weight for a regular face, from its scale of 0 to 15.
     static let regularWeight = 5
-    /// The key that cancels a dialog.
-    private static let escape = "\u{1b}"
     /// The field a domain is typed into, in Add Domain's sheet.
     private static let domainFieldWidth: CGFloat = 260
 
@@ -862,7 +860,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         alert.informativeText = String(localized: "Links to it and its subdomains will open without asking.")
         alert.accessoryView = field
         alert.addButton(withTitle: String(localized: "Add"))
-        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = Self.escape
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = NSButton.escapeKey
         alert.window.initialFirstResponder = field
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self, response == .alertFirstButtonReturn else { return }
@@ -885,7 +883,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         alert.messageText = String(localized: "Stop trusting every domain?")
         alert.informativeText = String(localized: "Links to any domain ask again before they open.")
         alert.addButton(withTitle: String(localized: "Stop Trusting All"))
-        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = Self.escape
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = NSButton.escapeKey
         alert.beginSheetModal(for: window) { [weak self] response in
             if response == .alertFirstButtonReturn { self?.save(Config.trustedDomainKey, [], nil) }
         }
@@ -927,7 +925,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         alert.addButton(withTitle: String(localized: "Restore This Page"))
         alert.addButton(withTitle: String(localized: "Restore All"))
         // NSAlert gives Escape only to a button titled Cancel in English.
-        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = Self.escape
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = NSButton.escapeKey
         let page = page
         alert.beginSheetModal(for: window) { response in
             guard response != .alertThirdButtonReturn else { return }

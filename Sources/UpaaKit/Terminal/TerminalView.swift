@@ -86,7 +86,6 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             self?.showLink()
             self?.onOutput?()
         }
-        session.onClipboardRead = { [weak self] in self?.answerClipboardRead() }
         session.setColors(dark: effectiveAppearance.isDark)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
                                        owner: self))
@@ -529,22 +528,6 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
-    /// A program asks for the clipboard (#318): asks the user each time, showing how the text begins, and lets the
-    /// program read it on Return; Escape, or a clipboard without text, gives it an empty one.
-    private func answerClipboardRead() {
-        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else {
-            return session.answerClipboardRead(nil)
-        }
-        let start = String(text.prefix(Self.clipboardPreviewLength))
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Let the program read the clipboard?")
-        alert.informativeText = String(localized: "The program in this tab asks for what the clipboard holds now.")
-            + "\n\n" + start + (start.count < text.count ? "…" : "")
-        alert.addButton(withTitle: String(localized: "Let It Read"))
-        alert.addButton(withTitle: String(localized: "Don't Let It Read")).keyEquivalent = Self.escape
-        session.answerClipboardRead(alert.runModal() == .alertFirstButtonReturn ? text : nil)
-    }
-
     override func selectAll(_ sender: Any?) {
         session.selectAll()
         redraw()
@@ -806,10 +789,6 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     private static let autoscrollInterval: TimeInterval = 0.05
     /// The find bar's distance from the pane's bottom.
     private static let findBarInset: CGFloat = 14
-    /// How many characters of the clipboard the question about a program's read shows.
-    private static let clipboardPreviewLength = 80
-    /// The key of an alert's button that refuses and is not named Cancel.
-    private static let escape = "\u{1b}"
     /// Mouse buttons as libghostty-vt numbers them (GhosttyMouseButton). A wheel step is a press of 4 or 5.
     private enum Button {
         static let left: UInt8 = 1, right: UInt8 = 2, middle: UInt8 = 3, wheelUp: UInt8 = 4, wheelDown: UInt8 = 5

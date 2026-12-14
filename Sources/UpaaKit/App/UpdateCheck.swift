@@ -154,7 +154,7 @@ final class UpdateNotice: NSViewController {
         detail.font = .systemFont(ofSize: Chrome.smallText)
         detail.textColor = .secondaryLabelColor
         let later = NSButton(title: String(localized: "Later"), target: nil, action: #selector(AppDelegate.hideUpdate(_:)))
-        later.keyEquivalent = "\u{1b}"
+        later.keyEquivalent = NSButton.escapeKey
         var views: [NSView] = [title, detail]
         var buttons = [later]
         if UpdateCheck.canInstall {

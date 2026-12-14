@@ -71,7 +71,7 @@ final class PastSessions: NSObject, NSTableViewDataSource, NSTableViewDelegate, 
         scroll.borderType = .bezelBorder
 
         let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(close))
-        cancel.keyEquivalent = "\u{1b}"
+        cancel.keyEquivalent = NSButton.escapeKey
         openButton.target = self
         openButton.action = #selector(open)
         openButton.keyEquivalent = "\r"

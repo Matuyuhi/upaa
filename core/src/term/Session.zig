@@ -57,8 +57,8 @@ refusal: ?*Refusal = null,
 /// The empty answer to the clipboard read (OSC 52) the user is asked about, kept back from the program until
 /// answerClipboardRead; null when no read waits.
 unanswered_read: ?Refusal = null,
-/// The text of the last paste to a program that takes pastes as events (mode 5522) and fetches the text afterwards
-/// (onClipboardRead). Owned.
+/// The text of a paste to a program that takes pastes as events (mode 5522), until it fetches the text
+/// (onClipboardRead) or the next paste. Owned.
 pasted: ?[]u8 = null,
 
 pub const Callbacks = extern struct {
@@ -1233,6 +1233,11 @@ fn onClipboardRead(_: vt.GhosttyTerminal, userdata: ?*anyopaque, request: [*c]co
     reply.result = vt.GHOSTTY_CLIPBOARD_READ_RESULT_DENIED;
     if (request.*.granted) {
         const text = self.pasted orelse return answer(request, &reply);
+        // The fetch a paste allows is the only one, so the text need not stay.
+        defer {
+            alloc.free(text);
+            self.pasted = null;
+        }
         const content: vt.GhosttyClipboardContent = .{
             .mime = .{ .ptr = text_mime, .len = text_mime.len },
             .data = .{ .ptr = text.ptr, .len = text.len },
@@ -1488,6 +1493,12 @@ test "a program that takes pastes as events fetches the pasted text without a qu
     onClipboardRead(self.terminal, self, &fetch);
     self.unlock();
     try std.testing.expectEqualStrings("fetched", Fetched.text[0..Fetched.len.?]);
+
+    // Once fetched, the text is gone.
+    self.lock();
+    onClipboardRead(self.terminal, self, &fetch);
+    self.unlock();
+    try std.testing.expectEqual(@as(?usize, null), Fetched.len);
 }
 
 test "a program's notifications and progress reach on_notify and on_progress (#314)" {

@@ -208,6 +208,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The footer (A3, 2): the space between its parts and the problem button's symbol.
     private static let footerSpacing: CGFloat = 14
     private static let problemSymbolSize: CGFloat = 10
+    /// How many characters of the clipboard the question about a program's read shows.
+    private static let clipboardPreviewLength = 80
 
     /// config is the config the window's ground is drawn with, read each time it is drawn.
     init(window: NSWindow, first: TerminalView, config: @escaping () -> Config, closed: ClosedTabs,
@@ -1123,6 +1125,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         terminal.session.onProgress = { [weak self] in self?.refresh() }
         // Nothing else shows that a program's copy arrived, so the mascot says so (#320).
         terminal.session.onCopy = { [weak self] in self?.say(String(localized: "Copied.")) }
+        terminal.session.onClipboardRead = { [weak self, weak terminal] in
+            if let self, let terminal { self.askClipboardRead(terminal) }
+        }
         terminal.onResize = { [weak self] in self?.showSize() }
         terminal.onFocus = { [weak self, weak terminal] in
             guard let self, let terminal, let tab = self.tab(of: terminal) else { return }
@@ -1132,6 +1137,25 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         terminal.session.onExit = { [weak self, weak terminal] in
             if let self, let terminal { self.close(terminal) }
+        }
+    }
+
+    /// A program asks for the clipboard (OSC 52, as Neovim's "+p does on the far side of ssh, #318): asks each time, on
+    /// this window and naming the program's tab, which may not be the one shown, with how the text begins. Return
+    /// lets the program read that text; Escape, or a clipboard without text, gives it an empty one.
+    private func askClipboardRead(_ terminal: TerminalView) {
+        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty, let tab = tab(of: terminal) else {
+            return terminal.session.answerClipboardRead(nil)
+        }
+        let start = String(text.prefix(Self.clipboardPreviewLength))
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Let the program read the clipboard?")
+        alert.informativeText = String(localized: "The program in “\(name(of: tab))” asks for what the clipboard holds now.")
+            + "\n\n" + start + (start.count < text.count ? "…" : "")
+        alert.addButton(withTitle: String(localized: "Let It Read"))
+        alert.addButton(withTitle: String(localized: "Don't Let It Read")).keyEquivalent = NSButton.escapeKey
+        alert.beginSheetModal(for: window) { [session = terminal.session] response in
+            session.answerClipboardRead(response == .alertFirstButtonReturn ? text : nil)
         }
     }
 
