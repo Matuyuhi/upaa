@@ -10,6 +10,8 @@ const Session = @import("../term/Session.zig");
 
 row_iter: vt.GhosttyRenderStateRowIterator,
 row_cells: vt.GhosttyRenderStateRowCells,
+/// The last build wrote cells that blink (Cell.Flags.blink), which blink then hides half of the time.
+blinking: bool = false,
 
 pub const Info = extern struct {
     /// Number of cells written.
@@ -25,8 +27,8 @@ pub const Info = extern struct {
     cursor_visible: bool = false,
     /// The find bar's search has more of the scrollback to go through: draw again soon.
     searching: bool = false,
-    /// Milliseconds until the screen should be drawn again: the mascot changes, or a program has held the screen for
-    /// as long as it may (Session.Update.hold_ms). 0 if nothing is waiting.
+    /// Milliseconds until the screen should be drawn again: the mascot changes, blinking text goes on or off, or a
+    /// program has held the screen for as long as it may (Session.Update.hold_ms). 0 if nothing is waiting.
     next_ms: u32 = 0,
     /// The color of the cursor's edges (Cell.Flags.cursor_*): the one the program set (OSC 12), or the default foreground.
     cursor_color: [4]u8 = .{ 0, 0, 0, 255 },
@@ -79,6 +81,7 @@ pub fn deinit(frame: Frame) void {
 pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *Atlas, preedit: []const u8,
     matches: []const Session.Match, link: ?Session.Match, focused: bool, out: []Cell) Info {
     var info: Info = .{};
+    frame.blinking = false;
     _ = vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_COLS, &info.cols);
     _ = vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_ROWS, &info.rows);
 
@@ -230,6 +233,41 @@ fn drawCursor(line: []Cell, col: usize, cursor: Cursor) void {
     }
 }
 
+/// Text that blinks (SGR 5) shows for this long, then is hidden for as long (#309).
+const blink_interval_ms = 600;
+
+/// Hides the glyphs and lines of the cells that blink while they are off at now_ms (clock.nowMs), leaving their
+/// backgrounds. Returns the milliseconds until they go on or off next.
+pub fn blink(cells: []Cell, now_ms: u64) u32 {
+    if (now_ms / blink_interval_ms % 2 == 1) for (cells) |*cell| {
+        if (cell.flags & Cell.Flags.blink == 0) continue;
+        cell.glyph = .{};
+        cell.flags &= ~Cell.Flags.lines;
+    };
+    return @intCast(blink_interval_ms - now_ms % blink_interval_ms);
+}
+
+/// The cell's flag for each kind of underline, in the order of the library's GhosttySgrUnderline. The kinds the
+/// library does not have, which three bits could still hold, draw nothing.
+const underlines = [8]u32{
+    0,
+    Cell.Flags.underline,
+    Cell.Flags.underline_double,
+    Cell.Flags.underline_curly,
+    Cell.Flags.underline_dotted,
+    Cell.Flags.underline_dashed,
+    0,
+    0,
+};
+
+/// The library's style flag, and the cell's flag for it.
+const marks = [_][2]u32{
+    .{ vt.GHOSTTY_STYLE_FLAG_FAINT, Cell.Flags.faint },
+    .{ vt.GHOSTTY_STYLE_FLAG_BLINK, Cell.Flags.blink },
+    .{ vt.GHOSTTY_STYLE_FLAG_STRIKETHROUGH, Cell.Flags.strikethrough },
+    .{ vt.GHOSTTY_STYLE_FLAG_OVERLINE, Cell.Flags.overline },
+};
+
 fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default_bg: [4]u8) Cell {
     const cells = frame.row_cells;
 
@@ -242,6 +280,7 @@ fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default
         bg = rgba(color);
 
     var flags: u32 = 0;
+    var look: Face.Style = .{};
     var has_styling = false;
     _ = vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_HAS_STYLING, &has_styling);
     if (has_styling) {
@@ -249,8 +288,12 @@ fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default
         if (vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE, &style) == vt.GHOSTTY_SUCCESS) {
             if (style.flags & vt.GHOSTTY_STYLE_FLAG_INVERSE != 0) std.mem.swap([4]u8, &fg, &bg);
             if (style.flags & vt.GHOSTTY_STYLE_FLAG_INVISIBLE != 0) fg = bg;
-            // Double and wavy underlines are also drawn as a single underline for now.
-            if ((style.flags >> vt.GHOSTTY_STYLE_UNDERLINE_SHIFT) & 0x7 != 0) flags |= Cell.Flags.underline;
+            look = .{ .bold = style.flags & vt.GHOSTTY_STYLE_FLAG_BOLD != 0, .italic = style.flags & vt.GHOSTTY_STYLE_FLAG_ITALIC != 0 };
+            flags |= underlines[(style.flags >> vt.GHOSTTY_STYLE_UNDERLINE_SHIFT) & (underlines.len - 1)];
+            for (marks) |mark| {
+                if (style.flags & mark[0] != 0) flags |= mark[1];
+            }
+            if (flags & Cell.Flags.blink != 0) frame.blinking = true;
         }
     }
 
@@ -264,7 +307,7 @@ fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default
     var text: [64]u8 = undefined;
     var buf: vt.GhosttyBuffer = .{ .ptr = &text, .cap = text.len, .len = 0 };
     const read = vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8, &buf);
-    const glyph: Atlas.Glyph = if (read == vt.GHOSTTY_SUCCESS and buf.len > 0) atlas.get(face, text[0..buf.len]) else .{};
+    const glyph: Atlas.Glyph = if (read == vt.GHOSTTY_SUCCESS and buf.len > 0) atlas.styled(face, look, text[0..buf.len]) else .{};
 
     return .{ .col = 0, .row = 0, .glyph = glyph, .fg = fg, .bg = bg, .flags = flags };
 }
@@ -481,4 +524,51 @@ test "the cursor takes the shape and color the program asks for, and is hollow w
     try std.testing.expectEqual(info.cursor_color, cells[1].bg);
     try std.testing.expectEqual(bg, cells[0].fg);
     try std.testing.expectEqual(flags.wide_tail, cells[1].flags);
+}
+
+test "bold and italic glyphs, faint text, the lines, and text that blinks" {
+    var terminal: vt.GhosttyTerminal = null;
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_terminal_new(null, &terminal, 12, 1));
+    defer vt.ghostty_terminal_free(terminal);
+    const input = "\x1b[1mB\x1b[0;3mI\x1b[0;2mF\x1b[0;9mS\x1b[0;53mO\x1b[0;4:2mD\x1b[0;4:3mC\x1b[0;4:4mT\x1b[0;4:5mA\x1b[0;4;5mK\x1b[0mP";
+    vt.ghostty_terminal_vt_write(terminal, input.ptr, input.len);
+    var state: vt.GhosttyRenderState = null;
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_new(null, &state));
+    defer vt.ghostty_render_state_free(state);
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
+
+    const face = try Face.init("Menlo", 26);
+    defer face.deinit();
+    var atlas = try Atlas.init();
+    defer atlas.deinit();
+    var frame = try Frame.init();
+    defer frame.deinit();
+    var cells: [12]Cell = undefined;
+    const flags = Cell.Flags;
+
+    _ = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
+    try std.testing.expectEqual(atlas.styled(face, .{ .bold = true }, "B"), cells[0].glyph);
+    try std.testing.expect(!std.meta.eql(atlas.get(face, "B"), cells[0].glyph));
+    try std.testing.expectEqual(atlas.styled(face, .{ .italic = true }, "I"), cells[1].glyph);
+    try std.testing.expectEqual(atlas.get(face, "F"), cells[2].glyph);
+    const expected = [_]u32{ 0, 0, flags.faint, flags.strikethrough, flags.overline, flags.underline_double, flags.underline_curly, flags.underline_dotted, flags.underline_dashed, flags.underline | flags.blink, 0 };
+    for (expected, cells[0..expected.len]) |flag, cell| try std.testing.expectEqual(flag, cell.flags);
+    try std.testing.expect(frame.blinking);
+
+    // On for one interval: nothing changes. Off for the next: the glyph and the underline go, the other cells stay.
+    const shown = cells;
+    try std.testing.expectEqual(@as(u32, blink_interval_ms), blink(&cells, 0));
+    try std.testing.expectEqual(shown, cells);
+    try std.testing.expectEqual(@as(u32, blink_interval_ms - 1), blink(&cells, blink_interval_ms + 1));
+    try std.testing.expectEqual(@as(u16, 0), cells[9].glyph.width);
+    try std.testing.expectEqual(flags.blink, cells[9].flags);
+    try std.testing.expectEqual(shown[8], cells[8]);
+    try std.testing.expectEqual(shown[10], cells[10]);
+
+    // Without blinking text there is nothing to wait for.
+    const plain = "\x1b[2J\x1b[HP";
+    vt.ghostty_terminal_vt_write(terminal, plain.ptr, plain.len);
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
+    _ = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
+    try std.testing.expect(!frame.blinking);
 }

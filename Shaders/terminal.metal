@@ -1,4 +1,4 @@
-// Draws terminal cells. Each cell is one instance, drawn in two passes: background (including underline) and glyph.
+// Draws terminal cells. Each cell is one instance, drawn in two passes: background (including the lines) and glyph.
 // Two passes so that the right half of a full-width glyph is not erased by the neighboring cell's background.
 #include <metal_stdlib>
 using namespace metal;
@@ -14,12 +14,31 @@ struct Cell {
     uint flags;
 };
 
+// The values of Cell.Flags in core/src/render/Cell.zig that are drawn.
 constant uint cell_underline = 1 << 0;
 // The edges of the cell a cursor that is not a filled block draws.
 constant uint cell_cursor_left = 1 << 2;
 constant uint cell_cursor_top = 1 << 3;
 constant uint cell_cursor_right = 1 << 4;
 constant uint cell_cursor_bottom = 1 << 5;
+constant uint cell_underline_double = 1 << 6;
+constant uint cell_underline_curly = 1 << 7;
+constant uint cell_underline_dotted = 1 << 8;
+constant uint cell_underline_dashed = 1 << 9;
+constant uint cell_strikethrough = 1 << 10;
+constant uint cell_overline = 1 << 11;
+constant uint cell_faint = 1 << 12;
+
+// How much of faint text (SGR 2) and its lines is drawn.
+constant float faint_strength = 0.5;
+// In underline thicknesses: from the top of a double underline's upper line to the top of its lower one, and how far
+// a curly underline goes above and below its middle.
+constant float double_step = 2.0;
+constant float curl_height = 1.0;
+// A dotted underline's dots and the gaps between them are each one thickness wide, stretched so a whole number fits
+// the cell. A dashed one leaves the middle of the cell open, this much of its width.
+constant float dot_period = 2.0;
+constant float dash_gap = 1.0 / 3.0;
 
 struct Uniforms {
     float2 viewport_px;
@@ -27,8 +46,9 @@ struct Uniforms {
     float2 atlas_px;
     // From the top-left of the drawing target to the top-left of the grid (margin).
     float2 origin_px;
-    // From the top edge of the cell to the top edge of the underline (x), and the underline thickness (y).
-    float2 underline_px;
+    // From the top edge of the cell to the top edge of the underline (x), the thickness of every line (y), and from
+    // the top edge of the cell to the top edge of the line through the text (z).
+    float3 lines_px;
     // The default background color, with the opacity it is drawn at in alpha.
     float4 background;
     // The color of the cursor's edges, as thick as the underline.
@@ -39,10 +59,10 @@ struct Varyings {
     float4 position [[position]];
     float4 color;
     float2 uv;
-    // Used only when drawing the background. Position within the cell, the underline band (top and bottom; an empty range if there is no underline), and color.
+    // Used only when drawing the background. Position within the cell, the cell's flags, and the color of its lines.
     float2 cell_xy;
-    float2 underline_band [[flat]];
-    float4 underline_color [[flat]];
+    uint flags [[flat]];
+    float4 line_color [[flat]];
     // Where the cursor's edges end on the left and at the top, and begin on the right and at the bottom (x, y, z, w);
     // the cell's own edge where the cursor has none there. And the cursor's color.
     float4 cursor_edges [[flat]];
@@ -74,10 +94,9 @@ vertex Varyings background_vertex(uint vertex_id [[vertex_id]],
     out.color = float4(bg.rgb * alpha, alpha);
     out.uv = float2(0.0);
     out.cell_xy = corner(vertex_id) * u.cell_px;
-    bool underlined = (cell.flags & cell_underline) != 0;
-    out.underline_band = underlined ? float2(u.underline_px.x, u.underline_px.x + u.underline_px.y) : float2(0.0);
-    out.underline_color = float4(cell.fg) / 255.0;
-    float edge = u.underline_px.y;
+    out.flags = cell.flags;
+    out.line_color = float4(cell.fg) / 255.0;
+    float edge = u.lines_px.y;
     out.cursor_edges = float4((cell.flags & cell_cursor_left) != 0 ? edge : 0.0,
                               (cell.flags & cell_cursor_top) != 0 ? edge : 0.0,
                               u.cell_px.x - ((cell.flags & cell_cursor_right) != 0 ? edge : 0.0),
@@ -86,10 +105,39 @@ vertex Varyings background_vertex(uint vertex_id [[vertex_id]],
     return out;
 }
 
-fragment float4 background_fragment(Varyings in [[stage_in]]) {
+// 1 where y is in the line whose top edge is at top, 0 elsewhere.
+static float band(float y, float top, float thickness) {
+    return y >= top && y < top + thickness ? 1.0 : 0.0;
+}
+
+// How much of the pixel at xy within the cell the cell's lines cover (0 to 1). cell_width and lines_px are Uniforms's.
+static float lines(uint flags, float2 xy, float cell_width, float3 lines_px) {
+    float top = lines_px.x;
+    float thickness = lines_px.y;
+    float under = band(xy.y, top, thickness);
+    float cover = 0.0;
+    if ((flags & (cell_underline | cell_underline_double)) != 0) cover = under;
+    if ((flags & cell_underline_double) != 0) cover = max(cover, band(xy.y, top - double_step * thickness, thickness));
+    if ((flags & cell_underline_curly) != 0) {
+        // One wave per cell, so it joins the next cell's. Its lowest point is the bottom of the plain underline.
+        float height = curl_height * thickness;
+        float middle = top + 0.5 * thickness - height + height * sin(xy.x / cell_width * 2.0 * M_PI_F);
+        cover = max(cover, saturate(0.5 + 0.5 * thickness - abs(xy.y - middle)));
+    }
+    if ((flags & cell_underline_dotted) != 0) {
+        float period = cell_width / max(1.0, round(cell_width / (dot_period * thickness)));
+        cover = max(cover, fract(xy.x / period) < 0.5 ? under : 0.0);
+    }
+    if ((flags & cell_underline_dashed) != 0) cover = max(cover, abs(xy.x / cell_width - 0.5) >= 0.5 * dash_gap ? under : 0.0);
+    if ((flags & cell_strikethrough) != 0) cover = max(cover, band(xy.y, lines_px.z, thickness));
+    if ((flags & cell_overline) != 0) cover = max(cover, band(xy.y, 0.0, thickness));
+    return (flags & cell_faint) != 0 ? cover * faint_strength : cover;
+}
+
+fragment float4 background_fragment(Varyings in [[stage_in]],
+                                    constant Uniforms &u [[buffer(1)]]) {
     bool on_cursor = any(in.cell_xy < in.cursor_edges.xy) || any(in.cell_xy >= in.cursor_edges.zw);
-    bool on_underline = in.cell_xy.y >= in.underline_band.x && in.cell_xy.y < in.underline_band.y;
-    return on_cursor ? in.cursor_color : on_underline ? in.underline_color : in.color;
+    return on_cursor ? in.cursor_color : mix(in.color, in.line_color, lines(in.flags, in.cell_xy, u.cell_px.x, u.lines_px));
 }
 
 vertex Varyings glyph_vertex(uint vertex_id [[vertex_id]],
@@ -104,10 +152,11 @@ vertex Varyings glyph_vertex(uint vertex_id [[vertex_id]],
     // A glyph of size 0 has zero area, so nothing is drawn.
     out.position = clip(px, u.viewport_px);
     out.color = float4(cell.fg) / 255.0;
+    if ((cell.flags & cell_faint) != 0) out.color.a *= faint_strength;
     out.uv = (float2(cell.glyph_pos) + corner(vertex_id) * size) / u.atlas_px;
     out.cell_xy = float2(0.0);
-    out.underline_band = float2(0.0);
-    out.underline_color = float4(0.0);
+    out.flags = 0;
+    out.line_color = float4(0.0);
     out.cursor_edges = float4(0.0);
     out.cursor_color = float4(0.0);
     return out;

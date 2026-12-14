@@ -108,8 +108,13 @@ pub fn buildFrame(self: *Renderer, session: *Session, preedit: []const u8, out: 
     info.scroll_total = update.scrollbar.total;
     info.scroll_top = update.scrollbar.offset;
     info.scroll_visible = update.scrollbar.len;
-    if (update.hold_ms > 0) info.next_ms = if (info.next_ms == 0) update.hold_ms else @min(info.next_ms, update.hold_ms);
+    info.next_ms = sooner(info.next_ms, update.hold_ms);
     return info;
+}
+
+/// The shorter of two waits in milliseconds, where 0 is no wait.
+fn sooner(a: u32, b: u32) u32 {
+    return if (a == 0) b else if (b == 0) a else @min(a, b);
 }
 
 fn build(self: *Renderer, preedit: []const u8, matches: []const Session.Match, link: ?Session.Match, out: []Cell) Frame.Info {
@@ -118,9 +123,11 @@ fn build(self: *Renderer, preedit: []const u8, matches: []const Session.Match, l
     var info = self.frame.build(self.state, face, atlas, preedit, matches, link, self.focused, out);
     self.cols = info.cols;
     self.rows = info.rows;
+    const cells = out[0..info.cell_count];
+    const now = clock.nowMs();
+    if (self.frame.blinking) info.next_ms = Frame.blink(cells, now);
     if (info.cell_count == @as(u32, info.cols) * info.rows) {
-        const cells = out[0..info.cell_count];
-        if (self.mascot) |mascot| info.next_ms = mascot.draw(cells, info.cols, info.rows, info.background, face, atlas, clock.nowMs());
+        if (self.mascot) |mascot| info.next_ms = sooner(info.next_ms, mascot.draw(cells, info.cols, info.rows, info.background, face, atlas, now));
         info.atlas_generation = atlas.generation;
     }
     return info;

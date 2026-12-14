@@ -23,8 +23,9 @@ final class RenderCache {
     private(set) var cellSize: (width: Int, height: Int)
     /// Size of one cell in points, the same on every screen.
     var cellPoints: CGSize { CGSize(width: Double(cellSize.width) / scale, height: Double(cellSize.height) / scale) }
-    /// From the top of the cell to the underline, and its thickness (pixels).
-    private(set) var underline: SIMD2<Float>
+    /// From the top of the cell to the underline, the thickness of the lines, and from the top of the cell to the line
+    /// through the text (pixels).
+    private(set) var lines: SIMD3<Float>
 
     /// fontName is the font, then its fallbacks, one per line. fontSize is in points.
     init(device: MTLDevice, fontName: String, fontSize: Double, scale: Double) throws {
@@ -34,7 +35,7 @@ final class RenderCache {
         self.scale = scale
         let metrics = Self.metrics(handle)
         cellSize = metrics.cell
-        underline = metrics.underline
+        lines = metrics.lines
 
         let library: MTLLibrary
         do {
@@ -84,7 +85,7 @@ final class RenderCache {
     /// font, if it cannot be found.
     func setFont(name: String, size: Double) -> Bool {
         guard upaa_font_set(handle, name, size * scale) else { return false }
-        (cellSize, underline) = Self.metrics(handle)
+        (cellSize, lines) = Self.metrics(handle)
         return true
     }
 
@@ -100,9 +101,9 @@ final class RenderCache {
             bytesPerRow: size)
     }
 
-    private static func metrics(_ handle: OpaquePointer) -> (cell: (width: Int, height: Int), underline: SIMD2<Float>) {
+    private static func metrics(_ handle: OpaquePointer) -> (cell: (width: Int, height: Int), lines: SIMD3<Float>) {
         let metrics = upaa_font_metrics(handle)
         return ((Int(metrics.cell_width), Int(metrics.cell_height)),
-                SIMD2(Float(metrics.underline_offset), Float(metrics.underline_thickness)))
+                SIMD3(Float(metrics.underline_offset), Float(metrics.underline_thickness), Float(metrics.strikethrough_offset)))
     }
 }

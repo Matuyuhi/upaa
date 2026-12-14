@@ -9,4 +9,6 @@ plain [4munderline[0m [1mbold[0m [7minverse[0m [8mhidden[0m|visible
 │ box  │ draw │
 └──────┴──────┘
 0123456789012345678901234567890123456789012345678901234567890123456789012345678X
+[1mbold[0m [3mitalic[0m [1;3mboth[0m [2mfaint[0m [9mstrike[0m [53moverline[0m [1m太字[0m [3m斜体[0m [2;31mfaint red[0m
+[4:2mdouble[0m [4:3mcurly[0m [4:4mdotted[0m [4:5mdashed[0m [2;4mfaint line[0m [4:3;9;53mall three[0m [4:3m波線[0m
 [20;10Hplaced at 20,10[24;1Hlast line

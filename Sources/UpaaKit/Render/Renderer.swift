@@ -130,11 +130,12 @@ final class Renderer {
             cell: SIMD2(Float(cellSize.width), Float(cellSize.height)),
             atlas: SIMD2(repeating: Float(cache.atlasTexture.width)),
             origin: SIMD2(Float(padding.horizontal), Float(padding.top)),
-            underline: cache.underline,
+            lines: cache.lines,
             background: SIMD4(Float(bg.0) / 255, Float(bg.1) / 255, Float(bg.2) / 255, Float(alpha)),
             cursor: SIMD4(Float(edge.0) / 255, Float(edge.1) / 255, Float(edge.2) / 255, 1))
         encoder.setVertexBuffer(cellBuffer, offset: 0, index: 0)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
         encoder.setFragmentTexture(cache.atlasTexture, index: 0)
 
         let count = Int(frame.cell_count)
@@ -164,7 +165,7 @@ final class Renderer {
         var cell: SIMD2<Float>
         var atlas: SIMD2<Float>
         var origin: SIMD2<Float>
-        var underline: SIMD2<Float>
+        var lines: SIMD3<Float>
         var background: SIMD4<Float>
         var cursor: SIMD4<Float>
     }

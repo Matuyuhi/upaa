@@ -22,6 +22,20 @@ pub const Cell = extern struct {
         pub const cursor_top: u32 = 1 << 3;
         pub const cursor_right: u32 = 1 << 4;
         pub const cursor_bottom: u32 = 1 << 5;
+        /// The other underlines (SGR 4:2 to 4:5), the line through the text (SGR 9) and the one above it (SGR 53),
+        /// in the foreground color like the underline (#309).
+        pub const underline_double: u32 = 1 << 6;
+        pub const underline_curly: u32 = 1 << 7;
+        pub const underline_dotted: u32 = 1 << 8;
+        pub const underline_dashed: u32 = 1 << 9;
+        pub const strikethrough: u32 = 1 << 10;
+        pub const overline: u32 = 1 << 11;
+        /// Draws the glyph and the cell's lines at half strength (SGR 2).
+        pub const faint: u32 = 1 << 12;
+        /// The text blinks (SGR 5). The shader ignores it; Frame.blink hides the glyph and the lines while they are off.
+        pub const blink: u32 = 1 << 13;
+        /// Every line drawn with the text.
+        pub const lines = underline | underline_double | underline_curly | underline_dotted | underline_dashed | strikethrough | overline;
     };
 
     comptime {

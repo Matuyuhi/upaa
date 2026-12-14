@@ -19,6 +19,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     private var openedLink = false
     /// Cmd is held over a link, which is underlined, with the pointing hand over it (showLink).
     private var overLink = false
+    /// The pointer is over the pane itself, where showLink gives it its shape.
+    private var overPane = false
     /// The view has the keyboard in the key window. The program is told of each change, if it asked to be
     /// (TerminalSession.reportFocus), and without the keyboard the cursor is a hollow box (#313).
     private var focused = false {
@@ -330,8 +332,9 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     // MARK: Selection
 
     /// Programs that ask for the mouse get clicks and the wheel, unless Shift is held to select text instead.
-    private func reportsMouse(_ event: NSEvent) -> Bool {
-        !event.modifierFlags.contains(.shift) && session.wantsMouse
+    /// Without an event, as the keys are held now.
+    private func reportsMouse(_ event: NSEvent? = nil) -> Bool {
+        !(event?.modifierFlags ?? NSEvent.modifierFlags).contains(.shift) && session.wantsMouse
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -434,17 +437,26 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     /// While Cmd is held in the key window, underlines the link under the pointer and shows the pointing hand over it, as
     /// Cmd-click opens it. Not for Cmd held in another app, whose release does not come here.
+    /// Elsewhere over the pane the pointer is an I-beam, for selecting text, or an arrow where the program takes the
+    /// mouse (#316). Over what floats above the pane (the tab bar, the find bar) it is left to them, as an arrow.
     private func showLink() {
-        let command = NSEvent.modifierFlags.contains(.command) && window?.isKeyWindow == true
-        guard command || overLink else { return }
-        let location = window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }
-        let over = location.flatMap { command && bounds.contains($0) ? $0 : nil }
-        let (link, changed) = session.underlineLink(
-            at: over.map { pointer(UPAA_POINTER_PRESS, at: $0, flags: .command, time: ProcessInfo.processInfo.systemUptime) })
-        if changed { redraw() }
-        guard (link != nil) != overLink else { return }
-        overLink = link != nil
-        (overLink ? NSCursor.pointingHand : NSCursor.arrow).set()
+        let key = window?.isKeyWindow == true
+        let command = NSEvent.modifierFlags.contains(.command) && key
+        let location = window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }.flatMap { bounds.contains($0) ? $0 : nil }
+        if command || overLink {
+            let (link, changed) = session.underlineLink(at: (command ? location : nil).map {
+                pointer(UPAA_POINTER_PRESS, at: $0, flags: .command, time: ProcessInfo.processInfo.systemUptime)
+            })
+            if changed { redraw() }
+            overLink = link != nil
+        }
+        let wasOver = overPane
+        overPane = key && location.map { window?.contentView?.hitTest(convert($0, to: nil)) === self } == true
+        if overPane {
+            (overLink ? NSCursor.pointingHand : reportsMouse() ? NSCursor.arrow : NSCursor.iBeam).set()
+        } else if wasOver {
+            NSCursor.arrow.set()
+        }
     }
 
     private func stopAutoscroll() {
@@ -691,6 +703,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     override func keyDown(with event: NSEvent) {
         onKey?()
+        // Typing hides the pointer until it moves, so it does not cover the text (#316). Shortcuts with Cmd do not.
+        if !event.modifierFlags.contains(.command) { NSCursor.setHiddenUntilMouseMoves(true) }
         if !hasMarkedText(), let binding = Self.binding(for: event) {
             switch binding {
             case .text(let text): session.write(text)
