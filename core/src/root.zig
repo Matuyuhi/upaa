@@ -163,7 +163,12 @@ export fn upaa_session_link_at(session: *Session, pointer: *const Session.Pointe
     return session.linkAt(pointer.*, out[0..cap]);
 }
 
-/// What Look Up shows for the pointer: the selected text when the pointer is on it, or else the word there. Returns the
+/// Whether any text is selected, without writing it out.
+export fn upaa_session_has_selection(session: *Session) bool {
+    return session.hasSelection();
+}
+
+/// What Look Up shows for the pointer: the selected text on one row when the pointer is on it, or else the word there. Returns the
 /// full length (0 for nothing); anything beyond cap is truncated. col and row get the viewport cell where it begins.
 export fn upaa_session_look_up(session: *Session, pointer: *const Session.Pointer, out: [*]u8, cap: usize, col: *u16, row: *u32) usize {
     var start: vt.GhosttyPointCoordinate = undefined;

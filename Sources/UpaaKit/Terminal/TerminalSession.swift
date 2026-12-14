@@ -191,6 +191,9 @@ final class TerminalSession {
         return Links.find(in: text).first ?? (URL(string: text)?.isFileURL == true ? text : nil)
     }
 
+    /// Whether any text is selected, cheaply: for menus and services that ask often.
+    var hasSelection: Bool { upaa_session_has_selection(handle) }
+
     /// What Look Up shows for the pointer (the selected text under it, or the word there), and the viewport cell where
     /// it begins.
     func lookUp(at pointer: UpaaPointer) -> (text: String, col: Int, row: Int)? {

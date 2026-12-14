@@ -541,7 +541,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(clearScreen(_:)) { return session.canClear }
         if item.action == #selector(pasteSelection(_:)) { return Self.lastSelection != nil }
-        if item.action == #selector(useSelectionForFind(_:)) { return session.selectionText() != nil }
+        if item.action == #selector(useSelectionForFind(_:)) { return session.hasSelection }
         return true
     }
 
@@ -701,7 +701,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     // MARK: Look Up and Services (#352)
 
     /// Look Up, from a force click or a three-finger tap: the dictionary's panel for the selected text under the
-    /// pointer, or else for the word there, laid over it. Not where the program takes the mouse, as selecting is not.
+    /// pointer (on one row), or else for the word there, laid over it. Not where the program takes the mouse, as selecting is not.
     override func quickLook(with event: NSEvent) {
         guard !reportsMouse(event), let found = session.lookUp(at: pointer(UPAA_POINTER_PRESS, event)) else {
             return super.quickLook(with: event)
@@ -716,7 +716,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// The app menu's Services that take text get the selection, as in Terminal.app.
     override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?,
                                  returnType: NSPasteboard.PasteboardType?) -> Any? {
-        if sendType == .string, returnType == nil, session.selectionText() != nil { return self }
+        if sendType == .string, returnType == nil, session.hasSelection { return self }
         return super.validRequestor(forSendType: sendType, returnType: returnType)
     }
 

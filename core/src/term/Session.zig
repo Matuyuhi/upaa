@@ -967,10 +967,19 @@ fn wordAt(self: *Session, ref: vt.GhosttyGridRef, boundaries: ?[]const u32, out:
     return self.format(selection, out, .joined) orelse 0;
 }
 
+/// Whether any text is selected.
+pub fn hasSelection(self: *Session) bool {
+    self.lock();
+    defer self.unlock();
+    var selection: vt.GhosttySelection = undefined;
+    return vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == vt.GHOSTTY_SUCCESS;
+}
+
 /// What Look Up shows for the pointer (a force click or a three-finger tap): the selected text when the pointer is on
-/// it, or else the word there, wrapped lines joined, as a double click selects it. Writes as much as fits in out and
-/// returns the full length, 0 for nothing. start is set to the viewport cell where the text begins, for the caller to
-/// lay its copy of the text over it; the pointer's cell when the text begins above the view.
+/// it and it lies on one row in view, as the caller lays a one-line copy of it over the cells, or else the word there,
+/// wrapped lines joined, as a double click selects it. Writes as much as fits in out and returns the full length, 0 for
+/// nothing. start is set to the viewport cell where the text begins; the pointer's cell when a word begins above the
+/// view.
 pub fn lookUpAt(self: *Session, p: Pointer, out: []u8, start: *vt.GhosttyPointCoordinate) usize {
     self.lock();
     defer self.unlock();
@@ -983,15 +992,24 @@ pub fn lookUpAt(self: *Session, p: Pointer, out: []u8, start: *vt.GhosttyPointCo
     var on_selection = false;
     if (vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == vt.GHOSTTY_SUCCESS)
         _ = vt.ghostty_terminal_selection_contains(self.terminal, &selection, point, &on_selection);
-    const n = if (on_selection) self.format(&selection, out, .plain) orelse 0 else self.wordAt(ref, null, out, &selection);
-    if (n == 0) return 0;
-
     // A selection dragged backward ends where it begins on screen.
     var ordered: vt.GhosttySelection = undefined;
     var first: vt.GhosttyPointCoordinate = undefined;
+    var last: vt.GhosttyPointCoordinate = undefined;
+    if (on_selection and
+        vt.ghostty_terminal_selection_ordered(self.terminal, &selection, vt.GHOSTTY_SELECTION_ORDER_FORWARD, &ordered) == vt.GHOSTTY_SUCCESS and
+        vt.ghostty_terminal_point_from_grid_ref(self.terminal, &ordered.start, vt.GHOSTTY_POINT_TAG_VIEWPORT, &first) == vt.GHOSTTY_SUCCESS and
+        vt.ghostty_terminal_point_from_grid_ref(self.terminal, &ordered.end, vt.GHOSTTY_POINT_TAG_VIEWPORT, &last) == vt.GHOSTTY_SUCCESS and
+        first.y == last.y)
+    {
+        start.* = first;
+        return self.format(&ordered, out, .plain) orelse 0;
+    }
+
+    const n = self.wordAt(ref, null, out, &selection);
+    if (n == 0) return 0;
     start.* = cell;
-    if (vt.ghostty_terminal_selection_ordered(self.terminal, &selection, vt.GHOSTTY_SELECTION_ORDER_FORWARD, &ordered) == vt.GHOSTTY_SUCCESS and
-        vt.ghostty_terminal_point_from_grid_ref(self.terminal, &ordered.start, vt.GHOSTTY_POINT_TAG_VIEWPORT, &first) == vt.GHOSTTY_SUCCESS)
+    if (vt.ghostty_terminal_point_from_grid_ref(self.terminal, &selection.start, vt.GHOSTTY_POINT_TAG_VIEWPORT, &first) == vt.GHOSTTY_SUCCESS)
         start.* = first;
     return n;
 }
@@ -2064,7 +2082,7 @@ test "lookUpAt gives the selected text under the pointer, or else the word there
     try std.testing.expectEqual(@as(u16, 6), start.x);
     try std.testing.expectEqual(@as(u32, 0), start.y);
 
-    // A selection dragged backward: all of it when the pointer is on it, from where it begins on screen.
+    // A selection on one row, dragged backward: all of it when the pointer is on it, from where it begins on screen.
     _ = self.select(pointerAt(.press, 6, 1, 5000));
     _ = self.select(pointerAt(.drag, 0, 1, 5000));
     _ = self.select(pointerAt(.release, 0, 1, 5000));
@@ -2075,6 +2093,13 @@ test "lookUpAt gives the selected text under the pointer, or else the word there
     try std.testing.expect(std.mem.startsWith(u8, "second line"[start.x..], selected));
     // Off the selection, the word there.
     try std.testing.expectEqualStrings("again", out[0..self.lookUpAt(pointerAt(.press, 14, 0, 0), &out, &start)]);
+    try std.testing.expect(self.hasSelection());
+    // On a selection over two rows, the word there, as one line of text cannot lie over both.
+    _ = self.select(pointerAt(.press, 0, 0, 9000));
+    _ = self.select(pointerAt(.drag, 6, 1, 9000));
+    _ = self.select(pointerAt(.release, 6, 1, 9000));
+    try std.testing.expectEqualStrings("hello", out[0..self.lookUpAt(pointerAt(.press, 2, 0, 0), &out, &start)]);
+    try std.testing.expectEqual(@as(u16, 0), start.x);
     // Nothing in an empty cell.
     try std.testing.expectEqual(@as(usize, 0), self.lookUpAt(pointerAt(.press, 40, 5, 0), &out, &start));
 }
