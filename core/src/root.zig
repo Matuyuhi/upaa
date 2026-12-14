@@ -163,6 +163,16 @@ export fn upaa_session_link_at(session: *Session, pointer: *const Session.Pointe
     return session.linkAt(pointer.*, out[0..cap]);
 }
 
+/// What Look Up shows for the pointer: the selected text when the pointer is on it, or else the word there. Returns the
+/// full length (0 for nothing); anything beyond cap is truncated. col and row get the viewport cell where it begins.
+export fn upaa_session_look_up(session: *Session, pointer: *const Session.Pointer, out: [*]u8, cap: usize, col: *u16, row: *u32) usize {
+    var start: vt.GhosttyPointCoordinate = undefined;
+    const n = session.lookUpAt(pointer.*, out[0..cap], &start);
+    col.* = start.x;
+    row.* = start.y;
+    return n;
+}
+
 /// Underlines address, the web address found in upaa_session_link_at's text, where it is under the pointer, until the
 /// next call; a null pointer takes it off. Returns whether what is underlined changed.
 export fn upaa_session_underline_link(session: *Session, pointer: ?*const Session.Pointer, address: ?[*]const u8, len: usize) bool {

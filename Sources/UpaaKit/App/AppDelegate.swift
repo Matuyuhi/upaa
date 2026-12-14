@@ -84,6 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             show(window)
         }
         NSApp.servicesProvider = self
+        // The other apps' services that take text get the selection (TerminalView.writeSelection).
+        NSApp.registerServicesMenuSendTypes([.string], returnTypes: [])
         SecureInput.shared.start()
         watchConfig()
         Timer.scheduledTimer(withTimeInterval: TabbedWindow.readInterval, repeats: true) { [weak self] _ in

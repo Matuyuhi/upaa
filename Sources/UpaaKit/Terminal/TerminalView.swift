@@ -491,9 +491,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     }
 
     @objc func copy(_ sender: Any?) {
-        guard let text = session.selectionText() else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        _ = writeSelection(to: .general, types: [.string])
     }
 
     @objc func paste(_ sender: Any?) {
@@ -543,6 +541,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(clearScreen(_:)) { return session.canClear }
         if item.action == #selector(pasteSelection(_:)) { return Self.lastSelection != nil }
+        if item.action == #selector(useSelectionForFind(_:)) { return session.selectionText() != nil }
         return true
     }
 
@@ -633,6 +632,22 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         bar.field.selectText(nil)
     }
 
+    /// Cmd-E, Use Selection for Find (#352): searches for the selected text, as Ghostty's search_selection does. The
+    /// text also goes to the find pasteboard, which Cmd-G in other Mac apps searches for.
+    @objc func useSelectionForFind(_ sender: Any?) {
+        guard let text = session.selectionText() else { return }
+        let found = NSPasteboard(name: .find)
+        found.clearContents()
+        found.setString(text, forType: .string)
+        (findBar ?? makeFindBar()).field.stringValue = text
+        // showFindBar searches only as it opens the bar.
+        if finding {
+            session.find(text)
+            redraw()
+        }
+        showFindBar(sender)
+    }
+
     /// Cmd-G, and Return in the find bar: the next older match. Opens the find bar while it is closed.
     @objc func findNextMatch(_ sender: Any?) {
         moveMatch(back: false)
@@ -681,6 +696,28 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         ])
         findBar = bar
         return bar
+    }
+
+    // MARK: Look Up and Services (#352)
+
+    /// Look Up, from a force click or a three-finger tap: the dictionary's panel for the selected text under the
+    /// pointer, or else for the word there, laid over it. Not where the program takes the mouse, as selecting is not.
+    override func quickLook(with event: NSEvent) {
+        guard !reportsMouse(event), let found = session.lookUp(at: pointer(UPAA_POINTER_PRESS, event)) else {
+            return super.quickLook(with: event)
+        }
+        let cache = renderer.cache
+        let x = CGFloat(renderer.padding.horizontal + found.col * cache.cellSize.width) / scale
+        let baseline = CGFloat(renderer.padding.top + found.row * cache.cellSize.height + cache.baseline) / scale
+        showDefinition(for: NSAttributedString(string: found.text, attributes: [.font: cache.font]),
+                       at: NSPoint(x: x, y: bounds.height - baseline))
+    }
+
+    /// The app menu's Services that take text get the selection, as in Terminal.app.
+    override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?,
+                                 returnType: NSPasteboard.PasteboardType?) -> Any? {
+        if sendType == .string, returnType == nil, session.selectionText() != nil { return self }
+        return super.validRequestor(forSendType: sendType, returnType: returnType)
     }
 
     // MARK: Key input
@@ -878,5 +915,16 @@ extension TerminalView: NSTextInputClient {
 
     func characterIndex(for point: NSPoint) -> Int {
         NSNotFound
+    }
+}
+
+// MARK: Services
+
+extension TerminalView: NSServicesMenuRequestor {
+    /// The selected text, for a service and for Copy.
+    func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        guard types.contains(.string), let text = session.selectionText() else { return false }
+        pboard.clearContents()
+        return pboard.setString(text, forType: .string)
     }
 }

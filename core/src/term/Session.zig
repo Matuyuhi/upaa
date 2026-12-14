@@ -953,15 +953,47 @@ fn linkWord(self: *Session, ref: vt.GhosttyGridRef, out: []u8, selection: *vt.Gh
     return self.wordAt(ref, &markdown_link_boundaries, out, selection);
 }
 
-/// The word at ref, ending at the given marks, written as linkAt writes it, and where it is.
-fn wordAt(self: *Session, ref: vt.GhosttyGridRef, boundaries: []const u32, out: []u8, selection: *vt.GhosttySelection) usize {
+/// The word at ref, ending at the given marks (Ghostty's default ones for null), written as linkAt writes it, and where
+/// it is.
+fn wordAt(self: *Session, ref: vt.GhosttyGridRef, boundaries: ?[]const u32, out: []u8, selection: *vt.GhosttySelection) usize {
     var word = std.mem.zeroes(vt.GhosttyTerminalSelectWordOptions);
     word.size = @sizeOf(vt.GhosttyTerminalSelectWordOptions);
     word.ref = ref;
-    word.boundary_codepoints = boundaries.ptr;
-    word.boundary_codepoints_len = boundaries.len;
+    if (boundaries) |marks| {
+        word.boundary_codepoints = marks.ptr;
+        word.boundary_codepoints_len = marks.len;
+    }
     if (vt.ghostty_terminal_select_word(self.terminal, &word, selection) != vt.GHOSTTY_SUCCESS) return 0;
     return self.format(selection, out, .joined) orelse 0;
+}
+
+/// What Look Up shows for the pointer (a force click or a three-finger tap): the selected text when the pointer is on
+/// it, or else the word there, wrapped lines joined, as a double click selects it. Writes as much as fits in out and
+/// returns the full length, 0 for nothing. start is set to the viewport cell where the text begins, for the caller to
+/// lay its copy of the text over it; the pointer's cell when the text begins above the view.
+pub fn lookUpAt(self: *Session, p: Pointer, out: []u8, start: *vt.GhosttyPointCoordinate) usize {
+    self.lock();
+    defer self.unlock();
+
+    const cell = pointerCell(p);
+    const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_VIEWPORT, .value = .{ .coordinate = cell } };
+    var ref: vt.GhosttyGridRef = undefined;
+    if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return 0;
+    var selection: vt.GhosttySelection = undefined;
+    var on_selection = false;
+    if (vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == vt.GHOSTTY_SUCCESS)
+        _ = vt.ghostty_terminal_selection_contains(self.terminal, &selection, point, &on_selection);
+    const n = if (on_selection) self.format(&selection, out, .plain) orelse 0 else self.wordAt(ref, null, out, &selection);
+    if (n == 0) return 0;
+
+    // A selection dragged backward ends where it begins on screen.
+    var ordered: vt.GhosttySelection = undefined;
+    var first: vt.GhosttyPointCoordinate = undefined;
+    start.* = cell;
+    if (vt.ghostty_terminal_selection_ordered(self.terminal, &selection, vt.GHOSTTY_SELECTION_ORDER_FORWARD, &ordered) == vt.GHOSTTY_SUCCESS and
+        vt.ghostty_terminal_point_from_grid_ref(self.terminal, &ordered.start, vt.GHOSTTY_POINT_TAG_VIEWPORT, &first) == vt.GHOSTTY_SUCCESS)
+        start.* = first;
+    return n;
 }
 
 /// Feeds a mouse event to the selection gesture and makes its result the terminal's selection.
@@ -2018,6 +2050,33 @@ test "mouse gestures select words, ranges and everything" {
     self.selectAll();
     const all = out[0..self.selectionText(&out).?];
     try std.testing.expect(std.mem.indexOf(u8, all, "hello world\nsecond line") != null);
+}
+
+test "lookUpAt gives the selected text under the pointer, or else the word there, and where it begins" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf 'hello world: again\\nsecond line\\n'; read _" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("second line", &out);
+    var start: vt.GhosttyPointCoordinate = undefined;
+
+    // The word, without the colon after it, from its first cell.
+    try std.testing.expectEqualStrings("world", out[0..self.lookUpAt(pointerAt(.press, 8, 0, 0), &out, &start)]);
+    try std.testing.expectEqual(@as(u16, 6), start.x);
+    try std.testing.expectEqual(@as(u32, 0), start.y);
+
+    // A selection dragged backward: all of it when the pointer is on it, from where it begins on screen.
+    _ = self.select(pointerAt(.press, 6, 1, 5000));
+    _ = self.select(pointerAt(.drag, 0, 1, 5000));
+    _ = self.select(pointerAt(.release, 0, 1, 5000));
+    const selected = try alloc.dupe(u8, out[0..self.selectionText(&out).?]);
+    defer alloc.free(selected);
+    try std.testing.expectEqualStrings(selected, out[0..self.lookUpAt(pointerAt(.press, 2, 1, 0), &out, &start)]);
+    try std.testing.expectEqual(@as(u32, 1), start.y);
+    try std.testing.expect(std.mem.startsWith(u8, "second line"[start.x..], selected));
+    // Off the selection, the word there.
+    try std.testing.expectEqualStrings("again", out[0..self.lookUpAt(pointerAt(.press, 14, 0, 0), &out, &start)]);
+    // Nothing in an empty cell.
+    try std.testing.expectEqual(@as(usize, 0), self.lookUpAt(pointerAt(.press, 40, 5, 0), &out, &start));
 }
 
 test "linkAt gives a hyperlink's target, or the word under the pointer with a wrapped line joined" {

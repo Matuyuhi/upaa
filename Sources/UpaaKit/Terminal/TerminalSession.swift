@@ -191,6 +191,19 @@ final class TerminalSession {
         return Links.find(in: text).first ?? (URL(string: text)?.isFileURL == true ? text : nil)
     }
 
+    /// What Look Up shows for the pointer (the selected text under it, or the word there), and the viewport cell where
+    /// it begins.
+    func lookUp(at pointer: UpaaPointer) -> (text: String, col: Int, row: Int)? {
+        var pointer = pointer
+        var col: UInt16 = 0
+        var row: UInt32 = 0
+        let n = upaa_session_look_up(handle, &pointer, nil, 0, &col, &row)
+        guard n > 0 else { return nil }
+        var out = [UInt8](repeating: 0, count: n)
+        let written = min(upaa_session_look_up(handle, &pointer, &out, out.count, &col, &row), n)
+        return (String(decoding: out[..<written], as: UTF8.self), Int(col), Int(row))
+    }
+
     /// Feeds a mouse event to text selection. Returns true while a drag past the top or bottom edge wants autoscroll ticks.
     func select(_ pointer: UpaaPointer) -> Bool {
         var pointer = pointer
