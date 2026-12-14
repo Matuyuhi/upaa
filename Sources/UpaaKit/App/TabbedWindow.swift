@@ -34,8 +34,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         /// What the Claude Code in each of its panes is doing and where it works; read with the directories and programs.
         var claudes: [ObjectIdentifier: ClaudeCode] = [:]
+        /// What the Claude Code in each of its panes says it is doing (OSC 7501, #350), as soon as it says, also on the
+        /// far side of ssh, where there is no status file to read.
+        var said: [ObjectIdentifier: ClaudeStatus] = [:]
+        /// What a pane's Claude Code is doing: what it says, or else what its status file says; nil without one.
+        func status(of pane: TerminalView) -> ClaudeStatus? {
+            let id = ObjectIdentifier(pane)
+            return said[id] ?? claudes[id]?.status
+        }
         /// The Claude Code that needs the user most, nil without one.
-        var claude: ClaudeStatus? { claudes.values.map(\.status).max() }
+        var claude: ClaudeStatus? { panes.compactMap(status(of:)).max() }
         /// A pane's directory: where its Claude Code works (a worktree, or a folder it moved to), else the shell's. The
         /// changes, the branch, the place shown, and new tabs and panes follow it. Claude Code is read every few seconds,
         /// so one that has since quit no longer counts.
@@ -311,7 +319,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         // The tabs follow the shells' directories and programs, and the panel the files and links, without a signal from any.
         timer = Timer.scheduledTimer(withTimeInterval: Self.readInterval, repeats: true) { [weak self] _ in
             self?.readClaude()
-            self?.endProgress()
+            self?.endReports()
             self?.refresh()
             self?.readPanels()
         }
@@ -1123,6 +1131,18 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         terminal.onKey = { [weak self] in self?.seeBell() }
         terminal.session.onProgress = { [weak self] in self?.refresh() }
+        // What Claude Code says it is doing (#350) changes the tab at once, as readClaude does a few seconds later
+        // from its status file.
+        terminal.session.onStatus = { [weak self, weak terminal] status, app in
+            guard let self, let terminal, let tab = self.tab(of: terminal) else { return }
+            let had = tab.claude != nil
+            let before = tab.status(of: terminal)
+            tab.said[ObjectIdentifier(terminal)] = self.config().claude ? ClaudeStatus(said: status, by: app) : nil
+            let now = tab.status(of: terminal)
+            if !had, now != nil { tab.unseen = false }
+            if let now, now != .working, now != before ?? .idle, tab !== self.tabs[self.selected] { tab.unseen = true }
+            self.refresh()
+        }
         // Nothing else shows that a program's copy arrived, so the mascot says so (#320).
         terminal.session.onCopy = { [weak self] in self?.say(String(localized: "Copied.")) }
         terminal.session.onClipboardRead = { [weak self, weak terminal] in
@@ -1563,7 +1583,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// tabs show no Claude Code, keep no session and follow the shells' directories.
     private func readClaude() {
         guard config().claude else {
-            for tab in tabs { tab.claudes = [:] }
+            for tab in tabs {
+                tab.claudes = [:]
+                tab.said = [:]
+            }
             return
         }
         for tab in tabs {
@@ -1571,9 +1594,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                 let id = ObjectIdentifier(pane)
                 return pane.session.foreground.flatMap { ClaudeCode(pid: $0, after: tab.claudes[id]) }.map { (id, $0) }
             })
-            if tab.claudes.isEmpty, !now.isEmpty { tab.unseen = false }
-            let needsUser = now.contains {
-                $0.value.status != .working && $0.value.status != (tab.claudes[$0.key]?.status ?? .idle)
+            if tab.claude == nil, !now.isEmpty { tab.unseen = false }
+            // A pane whose Claude Code says what it is doing had its change counted when it said it.
+            let needsUser = now.contains { id, claude in
+                tab.said[id] == nil && claude.status != .working && claude.status != (tab.claudes[id]?.status ?? .idle)
             }
             if needsUser, tab !== tabs[selected] { tab.unseen = true }
             tab.claudes = now
@@ -1581,10 +1605,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// A program that ended without taking its progress off leaves it in the terminal (libghostty-vt keeps it until a
-    /// reset), so it goes once the pane's shell is back at its prompt (#314).
-    private func endProgress() {
-        for pane in tabs.flatMap(\.panes) where pane.session.progress != nil && pane.session.foreground == nil {
-            pane.session.progress = nil
+    /// reset), so it goes once the pane's shell is back at its prompt (#314). So does what Claude Code said it was doing
+    /// (#350), which upaa's startup files take off at the prompt, but bash's does not.
+    private func endReports() {
+        for tab in tabs {
+            for pane in tab.panes where pane.session.foreground == nil {
+                pane.session.progress = nil
+                tab.said[ObjectIdentifier(pane)] = nil
+            }
+            let panes = Set(tab.panes.map(ObjectIdentifier.init))
+            tab.said = tab.said.filter { panes.contains($0.key) }
         }
     }
 

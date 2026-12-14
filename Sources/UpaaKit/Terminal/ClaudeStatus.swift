@@ -1,3 +1,4 @@
+import CUpaaCore
 import Foundation
 
 /// What a Claude Code running in a pane is doing (#72), from the status file it keeps per process in its config folder,
@@ -9,6 +10,21 @@ enum ClaudeStatus: Comparable {
     case working
     /// It asks for a permission or an answer.
     case asking
+
+    /// The name Claude Code gives itself when it says what it is doing (OSC 7501).
+    private static let app = "claude-code"
+
+    /// What Claude Code says it is doing (OSC 7501, #350): a status (UPAA_STATUS_*) from the program named app. nil for
+    /// another program's, and for a report taken off. Its turn done or failed is a turn over.
+    init?(said status: UInt8, by app: String) {
+        guard app == Self.app else { return nil }
+        switch Int(status) {
+        case UPAA_STATUS_WORKING: self = .working
+        case UPAA_STATUS_BLOCKED: self = .asking
+        case UPAA_STATUS_IDLE, UPAA_STATUS_DONE, UPAA_STATUS_FAILED: self = .idle
+        default: return nil
+        }
+    }
 }
 
 /// A Claude Code running in a pane: what it is doing, and the folder it works in.

@@ -73,6 +73,13 @@ final class TerminalSession {
         set { events.onProgress = newValue }
     }
 
+    /// The program said what it is doing (OSC 7501, #350): UPAA_STATUS_*, and its name ("" without one).
+    /// UPAA_STATUS_CLEAR takes the report off. Called on the main thread.
+    var onStatus: ((_ status: UInt8, _ app: String) -> Void)? {
+        get { events.onStatus }
+        set { events.onStatus = newValue }
+    }
+
     /// If command is nil, starts the login shell; otherwise starts /bin/sh -c command. cwd nil starts in the home directory
     /// (or the current one for a command). screen is shown before the shell's output: history() of a closed tab opened again.
     /// The colors are libghostty-vt's until setColors; config gives the ones it names.
@@ -111,6 +118,10 @@ final class TerminalSession {
             on_clipboard_read: { userdata in
                 let events = Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
                 DispatchQueue.main.async { events.onClipboardRead?() }
+            },
+            on_status: { userdata, status, app, appLen in
+                Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue().said(
+                    status, app: String(decoding: UnsafeBufferPointer(start: app, count: appLen), as: UTF8.self))
             }
         )
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
@@ -394,9 +405,10 @@ final class TerminalSession {
         var onClipboardRead: (() -> Void)?
         var onNotify: ((_ title: String, _ body: String) -> Void)?
         var onProgress: (() -> Void)?
+        var onStatus: ((_ status: UInt8, _ app: String) -> Void)?
         /// Read and set on the main thread.
         var progress: Progress?
-        /// A bell, a title, a copy, a notification or a progress report waits for the main thread, which takes those
+        /// A bell, a title, a copy, a notification, a progress report or a status waits for the main thread, which takes those
         /// until then as one, so a program that rings thousands of times (yes $'\a', a binary printed, #270), sets its
         /// title many times in one read (#300) or copies many times (#320) does not pile them up there.
         private let lock = NSLock()
@@ -407,6 +419,7 @@ final class TerminalSession {
         private var copied: String?
         private var notice: (title: String, body: String)?
         private var reported: (progress: UInt8, percent: Int8)?
+        private var status: (status: UInt8, app: String)?
 
         /// Called from the read thread for each bell.
         func ring() {
@@ -445,6 +458,11 @@ final class TerminalSession {
                 }
                 events.onProgress?()
             }
+        }
+
+        /// Called from the read thread for each report of what the program is doing.
+        func said(_ status: UInt8, app: String) {
+            newest(\.status, (status: status, app: app)) { $0.onStatus?($1.status, $1.app) }
         }
 
         /// Keeps value as the newest of its kind that waits for the main thread, which takes it with call.

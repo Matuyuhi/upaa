@@ -181,6 +181,10 @@ typedef struct {
     // waits: ask the user, then call upaa_session_answer_clipboard_read. The next call comes only after that answer;
     // a read that comes before it gets an empty clipboard.
     void (*on_clipboard_read)(void *userdata);
+    // The program said what it is doing (OSC 7501, as Claude Code does): status is UPAA_STATUS_*, app its name in
+    // UTF-8 (app_len 0 without one), valid only during the call. UPAA_STATUS_CLEAR takes the report off: the
+    // program's own, or the shell's next prompt.
+    void (*on_status)(void *userdata, uint8_t status, const uint8_t *app, size_t app_len);
 } UpaaSessionCallbacks;
 
 // What a program reports of its progress: none takes the report off, busy has no percentage.
@@ -190,6 +194,16 @@ enum {
     UPAA_PROGRESS_FAILED = 2,
     UPAA_PROGRESS_BUSY = 3,
     UPAA_PROGRESS_PAUSED = 4,
+};
+
+// What a program says it is doing. Same values as Status in core/src/term/Session.zig.
+enum {
+    UPAA_STATUS_IDLE = 0,
+    UPAA_STATUS_WORKING = 1,
+    UPAA_STATUS_DONE = 2,
+    UPAA_STATUS_BLOCKED = 3,
+    UPAA_STATUS_FAILED = 4,
+    UPAA_STATUS_CLEAR = 5,
 };
 
 // If command is NULL, starts the login shell; otherwise starts /bin/sh -c command. cwd NULL starts in the home
