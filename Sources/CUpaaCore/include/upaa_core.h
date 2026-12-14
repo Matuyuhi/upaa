@@ -350,6 +350,8 @@ typedef struct {
     // From the top edge of the cell to the top edge of the underline, and the underline thickness.
     uint32_t underline_offset;
     uint32_t underline_thickness;
+    // From the top edge of the cell to the top edge of the line through the text, as thick as the underline.
+    uint32_t strikethrough_offset;
 } UpaaMetrics;
 
 // Data for one cell passed to Metal. Same layout as Cell in Shaders/terminal.metal (28 bytes).
@@ -373,6 +375,9 @@ typedef struct {
 // Draws an underline in the foreground color below the cell.
 // UPAA_CELL_WIDE_TAIL marks the right half of a wide character (not used for drawing).
 // UPAA_CELL_CURSOR_* draw that edge of the cell in UpaaFrame's cursor_color, for a cursor that is not a filled block.
+// The other underlines, UPAA_CELL_STRIKETHROUGH (through the text) and UPAA_CELL_OVERLINE (above it) are drawn in the
+// foreground color too. UPAA_CELL_FAINT draws the glyph and the lines at half strength.
+// UPAA_CELL_BLINK marks text that blinks (not used for drawing: the core hides it while it is off).
 enum {
     UPAA_CELL_UNDERLINE = 1 << 0,
     UPAA_CELL_WIDE_TAIL = 1 << 1,
@@ -380,6 +385,14 @@ enum {
     UPAA_CELL_CURSOR_TOP = 1 << 3,
     UPAA_CELL_CURSOR_RIGHT = 1 << 4,
     UPAA_CELL_CURSOR_BOTTOM = 1 << 5,
+    UPAA_CELL_UNDERLINE_DOUBLE = 1 << 6,
+    UPAA_CELL_UNDERLINE_CURLY = 1 << 7,
+    UPAA_CELL_UNDERLINE_DOTTED = 1 << 8,
+    UPAA_CELL_UNDERLINE_DASHED = 1 << 9,
+    UPAA_CELL_STRIKETHROUGH = 1 << 10,
+    UPAA_CELL_OVERLINE = 1 << 11,
+    UPAA_CELL_FAINT = 1 << 12,
+    UPAA_CELL_BLINK = 1 << 13,
 };
 
 typedef struct {
@@ -396,8 +409,8 @@ typedef struct {
     bool cursor_visible;
     // The find bar's search has more of the scrollback to go through: draw again soon.
     bool searching;
-    // Milliseconds until the screen should be drawn again: the mascot changes, or a program has held the screen for as
-    // long as it may (synchronized output). 0 if nothing is waiting (the mascot rests).
+    // Milliseconds until the screen should be drawn again: the mascot changes, blinking text goes on or off, or a
+    // program has held the screen for as long as it may (synchronized output). 0 if nothing is waiting (the mascot rests).
     uint32_t next_ms;
     // The color of the cursor's edges (UPAA_CELL_CURSOR_*): the one the program set (OSC 12), or the default foreground.
     uint8_t cursor_color[4];
