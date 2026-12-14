@@ -40,6 +40,13 @@ final class TerminalSession {
         set { events.onCopy = newValue }
     }
 
+    /// A program asks for the clipboard (OSC 52 with "?", as Neovim's "+p does on the far side of ssh, #318) and waits
+    /// for answerClipboardRead; the next one comes only after that answer. Called on the main thread.
+    var onClipboardRead: (() -> Void)? {
+        get { events.onClipboardRead }
+        set { events.onClipboardRead = newValue }
+    }
+
     /// A program sent a notification (OSC 9 or 777, #314): its title, "" without one, and its body. Of several that
     /// wait for the main thread, the newest. Called on the main thread.
     var onNotify: ((_ title: String, _ body: String) -> Void)? {
@@ -100,6 +107,10 @@ final class TerminalSession {
             },
             on_progress: { userdata, progress, percent in
                 Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue().report(progress, percent: percent)
+            },
+            on_clipboard_read: { userdata in
+                let events = Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
+                DispatchQueue.main.async { events.onClipboardRead?() }
             }
         )
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
@@ -218,6 +229,14 @@ final class TerminalSession {
         case UPAA_PASTE_REJECTED: return .rejected
         default: return .failed
         }
+    }
+
+    /// Answers the program's clipboard read (onClipboardRead): with text when the user lets it read, with an empty
+    /// clipboard when nil.
+    func answerClipboardRead(_ text: String?) {
+        guard let text else { return upaa_session_answer_clipboard_read(handle, nil, 0) }
+        let bytes = Array(text.utf8)
+        upaa_session_answer_clipboard_read(handle, bytes, bytes.count)
     }
 
     /// The selected text, or nil if nothing is selected.
@@ -372,6 +391,7 @@ final class TerminalSession {
         var onTitle: (() -> Void)?
         var onBell: (() -> Void)?
         var onCopy: (() -> Void)?
+        var onClipboardRead: (() -> Void)?
         var onNotify: ((_ title: String, _ body: String) -> Void)?
         var onProgress: (() -> Void)?
         /// Read and set on the main thread.

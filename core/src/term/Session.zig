@@ -52,6 +52,14 @@ dark: ?bool = null,
 /// When the program began to hold the screen (onRenderHold, clock.nowMs). null while it does not. Read and written
 /// with the mutex held.
 hold_started_ms: ?u64 = null,
+/// Where onWritePty keeps the library's answer to a refused clipboard read, while onClipboardRead asks for it.
+refusal: ?*Refusal = null,
+/// The empty answer to the clipboard read (OSC 52) the user is asked about, kept back from the program until
+/// answerClipboardRead; null when no read waits.
+unanswered_read: ?Refusal = null,
+/// The text of the last paste to a program that takes pastes as events (mode 5522) and fetches the text afterwards
+/// (onClipboardRead). Owned.
+pasted: ?[]u8 = null,
 
 pub const Callbacks = extern struct {
     userdata: ?*anyopaque = null,
@@ -72,6 +80,9 @@ pub const Callbacks = extern struct {
     /// The program reported how far along it is (OSC 9;4): percent is 0 to 100, or -1 when it gave none. Called from the
     /// read thread with the lock held.
     on_progress: ?*const fn (userdata: ?*anyopaque, progress: Progress, percent: i8) callconv(.c) void = null,
+    /// The program asks what the clipboard holds and waits (onClipboardRead): ask the user, then call
+    /// answerClipboardRead. The next call comes only after that answer. Called from the read thread with the lock held.
+    on_clipboard_read: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
 };
 
 /// What a program reports of its progress. Same values as UPAA_PROGRESS_* in Sources/CUpaaCore.
@@ -160,6 +171,7 @@ pub fn create(opts: Options) !*Session {
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, @ptrCast(&onTitleChanged));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_BELL, @ptrCast(&onBell));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, @ptrCast(&onClipboardWrite));
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_CLIPBOARD_READ, @ptrCast(&onClipboardRead));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION, @ptrCast(&onNotification));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT, @ptrCast(&onProgress));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES, @ptrCast(&onDeviceAttributes));
@@ -234,6 +246,7 @@ pub fn destroy(self: *Session) void {
     vt.ghostty_key_event_free(self.key_event);
     vt.ghostty_key_encoder_free(self.key_encoder);
     vt.ghostty_terminal_free(self.terminal);
+    if (self.pasted) |text| alloc.free(text);
     alloc.destroy(self);
 }
 
@@ -671,6 +684,11 @@ pub fn paste(self: *Session, text: []const u8, allow_unsafe: bool) PasteResult {
     self.lock();
     defer self.unlock();
 
+    // A program that takes pastes as events gets one here in place of the text, and fetches the text afterwards.
+    if (self.mode(vt.GHOSTTY_MODE_KITTY_PASTE_EVENTS)) {
+        if (self.pasted) |old| alloc.free(old);
+        self.pasted = alloc.dupe(u8, text) catch null;
+    }
     var source = text;
     const mime: vt.GhosttyString = .{ .ptr = text_mime, .len = text_mime.len };
     const request: vt.GhosttyPaste = .{
@@ -1102,6 +1120,17 @@ fn readLoop(self: *Session) void {
 /// Called from inside ghostty_terminal_vt_write, so the mutex is already held.
 fn onWritePty(_: vt.GhosttyTerminal, userdata: ?*anyopaque, data: [*c]const u8, len: usize) callconv(.c) void {
     const self: *Session = @ptrCast(@alignCast(userdata orelse return));
+    if (self.refusal) |held| {
+        if (held.len + len <= held.bytes.len) {
+            @memcpy(held.bytes[held.len..][0..len], data[0..len]);
+            held.len += len;
+            return;
+        }
+        // Longer than a refusal: nothing to keep back.
+        _ = self.pty.writeAll(held.bytes[0..held.len]);
+        held.len = 0;
+        self.refusal = null;
+    }
     _ = self.pty.writeAll(data[0..len]);
 }
 
@@ -1150,7 +1179,8 @@ const text_mime = "text/plain";
 
 /// A program copies by itself (OSC 52, as tmux, Neovim and Claude Code do on the far side of ssh, where they cannot
 /// reach the Mac's clipboard; also iTerm2's OSC 1337 Copy and Kitty's OSC 5522): gives the text to on_copy, without
-/// asking, as Ghostty does by default (clipboard-write = allow), and refuses what copiedText leaves out (#304).
+/// asking, as Ghostty does by default (clipboard-write = allow), and refuses what copiedText leaves out (#304). A copy
+/// for the selection or the primary clipboard, which macOS does not have (Neovim's "*y), arrives too (#318).
 /// Called from inside ghostty_terminal_vt_write, so the mutex is already held.
 fn onClipboardWrite(_: vt.GhosttyTerminal, userdata: ?*anyopaque, request: [*c]const vt.GhosttyClipboardWrite) callconv(.c) void {
     const self: *Session = @ptrCast(@alignCast(userdata orelse return));
@@ -1164,10 +1194,8 @@ fn onClipboardWrite(_: vt.GhosttyTerminal, userdata: ?*anyopaque, request: [*c]c
     if (request.*.reply) |answer| answer(request, &reply);
 }
 
-/// The plain text of a copy for the system clipboard. null for the selection and the primary one, which macOS does
-/// not have, for other kinds of data, for no text, and for an order to clear the clipboard.
+/// The plain text of a copy. null for other kinds of data, for no text, and for an order to clear the clipboard.
 fn copiedText(request: [*c]const vt.GhosttyClipboardWrite) ?[]const u8 {
-    if (request.*.location != vt.GHOSTTY_CLIPBOARD_LOCATION_STANDARD) return null;
     var i: usize = 0;
     while (i < request.*.contents_len) : (i += 1) {
         const content = request.*.contents[i];
@@ -1175,6 +1203,77 @@ fn copiedText(request: [*c]const vt.GhosttyClipboardWrite) ?[]const u8 {
         if (std.mem.startsWith(u8, content.mime.ptr[0..content.mime.len], text_mime)) return content.data.ptr[0..content.data.len];
     }
     return null;
+}
+
+/// The library's answer to a refused clipboard read, as onWritePty kept it.
+const Refusal = struct {
+    bytes: [refusal_max]u8 = undefined,
+    len: usize = 0,
+};
+/// Room for the refusals the library writes: an empty OSC 52 answer, or a status of the Kitty protocol (OSC 5522).
+const refusal_max = 64;
+/// How the answer to an OSC 52 read begins, the one kind of read the user is asked about.
+const osc52_answer = "\x1b]52;";
+/// How much text answerClipboardRead encodes at a time; a multiple of 3, so that only the last piece is padded.
+const base64_piece = 3 * 1024;
+
+/// A program asks what the clipboard holds (OSC 52 with "?", as Neovim's "+p and "*p do on the far side of ssh, #318).
+/// The library wants its answer before this returns, and the user's takes longer, so it is told that the read is
+/// refused, its answer (an empty clipboard) is kept back from the program (refusal), and on_clipboard_read has the
+/// user asked; answerClipboardRead sends the kept answer, with the text when the user allows it. One read waits at a
+/// time: the next one, until that answer, gets the empty clipboard at once, and so does every read when nobody
+/// listens. A read of the Kitty protocol (OSC 5522) is refused without asking, but for the one that follows a paste
+/// (granted): that program was given a paste event in place of the text, and gets the text paste() kept.
+/// Called from inside ghostty_terminal_vt_write, so the mutex is already held.
+fn onClipboardRead(_: vt.GhosttyTerminal, userdata: ?*anyopaque, request: [*c]const vt.GhosttyClipboardRead) callconv(.c) void {
+    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
+    const answer = request.*.reply orelse return;
+    var reply = std.mem.zeroes(vt.GhosttyClipboardReadReply);
+    reply.size = @sizeOf(vt.GhosttyClipboardReadReply);
+    reply.result = vt.GHOSTTY_CLIPBOARD_READ_RESULT_DENIED;
+    if (request.*.granted) {
+        const text = self.pasted orelse return answer(request, &reply);
+        const content: vt.GhosttyClipboardContent = .{
+            .mime = .{ .ptr = text_mime, .len = text_mime.len },
+            .data = .{ .ptr = text.ptr, .len = text.len },
+        };
+        reply.result = vt.GHOSTTY_CLIPBOARD_READ_RESULT_SUCCESS;
+        reply.contents = &content;
+        reply.contents_len = 1;
+        return answer(request, &reply);
+    }
+    var refusal: Refusal = .{};
+    self.refusal = &refusal;
+    answer(request, &reply);
+    self.refusal = null;
+    const held = refusal.bytes[0..refusal.len];
+    if (self.callbacks.on_clipboard_read) |ask| if (self.unanswered_read == null and std.mem.startsWith(u8, held, osc52_answer)) {
+        self.unanswered_read = refusal;
+        return ask(self.callbacks.userdata);
+    };
+    _ = self.pty.writeAll(held);
+}
+
+/// Answers the clipboard read on_clipboard_read asked about: with text when the user lets the program read it, with
+/// the empty clipboard when not (null). The text goes where the kept answer has none, after its last ";"
+/// (OSC 52 ; clipboard ; text in base64).
+pub fn answerClipboardRead(self: *Session, text: ?[]const u8) void {
+    self.lock();
+    defer self.unlock();
+    const refusal = self.unanswered_read orelse return;
+    self.unanswered_read = null;
+    const empty = refusal.bytes[0..refusal.len];
+    const end = (std.mem.lastIndexOfScalar(u8, empty, ';') orelse return) + 1;
+    _ = self.pty.writeAll(empty[0..end]);
+    const encoder = std.base64.standard.Encoder;
+    var encoded: [encoder.calcSize(base64_piece)]u8 = undefined;
+    var rest = text orelse "";
+    while (rest.len > 0) {
+        const piece = rest[0..@min(rest.len, base64_piece)];
+        _ = self.pty.writeAll(encoder.encode(&encoded, piece));
+        rest = rest[piece.len..];
+    }
+    _ = self.pty.writeAll(empty[end..]);
 }
 
 /// Answers what kind of terminal this is (CSI c and its variants) as the library does by default, a VT220 with color,
@@ -1285,7 +1384,7 @@ test "a bell the program rings reaches on_bell (#270)" {
     try std.testing.expectEqual(@as(u32, 1), rings.load(.monotonic));
 }
 
-test "text a program copies with OSC 52 reaches on_copy, when it is for the system clipboard (#304)" {
+test "text a program copies with OSC 52 reaches on_copy, whichever clipboard it names (#304, #318)" {
     const Copied = struct {
         text: [32]u8 = undefined,
         len: usize = 0,
@@ -1298,8 +1397,8 @@ test "text a program copies with OSC 52 reaches on_copy, when it is for the syst
         }
     };
     var copied: Copied = .{};
-    // "hello" for the clipboard, "primary" for the primary selection, "tmux" for no place named (as tmux sends it),
-    // nothing, and an order to clear.
+    // "hello" for the clipboard, "primary" for the primary selection (as Neovim's "*y sends it), "tmux" for no place
+    // named (as tmux sends it), nothing, and an order to clear.
     const self = try Session.create(.{
         .size = .{ .cols = 80, .rows = 24 },
         .command = "printf '\\033]52;c;aGVsbG8=\\007\\033]52;p;cHJpbWFyeQ==\\007\\033]52;;dG11eA==\\007\\033]52;c;\\007\\033]52;c;!\\007copy-sent'; read _",
@@ -1309,7 +1408,86 @@ test "text a program copies with OSC 52 reaches on_copy, when it is for the syst
     var out: [4096]u8 = undefined;
     // on_copy runs with the lock that reading the screen takes, and before the text after it is drawn.
     try self.waitForText("copy-sent", &out);
-    try std.testing.expectEqualStrings("hello\ntmux\n", copied.text[0..copied.len]);
+    try std.testing.expectEqualStrings("hello\nprimary\ntmux\n", copied.text[0..copied.len]);
+}
+
+test "a program reads the clipboard when the user lets it, one read at a time (#318)" {
+    const Asked = struct {
+        times: usize = 0,
+
+        fn ask(userdata: ?*anyopaque) callconv(.c) void {
+            const asked: *@This() = @ptrCast(@alignCast(userdata.?));
+            asked.times += 1;
+        }
+    };
+    var asked: Asked = .{};
+    // cat reads nothing until a line ends, so the answers show only as the terminal echoes them.
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = "echo ready; cat",
+        .callbacks = .{ .userdata = &asked, .on_clipboard_read = &Asked.ask },
+    });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("ready", &out);
+
+    // The clipboard is asked for (as Neovim's "+p does), then the primary one before the user has answered: only
+    // the second read is answered, with nothing.
+    self.feed("\x1b]52;c;?\x07\x1b]52;p;?\x07");
+    try self.waitForText("]52;p;", &out);
+    try std.testing.expectEqual(@as(usize, 1), asked.times);
+    try std.testing.expect(std.mem.indexOf(u8, out[0..self.plainText(&out).?], "]52;c;") == null);
+
+    // The user lets it read "hello".
+    self.answerClipboardRead("hello");
+    try self.waitForText("]52;c;aGVsbG8=", &out);
+
+    // The next read asks again; refused, it gets nothing.
+    self.feed("\x1b]52;s;?\x07");
+    try std.testing.expectEqual(@as(usize, 2), asked.times);
+    self.answerClipboardRead(null);
+    try self.waitForText("]52;s;", &out);
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out[0..self.plainText(&out).?], "="));
+}
+
+test "a program that takes pastes as events fetches the pasted text without a question (#318)" {
+    const Fetched = struct {
+        var text: [16]u8 = undefined;
+        var len: ?usize = null;
+
+        fn reply(_: [*c]const vt.GhosttyClipboardRead, answer: [*c]const vt.GhosttyClipboardReadReply) callconv(.c) void {
+            len = null;
+            if (answer.*.result != vt.GHOSTTY_CLIPBOARD_READ_RESULT_SUCCESS) return;
+            const data = answer.*.contents[0].data;
+            @memcpy(text[0..data.len], data.ptr[0..data.len]);
+            len = data.len;
+        }
+    };
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "echo ready; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("ready", &out);
+    var fetch = std.mem.zeroes(vt.GhosttyClipboardRead);
+    fetch.granted = true;
+    fetch.reply = &Fetched.reply;
+
+    // Nothing was pasted as an event: nothing to fetch.
+    try std.testing.expectEqual(PasteResult.pasted, self.paste("typed", false));
+    try self.waitForText("typed", &out);
+    self.lock();
+    onClipboardRead(self.terminal, self, &fetch);
+    self.unlock();
+    try std.testing.expectEqual(@as(?usize, null), Fetched.len);
+
+    // The program turns paste events on (mode 5522): a paste sends the event, not the text, which waits for the fetch.
+    self.feed("\x1b[?5522h");
+    try std.testing.expectEqual(PasteResult.pasted, self.paste("fetched", false));
+    try self.waitForText("]5522;", &out);
+    try std.testing.expect(std.mem.indexOf(u8, out[0..self.plainText(&out).?], "fetched") == null);
+    self.lock();
+    onClipboardRead(self.terminal, self, &fetch);
+    self.unlock();
+    try std.testing.expectEqualStrings("fetched", Fetched.text[0..Fetched.len.?]);
 }
 
 test "a program's notifications and progress reach on_notify and on_progress (#314)" {
