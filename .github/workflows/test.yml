@@ -896,13 +896,6 @@ jobs:
             build/screenshots/runner.txt
           if-no-files-found: ignore
 
-      - name: TEMP print the exported screen
-        if: always() && matrix.part == 'unit'
-        run: |
-          echo SNAPSHOT-BEGIN
-          base64 -i build/snapshots/styles.png | fold -w 200
-          echo SNAPSHOT-END
-
       - name: Keep the exported screens
         if: failure() && matrix.part == 'unit'
         uses: actions/upload-artifact@v7.0.2
