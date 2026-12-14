@@ -28,6 +28,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// The newest notification a program in the tab sent while the tab was not being looked at, until it is seen
         /// with its bell (#314).
         var notice: String?
+        /// The question about a program's clipboard read, asked from one of its panes, shows on the window (#356).
+        var asksClipboard = false
+        /// Whether the tab has the bell's mark and counts in the Dock.
+        var rings: Bool { bell || asksClipboard }
         /// How far along a program in the tab says it is: the focused pane's, or else the first pane's that says (#314).
         var progress: TerminalSession.Progress? {
             focus.session.progress ?? panes.lazy.compactMap(\.session.progress).first
@@ -73,8 +77,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// A bell rang (rang), or the tabs were brought up to date, which a bell seen or a tab closed changes: the app
     /// counts the tabs with a bell in the Dock (bells).
     var onBells: ((_ rang: Bool) -> Void)?
-    /// How many of its tabs have a bell not seen yet.
-    var bells: Int { tabs.filter(\.bell).count }
+    /// How many of its tabs have a bell not seen yet, or a question about the clipboard that shows.
+    var bells: Int { tabs.filter(\.rings).count }
     /// A program's notification arrived while upaa is behind other apps (#314): its tab's name, its words and its pane.
     var onNotice: ((_ tab: String, _ words: String, _ pane: TerminalView) -> Void)?
     /// The tabs where Claude Code waits for an answer.
@@ -210,6 +214,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let problemSymbolSize: CGFloat = 10
     /// How many characters of the clipboard the question about a program's read shows.
     private static let clipboardPreviewLength = 80
+    /// How long that question stays up before it closes by itself (#356): less than the 10 seconds Neovim waits for
+    /// the answer, with room for the answer to cross ssh.
+    private static let clipboardQuestionTime: TimeInterval = 8
 
     /// config is the config the window's ground is drawn with, read each time it is drawn.
     init(window: NSWindow, first: TerminalView, config: @escaping () -> Config, closed: ClosedTabs,
@@ -1142,9 +1149,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// A program asks for the clipboard (OSC 52, as Neovim's "+p does on the far side of ssh, #318): asks each time, on
     /// this window and naming the program's tab, which may not be the one shown, with how the text begins. Return
-    /// lets the program read that text; Escape, or a clipboard without text, gives it an empty one.
+    /// lets the program read that text; Escape, or a clipboard without text, gives it an empty one. So does a window
+    /// that already shows a sheet, and the question once its time is up (#356): the program stops waiting, and an
+    /// answer after that would be typed into whatever reads the pane by then. A queued sheet could not be taken down
+    /// (see allow). While the question shows, the tab has the bell's mark and counts in the Dock, whose icon bounces
+    /// with upaa behind other apps.
     private func askClipboardRead(_ terminal: TerminalView) {
-        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty, let tab = tab(of: terminal) else {
+        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty, let tab = tab(of: terminal),
+              window.attachedSheet == nil else {
             return terminal.session.answerClipboardRead(nil)
         }
         let start = String(text.prefix(Self.clipboardPreviewLength))
@@ -1154,8 +1166,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             + "\n\n" + start + (start.count < text.count ? "…" : "")
         alert.addButton(withTitle: String(localized: "Let It Read"))
         alert.addButton(withTitle: String(localized: "Don't Let It Read")).keyEquivalent = NSButton.escapeKey
-        alert.beginSheetModal(for: window) { [session = terminal.session] response in
+        tab.asksClipboard = true
+        refresh()
+        onBells?(true)
+        alert.beginSheetModal(for: window) { [weak self, session = terminal.session] response in
             session.answerClipboardRead(response == .alertFirstButtonReturn ? text : nil)
+            tab.asksClipboard = false
+            // The tab may have closed under the question, and the window with it.
+            if let self, self.tabs.contains(where: { $0 === tab }) { self.refresh() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.clipboardQuestionTime) { [weak self] in
+            if alert.window.sheetParent != nil { self?.window.endSheet(alert.window, returnCode: .cancel) }
         }
     }
 
@@ -1488,10 +1509,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tabList.show(zip(titles, tabs).map {
             let (lead, rest) = detail(of: $1)
             return TabList.Item(title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking,
-                                bell: $1.bell, colors: $1.colors, notice: $1.notice, progress: $1.progress)
+                                bell: $1.rings, colors: $1.colors, notice: $1.notice, progress: $1.progress)
         }, selected: selected)
         tabStrip.show(zip(tabs, titles).map {
-            (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.bell,
+            (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.rings,
              colors: $0.colors, progress: $0.progress)
         }, selected: selected)
 
@@ -1549,9 +1570,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// What the tab list's dot says to VoiceOver: why the tab has it (#169), nil without one. A Claude Code that waits
     /// for the user has it while it waits, even in the selected tab (#233). Claude Code that has gone back to work
     /// since it finished still finished a turn that was not seen. A bell not seen yet comes before output, and the
-    /// dot is a bell then (#270); with a program's notification, it says the notification (#314).
+    /// dot is a bell then (#270); with a program's notification, it says the notification (#314). A question about the
+    /// clipboard that shows comes before those (#356).
     private func dot(of tab: Tab) -> String? {
         if tab.claude == .asking { return String(localized: "Claude is waiting") }
+        if tab.asksClipboard { return String(localized: "A program asks to read the clipboard") }
         if tab.bell { return tab.notice ?? String(localized: "Bell") }
         guard tab.unseen else { return nil }
         return tab.claude == nil ? String(localized: "New output") : String(localized: "Claude finished")
