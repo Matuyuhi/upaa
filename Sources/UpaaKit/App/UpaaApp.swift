@@ -207,6 +207,7 @@ public enum UpaaApp {
         add(findMenu, String(localized: "Find…"), #selector(TerminalView.showFindBar(_:)), "start_search")
         add(findMenu, String(localized: "Find Next"), #selector(TerminalView.findNextMatch(_:)), "navigate_search:next")
         add(findMenu, String(localized: "Find Previous"), #selector(TerminalView.findPreviousMatch(_:)), "navigate_search:previous")
+        add(findMenu, String(localized: "Use Selection for Find"), #selector(TerminalView.useSelectionForFind(_:)), "search_selection")
         editMenu.addItem(withTitle: String(localized: "Find"), action: nil, keyEquivalent: "").submenu = findMenu
         mainMenu.addItem(editItem)
 

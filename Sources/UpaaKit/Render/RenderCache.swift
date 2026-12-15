@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import CUpaaCore
 import Metal
 
@@ -26,6 +27,10 @@ final class RenderCache {
     /// From the top of the cell to the underline, the thickness of the lines, and from the top of the cell to the line
     /// through the text (pixels).
     private(set) var lines: SIMD3<Float>
+    /// From the top of the cell to the baseline (pixels).
+    private(set) var baseline: Int
+    /// The font in points, for text AppKit lays over the cells (Look Up).
+    private(set) var font: CTFont
 
     /// fontName is the font, then its fallbacks, one per line. fontSize is in points.
     init(device: MTLDevice, fontName: String, fontSize: Double, scale: Double) throws {
@@ -36,6 +41,8 @@ final class RenderCache {
         let metrics = Self.metrics(handle)
         cellSize = metrics.cell
         lines = metrics.lines
+        baseline = metrics.baseline
+        font = Self.font(name: fontName, size: fontSize)
 
         let library: MTLLibrary
         do {
@@ -85,7 +92,8 @@ final class RenderCache {
     /// font, if it cannot be found.
     func setFont(name: String, size: Double) -> Bool {
         guard upaa_font_set(handle, name, size * scale) else { return false }
-        (cellSize, lines) = Self.metrics(handle)
+        (cellSize, lines, baseline) = Self.metrics(handle)
+        font = Self.font(name: name, size: size)
         return true
     }
 
@@ -101,9 +109,15 @@ final class RenderCache {
             bytesPerRow: size)
     }
 
-    private static func metrics(_ handle: OpaquePointer) -> (cell: (width: Int, height: Int), lines: SIMD3<Float>) {
+    private static func metrics(_ handle: OpaquePointer) -> (cell: (width: Int, height: Int), lines: SIMD3<Float>, baseline: Int) {
         let metrics = upaa_font_metrics(handle)
         return ((Int(metrics.cell_width), Int(metrics.cell_height)),
-                SIMD3(Float(metrics.underline_offset), Float(metrics.underline_thickness), Float(metrics.strikethrough_offset)))
+                SIMD3(Float(metrics.underline_offset), Float(metrics.underline_thickness), Float(metrics.strikethrough_offset)),
+                Int(metrics.baseline))
+    }
+
+    /// The first of the names (the font, then its fallbacks, one per line).
+    private static func font(name: String, size: Double) -> CTFont {
+        CTFontCreateWithName(String(name.prefix { $0 != "\n" }) as CFString, size, nil)
     }
 }
