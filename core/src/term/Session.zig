@@ -282,11 +282,8 @@ pub fn wheel(self: *Session, rows: isize) void {
 fn wheelKeys(self: *Session, keys: *const [2][]const u8) ?[]const u8 {
     self.lock();
     defer self.unlock();
-    var screen: vt.GhosttyTerminalScreen = vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
-    var tracking: vt.GhosttyMouseTrackingMode = vt.GHOSTTY_MOUSE_TRACKING_NONE;
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking);
-    if (screen != vt.GHOSTTY_TERMINAL_SCREEN_ALTERNATE or tracking != vt.GHOSTTY_MOUSE_TRACKING_NONE) return null;
+    if (self.get(vt.GhosttyTerminalScreen, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN) != vt.GHOSTTY_TERMINAL_SCREEN_ALTERNATE or
+        self.get(bool, vt.GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING)) return null;
     if (!self.mode(vt.GHOSTTY_MODE_MOUSE_ALTERNATE_SCROLL)) return null;
     return keys[@intFromBool(self.mode(vt.GHOSTTY_MODE_CURSOR_KEYS))];
 }
@@ -296,6 +293,14 @@ fn mode(self: *Session, which: vt.GhosttyMode) bool {
     var config: vt.GhosttyTerminalModeConfig = .{ .mode = which, .value = false };
     _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MODE, &config);
     return config.value;
+}
+
+/// What the terminal gives for data (GHOSTTY_TERMINAL_DATA_*), as the type its header names for it; zero if it gives
+/// nothing. The caller holds the lock.
+fn get(self: *Session, comptime T: type, data: vt.GhosttyTerminalData) T {
+    var value = std.mem.zeroes(T);
+    _ = vt.ghostty_terminal_get(self.terminal, data, &value);
+    return value;
 }
 
 /// Moves the cursor home, erases the screen (ED 2), then the scrollback (ED 3).
@@ -312,23 +317,19 @@ const form_feed = 0x0C;
 /// read, which the erase would break; returns whether it erased. With erase false it only says whether it would, for
 /// the menu.
 pub fn clear(self: *Session, erase: bool) bool {
-    var screen: vt.GhosttyTerminalScreen = vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
-    var ground = false;
     var at_prompt = false;
     {
         // Checked and written under one lock, so the read thread cannot feed part of a sequence in between.
         self.lock();
         defer self.unlock();
-        _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
-        _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_VT_GROUND, &ground);
-        if (screen != vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY or !ground) return false;
+        if (self.get(vt.GhosttyTerminalScreen, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN) != vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY or
+            !self.get(bool, vt.GHOSTTY_TERMINAL_DATA_VT_GROUND)) return false;
         if (!erase) return true;
-        _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_CURSOR_AT_PROMPT, &at_prompt);
+        at_prompt = self.get(bool, vt.GHOSTTY_TERMINAL_DATA_CURSOR_AT_PROMPT);
         if (at_prompt) {
             vt.ghostty_terminal_vt_write(self.terminal, erase_all.ptr, erase_all.len);
         } else {
-            var cursor_y: u16 = 0;
-            _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_CURSOR_Y, &cursor_y);
+            const cursor_y = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_CURSOR_Y);
             // Scrolls the rows above the cursor away (SU) and moves the cursor up with its row (CUU), then erases the
             // scrollback, where SU may have put them. Under a scrolling region a program set on this screen (DECSTBM),
             // both stay in the region, so only its rows above the cursor go; libghostty-vt 1.0 has no call to erase
@@ -442,7 +443,7 @@ pub fn updateRenderState(self: *Session, state: vt.GhosttyRenderState, matches: 
         if (update.hold_ms == 0 and vt.ghostty_render_state_begin_update(state, self.terminal) != vt.GHOSTTY_SUCCESS) return null;
         if (self.search != null) update.matches = self.matchesInView(matches);
         update.link = self.underlined_link;
-        _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &update.scrollbar);
+        update.scrollbar = self.get(vt.GhosttyTerminalScrollbar, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR);
     }
     if (vt.ghostty_render_state_end_update(state) != vt.GHOSTTY_SUCCESS) return null;
     if (self.search != null) update.searching = self.searchScrollback();
@@ -526,10 +527,8 @@ fn matchesInView(self: *Session, out: []Match) usize {
     found = .{ .ptr = all.ptr, .cap = all.len, .len = 0 };
     if (vt.ghostty_search_get(self.search, vt.GHOSTTY_SEARCH_DATA_VIEWPORT_MATCHES, &found) != vt.GHOSTTY_SUCCESS) return 0;
 
-    var cols: u16 = 0;
-    var rows: u16 = 0;
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_COLS, &cols);
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ROWS, &rows);
+    const cols = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_COLS);
+    const rows = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_ROWS);
     if (cols == 0 or rows == 0) return 0;
     var n: usize = 0;
     // The list can hold matches just outside the view, on the same page of the scrollback.
@@ -570,9 +569,7 @@ fn searchScrollback(self: *Session) bool {
 pub fn wantsMouse(self: *Session) bool {
     self.lock();
     defer self.unlock();
-    var tracking: vt.GhosttyMouseTrackingMode = vt.GHOSTTY_MOUSE_TRACKING_NONE;
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking);
-    return tracking != vt.GHOSTTY_MOUSE_TRACKING_NONE;
+    return self.get(bool, vt.GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING);
 }
 
 /// The shell's current directory, copied into out. Returns its length; 0 if unknown or longer than out.
@@ -718,14 +715,7 @@ fn readPasteText(userdata: ?*anyopaque, _: vt.GhosttyString, writer: vt.GhosttyW
 pub fn plainText(self: *Session, out: []u8) ?usize {
     self.lock();
     defer self.unlock();
-
-    var cols: u16 = 0;
-    var rows: u16 = 0;
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_COLS, &cols);
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ROWS, &rows);
-    var screen = std.mem.zeroes(vt.GhosttySelection);
-    if (vt.ghostty_terminal_grid_ref(self.terminal, activePoint(0, 0), &screen.start) != vt.GHOSTTY_SUCCESS) return null;
-    if (vt.ghostty_terminal_grid_ref(self.terminal, activePoint(cols - 1, rows - 1), &screen.end) != vt.GHOSTTY_SUCCESS) return null;
+    const screen = self.toScreenEnd(activePoint(0, 0)) orelse return null;
     return self.format(&screen, out, .plain);
 }
 
@@ -739,16 +729,8 @@ pub fn newText(self: *Session, out: []u8) usize {
     if (!self.printed.load(.acquire)) return 0;
     self.lock();
     defer self.unlock();
-
-    var cols: u16 = 0;
-    var rows: u16 = 0;
-    var total: usize = 0;
-    var screen: vt.GhosttyTerminalScreen = vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_COLS, &cols);
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ROWS, &rows);
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_TOTAL_ROWS, &total);
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
-    const primary = screen == vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
+    const total = self.get(usize, vt.GHOSTTY_TERMINAL_DATA_TOTAL_ROWS);
+    const primary = self.get(vt.GhosttyTerminalScreen, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN) == vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
 
     // From the mark, or the last history_rows rows if fewer. The mark has no value once its row is dropped from the
     // scrollback (or cleared).
@@ -757,9 +739,7 @@ pub fn newText(self: *Session, out: []u8) usize {
     if (primary and self.link_mark != null and vt.ghostty_tracked_grid_ref_point(self.link_mark, vt.GHOSTTY_POINT_TAG_SCREEN, &mark) == vt.GHOSTTY_SUCCESS)
         first = @max(first, mark.y);
     const top: vt.GhosttyPoint = if (primary) .{ .tag = vt.GHOSTTY_POINT_TAG_SCREEN, .value = .{ .coordinate = .{ .x = 0, .y = first } } } else activePoint(0, 0);
-    var range = std.mem.zeroes(vt.GhosttySelection);
-    if (vt.ghostty_terminal_grid_ref(self.terminal, top, &range.start) != vt.GHOSTTY_SUCCESS) return 0;
-    if (vt.ghostty_terminal_grid_ref(self.terminal, activePoint(cols - 1, rows - 1), &range.end) != vt.GHOSTTY_SUCCESS) return 0;
+    const range = self.toScreenEnd(top) orelse return 0;
     // Under the lock, so what feed writes after this comes next time; if a step above failed, this time is tried again.
     self.printed.store(false, .release);
     const n = self.format(&range, out, .vt) orelse 0;
@@ -784,17 +764,9 @@ const history_rows = 5000;
 pub fn history(self: *Session, out: []u8) usize {
     self.lock();
     defer self.unlock();
-
-    var cols: u16 = 0;
-    var rows: u16 = 0;
-    var total: usize = 0;
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_COLS, &cols);
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ROWS, &rows);
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_TOTAL_ROWS, &total);
+    const total = self.get(usize, vt.GHOSTTY_TERMINAL_DATA_TOTAL_ROWS);
     const first: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_SCREEN, .value = .{ .coordinate = .{ .x = 0, .y = std.math.lossyCast(u32, total -| history_rows) } } };
-    var range = std.mem.zeroes(vt.GhosttySelection);
-    if (vt.ghostty_terminal_grid_ref(self.terminal, first, &range.start) != vt.GHOSTTY_SUCCESS) return 0;
-    if (vt.ghostty_terminal_grid_ref(self.terminal, activePoint(cols - 1, rows - 1), &range.end) != vt.GHOSTTY_SUCCESS) return 0;
+    const range = self.toScreenEnd(first) orelse return 0;
     const n = self.format(&range, out, .vt) orelse return 0;
     if (n <= out.len) return n;
     // Cut off at the start: the cut line goes, and each line after it starts with its own style.
@@ -864,10 +836,8 @@ pub fn underlineLink(self: *Session, p: ?Pointer, address: []const u8) bool {
 /// Where address is under the pointer, in viewport cells: the cells in view of the hyperlink (OSC 8) there, or of the
 /// address's part of the word there. The caller holds the lock.
 fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
-    var cols: u16 = 0;
-    var rows: u16 = 0;
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_COLS, &cols);
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_ROWS, &rows);
+    const cols = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_COLS);
+    const rows = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_ROWS);
     if (address.len == 0 or cols == 0 or rows == 0) return null;
     const cell = pointerCell(p);
     var ref: vt.GhosttyGridRef = undefined;
@@ -953,15 +923,65 @@ fn linkWord(self: *Session, ref: vt.GhosttyGridRef, out: []u8, selection: *vt.Gh
     return self.wordAt(ref, &markdown_link_boundaries, out, selection);
 }
 
-/// The word at ref, ending at the given marks, written as linkAt writes it, and where it is.
-fn wordAt(self: *Session, ref: vt.GhosttyGridRef, boundaries: []const u32, out: []u8, selection: *vt.GhosttySelection) usize {
+/// The word at ref, ending at the given marks (Ghostty's default ones for null), written as linkAt writes it, and where
+/// it is.
+fn wordAt(self: *Session, ref: vt.GhosttyGridRef, boundaries: ?[]const u32, out: []u8, selection: *vt.GhosttySelection) usize {
     var word = std.mem.zeroes(vt.GhosttyTerminalSelectWordOptions);
     word.size = @sizeOf(vt.GhosttyTerminalSelectWordOptions);
     word.ref = ref;
-    word.boundary_codepoints = boundaries.ptr;
-    word.boundary_codepoints_len = boundaries.len;
+    if (boundaries) |marks| {
+        word.boundary_codepoints = marks.ptr;
+        word.boundary_codepoints_len = marks.len;
+    }
     if (vt.ghostty_terminal_select_word(self.terminal, &word, selection) != vt.GHOSTTY_SUCCESS) return 0;
     return self.format(selection, out, .joined) orelse 0;
+}
+
+/// Whether any text is selected.
+pub fn hasSelection(self: *Session) bool {
+    self.lock();
+    defer self.unlock();
+    var selection: vt.GhosttySelection = undefined;
+    return vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == vt.GHOSTTY_SUCCESS;
+}
+
+/// What Look Up shows for the pointer (a force click or a three-finger tap): the selected text when the pointer is on
+/// it and it lies on one row in view, as the caller lays a one-line copy of it over the cells, or else the word there,
+/// wrapped lines joined, as a double click selects it. Writes as much as fits in out and returns the full length, 0 for
+/// nothing. start is set to the viewport cell where the text begins; the pointer's cell when a word begins above the
+/// view.
+pub fn lookUpAt(self: *Session, p: Pointer, out: []u8, start: *vt.GhosttyPointCoordinate) usize {
+    self.lock();
+    defer self.unlock();
+
+    const cell = pointerCell(p);
+    const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_VIEWPORT, .value = .{ .coordinate = cell } };
+    var ref: vt.GhosttyGridRef = undefined;
+    if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return 0;
+    var selection: vt.GhosttySelection = undefined;
+    var on_selection = false;
+    if (vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == vt.GHOSTTY_SUCCESS)
+        _ = vt.ghostty_terminal_selection_contains(self.terminal, &selection, point, &on_selection);
+    // A selection dragged backward ends where it begins on screen.
+    var ordered: vt.GhosttySelection = undefined;
+    var first: vt.GhosttyPointCoordinate = undefined;
+    var last: vt.GhosttyPointCoordinate = undefined;
+    if (on_selection and
+        vt.ghostty_terminal_selection_ordered(self.terminal, &selection, vt.GHOSTTY_SELECTION_ORDER_FORWARD, &ordered) == vt.GHOSTTY_SUCCESS and
+        vt.ghostty_terminal_point_from_grid_ref(self.terminal, &ordered.start, vt.GHOSTTY_POINT_TAG_VIEWPORT, &first) == vt.GHOSTTY_SUCCESS and
+        vt.ghostty_terminal_point_from_grid_ref(self.terminal, &ordered.end, vt.GHOSTTY_POINT_TAG_VIEWPORT, &last) == vt.GHOSTTY_SUCCESS and
+        first.y == last.y)
+    {
+        start.* = first;
+        return self.format(&ordered, out, .plain) orelse 0;
+    }
+
+    const n = self.wordAt(ref, null, out, &selection);
+    if (n == 0) return 0;
+    start.* = cell;
+    if (vt.ghostty_terminal_point_from_grid_ref(self.terminal, &selection.start, vt.GHOSTTY_POINT_TAG_VIEWPORT, &first) == vt.GHOSTTY_SUCCESS)
+        start.* = first;
+    return n;
 }
 
 /// Feeds a mouse event to the selection gesture and makes its result the terminal's selection.
@@ -1062,6 +1082,16 @@ fn format(self: *Session, selection: *const vt.GhosttySelection, out: []u8, comp
     const from = if (as == .vt) n - m else 0;
     if (m > 0) @memcpy(out[0..m], buf[from..][0..m]);
     return n;
+}
+
+/// From top to the last cell of the active screen (the screen without the scrollback), for format. The caller holds
+/// the lock. null on failure.
+fn toScreenEnd(self: *Session, top: vt.GhosttyPoint) ?vt.GhosttySelection {
+    const end = activePoint(self.get(u16, vt.GHOSTTY_TERMINAL_DATA_COLS) - 1, self.get(u16, vt.GHOSTTY_TERMINAL_DATA_ROWS) - 1);
+    var range = std.mem.zeroes(vt.GhosttySelection);
+    if (vt.ghostty_terminal_grid_ref(self.terminal, top, &range.start) != vt.GHOSTTY_SUCCESS) return null;
+    if (vt.ghostty_terminal_grid_ref(self.terminal, end, &range.end) != vt.GHOSTTY_SUCCESS) return null;
+    return range;
 }
 
 fn activePoint(x: u16, y: u16) vt.GhosttyPoint {
@@ -1869,19 +1899,14 @@ test "scrollback keeps history, and input returns to the live screen" {
     var out: [4096]u8 = undefined;
     try self.waitForText("seq-done", &out);
 
-    var bar: vt.GhosttyTerminalScrollbar = undefined;
     self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_TOP, .value = .{ .delta = 0 } });
-    self.lock();
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
-    self.unlock();
+    var bar = self.lockedScrollbar();
     // All 2000 lines are kept, and the view is at the top.
     try std.testing.expect(bar.total >= 2000);
     try std.testing.expectEqual(@as(u64, 0), bar.offset);
 
     self.write("x");
-    self.lock();
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
-    self.unlock();
+    bar = self.lockedScrollbar();
     try std.testing.expectEqual(bar.total - bar.len, bar.offset);
 
     // The scroller dragged to a row puts that row at the top of the view, and the next frame's update says so (#315).
@@ -1909,10 +1934,7 @@ test "clear erases the scrollback and the screen (#264)" {
     self.feed("m");
     try std.testing.expect(self.clear(false));
     try std.testing.expect(self.clear(true));
-    var bar: vt.GhosttyTerminalScrollbar = undefined;
-    self.lock();
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
-    self.unlock();
+    const bar = self.lockedScrollbar();
     // Only the screen's rows are left, and none of the output.
     try std.testing.expectEqual(bar.len, bar.total);
     const n = self.plainText(&out) orelse return error.FormatFailed;
@@ -1930,11 +1952,9 @@ test "clear keeps a prompt that is not marked, as bash's, at the top (#275)" {
     const text = out[0..@min(n, out.len)];
     try std.testing.expect(std.mem.startsWith(u8, text, "bash$"));
     try std.testing.expect(std.mem.indexOf(u8, text, "two") == null);
-    var x: u16 = 0;
-    var y: u16 = 0;
     self.lock();
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_CURSOR_X, &x);
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_CURSOR_Y, &y);
+    const x = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_CURSOR_X);
+    const y = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_CURSOR_Y);
     self.unlock();
     // The cursor stays after the prompt, on the top row.
     try std.testing.expectEqual(@as(u16, "bash$ ".len), x);
@@ -1962,12 +1982,16 @@ test "the view moves up by prompts that upaa's zsh startup files mark (#265)" {
     self.write("seq 1 100; echo seq-done-$((40+2))\n");
     try self.waitForText("seq-done-42", &out);
 
-    var bar: vt.GhosttyTerminalScrollbar = undefined;
     self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA_PROMPT, .value = .{ .delta_prompt = -2 } });
-    self.lock();
-    _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
-    self.unlock();
+    const bar = self.lockedScrollbar();
     try std.testing.expect(bar.offset < bar.total - bar.len);
+}
+
+/// The scroller's rows, read under the lock.
+fn lockedScrollbar(self: *Session) vt.GhosttyTerminalScrollbar {
+    self.lock();
+    defer self.unlock();
+    return self.get(vt.GhosttyTerminalScrollbar, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR);
 }
 
 fn pointerAt(kind: Pointer.Kind, col: u32, row: u32, time_ms: u64) Pointer {
@@ -2018,6 +2042,40 @@ test "mouse gestures select words, ranges and everything" {
     self.selectAll();
     const all = out[0..self.selectionText(&out).?];
     try std.testing.expect(std.mem.indexOf(u8, all, "hello world\nsecond line") != null);
+}
+
+test "lookUpAt gives the selected text under the pointer, or else the word there, and where it begins" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf 'hello world: again\\nsecond line\\n'; read _" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("second line", &out);
+    var start: vt.GhosttyPointCoordinate = undefined;
+
+    // The word, without the colon after it, from its first cell.
+    try std.testing.expectEqualStrings("world", out[0..self.lookUpAt(pointerAt(.press, 8, 0, 0), &out, &start)]);
+    try std.testing.expectEqual(@as(u16, 6), start.x);
+    try std.testing.expectEqual(@as(u32, 0), start.y);
+
+    // A selection on one row, dragged backward: all of it when the pointer is on it, from where it begins on screen.
+    _ = self.select(pointerAt(.press, 6, 1, 5000));
+    _ = self.select(pointerAt(.drag, 0, 1, 5000));
+    _ = self.select(pointerAt(.release, 0, 1, 5000));
+    const selected = try alloc.dupe(u8, out[0..self.selectionText(&out).?]);
+    defer alloc.free(selected);
+    try std.testing.expectEqualStrings(selected, out[0..self.lookUpAt(pointerAt(.press, 2, 1, 0), &out, &start)]);
+    try std.testing.expectEqual(@as(u32, 1), start.y);
+    try std.testing.expect(std.mem.startsWith(u8, "second line"[start.x..], selected));
+    // Off the selection, the word there.
+    try std.testing.expectEqualStrings("again", out[0..self.lookUpAt(pointerAt(.press, 14, 0, 0), &out, &start)]);
+    try std.testing.expect(self.hasSelection());
+    // On a selection over two rows, the word there, as one line of text cannot lie over both.
+    _ = self.select(pointerAt(.press, 0, 0, 9000));
+    _ = self.select(pointerAt(.drag, 6, 1, 9000));
+    _ = self.select(pointerAt(.release, 6, 1, 9000));
+    try std.testing.expectEqualStrings("hello", out[0..self.lookUpAt(pointerAt(.press, 2, 0, 0), &out, &start)]);
+    try std.testing.expectEqual(@as(u16, 0), start.x);
+    // Nothing in an empty cell.
+    try std.testing.expectEqual(@as(usize, 0), self.lookUpAt(pointerAt(.press, 40, 5, 0), &out, &start));
 }
 
 test "linkAt gives a hyperlink's target, or the word under the pointer with a wrapped line joined" {
