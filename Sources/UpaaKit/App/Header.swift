@@ -2,8 +2,9 @@ import AppKit
 
 /// The toolbar's one line about the selected tab (design M5's header, #183): its name, › and the place, and the branch
 /// in a capsule, and while the tab's Claude Code waits for the user, an orange dot and "Claude is waiting" in another
-/// (#233). When the line has no room, the place gives way first, shortened in the middle; the branch and the waiting
-/// always show whole.
+/// (#233), or what for and the line Claude Code said about it, in gray (#350). When the line has no room, Claude Code's
+/// line gives way first, shortened at its end, then the place, shortened in the middle; the branch and the rest of the
+/// waiting always show whole.
 final class Header: NSView {
     private let name = Chrome.label("", size: Chrome.largeText, weight: .semibold)
     private let chevron = Chrome.label("›", size: Chrome.largeText, color: .secondaryLabelColor)
@@ -11,6 +12,8 @@ final class Header: NSView {
     private let branch = Chrome.label("", size: Chrome.smallText, mono: true)
     private let capsule = Fill(Chrome.pill)
     private let waiting = Fill(Chrome.pill)
+    private let says = Chrome.label("", size: Chrome.smallText, color: Chrome.warning)
+    private let line = Chrome.label("", size: Chrome.smallText, color: .secondaryLabelColor)
     private let stack: NSStackView
     /// The toolbar does not narrow an item to fit, so the line is given the room left beside the toolbar's buttons, as
     /// the tabs along the top are (TabStrip.room): as wide as its parts, down to the name's start and the branch.
@@ -24,7 +27,7 @@ final class Header: NSView {
     /// The design's gap between the parts and the capsule's padding (M5: 8, and 1 by 8).
     private static let spacing: CGFloat = 8
     private static let capsulePadding = NSEdgeInsets(top: 1, left: 8, bottom: 1, right: 8)
-    /// How much of the name stays when the line is at its narrowest.
+    /// How much of the name, and of Claude Code's line, stays when the line is at its narrowest.
     private static let leastName: CGFloat = 40
 
     init() {
@@ -39,10 +42,14 @@ final class Header: NSView {
         let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)!)
         dot.symbolConfiguration = .init(pointSize: Chrome.dotSize, weight: .regular)
         dot.contentTintColor = Chrome.warning
-        let says = Chrome.label(String(localized: "Claude is waiting"), size: Chrome.smallText, color: Chrome.warning)
         says.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let inWaiting = NSStackView(views: [dot, says])
+        // Claude Code's line gives way before the place.
+        line.lineBreakMode = .byTruncatingTail
+        line.setContentCompressionResistancePriority(.init(NSLayoutConstraint.Priority.defaultLow.rawValue - 1), for: .horizontal)
+        let inWaiting = NSStackView(views: [dot, says, line])
         inWaiting.spacing = Chrome.dotGap
+        inWaiting.setCustomSpacing(Self.spacing, after: says)
+        inWaiting.detachesHiddenViews = true
         inWaiting.edgeInsets = Self.capsulePadding
         waiting.edge = Chrome.line
         waiting.addSubview(inWaiting)
@@ -81,18 +88,23 @@ final class Header: NSView {
     /// The toolbar's title bar moves the window from here, as it does from the title it replaces.
     override var mouseDownCanMoveWindow: Bool { true }
 
-    func show(name: String, place: String, branch: String?, waiting: Bool) {
+    /// waiting is what the capsule says while the tab's Claude Code waits (line "" without Claude Code's), nil otherwise.
+    func show(name: String, place: String, branch: String?, waiting: (words: String, line: String)?) {
         self.name.stringValue = name
         self.place.stringValue = place
         chevron.isHidden = place.isEmpty
         self.place.isHidden = place.isEmpty
         self.branch.stringValue = branch ?? ""
         capsule.isHidden = branch == nil
-        self.waiting.isHidden = !waiting
+        self.waiting.isHidden = waiting == nil
+        says.stringValue = waiting?.words ?? ""
+        line.stringValue = waiting?.line ?? ""
+        line.isHidden = line.stringValue.isEmpty
         natural = stack.fittingSize.width
-        // The capsules always show whole.
+        // The capsules always show whole, but for what of Claude Code's line can give way.
         let whole = [capsule, self.waiting].filter { !$0.isHidden }.map { $0.fittingSize.width + Self.spacing }
-        least = min(natural, Self.leastName + whole.reduce(0, +))
+        let lineGives = line.isHidden ? 0 : max(0, line.fittingSize.width - Self.leastName)
+        least = min(natural, Self.leastName + whole.reduce(0, +) - lineGives)
         fit()
     }
 

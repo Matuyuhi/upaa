@@ -61,6 +61,18 @@ final class TerminalSession {
         var failed = false
     }
 
+    /// What a program says it is doing (OSC 7501, #350), as libghostty-vt passes it on.
+    struct Status {
+        /// UPAA_STATUS_*.
+        let status: UInt8
+        /// UPAA_NEED_*: what it needs while blocked.
+        let need: UInt8
+        /// Its name, such as "claude-code"; "" without one.
+        let app: String
+        /// Its one line for people; "" without one. Untrusted text from the program, with no control characters.
+        let message: String
+    }
+
     /// The program's progress, until it takes the report off or the shell is back at its prompt (the window sets nil).
     var progress: Progress? {
         get { events.progress }
@@ -73,9 +85,9 @@ final class TerminalSession {
         set { events.onProgress = newValue }
     }
 
-    /// The program said what it is doing (OSC 7501, #350): UPAA_STATUS_*, and its name ("" without one).
-    /// UPAA_STATUS_CLEAR takes the report off. Called on the main thread.
-    var onStatus: ((_ status: UInt8, _ app: String) -> Void)? {
+    /// The program said what it is doing (OSC 7501, #350). UPAA_STATUS_CLEAR takes the report off. Called on the main
+    /// thread.
+    var onStatus: ((Status) -> Void)? {
         get { events.onStatus }
         set { events.onStatus = newValue }
     }
@@ -119,9 +131,10 @@ final class TerminalSession {
                 let events = Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
                 DispatchQueue.main.async { events.onClipboardRead?() }
             },
-            on_status: { userdata, status, app, appLen in
+            on_status: { userdata, status, need, app, appLen, message, messageLen in
+                let text = { String(decoding: UnsafeBufferPointer(start: $0, count: $1), as: UTF8.self) }
                 Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue().said(
-                    status, app: String(decoding: UnsafeBufferPointer(start: app, count: appLen), as: UTF8.self))
+                    Status(status: status, need: need, app: text(app, appLen), message: text(message, messageLen)))
             }
         )
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
@@ -405,7 +418,7 @@ final class TerminalSession {
         var onClipboardRead: (() -> Void)?
         var onNotify: ((_ title: String, _ body: String) -> Void)?
         var onProgress: (() -> Void)?
-        var onStatus: ((_ status: UInt8, _ app: String) -> Void)?
+        var onStatus: ((Status) -> Void)?
         /// Read and set on the main thread.
         var progress: Progress?
         /// A bell, a title, a copy, a notification, a progress report or a status waits for the main thread, which takes those
@@ -419,7 +432,7 @@ final class TerminalSession {
         private var copied: String?
         private var notice: (title: String, body: String)?
         private var reported: (progress: UInt8, percent: Int8)?
-        private var status: (status: UInt8, app: String)?
+        private var status: Status?
 
         /// Called from the read thread for each bell.
         func ring() {
@@ -461,8 +474,8 @@ final class TerminalSession {
         }
 
         /// Called from the read thread for each report of what the program is doing.
-        func said(_ status: UInt8, app: String) {
-            newest(\.status, (status: status, app: app)) { $0.onStatus?($1.status, $1.app) }
+        func said(_ status: Status) {
+            newest(\.status, status) { $0.onStatus?($1) }
         }
 
         /// Keeps value as the newest of its kind that waits for the main thread, which takes it with call.

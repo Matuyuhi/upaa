@@ -181,10 +181,12 @@ typedef struct {
     // waits: ask the user, then call upaa_session_answer_clipboard_read. The next call comes only after that answer;
     // a read that comes before it gets an empty clipboard.
     void (*on_clipboard_read)(void *userdata);
-    // The program said what it is doing (OSC 7501, as Claude Code does): status is UPAA_STATUS_*, app its name in
-    // UTF-8 (app_len 0 without one), valid only during the call. UPAA_STATUS_CLEAR takes the report off: the
-    // program's own, or the shell's next prompt.
-    void (*on_status)(void *userdata, uint8_t status, const uint8_t *app, size_t app_len);
+    // The program said what it is doing (OSC 7501, as Claude Code does): status is UPAA_STATUS_*, need UPAA_NEED_*
+    // (what it needs while blocked), app its name and message its one line for people, in UTF-8 (each len 0 without
+    // one), valid only during the call. UPAA_STATUS_CLEAR takes the report off: the program's own, or the shell's
+    // next prompt.
+    void (*on_status)(void *userdata, uint8_t status, uint8_t need, const uint8_t *app, size_t app_len,
+                      const uint8_t *message, size_t message_len);
 } UpaaSessionCallbacks;
 
 // What a program reports of its progress: none takes the report off, busy has no percentage.
@@ -204,6 +206,14 @@ enum {
     UPAA_STATUS_BLOCKED = 3,
     UPAA_STATUS_FAILED = 4,
     UPAA_STATUS_CLEAR = 5,
+};
+
+// What a blocked program needs from the user. Same values as Need in core/src/term/Session.zig.
+enum {
+    UPAA_NEED_UNSAID = 0,
+    UPAA_NEED_PERMISSION = 1,
+    UPAA_NEED_ANSWER = 2,
+    UPAA_NEED_LOGIN = 3,
 };
 
 // If command is NULL, starts the login shell; otherwise starts /bin/sh -c command. cwd NULL starts in the home

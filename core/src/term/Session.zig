@@ -86,10 +86,10 @@ pub const Callbacks = extern struct {
     /// The program asks what the clipboard holds and waits (onClipboardRead): ask the user, then call
     /// answerClipboardRead. The next call comes only after that answer. Called from the read thread with the lock held.
     on_clipboard_read: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
-    /// The program said what it is doing (OSC 7501), as Claude Code does (#350): its state and its name (app_len 0
-    /// without one), valid only during the call. clear takes the report off: the program's own, or the shell's next
-    /// prompt. Called from the read thread with the lock held.
-    on_status: ?*const fn (userdata: ?*anyopaque, status: Status, app_ptr: ?[*]const u8, app_len: usize) callconv(.c) void = null,
+    /// The program said what it is doing (OSC 7501), as Claude Code does (#350): its state, what it needs while
+    /// blocked, its name and its one line for people (each len 0 without one), valid only during the call. clear takes
+    /// the report off: the program's own, or the shell's next prompt. Called from the read thread with the lock held.
+    on_status: ?*const fn (userdata: ?*anyopaque, status: Status, need: Need, app_ptr: ?[*]const u8, app_len: usize, message_ptr: ?[*]const u8, message_len: usize) callconv(.c) void = null,
 };
 
 /// What a program reports of its progress. Same values as UPAA_PROGRESS_* in Sources/CUpaaCore.
@@ -97,6 +97,9 @@ pub const Progress = enum(u8) { none, percent, failed, busy, paused };
 
 /// What a program says it is doing (OSC 7501). Same values as UPAA_STATUS_* in Sources/CUpaaCore.
 pub const Status = enum(u8) { idle, working, done, blocked, failed, clear };
+
+/// What a blocked program needs from the user (OSC 7501). Same values as UPAA_NEED_* in Sources/CUpaaCore.
+pub const Need = enum(u8) { unsaid, permission, answer, login };
 
 /// One key press (release). Same layout as UpaaKeyEvent in Sources/CUpaaCore.
 pub const KeyEvent = extern struct {
@@ -1193,9 +1196,15 @@ fn onProgramStatus(_: vt.GhosttyTerminal, userdata: ?*anyopaque, report: [*c]con
         vt.GHOSTTY_PROGRAM_STATUS_STATE_ERROR => .failed,
         else => .clear,
     };
+    const need: Need = switch (report.*.kind) {
+        vt.GHOSTTY_PROGRAM_STATUS_KIND_PERMISSION => .permission,
+        vt.GHOSTTY_PROGRAM_STATUS_KIND_QUESTION => .answer,
+        vt.GHOSTTY_PROGRAM_STATUS_KIND_AUTH => .login,
+        else => .unsaid,
+    };
     self.reported = status != .clear;
     const tell = self.callbacks.on_status orelse return;
-    tell(self.callbacks.userdata, status, report.*.app.ptr, report.*.app.len);
+    tell(self.callbacks.userdata, status, need, report.*.app.ptr, report.*.app.len, report.*.message.ptr, report.*.message.len);
 }
 
 /// The shell starts its prompt (OSC 133, from upaa's zsh and fish startup files): the program that reported what it
@@ -1205,7 +1214,7 @@ fn onSemanticPrompt(_: vt.GhosttyTerminal, userdata: ?*anyopaque, event: [*c]con
     const self: *Session = @ptrCast(@alignCast(userdata orelse return));
     if (event.*.kind != vt.GHOSTTY_SEMANTIC_PROMPT_PROMPT_START or event.*.prompt_kind != vt.GHOSTTY_SEMANTIC_PROMPT_PROMPT_PRIMARY or !self.reported) return;
     self.reported = false;
-    if (self.callbacks.on_status) |tell| tell(self.callbacks.userdata, .clear, null, 0);
+    if (self.callbacks.on_status) |tell| tell(self.callbacks.userdata, .clear, .unsaid, null, 0, null, 0);
 }
 
 /// The program asks that the screen stays as it is (held) until it has drawn the next one, or lets it go: by itself,
@@ -1577,27 +1586,29 @@ test "a program's notifications and progress reach on_notify and on_progress (#3
 
 test "a program's own status reaches on_status, and the shell's next prompt takes it off (#350)" {
     const Heard = struct {
-        text: [128]u8 = undefined,
+        text: [256]u8 = undefined,
         len: usize = 0,
 
-        fn status(userdata: ?*anyopaque, state: Status, app_ptr: ?[*]const u8, app_len: usize) callconv(.c) void {
+        fn status(userdata: ?*anyopaque, state: Status, need: Need, app_ptr: ?[*]const u8, app_len: usize, message_ptr: ?[*]const u8, message_len: usize) callconv(.c) void {
             const heard: *@This() = @ptrCast(@alignCast(userdata.?));
             const app = if (app_ptr) |a| a[0..app_len] else "";
-            heard.len += (std.fmt.bufPrint(heard.text[heard.len..], "{s} {s}\n", .{ @tagName(state), app }) catch unreachable).len;
+            const message = if (message_ptr) |m| m[0..message_len] else "";
+            heard.len += (std.fmt.bufPrint(heard.text[heard.len..], "{s} {s} {s} {s}\n", .{ @tagName(state), @tagName(need), app, message }) catch unreachable).len;
         }
     };
     var heard: Heard = .{};
-    // Working, then waiting for a permission; a report on a part of the work (an id), left out; a prompt, which takes
-    // the report off, and another, with nothing left to take off; done, then taken off by the program, and a prompt.
+    // Working, then waiting for a permission, with its line ("Apply?" in base64); a report on a part of the work (an
+    // id), left out; a prompt, which takes the report off, and another, with nothing left to take off; done, then taken
+    // off by the program, and a prompt.
     const self = try Session.create(.{
         .size = .{ .cols = 80, .rows = 24 },
-        .command = "printf '\\033]7501;state=working:app=claude-code\\007\\033]7501;state=blocked:kind=permission:app=claude-code\\007\\033]7501;id=build:state=working\\007\\033]133;A\\007\\033]133;A\\007\\033]7501;state=done\\007\\033]7501;state=clear\\007\\033]133;A\\007status-sent'; read _",
+        .command = "printf '\\033]7501;state=working:app=claude-code\\007\\033]7501;state=blocked:kind=permission:app=claude-code:msg=QXBwbHk/\\007\\033]7501;id=build:state=working\\007\\033]133;A\\007\\033]133;A\\007\\033]7501;state=done\\007\\033]7501;state=clear\\007\\033]133;A\\007status-sent'; read _",
         .callbacks = .{ .userdata = &heard, .on_status = &Heard.status },
     });
     defer self.destroy();
     var out: [4096]u8 = undefined;
     try self.waitForText("status-sent", &out);
-    try std.testing.expectEqualStrings("working claude-code\nblocked claude-code\nclear \ndone \nclear \n", heard.text[0..heard.len]);
+    try std.testing.expectEqualStrings("working unsaid claude-code \nblocked permission claude-code Apply?\nclear unsaid  \ndone unsaid  \nclear unsaid  \n", heard.text[0..heard.len]);
 }
 
 test "a program that asks whether the terminal takes status reports gets an answer (#350)" {

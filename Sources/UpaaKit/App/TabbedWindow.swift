@@ -36,11 +36,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         var claudes: [ObjectIdentifier: ClaudeCode] = [:]
         /// What the Claude Code in each of its panes says it is doing (OSC 7501, #350), as soon as it says, also on the
         /// far side of ssh, where there is no status file to read.
-        var said: [ObjectIdentifier: ClaudeStatus] = [:]
+        var said: [ObjectIdentifier: ClaudeReport] = [:]
         /// What a pane's Claude Code is doing: what it says, or else what its status file says; nil without one.
         func status(of pane: TerminalView) -> ClaudeStatus? {
             let id = ObjectIdentifier(pane)
-            return said[id] ?? claudes[id]?.status
+            return said[id]?.status ?? claudes[id]?.status
+        }
+        /// What the tab's Claude Code that asks said about it: the focused pane's, or else the first pane's; nil when
+        /// none said, as one known only from its status file.
+        var asking: ClaudeReport? {
+            ([focus] + panes).lazy.compactMap { self.said[ObjectIdentifier($0)] }.first { $0.status == .asking }
         }
         /// The Claude Code that needs the user most, nil without one.
         var claude: ClaudeStatus? { panes.compactMap(status(of:)).max() }
@@ -1133,11 +1138,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         terminal.session.onProgress = { [weak self] in self?.refresh() }
         // What Claude Code says it is doing (#350) changes the tab at once, as readClaude does a few seconds later
         // from its status file.
-        terminal.session.onStatus = { [weak self, weak terminal] status, app in
+        terminal.session.onStatus = { [weak self, weak terminal] said in
             guard let self, let terminal, let tab = self.tab(of: terminal) else { return }
             let had = tab.claude != nil
             let before = tab.status(of: terminal)
-            tab.said[ObjectIdentifier(terminal)] = self.config().claude ? ClaudeStatus(said: status, by: app) : nil
+            tab.said[ObjectIdentifier(terminal)] = self.config().claude ? ClaudeReport(said) : nil
             let now = tab.status(of: terminal)
             if !had, now != nil { tab.unseen = false }
             if let now, now != .working, now != before ?? .idle, tab !== self.tabs[self.selected] { tab.unseen = true }
@@ -1504,7 +1509,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let titles = tabs.map(name(of:))
         // The title still names the window in the Window menu and Mission Control; the header shows it.
         window.title = titles[selected]
-        header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: tab.claude == .asking)
+        header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: waiting(in: tab))
         tabList.show(zip(titles, tabs).map {
             let (lead, rest) = detail(of: $1)
             return TabList.Item(title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking,
@@ -1555,7 +1560,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let folder = place(of: tab)
         let claude: String? = switch tab.claude {
         case .working?: String(localized: "Claude is working")
-        case .asking?: String(localized: "Claude is waiting")
+        case .asking?: Self.asking(tab.asking?.need)
         case .idle?: "Claude"
         case nil: nil
         }
@@ -1564,6 +1569,30 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             return ("", parts.filter { !$0.isEmpty }.joined(separator: separator))
         }
         return (folder.isEmpty ? claude : claude + separator, folder)
+    }
+
+    /// What the tab list says of a Claude Code that waits for the user: what for, when it said (#350).
+    private static func asking(_ need: ClaudeReport.Need?) -> String {
+        switch need {
+        case .permission?: String(localized: "Claude wants permission")
+        case .answer?: String(localized: "Claude has a question")
+        case .login?: String(localized: "Claude needs a login")
+        case .unsaid?, nil: String(localized: "Claude is waiting")
+        }
+    }
+
+    /// The header's capsule while the tab's Claude Code waits for the user, nil otherwise: as the tab list says it, or,
+    /// with the line Claude Code said, what for in short and the line (#350, design 2).
+    private func waiting(in tab: Tab) -> (words: String, line: String)? {
+        guard tab.claude == .asking else { return nil }
+        guard let said = tab.asking, !said.message.isEmpty else { return (Self.asking(tab.asking?.need), "") }
+        let words = switch said.need {
+        case .permission: String(localized: "Waiting for permission")
+        case .answer: String(localized: "Question")
+        case .login: String(localized: "Waiting for login")
+        case .unsaid: String(localized: "Waiting")
+        }
+        return (words, said.message)
     }
 
     /// What the tab list's dot says to VoiceOver: why the tab has it (#169), nil without one. A Claude Code that waits

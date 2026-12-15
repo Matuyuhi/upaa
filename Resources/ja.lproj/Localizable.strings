@@ -72,6 +72,13 @@
 "New output" = "新しい出力";
 "Claude is working" = "Claude 作業中";
 "Claude is waiting" = "Claude 返事待ち";
+"Claude wants permission" = "Claude 許可待ち";
+"Claude has a question" = "Claude 質問";
+"Claude needs a login" = "Claude ログイン待ち";
+"Waiting for permission" = "許可待ち";
+"Question" = "質問";
+"Waiting for login" = "ログイン待ち";
+"Waiting" = "返事待ち";
 "Claude finished" = "Claude 完了";
 "Bell" = "ベル";
 "Space" = "スペース";
