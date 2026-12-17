@@ -68,21 +68,22 @@ chmod +x "$APP/Contents/Resources/bin/upaa"
 mkdir -p "$APP/Contents/Resources" build/shaders
 xcrun -sdk macosx metal -c Shaders/terminal.metal -mmacosx-version-min=13.0 -o build/shaders/terminal.air
 xcrun -sdk macosx metallib build/shaders/terminal.air -o "$APP/Contents/Resources/default.metallib"
-# The actions' metadata, from the sources and the values the compiler wrote, read with the executable they are in. The
-# build stops without it, as the actions would be missing from the app without a word.
+# The actions' metadata, from the sources and the values the compiler wrote. --force: the app is made anew each time, so
+# what the processor wrote before is gone. The build stops without it, as the actions would be missing without a word.
+MIN_OS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")"
 find "$PWD/Sources/UpaaKit" -name '*.swift' > "$INTENTS/sources"
-find "$BIN_DIR/UpaaKit.build" -name '*.swiftconstvalues' > "$INTENTS/constvalues"
+find "$PWD/.build" -name '*.swiftconstvalues' -path "*/UpaaKit*" > "$INTENTS/constvalues"
+cat "$INTENTS/constvalues"
 : > "$INTENTS/metadata"
 xcrun appintentsmetadataprocessor \
   --toolchain-dir "$(dirname "$(dirname "$(dirname "$(xcrun --find swift)")")")" \
   --module-name UpaaKit --sdk-root "$SDK" --xcode-version "$(xcodebuild -version | awk 'NR == 2 { print $3 }')" \
-  --platform-family macOS --deployment-target "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")" \
-  --bundle-identifier "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" \
-  --target-triple arm64-apple-macos --binary-file "$APP/Contents/MacOS/upaa" --output "$APP/Contents/Resources" \
+  --platform-family macOS --deployment-target "$MIN_OS" --target-triple "arm64-apple-macos$MIN_OS" \
+  --output "$APP/Contents/Resources" --force \
   --dependency-file "$INTENTS/dependencies" --stringsdata-file "$INTENTS/stringsdata" \
   --source-file-list "$INTENTS/sources" --swift-const-vals-list "$INTENTS/constvalues" \
   --metadata-file-list "$INTENTS/metadata" --static-metadata-file-list "$INTENTS/metadata" \
-  --compile-time-extraction --deployment-aware-processing
+  --deployment-aware-processing
 [ -f "$APP/Contents/Resources/Metadata.appintents/extract.actionsdata" ] || {
   echo "appintentsmetadataprocessor wrote no Metadata.appintents" >&2
   exit 1
