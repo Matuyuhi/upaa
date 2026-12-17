@@ -308,6 +308,13 @@ void upaa_session_report_focus(UpaaSession *session, bool gained);
 // wrapped lines joined. Returns the full length (0 for nothing); anything beyond cap is truncated. With too small a cap
 // the length can be more than a call with room for it then writes.
 size_t upaa_session_link_at(UpaaSession *session, const UpaaPointer *pointer, uint8_t *out, size_t cap);
+// Whether any text is selected, without writing it out as upaa_session_selection_text does.
+bool upaa_session_has_selection(UpaaSession *session);
+// What Look Up (a force click or a three-finger tap) shows for the pointer (UTF-8): the selected text when the pointer is
+// on it and it lies on one row in view, or else the word there, wrapped lines joined. Returns the full length (0 for nothing); anything beyond cap is
+// truncated. col and row get the viewport cell where the text begins (the pointer's when it begins above the view).
+size_t upaa_session_look_up(UpaaSession *session, const UpaaPointer *pointer, uint8_t *out, size_t cap, uint16_t *col,
+                            uint32_t *row);
 // Underlines address (UTF-8), the web address found in upaa_session_link_at's text, where it is under the pointer, until
 // the next call; a NULL pointer, or an address not there, takes it off. Returns whether what is underlined changed.
 bool upaa_session_underline_link(UpaaSession *session, const UpaaPointer *pointer, const uint8_t *address, size_t len);
