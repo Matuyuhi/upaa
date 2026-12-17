@@ -154,23 +154,18 @@ jobs:
         if: matrix.part == 'unit'
         run: sh scripts/test.sh
 
-      # TEMPORARY (#363): what this Xcode's App Intents tools take. Removed before the pull request is ready.
-      - name: App Intents tools
-        if: matrix.part == 'screens'
-        continue-on-error: true
-        run: |
-          swift --version
-          xcodebuild -version
-          xcrun appintentsmetadataprocessor --help || true
-          grep -rl --include='*.xcspec' SWIFT_EMIT_CONST_VALUE_PROTOCOLS "$DEVELOPER_DIR/.." 2>/dev/null | head -3 | while read -r f; do
-            grep -n -A12 SWIFT_EMIT_CONST_VALUE_PROTOCOLS "$f" | head -40
-          done
-          grep -rl 'const-gather-protocols' "$DEVELOPER_DIR/../SharedFrameworks" "$DEVELOPER_DIR/Platforms/MacOSX.platform/Developer/Library" 2>/dev/null | head -5
-
       # The same build that scripts/test.sh makes.
       - name: Build
         if: matrix.part == 'screens'
         run: CONFIG=release sh scripts/build-app.sh
+
+      # TEMPORARY (#363): what the build wrote about the actions. Removed before the pull request is ready.
+      - name: App Intents metadata
+        if: matrix.part == 'screens'
+        continue-on-error: true
+        run: |
+          ls -la build/upaa.app/Contents/Resources/Metadata.appintents
+          for f in build/upaa.app/Contents/Resources/Metadata.appintents/*; do echo "== $f"; head -c 20000 "$f"; echo; done
 
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
