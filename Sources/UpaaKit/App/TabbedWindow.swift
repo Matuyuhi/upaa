@@ -1397,13 +1397,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     // MARK: The upaa command (RemoteControl)
 
-    /// Every pane with its tab's place, whether it has the keyboard, and its directory as the tabs show it.
-    var panes: [(pane: TerminalView, tab: Int, focused: Bool, directory: String?)] {
-        var panes: [(pane: TerminalView, tab: Int, focused: Bool, directory: String?)] = []
+    /// A pane with its tab's place, whether it has the keyboard, its directory as the tabs show it, and what its Claude
+    /// Code is doing.
+    typealias PaneEntry = (pane: TerminalView, tab: Int, focused: Bool, directory: String?, claude: ClaudeStatus?)
+
+    /// Every pane, left to right in each tab.
+    var panes: [PaneEntry] {
+        var panes: [PaneEntry] = []
         for (index, tab) in tabs.enumerated() {
             for pane in tab.panes {
                 panes.append((pane: pane, tab: index, focused: window.isKeyWindow && index == selected && pane === tab.focus,
-                              directory: tab.directory(of: pane)))
+                              directory: tab.directory(of: pane), claude: tab.status(of: pane)))
             }
         }
         return panes

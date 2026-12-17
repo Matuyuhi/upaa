@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         config.problems + (fontMissing ? [("font-family", String(localized: "Font not found: \(config.fontFamilies[0])"))] : [])
     }
     /// AppKit does not keep a window alive by itself, so open windows are held here until they close.
-    private var windows: [TabbedWindow] = []
+    private(set) var windows: [TabbedWindow] = []
     /// Every open terminal, for a change of font.
     private let terminals = NSHashTable<TerminalView>.weakObjects()
     /// The font, glyph atlas and Metal pipelines, one for each screen scale, shared by every pane (#133).
@@ -96,12 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSNotification.Name(kCTFontManagerRegisteredFontsChangedNotification as String), object: nil,
             queue: .main) { [weak self] _ in self?.reloadFont() }
         remote.windows = { [weak self] in self?.windows ?? [] }
-        notifications.onOpen = { [weak self] shell in
-            guard let self, let pane = self.windows.flatMap(\.panes).first(where: { $0.pane.session.pid == shell })?.pane
-            else { return }
-            NSApp.activate(ignoringOtherApps: true)
-            self.windows.first { $0.contains(pane) }?.focus(pane)
-        }
+        notifications.onOpen = { [weak self] shell in self?.show { $0.pane.session.pid == shell } }
         remote.enabled = config.remoteControl
         if config.autoUpdate { checkForUpdate() }
         scheduleChime()
@@ -207,6 +202,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
+    /// Brings upaa forward with the first pane that matches, in its window and with the keyboard; false when none does.
+    @discardableResult
+    func show(where matches: (TabbedWindow.PaneEntry) -> Bool) -> Bool {
+        guard let pane = windows.flatMap(\.panes).first(where: matches)?.pane else { return false }
+        NSApp.activate(ignoringOtherApps: true)
+        windows.first { $0.contains(pane) }?.focus(pane)
+        return true
+    }
+
+    /// The window in front of the others, or else the first one.
+    var front: TabbedWindow? {
+        NSApp.orderedWindows.lazy.compactMap { $0.delegate as? TabbedWindow }.first ?? windows.first
+    }
+
     /// Cmd-N. Opens a window slightly below and to the right of the current one.
     @objc func newWindow(_ sender: Any?) {
         guard let window = makeWindow() else { return NSSound.beep() }
@@ -267,7 +276,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @discardableResult
     private func openTerminal(in folder: String, newWindow: Bool) -> TerminalView? {
         NSApp.activate(ignoringOtherApps: true)
-        let front = NSApp.orderedWindows.lazy.compactMap { $0.delegate as? TabbedWindow }.first ?? windows.first
         if !newWindow, let front { return front.openTab(in: folder) }
         guard let terminal = makeTerminal(cwd: folder), let window = makeWindow(first: terminal) else {
             NSSound.beep()

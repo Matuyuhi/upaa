@@ -278,7 +278,7 @@ final class RemoteControl {
     }
 
     /// The start of the text to send, for the sheet, with control characters shown as ^J and the like.
-    private static func visible(_ text: String) -> String {
+    static func visible(_ text: String) -> String {
         var shown = ""
         for scalar in text.unicodeScalars.prefix(shownScalars) {
             switch scalar.value {

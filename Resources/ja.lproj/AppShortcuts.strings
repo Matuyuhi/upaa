@@ -1,0 +1,5 @@
+/* The phrases Siri knows upaa's actions by (Shortcuts.swift, #363). */
+"Open the waiting tab in ${applicationName}" = "${applicationName}で返事待ちのタブを開いて";
+"Open a new tab in ${applicationName}" = "${applicationName}で新しいタブを開いて";
+"Open a tab in ${applicationName}" = "${applicationName}でタブを開いて";
+"Send text to a tab in ${applicationName}" = "${applicationName}のタブに文字を送って";

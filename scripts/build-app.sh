@@ -16,8 +16,18 @@ zig build -Doptimize="$ZIG_OPT"
 # SDKROOT. xcrun sets SDKROOT; SwiftPM runs the toolchain directly without it, so the executable would record
 # the SDK version as the minimum OS (13.0). AppKit changes behavior based on that value, so pass -isysroot.
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
+# The actions for the Shortcuts app and Siri (Shortcuts.swift, #363): macOS finds them only in Metadata.appintents in the
+# app, which Xcode writes and SwiftPM does not. The compiler writes the literal values of the types that conform to
+# these protocols (.swiftconstvalues), and appintentsmetadataprocessor below makes the metadata from them.
+INTENTS=build/app-intents
+mkdir -p "$INTENTS"
+printf '%s\n' '["AppIntent", "EntityQuery", "AppEntity", "TransientEntity", "AppEnum", "AppShortcutProviding",' \
+  '"AppShortcutsProvider", "AnyResolverProviding", "AppIntentsPackage", "DynamicOptionsProvider",' \
+  '"_IntentValueRepresentable", "_AssistantIntentsProvider", "_GenerativeFunctionExtractable"]' > "$INTENTS/protocols.json"
 set -- -c "$CONFIG" --arch arm64 \
-  -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$SDK"
+  -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$SDK" \
+  -Xswiftc -emit-const-values -Xswiftc -Xfrontend -Xswiftc -const-gather-protocols-file \
+  -Xswiftc -Xfrontend -Xswiftc "$PWD/$INTENTS/protocols.json"
 BIN_DIR="$(swift build "$@" --show-bin-path)"
 # libupaacore.a reaches the linker only through flags, so SwiftPM does not see it change. Remove the executable so a new
 # Zig core is always linked in.
@@ -58,6 +68,26 @@ chmod +x "$APP/Contents/Resources/bin/upaa"
 mkdir -p "$APP/Contents/Resources" build/shaders
 xcrun -sdk macosx metal -c Shaders/terminal.metal -mmacosx-version-min=13.0 -o build/shaders/terminal.air
 xcrun -sdk macosx metallib build/shaders/terminal.air -o "$APP/Contents/Resources/default.metallib"
+# The actions' metadata, from the sources and the values the compiler wrote, read with the executable they are in. The
+# build stops without it, as the actions would be missing from the app without a word.
+find "$PWD/Sources/UpaaKit" -name '*.swift' > "$INTENTS/sources"
+find "$BIN_DIR/UpaaKit.build" -name '*.swiftconstvalues' > "$INTENTS/constvalues"
+: > "$INTENTS/metadata"
+xcrun appintentsmetadataprocessor \
+  --toolchain-dir "$(dirname "$(dirname "$(dirname "$(xcrun --find swift)")")")" \
+  --module-name UpaaKit --sdk-root "$SDK" --xcode-version "$(xcodebuild -version | awk 'NR == 2 { print $3 }')" \
+  --platform-family macOS --deployment-target "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")" \
+  --bundle-identifier "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" \
+  --target-triple arm64-apple-macos --binary-file "$APP/Contents/MacOS/upaa" --output "$APP/Contents/Resources" \
+  --dependency-file "$INTENTS/dependencies" --stringsdata-file "$INTENTS/stringsdata" \
+  --source-file-list "$INTENTS/sources" --swift-const-vals-list "$INTENTS/constvalues" \
+  --metadata-file-list "$INTENTS/metadata" --static-metadata-file-list "$INTENTS/metadata" \
+  --compile-time-extraction --deployment-aware-processing
+[ -f "$APP/Contents/Resources/Metadata.appintents/extract.actionsdata" ] || {
+  echo "appintentsmetadataprocessor wrote no Metadata.appintents" >&2
+  exit 1
+}
+
 # A release binary leaves out its local symbols, which makes it about a quarter smaller (#97). A crash report then shows
 # fewer function names. The linker's -x leaves much more in, so strip it here, before it is signed.
 [ "$CONFIG" = debug ] || strip -x "$APP/Contents/MacOS/upaa"
