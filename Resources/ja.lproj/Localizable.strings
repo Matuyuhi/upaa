@@ -370,3 +370,4 @@
 "Read Tab’s Screen" = "タブの画面を読む";
 "Gives the text on a tab’s screen in upaa, if the tab allows it." = "upaa のタブの画面の文字を返します。タブが許可したときだけです。";
 "Asked by the Shortcuts app or Siri." = "ショートカット App か Siri からの依頼です。";
+"Could not find where the folder is." = "フォルダーの場所がわかりませんでした。";

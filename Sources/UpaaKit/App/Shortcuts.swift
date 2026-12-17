@@ -71,12 +71,13 @@ struct PaneQuery: EntityQuery {
 
 /// Why an action did not run, as the Shortcuts app and Siri say it.
 enum ShortcutError: Error, CustomLocalizedStringResourceConvertible {
-    case notWaiting, closed, notStarted, busy, denied
+    case notWaiting, closed, noFolder, notStarted, busy, denied
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notWaiting: "Claude is not waiting in any tab."
         case .closed: "The tab is closed."
+        case .noFolder: "Could not find where the folder is."
         case .notStarted: "Could not start a shell."
         case .busy: "The window is already asking something. Answer it, then try again."
         case .denied: "The tab did not allow this."
@@ -116,6 +117,7 @@ struct NewTab: AppIntent {
         guard let window = (NSApp.delegate as? AppDelegate)?.front else { throw ShortcutError.notStarted }
         NSApp.activate(ignoringOtherApps: true)
         let path = folder?.fileURL?.path
+        if folder != nil, path == nil { throw ShortcutError.noFolder }
         let before = Set(window.panes.map { ObjectIdentifier($0.pane) })
         if claude {
             window.openClaudeTab(in: path)
@@ -198,13 +200,26 @@ private func allowed(_ tab: PaneEntity, _ question: String, _ shown: String? = n
     var detail = String(localized: "Pane \(String(pane.session.pid)) in “\(pane.session.title ?? "upaa")”.") + "\n"
         + String(localized: "Asked by the Shortcuts app or Siri.")
     if let shown { detail += "\n\n" + shown }
-    let answer = await withCheckedContinuation { (done: CheckedContinuation<Bool?, Never>) in
-        _ = window.allow(pane, question, detail: detail) { done.resume(returning: $0) }
+    // When the Shortcuts app or Siri gives up (its time is up, or the user stops it), the sheet goes, as for a command
+    // that went away, so a later Allow types or reads for no one.
+    let sheet = Sheet()
+    let answer = await withTaskCancellationHandler {
+        await withCheckedContinuation { (done: CheckedContinuation<Bool?, Never>) in
+            sheet.withdraw = window.allow(pane, question, detail: detail) { done.resume(returning: $0) }
+        }
+    } onCancel: {
+        Task { @MainActor in sheet.withdraw?() }
     }
     guard let answer else { throw ShortcutError.busy }
     guard answer else { throw ShortcutError.denied }
     guard window.contains(pane) else { throw ShortcutError.closed }
     return pane
+}
+
+/// What takes down the sheet that asks, while it shows.
+private final class Sheet: @unchecked Sendable {
+    /// Used on the main thread only.
+    var withdraw: (() -> Void)?
 }
 
 /// The phrases Siri knows the actions by. They also show in the Shortcuts app without a shortcut made first.
