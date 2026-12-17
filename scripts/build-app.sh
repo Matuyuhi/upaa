@@ -72,8 +72,9 @@ xcrun -sdk macosx metallib build/shaders/terminal.air -o "$APP/Contents/Resource
 # what the processor wrote before is gone. The build stops without it, as the actions would be missing without a word.
 MIN_OS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")"
 find "$PWD/Sources/UpaaKit" -name '*.swift' > "$INTENTS/sources"
-find "$PWD/.build" -name '*.swiftconstvalues' -path "*/UpaaKit*" > "$INTENTS/constvalues"
-cat "$INTENTS/constvalues"
+# Swift Build writes them under the configuration's name, capitalized (Release/UpaaKit-t.build/...).
+CONFIG_DIR="$(printf '%s' "$CONFIG" | awk '{ print toupper(substr($0, 1, 1)) substr($0, 2) }')"
+find "$PWD/.build" -name '*.swiftconstvalues' -path "*/$CONFIG_DIR/UpaaKit*" > "$INTENTS/constvalues"
 : > "$INTENTS/metadata"
 xcrun appintentsmetadataprocessor \
   --toolchain-dir "$(dirname "$(dirname "$(dirname "$(xcrun --find swift)")")")" \

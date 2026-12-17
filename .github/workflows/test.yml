@@ -159,14 +159,6 @@ jobs:
         if: matrix.part == 'screens'
         run: CONFIG=release sh scripts/build-app.sh
 
-      # TEMPORARY (#363): what the build wrote about the actions. Removed before the pull request is ready.
-      - name: App Intents metadata
-        if: matrix.part == 'screens'
-        continue-on-error: true
-        run: |
-          ls -la build/upaa.app/Contents/Resources/Metadata.appintents
-          for f in build/upaa.app/Contents/Resources/Metadata.appintents/*; do echo "== $f"; head -c 20000 "$f"; echo; done
-
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
       # Only a launch failure, a crash or a missing window fails here; screenshots-comment compares the pictures with main's.
