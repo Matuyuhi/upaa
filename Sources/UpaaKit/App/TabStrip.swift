@@ -74,7 +74,7 @@ final class TabStrip: NSView {
     /// `dot` is what the tab's dot means, as the tab list says it, or nil for no dot; `progress` how far along a program
     /// in the tab says it is, a line under the name (#314).
     typealias Item = (id: ObjectIdentifier, title: String, dot: String?, waiting: Bool, bell: Bool, colors: TabColors,
-                      progress: TerminalSession.Progress?)
+                      progress: TerminalSession.Progress?, opening: Bool)
 
     /// The tabs by their owner's identity, so that one that opens, closes or moves is told from the others. While a
     /// tab is being dragged, the tabs stay as the drag left them, and the last ones shown come once it ends.
@@ -90,6 +90,7 @@ final class TabStrip: NSView {
             tab.waiting = item.waiting
             tab.bell = item.bell
             tab.colors = item.colors
+            tab.opening = item.opening
             tab.progress.progress = item.progress
             if index == selected, !tab.isSelected { reveal = tab }
             tab.isSelected = index == selected
@@ -374,6 +375,10 @@ private final class Tab: NSView {
     var colors = TabColors() {
         didSet { needsDisplay = true }
     }
+    /// It opens a Claude Code session from last time when its turn comes (#382): drawn faded until then.
+    var opening = false {
+        didSet { if opening != oldValue { needsDisplay = true } }
+    }
 
     /// A program's progress, a line between the name and the tab's bottom (#314).
     let progress = ProgressLine()
@@ -434,6 +439,7 @@ private final class Tab: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        if opening { NSGraphicsContext.current?.cgContext.setAlpha(Chrome.openingTabAlpha) }
         let shape = NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2)
         if let tint = colors.background {
             tint.tint(selected: isSelected).setFill()

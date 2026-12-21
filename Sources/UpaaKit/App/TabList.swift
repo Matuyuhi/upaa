@@ -337,6 +337,9 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         var colors: TabColors
         var notice: String?
         var progress: TerminalSession.Progress?
+        /// It opens a Claude Code session from last time when its turn comes (#382): faded, with a spinner after
+        /// its name.
+        var opening = false
     }
 
     /// While a row is being dragged, the rows stay as the drag left them, and the last ones shown come once it ends.
@@ -399,6 +402,14 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             dot.contentTintColor = item.waiting || bell ? Chrome.warning : .controlAccentColor
             line.addArrangedSubview(dot)
         }
+        if item.opening {
+            let spinner = NSProgressIndicator()
+            spinner.style = .spinning
+            spinner.controlSize = .mini
+            spinner.isDisplayedWhenStopped = false
+            spinner.startAnimation(nil)
+            line.addArrangedSubview(spinner)
+        }
         // A program's notification takes the line, in the name's kind of text, until the tab is seen (#314).
         let notice = item.notice.map { Chrome.label($0, size: Chrome.smallText) }
         notice?.lineBreakMode = .byTruncatingTail
@@ -413,6 +424,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = Self.lineSpacing
+        if item.opening { stack.alphaValue = Chrome.openingTabAlpha }
         let cell = Row()
         cell.textField = title
         cell.onClose = { [weak self, weak cell] in

@@ -66,6 +66,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         var colors = TabColors()
         /// While the focused pane fills the tab (Shift-Cmd-Return), what holds its place among the other panes.
         var zoom: ZoomSlot?
+        /// The Claude Code session from last time that the tab opens again, and its folder, until its turn comes
+        /// (#382): the tab shows faded meanwhile, its shell started.
+        var resuming: (session: String, cwd: String)?
 
         init(_ terminal: TerminalView) {
             top = terminal
@@ -102,6 +105,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         for tab in tabs { tab.panes.forEach { $0.say(words) } }
     }
     private var timer: Timer?
+    /// Until the next tab from last time starts its Claude Code (resume).
+    private var resumeTimer: Timer?
+    /// Between two of those tabs starting their Claude Codes. Started together, their Claude Codes start their MCP
+    /// servers at once, and an app that several of them launch (Xcode, for xcrun mcpbridge) answers all but the first
+    /// with a "not responding" dialog.
+    private static let claudeSessionGap: TimeInterval = 5
 
     /// The tab list, the selected tab and the right panel, side by side.
     private let columns = NSSplitViewController()
@@ -450,6 +459,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     func windowWillClose(_ notification: Notification) {
         Self.saveFrame(of: window)
         timer?.invalidate()
+        resumeTimer?.invalidate()
         onClose?()
     }
 
@@ -742,23 +752,61 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// Opens a tab in the folder, or else the focused pane's, and starts Claude Code in it, resuming the session if given.
-    /// The tab takes the colors given: those of the tab the session ran in, when it is opened again from last time.
-    func openClaudeTab(in folder: String?, resuming session: String? = nil, colors: TabColors = TabColors()) {
+    func openClaudeTab(in folder: String?, resuming session: String? = nil) {
         guard let terminal = openTab(after: tabs[selected].focus, in: folder) else { return NSSound.beep() }
-        paint(terminal) { $0 = colors }
         terminal.session.write(ClaudeCode.command(resuming: session) + Self.enter)
     }
 
+    /// Opens a tab for each Claude Code session from last time, in order after the selected tab, in its folder and with
+    /// its tab's colors, and selects the first. They all show at once, but their Claude Codes start one at a time
+    /// (resume), the first as it is selected; those not started yet show faded (#382).
+    func reopenClaudeTabs(_ sessions: [(session: String, cwd: String, colors: TabColors)]) {
+        var after = tabs[selected].focus
+        var first: Tab?
+        for session in sessions {
+            guard let terminal = openTab(after: after, in: session.cwd), let tab = tab(of: terminal) else { break }
+            tab.colors = session.colors
+            tab.resuming = (session.session, session.cwd)
+            first = first ?? tab
+            after = terminal
+        }
+        guard let first, let index = tabs.firstIndex(where: { $0 === first }) else { return NSSound.beep() }
+        select(index)
+    }
+
+    /// Types the command that resumes the tab's session from last time into its shell, if it still waits for its turn,
+    /// and starts the next tab that waits claudeSessionGap from now, also when this one was picked before its turn.
+    private func resume(_ tab: Tab) {
+        guard let resuming = tab.resuming else { return }
+        tab.resuming = nil
+        tab.focus.session.write(ClaudeCode.command(resuming: resuming.session) + Self.enter)
+        resumeTimer?.invalidate()
+        resumeTimer = nil
+        guard tabs.contains(where: { $0.resuming != nil }) else { return }
+        resumeTimer = Timer.scheduledTimer(withTimeInterval: Self.claudeSessionGap, repeats: false) { [weak self] _ in
+            guard let self, let next = self.tabs.first(where: { $0.resuming != nil }) else { return }
+            self.resume(next)
+            self.refresh()
+        }
+    }
+
     /// The Claude Code sessions running in the panes, as last read, with each pane's directory, where it was started,
-    /// and its tab's colors.
+    /// and its tab's colors; and those of the tabs that wait to open them again.
     var claudeSessions: [(session: String, cwd: String, colors: TabColors)] {
-        tabs.flatMap { tab in
-            tab.panes.compactMap { pane in
+        tabs.flatMap { tab -> [(session: String, cwd: String, colors: TabColors)] in
+            if let resuming = tab.resuming { return [(resuming.session, resuming.cwd, tab.colors)] }
+            return tab.panes.compactMap { pane in
                 guard let claude = tab.claudes[ObjectIdentifier(pane)], claude.pid == pane.session.foreground,
                       let session = claude.session, let cwd = pane.session.cwd else { return nil }
                 return (session, cwd, tab.colors)
             }
         }
+    }
+
+    /// The sessions from last time whose tabs wait for their turn: offered again when the window closes before they
+    /// open.
+    var waitingClaudeSessions: [(session: String, cwd: String, colors: TabColors)] {
+        tabs.compactMap { tab in tab.resuming.map { ($0.session, $0.cwd, tab.colors) } }
     }
 
     /// The session of the Claude Code running in the pane, once it has one, and the pane's directory.
@@ -1343,7 +1391,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }.first : nil
         if let (pane, cwd) = claude.map({ ($0.pane, $0.cwd) }) ?? tab.focus.session.cwd.map({ (tab.focus, $0) }) {
             closed.add(title: name(of: tab), cwd: cwd, index: index, screen: pane.session.history(),
-                       claude: claude?.session, colors: tab.colors)
+                       claude: claude?.session ?? tab.resuming?.session, colors: tab.colors)
         }
     }
 
@@ -1359,6 +1407,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let tab = tabs[index]
         if tab.top.superview == nil { show(tab) }
         selected = index
+        // A tab from last time that is picked starts its Claude Code now, not waiting for its turn.
+        resume(tab)
         tab.unseen = false
         if NSApp.isActive { see(tab) }
         window.makeFirstResponder(tab.focus)
@@ -1544,11 +1594,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tabList.show(zip(titles, tabs).map {
             let (lead, rest) = detail(of: $1)
             return TabList.Item(title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking,
-                                bell: $1.rings, colors: $1.colors, notice: $1.notice, progress: $1.progress)
+                                bell: $1.rings, colors: $1.colors, notice: $1.notice, progress: $1.progress,
+                                opening: $1.resuming != nil)
         }, selected: selected)
         tabStrip.show(zip(tabs, titles).map {
             (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.rings,
-             colors: $0.colors, progress: $0.progress)
+             colors: $0.colors, progress: $0.progress, opening: $0.resuming != nil)
         }, selected: selected)
 
         // A split or a closed pane can change which panes are along the top.
@@ -1578,16 +1629,20 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let shell =
         ProcessInfo.processInfo.environment["SHELL"].map { ($0 as NSString).lastPathComponent } ?? "sh"
 
-    /// The title the focused pane's program set, or else the name of the program, as in the tab list's second line.
+    /// The title the focused pane's program set, or else the name of the program, as in the tab list's second line; the
+    /// folder's name while the tab waits to open a session from last time.
     private func name(of tab: Tab) -> String {
-        tab.focus.session.title ?? tab.focus.session.running.flatMap { $0.isEmpty ? nil : $0 } ?? "upaa"
+        tab.resuming.map { ($0.cwd as NSString).lastPathComponent }
+            ?? tab.focus.session.title ?? tab.focus.session.running.flatMap { $0.isEmpty ? nil : $0 } ?? "upaa"
     }
 
     /// The tab list's second line: the focused pane's directory and the program running in it, or its shell while
     /// the shell waits for input. With Claude Code in the tab, what it is doing and then the directory (A3, 2); what it
-    /// is doing is the lead, which the list shortens last (#235).
+    /// is doing is the lead, which the list shortens last (#235). While the tab waits to open a session from last time,
+    /// that it opens soon and the session's folder.
     private func detail(of tab: Tab) -> (lead: String, rest: String) {
         let separator = " · "
+        if let resuming = tab.resuming { return (String(localized: "Opens soon") + separator, Chrome.place(resuming.cwd)) }
         let folder = place(of: tab)
         let claude: String? = switch tab.claude {
         case .working?: String(localized: "Claude is working")

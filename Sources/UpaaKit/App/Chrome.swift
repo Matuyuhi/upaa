@@ -8,6 +8,9 @@ enum Chrome {
     /// The right panel's narrowest width.
     static let sidePanelWidth: CGFloat = 340
     static let inactivePaneAlpha: CGFloat = 0.6
+    /// A tab that opens a Claude Code session from last time, faded in the tab list and along the top until its turn
+    /// comes (#382).
+    static let openingTabAlpha: CGFloat = 0.45
     /// Type sizes outside the terminal (A3, 1): labels and notes, buttons and file names, tab names.
     static let smallText: CGFloat = 11
     static let text: CGFloat = 12
