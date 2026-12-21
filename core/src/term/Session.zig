@@ -190,6 +190,7 @@ pub fn create(opts: Options) !*Session {
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES, @ptrCast(&onDeviceAttributes));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_XTVERSION, @ptrCast(&onXtversion));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_COLOR_SCHEME, @ptrCast(&onColorScheme));
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_SIZE, @ptrCast(&onSize));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_SEQUENCE, @ptrCast(&onUnknownSequence));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_RENDER_HOLD, @ptrCast(&onRenderHold));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS, @ptrCast(&onProgramStatus));
@@ -1392,6 +1393,24 @@ fn onColorScheme(_: vt.GhosttyTerminal, userdata: ?*anyopaque, out: [*c]vt.Ghost
     return true;
 }
 
+/// Answers a program that asks how big the terminal is (XTWINOPS, CSI 14, 16, 18 and 19 t), and gives the in-band
+/// size reports of a program that asked for them (mode 2048), from the size resize last gave; image viewers ask for
+/// the cell's size in pixels (#375). Called from inside ghostty_terminal_vt_write or ghostty_terminal_resize, so the
+/// mutex is already held.
+fn onSize(_: vt.GhosttyTerminal, userdata: ?*anyopaque, out: [*c]vt.GhosttySizeReportSize) callconv(.c) bool {
+    const self: *Session = @ptrCast(@alignCast(userdata orelse return false));
+    const cols = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_COLS);
+    const rows = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_ROWS);
+    if (cols == 0 or rows == 0) return false;
+    out.* = .{
+        .rows = rows,
+        .columns = cols,
+        .cell_width = self.get(u32, vt.GHOSTTY_TERMINAL_DATA_WIDTH_PX) / cols,
+        .cell_height = self.get(u32, vt.GHOSTTY_TERMINAL_DATA_HEIGHT_PX) / rows,
+    };
+    return true;
+}
+
 /// The most processes of the shell's jobs that upaa follows. A shell with more counts as one that does not report.
 const max_job_pids = 32;
 const jobs_prefix = "7385;jobs=";
@@ -1691,6 +1710,23 @@ test "a program that asked to hear of it learns of each switch between light and
     try self.waitForText("[?997;2n", &out);
     const n = @min(self.plainText(&out).?, out.len);
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, out[0..n], "[?997;"));
+}
+
+test "a program that asks how big the terminal is learns it, and hears of each resize once it asks to (#375)" {
+    // The size in cells, of a cell and of the text area in pixels (CSI 18, 16 and 14 t), asked after the resize below,
+    // then the in-band size reports (mode 2048), the first of which comes when they are turned on.
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "read -r _; printf '\\033[18t\\033[16t\\033[14t\\033[?2048h'; cat" });
+    defer self.destroy();
+    self.resize(.{ .cols = 100, .rows = 30 }, 8, 16);
+    self.write("\n");
+    var out: [4096]u8 = undefined;
+    // The replies come as input, which the terminal echoes with the escape as ^[.
+    try self.waitForText("[8;30;100t", &out);
+    try self.waitForText("[6;16;8t", &out);
+    try self.waitForText("[4;480;800t", &out);
+    try self.waitForText("[48;30;100;480;800t", &out);
+    self.resize(.{ .cols = 90, .rows = 20 }, 8, 16);
+    try self.waitForText("[48;20;90;320;720t", &out);
 }
 
 test "a title set by the program can be read back" {
