@@ -72,6 +72,7 @@
 "Close Tab (⌥⌘W)" = "タブを閉じる (⌥⌘W)";
 "New output" = "新しい出力";
 "Claude is working" = "Claude 作業中";
+"Opens soon" = "あとで開きます";
 "Claude is waiting" = "Claude 返事待ち";
 "Claude wants permission" = "Claude 許可待ち";
 "Claude has a question" = "Claude 質問";
