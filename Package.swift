@@ -27,6 +27,9 @@ let package = Package(
             path: "Sources/UpaaKit"
         ),
         .executableTarget(name: "upaa", dependencies: ["UpaaKit"], path: "Sources/upaa"),
+        // Tests of the Swift side, run by scripts/test.sh. In tests/ with the others, because a Tests folder beside it is
+        // the same folder on the Mac's disk, where names ignore case.
+        .testTarget(name: "UpaaKitTests", dependencies: ["UpaaKit", "CUpaaCore"], path: "tests/swift"),
         // Link libghostty-vt, which the Zig side calls, at the final link. Fetched by scripts/fetch-ghostty-vt.sh.
         .binaryTarget(name: "GhosttyVt", path: "vendor/ghostty-vt/ghostty-vt.xcframework"),
     ]

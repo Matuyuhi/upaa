@@ -2,7 +2,7 @@
 # Run the same tests locally and in CI.
 #   0. THIRD_PARTY_LICENSES.md lists the libghostty-vt that is fetched
 #   1. Zig tests
-#   2. App build
+#   2. App build, and the Swift tests (tests/swift)
 #   3. The upaa command against a stand-in for the app's socket (tests/remote-answer.py), and its update (tests/update.sh)
 #      Where macOS and other apps find the app as a terminal (tests/launch-services.sh)
 #   4. Compare exported screens with the baseline images (tests/snapshots/)
@@ -21,6 +21,8 @@ zig build test --summary all
 
 CONFIG=release sh scripts/build-app.sh
 BIN=build/upaa.app/Contents/MacOS/upaa
+# After the app build, which leaves the Zig core in zig-out/lib for the tests to link.
+swift test
 
 python3 -I tests/remote-answer.py "$BIN"
 sh tests/update.sh
