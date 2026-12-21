@@ -742,18 +742,21 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// Opens a tab in the folder, or else the focused pane's, and starts Claude Code in it, resuming the session if given.
-    func openClaudeTab(in folder: String?, resuming session: String? = nil) {
+    /// The tab takes the colors given: those of the tab the session ran in, when it is opened again from last time.
+    func openClaudeTab(in folder: String?, resuming session: String? = nil, colors: TabColors = TabColors()) {
         guard let terminal = openTab(after: tabs[selected].focus, in: folder) else { return NSSound.beep() }
+        paint(terminal) { $0 = colors }
         terminal.session.write(ClaudeCode.command(resuming: session) + Self.enter)
     }
 
-    /// The Claude Code sessions running in the panes, as last read, with each pane's directory, where it was started.
-    var claudeSessions: [(session: String, cwd: String)] {
+    /// The Claude Code sessions running in the panes, as last read, with each pane's directory, where it was started,
+    /// and its tab's colors.
+    var claudeSessions: [(session: String, cwd: String, colors: TabColors)] {
         tabs.flatMap { tab in
             tab.panes.compactMap { pane in
                 guard let claude = tab.claudes[ObjectIdentifier(pane)], claude.pid == pane.session.foreground,
                       let session = claude.session, let cwd = pane.session.cwd else { return nil }
-                return (session, cwd)
+                return (session, cwd, tab.colors)
             }
         }
     }
