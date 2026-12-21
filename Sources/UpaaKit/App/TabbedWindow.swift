@@ -105,7 +105,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         for tab in tabs { tab.panes.forEach { $0.say(words) } }
     }
     private var timer: Timer?
-    /// Until the next tab from last time starts its Claude Code (resumeNext).
+    /// Until the next tab from last time starts its Claude Code (resume).
     private var resumeTimer: Timer?
     /// Between two of those tabs starting their Claude Codes. Started together, their Claude Codes start their MCP
     /// servers at once, and an app that several of them launch (Xcode, for xcrun mcpbridge) answers all but the first
@@ -759,7 +759,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Opens a tab for each Claude Code session from last time, in order after the selected tab, in its folder and with
     /// its tab's colors, and selects the first. They all show at once, but their Claude Codes start one at a time
-    /// (resumeNext), the first as it is selected; those not started yet show faded (#382).
+    /// (resume), the first as it is selected; those not started yet show faded (#382).
     func reopenClaudeTabs(_ sessions: [(session: String, cwd: String, colors: TabColors)]) {
         var after = tabs[selected].focus
         var first: Tab?
@@ -772,29 +772,22 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         guard let first, let index = tabs.firstIndex(where: { $0 === first }) else { return NSSound.beep() }
         select(index)
-        resumeNext()
     }
 
-    /// Starts the Claude Code of the first tab that waits for its turn claudeSessionGap from now, and so on until none
-    /// waits.
-    private func resumeNext() {
-        guard resumeTimer == nil, tabs.contains(where: { $0.resuming != nil }) else { return }
-        resumeTimer = Timer.scheduledTimer(withTimeInterval: Self.claudeSessionGap, repeats: false) { [weak self] _ in
-            guard let self else { return }
-            self.resumeTimer = nil
-            if let tab = self.tabs.first(where: { $0.resuming != nil }) {
-                self.resume(tab)
-                self.refresh()
-            }
-            self.resumeNext()
-        }
-    }
-
-    /// Types the command that resumes the tab's session from last time into its shell, if it still waits for its turn.
+    /// Types the command that resumes the tab's session from last time into its shell, if it still waits for its turn,
+    /// and starts the next tab that waits claudeSessionGap from now, also when this one was picked before its turn.
     private func resume(_ tab: Tab) {
         guard let resuming = tab.resuming else { return }
         tab.resuming = nil
         tab.focus.session.write(ClaudeCode.command(resuming: resuming.session) + Self.enter)
+        resumeTimer?.invalidate()
+        resumeTimer = nil
+        guard tabs.contains(where: { $0.resuming != nil }) else { return }
+        resumeTimer = Timer.scheduledTimer(withTimeInterval: Self.claudeSessionGap, repeats: false) { [weak self] _ in
+            guard let self, let next = self.tabs.first(where: { $0.resuming != nil }) else { return }
+            self.resume(next)
+            self.refresh()
+        }
     }
 
     /// The Claude Code sessions running in the panes, as last read, with each pane's directory, where it was started,
