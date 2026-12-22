@@ -1,219 +1,65 @@
-#!/bin/sh
-# Measures how big and how fast upaa is, for the weekly measurements (.github/workflows/measure.yml).
-# Builds the release app, then launches it and presses keys with System Events, as the launch screenshots in test.yml do,
-# so it needs a Mac with a desktop session that allows that. Prints each number and writes build/measure/results.json
-# (name: number). Names ending in _per_s are better higher; all others are better lower.
-# The workflow runs it without the build cache, so the build times are of a cold build.
+#!/bin/bash
+# Throwaway (#371): the speed of the first frame after a rest and of switching tabs, the memory, and blank frames on
+# video, for main (base), the spare drawables given up (spare), and trials for hidden tabs (trial, by UPAA_X).
 set -eu
 cd "$(dirname "$0")/.."
+out="$PWD/build/measure"; rm -rf "$out"; mkdir -p "$out/config/upaa"
+echo 'mascot = false' > "$out/config/upaa/config"
+pid= vpid=
+finish() { [ -z "$pid" ] || kill "$pid" 2> /dev/null || true; [ -z "$vpid" ] || kill "$vpid" 2> /dev/null || true; }
+trap finish EXIT
 
-out="$PWD/build/measure"
-rm -rf "$out"
-mkdir -p "$out/config"
-results="$out/results.tsv"
-: > "$results"
-
-now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
-calc() { awk "BEGIN { printf \"%.$1f\", $2 }"; }
-record() {
-  case "$2" in '' | *[!0-9.]* | *.*.*) echo "no number for $1: $2" >&2; exit 1 ;; esac
-  printf '%s\t%s\n' "$1" "$2" >> "$results"
-  echo "$1: $2"
+zig build -Doptimize=ReleaseFast
+build() {
+  CONFIG=release sh scripts/build-app.sh > "$out/build-$1.txt" 2>&1 || { tail -40 "$out/build-$1.txt"; exit 1; }
+  rm -rf "build/$1.app"; cp -R build/upaa.app "build/$1.app"
+  git checkout -q Sources; git clean -fdq Sources
+  echo "built $1"
 }
-kib() { echo $(( $(stat -f%z "$1") / 1024 )); }
+python3 scripts/ab/probe.py; build base
+git apply scripts/ab/spare.patch; python3 scripts/ab/probe.py; build spare
+git apply scripts/ab/spare.patch; python3 scripts/ab/probe.py trial; build trial
 
-# Throwaway: switches read from UPAA_X, put into the checkout only here (#371).
-/usr/bin/python3 - <<'PY'
-p = "Sources/UpaaKit/Terminal/TerminalView.swift"
-s = open(p).read()
-def sub(old, new):
-    global s
-    assert s.count(old) == 1, old
-    s = s.replace(old, new)
-sub("""        // A renderer starts with the keyboard, for""", """        if Self.x.contains("two") { (layer as? CAMetalLayer)?.maximumDrawableCount = 2 }
-        // A renderer starts with the keyboard, for""")
-sub("""                if drawableSize != size { metal.drawableSize = size }
-            } else if""", """                if drawableSize != size { metal.drawableSize = size }
-            } else if""")
-sub("""        guard let pass = currentRenderPassDescriptor,""", """        let trimmed = self.trimmed
-        self.trimmed = false
-        if let metal = layer as? CAMetalLayer, metal.drawableSize == Self.hiddenDrawableSize { metal.drawableSize = drawableSize }
-        let asked = DispatchTime.now().uptimeNanoseconds
-        defer {
-            if Self.x.contains("time") {
-                let ms = Double(DispatchTime.now().uptimeNanoseconds - asked) / 1e6
-                FileHandle.standardError.write(Data("draw \\(trimmed ? "after-trim" : "normal") \\(ms) ms\\n".utf8))
-            }
-            if Self.x.contains("idle") {
-                idleTrim?.invalidate()
-                idleTrim = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
-                    guard let self, self.window != nil, let metal = self.layer as? CAMetalLayer else { return }
-                    let size = self.drawableSize
-                    self.releaseDrawables()
-                    metal.drawableSize = Self.hiddenDrawableSize
-                    if self.drawableSize != size { metal.drawableSize = size }
-                    self.trimmed = true
-                }
-            }
-        }
-        guard let pass = currentRenderPassDescriptor,""")
-sub("""    let session: TerminalSession
-""", """    let session: TerminalSession
-    static let x = ProcessInfo.processInfo.environment["UPAA_X"] ?? ""
-    private var idleTrim: Timer?
-    private var trimmed = false
-""")
-sub("""                if drawableSize != size { metal.drawableSize = size }
-            } else if""", """                if drawableSize != size { metal.drawableSize = size }
-                if Self.x.contains("relayer") {
-                    let new = CAMetalLayer()
-                    new.device = metal.device
-                    new.pixelFormat = metal.pixelFormat
-                    new.framebufferOnly = metal.framebufferOnly
-                    new.isOpaque = metal.isOpaque
-                    new.contentsScale = metal.contentsScale
-                    new.contentsGravity = metal.contentsGravity
-                    new.colorspace = metal.colorspace
-                    new.drawableSize = Self.hiddenDrawableSize
-                    releaseDrawables()
-                    layer = new
-                }
-                if Self.x.contains("rewants") {
-                    releaseDrawables()
-                    wantsLayer = false
-                    wantsLayer = true
-                    (layer as? CAMetalLayer)?.drawableSize = size
-                }
-                FileHandle.standardError.write(Data("hidden: view \\(drawableSize) layer \\((layer as? CAMetalLayer)?.drawableSize ?? .zero) \\(type(of: layer))\\n".utf8))
-            } else if""")
-sub("""    /// A tab that comes back into the window needs a frame, since""", """    override func viewWillMove(toWindow new: NSWindow?) {
-        super.viewWillMove(toWindow: new)
-        guard Self.x.contains("will"), new == nil, window != nil, let metal = layer as? CAMetalLayer else { return }
-        metal.presentsWithTransaction = true
-        metal.drawableSize = Self.hiddenDrawableSize
-        if let drawable = metal.nextDrawable(), let buffer = commandQueue.makeCommandBuffer() {
-            let pass = MTLRenderPassDescriptor()
-            pass.colorAttachments[0].texture = drawable.texture
-            pass.colorAttachments[0].loadAction = .clear
-            pass.colorAttachments[0].storeAction = .store
-            buffer.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
-            buffer.commit()
-            buffer.waitUntilScheduled()
-            drawable.present()
-        }
-        if Self.x.contains("flushwill") { CATransaction.flush() }
-        metal.presentsWithTransaction = false
-    }
-
-    /// A tab that comes back into the window needs a frame, since""")
-open(p, "w").write(s)
-p = "Sources/UpaaKit/App/AppDelegate.swift"
-s = open(p).read()
-sub("""        window.restorationClass = Self.self
-""", """        window.restorationClass = Self.self
-        if TerminalView.x.contains("nosnap") { window.disableSnapshotRestoration() }
-""")
-open(p, "w").write(s)
-PY
-
-# Build
-start=$(now)
-zig build -Doptimize=ReleaseFast --summary all
-zig_done=$(now)
-CONFIG=release sh scripts/build-app.sh > /dev/null
-app_done=$(now)
-app=build/upaa.app
-bin="$app/Contents/MacOS/upaa"
-
-# With a window. Prints the id of the window owned by the given process, or nothing yet.
 cat > "$out/window.swift" <<'SWIFT'
 import CoreGraphics
 let pid = Int(CommandLine.arguments[1])!
 let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
-if let id = windows.first(where: { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 })?["kCGWindowNumber"] {
-    print(id)
-}
+if let id = windows.first(where: { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 })?["kCGWindowNumber"] { print(id) }
 SWIFT
 swiftc -O "$out/window.swift" -o "$out/window"
-
-pid=
-vpid=
-# Each launch starts at the default size, so upaa's saved windows are deleted, and put back at the end, for a Mac in use.
-# The defaults of the bundle ID before com.matuyuhi.upaa too, since the first launch copies them and marks them copied
-# (OldIdentifier.swift).
-domains="com.matuyuhi.upaa local.upaa"
-for domain in $domains; do
-  defaults export "$domain" "$out/$domain.plist" 2> /dev/null || rm -f "$out/$domain.plist"
-done
-# Also on a failure on the way, which leaves no app running.
-finish() {
-  [ -z "$vpid" ] || kill "$vpid" 2> /dev/null || true
-  [ -z "$pid" ] || kill "$pid" 2> /dev/null || true
-  for domain in $domains; do
-    if [ -f "$out/$domain.plist" ]; then defaults import "$domain" "$out/$domain.plist"; else defaults delete "$domain" 2> /dev/null || true; fi
-  done
+# How much each frame of a movie varies in brightness in the middle of the pane; a blank frame hardly does.
+cat > "$out/blank.swift" <<'SWIFT'
+import AVFoundation
+let asset = AVURLAsset(url: URL(fileURLWithPath: CommandLine.arguments[1]))
+let done = DispatchSemaphore(value: 0)
+Task {
+    let track = try await asset.loadTracks(withMediaType: .video)[0]
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+    reader.add(output)
+    reader.startReading()
+    var spreads: [(Double, Double)] = []
+    while let sample = output.copyNextSampleBuffer(), let image = CMSampleBufferGetImageBuffer(sample) {
+        CVPixelBufferLockBaseAddress(image, .readOnly)
+        let width = CVPixelBufferGetWidth(image), height = CVPixelBufferGetHeight(image), row = CVPixelBufferGetBytesPerRow(image)
+        let bytes = CVPixelBufferGetBaseAddress(image)!.assumingMemoryBound(to: UInt8.self)
+        var sum = 0.0, squares = 0.0, n = 0.0
+        for y in stride(from: height / 4, to: height * 3 / 4, by: 2) {
+            for x in stride(from: width * 3 / 10, to: width * 6 / 10, by: 2) {
+                let v = Double(bytes[y * row + x * 4 + 1]); sum += v; squares += v * v; n += 1
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(image, .readOnly)
+        spreads.append((CMSampleBufferGetPresentationTimeStamp(sample).seconds, (squares / n - sum / n * sum / n).squareRoot()))
+    }
+    let sorted = spreads.map(\.1).sorted(), middle = sorted[sorted.count / 2]
+    let low = spreads.filter { $0.1 < middle / 2 }
+    print("frames \(spreads.count), spread min \(sorted.first!) median \(middle) max \(sorted.last!), below half the median: \(low.count) \(low.prefix(12))")
+    done.signal()
 }
-trap finish EXIT
-launch() {
-  # Each launch starts with no config file, and without the daily update check.
-  defaults delete com.matuyuhi.upaa 2>/dev/null || true
-  UPAA_X="${x:-}" XDG_CONFIG_HOME="$out/config" UPAA_NO_UPDATE_CHECK=1 "$bin" -AppleLanguages '(en)' > /dev/null 2> "$out/err.txt" &
-  pid=$!
-}
-calculator() {
-  /System/Applications/Calculator.app/Contents/MacOS/Calculator > /dev/null 2>&1 &
-  pid=$!
-}
-quit() {
-  kill "$pid"
-  wait "$pid" || true
-}
-# Waits for the window to be on screen.
-wait_window() {
-  deadline=$(( $(date +%s) + 30 ))
-  until [ -n "$("$out/window" "$pid")" ]; do
-    kill -0 "$pid" || { echo "the app exited during launch" >&2; exit 1; }
-    [ "$(date +%s)" -lt "$deadline" ] || { echo "the app opened no window in 30 seconds" >&2; exit 1; }
-    sleep 0.02
-  done
-}
-keys() {
-  osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" "$@"
-}
-# CPU seconds the app has used so far (ps prints [hours:]minutes:seconds).
-cpu() { ps -o time= -p "$pid" | awk -F: '{ s = 0; for (i = 1; i <= NF; i++) s = s * 60 + $i; print s }'; }
-# Percent of one core the app used over the given seconds.
-cpu_over() {
-  before=$(cpu)
-  sleep "$1"
-  calc 2 "($(cpu) - $before) / $1 * 100"
-}
-# The app's physical footprint in MiB, as Activity Monitor's Memory column (Metal buffers included).
-footprint() {
-  vmmap --summary "$pid" 2>/dev/null | awk '/^Physical footprint:/ {
-    v = $3; u = substr(v, length(v)); v = substr(v, 1, length(v) - 1)
-    if (u == "K") v /= 1024; else if (u == "G") v *= 1024
-    printf "%.1f", v }'
-}
-# Types the command into the window and waits for it to write its time (/usr/bin/time -p) into the given file.
-# Prints the seconds it took, and records the app's CPU seconds meanwhile under the given name.
-timed() {
-  file="$out/$1.time"
-  before=$(cpu)
-  keys -e "tell application \"System Events\" to keystroke \"/usr/bin/time -p $2 2> $file; clear\"" \
-    -e 'tell application "System Events" to key code 36'
-  deadline=$(( $(date +%s) + 180 ))
-  until grep -q '^real' "$file" 2>/dev/null; do
-    [ "$(date +%s)" -lt "$deadline" ] || { echo "$2 did not finish in 180 seconds" >&2; exit 1; }
-    sleep 0.1
-  done
-  record "$1_s" "$(awk '/^real/ { print $2 }' "$file")"
-  record "$1_app_cpu_s" "$(calc 2 "$(cpu) - $before")"
-}
-
-
-# The breakdown.
-[ -f build/bench.txt ] || head -c 15000000 /dev/urandom | base64 -b 100 > build/bench.txt
+done.wait()
+SWIFT
+swiftc -O "$out/blank.swift" -o "$out/blank"
 cat > "$out/vdisplay.m" <<'OBJC'
 #import <Cocoa/Cocoa.h>
 @interface CGVirtualDisplayMode : NSObject
@@ -273,9 +119,6 @@ int main(int argc, char **argv) {
 }
 OBJC
 clang -fobjc-arc -framework Cocoa "$out/vdisplay.m" -o "$out/vdisplay" || echo "no vdisplay"
-sw_vers; sysctl -n hw.model hw.memsize machdep.cpu.brand_string
-system_profiler SPDisplaysDataType
-
 use_display() {
   [ -z "$vpid" ] || { kill "$vpid" || true; wait "$vpid" || true; vpid=; sleep 3; }
   [ -n "${1:-}" ] || return 0
@@ -284,97 +127,85 @@ use_display() {
   for _ in 1 2 3 4 5 6 7 8 9 10; do grep -q ready "$out/vdisplay.txt" && break; sleep 1; done
   cat "$out/vdisplay.txt"
 }
-trap 'e=$?; finish; exit $e' EXIT
-# Fills the main screen with the window.
-fill() {
-  keys -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to set position of window 1 to {0, 25}" \
-    -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to set size of window 1 to {$1, $2}" || true
-  sleep 1
-}
-# One line to compare, then the tables.
-show() {
-  name=$1
-  size=$(osascript -e "tell application \"System Events\" to get size of window 1 of (first process whose unix id is $pid)" || echo '?')
-  command footprint -p "$pid" > "$out/fp.txt" 2>&1 || true
-  vmmap "$pid" > "$out/vm.txt" 2>/dev/null || true
-  echo "RESULT | $name | window $size | $(footprint_mib) MiB | IOSurface $(awk '/^IOSurface/ && /\[/ {n++} END {print n+0}' "$out/vm.txt") regions"
-  echo "::group::$name details"
-  cat "$out/fp.txt"
-  grep '^IOSurface' "$out/vm.txt" || true
-  vmmap --summary "$pid" 2>/dev/null | sed -n '/^Physical/p;/REGION TYPE/,/TOTAL/p;/MALLOC ZONE/,$p'
-  echo "::endgroup::"
-}
-footprint_mib() {
-  vmmap --summary "$pid" 2>/dev/null | awk '/^Physical footprint:/ {
-    v = $3; u = substr(v, length(v)); v = substr(v, 1, length(v) - 1)
-    if (u == "K") v /= 1024; else if (u == "G") v *= 1024
-    printf "%.1f", v }'
-}
-series() {
-  printf 'SERIES | %s |' "$1"
-  for _ in 1 2 3 4 5 6 7 8; do printf ' %s' "$(footprint_mib)"; sleep 1; done
-  echo
-}
-press() { osascript -e "tell application \"System Events\" to keystroke \"$1\" using command down"; sleep "${2:-1}"; }
-newtabs() { n=0; while [ $n -lt "$1" ]; do press t 1; n=$((n + 1)); done; sleep 8; }
-start() { launch; wait_window; }
-panes4() { keys; press d; press d; press d; sleep 8; }
 
-# default size, then filled, then split in four, on this screen
+sys() { osascript -e "tell application \"System Events\" to $1" || echo "failed: $1" >&2; }
+start() {
+  defaults delete com.matuyuhi.upaa 2> /dev/null || true
+  UPAA_X="$2" XDG_CONFIG_HOME="$out/config" UPAA_NO_UPDATE_CHECK=1 "build/$1.app/Contents/MacOS/upaa" -AppleLanguages '(en)' > /dev/null 2> "$out/err.txt" &
+  pid=$!
+  for _ in $(seq 60); do [ -z "$("$out/window" "$pid")" ] || break; sleep 0.25; done
+  sleep 2
+  sys "set frontmost of (first process whose unix id is $pid) to true"
+  sys "tell (first process whose unix id is $pid) to set position of window 1 to {0, 25}"
+  sys "tell (first process whose unix id is $pid) to set size of window 1 to {$W, $H}"
+  sleep 2
+}
+quit() { kill "$pid"; wait "$pid" 2> /dev/null || true; pid=; }
+type_line() { sys "keystroke \"$1\""; sys 'key code 36'; }
+mib() { vmmap --summary "$pid" 2> /dev/null | awk '/^Physical footprint:/ {print $3}'; }
+drawables() { vmmap "$pid" 2> /dev/null | awk '/CAMetalLayer/ { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+x[0-9]+$/) n[$i]++ } END { for (k in n) printf " %s*%d", k, n[k] }'; }
+# Middle, 90th and highest of the times of each kind.
+stats() {
+  for what in DONE SHOWN; do for kind in rest busy back; do
+    grep "^$what $kind " "$out/err.txt" | awk '{print $3}' | sort -n | awk -v name="$1 $what $kind" '
+      {v[NR] = $1} END {if (NR) printf "TIME | %s | n %d | middle %.2f | 90%% %.2f | max %.2f ms\n", name, NR, v[int((NR + 1) / 2)], v[int(NR * 0.9 + 0.5)], v[NR]}'
+  done; done
+}
 round() {
-  label=$1 w=$2 h=$3
-  x= ; start; series "$label launch"; show "$label default"
-  fill "$w" "$h"; sleep 10; show "$label filled"
-  panes4; show "$label filled 4 panes"
-  quit; pid=
+  app=$1 x=$2 name="$1[$2]"
+  start "$app" "$x"
+  type_line 'ls -la /usr/bin'
+  sleep 7; echo "MEMORY | $name | 1 tab at rest | $(mib) |$(drawables)"
+  for _ in 1 2 3 4 5 6; do sys 'keystroke "a"'; sleep 6.5; done
+  for _ in $(seq 12); do sys 'keystroke "b"'; sleep 0.3; done
+  sys 'key code 32 using control down'
+  for _ in 1 2 3; do sys 'keystroke "t" using command down'; sleep 1.5; type_line 'ls -la /usr/bin'; sleep 0.5; done
+  sleep 7; echo "MEMORY | $name | 4 tabs at rest | $(mib) |$(drawables)"
+  for _ in 1 2 3 4 5; do for t in 1 2 3 4; do sys "keystroke \"$t\" using command down"; sleep 0.4; done; done
+  for t in 1 2 3; do sleep 6.5; sys "keystroke \"$t\" using command down"; done
+  sleep 1
+  stats "$name"
+  grep HIDDEN "$out/err.txt" | sort | uniq -c || true
+  quit
 }
-# 16 tabs in a filled window, empty and then with full scrollbacks; $4 = switches
-tabs16() {
-  label=$1 w=$2 h=$3; x=${4:-}
-  start; sleep 2; fill "$w" "$h"; sleep 8; show "$label [$x] 1 tab"
-  keys; newtabs 15; show "$label [$x] 16 tabs"
-  if [ "${5:-}" = scroll ]; then
-    n=0
-    while [ $n -lt 16 ]; do
-      osascript -e "tell application \"System Events\" to keystroke \"cat $PWD/build/bench.txt\"" -e 'tell application "System Events" to key code 36'
-      sleep 4
-      # the next tab
-      osascript -e 'tell application "System Events" to key code 48 using control down'
-      sleep 1
-      n=$((n + 1))
-    done
-    sleep 8; show "$label [$x] 16 tabs, scrollback"
-    heap "$pid" 2>/dev/null | sed -n 1,40p || true
-  fi
-  quit; pid=
+video() {
+  name="$1[$2]"
+  start "$1" "$2"
+  type_line 'ls -la /usr/bin'; sys 'keystroke "t" using command down'; sleep 1.5; type_line 'ls -la /usr/bin'; sleep 1
+  screencapture -x -v -V 10 -R "0,25,$W,$H" "$out/switch.mov" & rec=$!
+  sleep 2
+  for _ in 1 2 3 4 5 6 7; do sys 'keystroke "1" using command down'; sleep 0.4; sys 'keystroke "2" using command down'; sleep 0.4; done
+  wait "$rec" || true
+  echo "VIDEO | $name | $("$out/blank" "$out/switch.mov" 2>&1)"
+  rm -f "$out/switch.mov"; quit
+}
+# Quit and opened again: whether the window comes back at its size and place, and what the system kept.
+restore() {
+  defaults delete com.matuyuhi.upaa 2> /dev/null || true
+  defaults write com.matuyuhi.upaa NSQuitAlwaysKeepsWindows -bool true
+  state="$HOME/Library/Saved Application State/com.matuyuhi.upaa.savedState"
+  rm -rf "$state"
+  for step in first again; do
+    open -n --env UPAA_X="$2" --env UPAA_NO_UPDATE_CHECK=1 --env XDG_CONFIG_HOME="$out/config" "build/$1.app"; sleep 5
+    p=$(pgrep -n -x upaa)
+    if [ $step = first ]; then
+      sys "tell (first process whose unix id is $p) to set position of window 1 to {140, 90}"
+      sys "tell (first process whose unix id is $p) to set size of window 1 to {1200, 700}"; sleep 3
+    fi
+    echo "RESTORE | $1[$2] | $step | windows $(sys "count windows of (first process whose unix id is $p)") at $(sys "get position of window 1 of (first process whose unix id is $p)") size $(sys "get size of window 1 of (first process whose unix id is $p)")"
+    sys "set frontmost of (first process whose unix id is $p) to true"; sys 'keystroke "q" using command down'; sleep 3
+    kill "$p" 2> /dev/null && echo "still running after Cmd-Q"
+    ls -l "$state" 2> /dev/null | awk '{print "   ", $5, $9}'
+  done
 }
 
-
-mkdir -p "$out/config/upaa"
-scroll_one() {
-  osascript -e "tell application \"System Events\" to keystroke \"cat $PWD/build/bench.txt\"" -e 'tell application "System Events" to key code 36'
-}
-quiet() { echo 'mascot = false' > "$out/config/upaa/config"; }
-loud() { rm -f "$out/config/upaa/config"; }
-
-pic() { screencapture -x -o -l "$("$out/window" "$pid")" "$out/$1.png"; echo "PIC | $1 | $(stat -f%z "$out/$1.png") bytes | $(shasum "$out/$1.png" | cut -c1-10)"; }
-# The switches' effect: one tab, then 16, with a picture before the drawables go, after, and of a tab come back.
-trial() {
-  x=$1; name="[$x] $3"; tag=$(echo "$1$3" | tr -d ' '); start; sleep 2; fill 2560 1400; sleep 3; keys
-  osascript -e 'tell application "System Events" to keystroke "ls -la /"' -e 'tell application "System Events" to key code 36'
-  sleep 0.3; pic "$tag-before"
-  sleep "$2"; pic "$tag-after"; show "5k $name 1 tab"
-  [ -z "${4:-}" ] || {
-    keys; newtabs 15; pic "$tag-new"; show "5k $name 16 tabs"
-    press 1 0.2; pic "$tag-back-soon"; sleep 3; pic "$tag-back"; show "5k $name 16 tabs, the first again"
-  }
-  grep hidden "$out/err.txt" | sort | uniq -c || true
-  quit; pid=
-}
-use_display 2560 1440
-quiet
-trial "will flushwill" 4 quiet 16
-trial relayer 4 quiet 16
-trial rewants 4 quiet 16
+W=2560 H=1400; use_display 2560 1440
+for pass in 1 2; do
+  round base ""; round spare ""
+done
+round trial "relayer"; round trial "rewants sync"; round trial "flushwill sync"
+W=1512 H=900; use_display 1512 982
+for v in "base " "spare " "trial relayer" "trial rewants sync" "trial flushwill sync"; do video "${v%% *}" "${v#* }"; done
+restore base ""; restore trial nosnap
 use_display
 echo '{}' > "$out/results.json"
