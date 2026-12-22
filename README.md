@@ -63,6 +63,18 @@ upaa -v         # or --version
 upaa -h         # or --help: every command
 ```
 
+### Claude Code over ssh
+
+When Claude Code on the far side of ssh is killed or its connection is cut, upaa stops showing it at work after 5 minutes without any output. To have ssh itself end soon after its connection is cut, about 19 seconds in a test, add this to `~/.ssh/config`:
+
+```
+Host my-server
+    ServerAliveInterval 5
+    ServerAliveCountMax 3
+```
+
+Larger numbers suit a connection that drops out for a while and comes back.
+
 ### From a pane
 
 With `remote-control = true` in the config, a shell, a script or Claude Code in a pane can act on the other tabs and panes:

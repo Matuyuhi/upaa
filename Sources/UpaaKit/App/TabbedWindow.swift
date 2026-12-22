@@ -19,9 +19,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         var top: NSView
         /// The pane that has (or last had) the keyboard.
         var focus: TerminalView
-        /// A pane wrote to its screen (with Claude Code, its turn ended or it started to ask) while another tab was shown,
-        /// and the tab has not been shown since.
-        var unseen = false
+        /// Why the tab has the dot, as it says to VoiceOver (#169): a pane wrote to its screen (with Claude Code, its turn
+        /// ended or it started to ask) while another tab was shown, and the tab has not been shown since. Kept when that
+        /// Claude Code is gone (#410).
+        var unseen: String?
         /// A pane rang the bell while the tab was not being looked at (another tab was shown, or upaa was not the
         /// active app), and the tab has not been seen since (#270).
         var bell = false
@@ -246,6 +247,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// How often the tabs and the panel read the panes' directories, programs, files and links, and the app keeps the
     /// Claude Code sessions read (AppDelegate.keepPanes).
     static let readInterval: TimeInterval = 3
+    /// Why a tab has the dot when its Claude Code's turn ended, or it started to ask, unseen.
+    private static let claudeFinished = String(localized: "Claude finished")
     /// The footer (A3, 2): the space between its parts and the problem button's symbol.
     private static let footerSpacing: CGFloat = 14
     private static let problemSymbolSize: CGFloat = 10
@@ -1219,8 +1222,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         terminal.session.onTitle = { [weak self] in self?.refresh(naming: false) }
         terminal.onOutput = { [weak self, weak terminal] in
             guard let self, let terminal, let tab = self.tab(of: terminal), tab !== self.tabs[self.selected],
-                  !tab.unseen, tab.claude == nil else { return }
-            tab.unseen = true
+                  tab.unseen == nil, tab.claude == nil else { return }
+            tab.unseen = String(localized: "New output")
             self.refresh()
         }
         terminal.session.onBell = { [weak self, weak terminal] in
@@ -1258,9 +1261,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             let last = tab.said[id]
             tab.said[id] = self.config().claude ? ClaudeReport(said) : nil
             let now = tab.status(of: terminal)
-            if !had, now != nil { tab.unseen = false }
+            if !had, now != nil { tab.unseen = nil }
             if let now, now.isNews(after: last, file: tab.claudes[id]?.status), tab !== self.tabs[self.selected] {
-                tab.unseen = true
+                tab.unseen = Self.claudeFinished
             }
             self.refresh()
         }
@@ -1464,7 +1467,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         selected = index
         // A tab from last time that is picked starts its focused pane's Claude Code now, not waiting for its turn.
         resume(tab.focus)
-        tab.unseen = false
+        tab.unseen = nil
         if NSApp.isActive { see(tab) }
         window.makeFirstResponder(tab.focus)
         refresh()
@@ -1747,8 +1750,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if tab.claude == .asking { return String(localized: "Claude is waiting") }
         if tab.asksClipboard { return String(localized: "A program asks to read the clipboard") }
         if tab.bell { return tab.notice ?? String(localized: "Bell") }
-        guard tab.unseen else { return nil }
-        return tab.claude == nil ? String(localized: "New output") : String(localized: "Claude finished")
+        return tab.unseen
     }
 
     /// A Claude Code tab gets the dot once its turn ends, or it starts to ask for an answer, while another tab is shown,
@@ -1768,12 +1770,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                 let id = ObjectIdentifier(pane)
                 return pane.session.foreground.flatMap { ClaudeCode(pid: $0, after: tab.claudes[id]) }.map { (id, $0) }
             })
-            if tab.claude == nil, !now.isEmpty { tab.unseen = false }
+            if tab.claude == nil, !now.isEmpty { tab.unseen = nil }
             // A pane whose Claude Code says what it is doing had its change counted when it said it.
             let needsUser = now.contains { id, claude in
                 tab.said[id] == nil && claude.status.isNews(after: nil, file: tab.claudes[id]?.status)
             }
-            if needsUser, tab !== tabs[selected] { tab.unseen = true }
+            if needsUser, tab !== tabs[selected] { tab.unseen = Self.claudeFinished }
             tab.claudes = now
         }
     }
