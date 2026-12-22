@@ -76,7 +76,7 @@ upaa new-tab                       # prints the new pane's ID
 upaa split --down
 upaa color --background blue       # the tab's background; --text for its name, none to take a color off
 upaa read --pane 4321              # the screen's text, without the scrollback
-upaa send --pane 4321 $'ls\n'      # typed as is; write the Enter yourself
+upaa send --pane 4321 --enter ls   # types the text and presses Return; without --enter, only the text
 upaa close --pane 4321
 ```
 
