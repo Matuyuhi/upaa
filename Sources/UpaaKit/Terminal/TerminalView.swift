@@ -791,7 +791,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     }
 
     /// What a key does instead of being encoded for the program.
-    private enum Binding {
+    enum Binding {
         /// Typed into the program as is.
         case text(String)
         /// Sent up the responder chain, to the window.
@@ -801,7 +801,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// Keys as Ghostty binds them on macOS, which the shell's line editor reads as moving by word (⌥← ⌥→), to the start
     /// or end of the line (⌘← ⌘→) and deleting the line (⌘⌫) (#263); and ⌃Tab and ⌃⇧Tab for the next and previous
     /// tab, as in Terminal.app and Safari (#266). Not while an input method composes, which takes them.
-    private static func binding(for event: NSEvent) -> Binding? {
+    static func binding(for event: NSEvent) -> Binding? {
         guard let key = event.specialKey else { return nil }
         let mods = event.modifierFlags.intersection([.shift, .control, .option, .command])
         switch (key, mods) {
@@ -835,7 +835,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         static let left: UInt8 = 1, right: UInt8 = 2, middle: UInt8 = 3, wheelUp: UInt8 = 4, wheelDown: UInt8 = 5
     }
 
-    private static func mods(_ flags: NSEvent.ModifierFlags) -> UInt8 {
+    static func mods(_ flags: NSEvent.ModifierFlags) -> UInt8 {
         var mods = 0
         if flags.contains(.shift) { mods |= UPAA_MOD_SHIFT }
         if flags.contains(.control) { mods |= UPAA_MOD_CTRL }
@@ -846,7 +846,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     /// Control characters (such as 0x03 for Ctrl+C) and private-use characters assigned to arrow keys are
     /// not sent as text. The encoder builds them from the key and modifier keys.
-    private static func printable(_ text: String) -> String? {
+    static func printable(_ text: String) -> String? {
         guard let first = text.unicodeScalars.first else { return nil }
         if first.value < 0x20 || first.value == 0x7F { return nil }
         if (0xF700...0xF8FF).contains(first.value) { return nil }
