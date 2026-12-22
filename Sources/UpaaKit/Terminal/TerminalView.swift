@@ -7,6 +7,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     let session: TerminalSession
     let renderer: Renderer
     private let commandQueue: MTLCommandQueue
+    private lazy var spareDrawables = SpareDrawables(of: self)
     private(set) var gridSize: (cols: Int, rows: Int) = (0, 0)
     /// The cursor cell from the last frame. The IME candidate window is placed below it.
     private var cursor: (col: Int, row: Int)?
@@ -28,6 +29,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             guard focused != oldValue else { return }
             session.reportFocus(focused)
             renderer.focused = focused
+            spareDrawables.typing = focused
             redraw(wakingMascot: false)
             // Once the window has named the view that took the keyboard its first responder.
             DispatchQueue.main.async { SecureInput.shared.look() }
@@ -203,19 +205,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         // Nor does it have the keyboard, whether or not the window took it from the view first.
         focused = hasKeyboard
         layer?.isOpaque = renderer.backgroundOpacity >= 1
-        // The layer keeps three drawables of the view's size in pixels. Out of the window (a hidden tab) none is drawn,
-        // so it gives up the two it does not show (#319); the one it shows stays until the frame drawn below.
-        // The view's own drawableSize, which the grid is fitted to, stays as it was (MTKView does not document that);
-        // where it followed the layer's instead, the layer takes its size back at once.
-        if let metal = layer as? CAMetalLayer {
-            if window == nil {
-                let size = drawableSize
-                metal.drawableSize = Self.hiddenDrawableSize
-                if drawableSize != size { metal.drawableSize = size }
-            } else if metal.drawableSize == Self.hiddenDrawableSize {
-                metal.drawableSize = drawableSize
-            }
-        }
+        // Out of the window (a hidden tab) nothing is drawn (#319). Back in it, the frame drawn below takes them back.
+        if window == nil { spareDrawables.giveUp() }
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         for name in Self.keyChanges { NotificationCenter.default.removeObserver(self, name: name, object: nil) }
         modifierMonitor.map(NSEvent.removeMonitor)
@@ -275,6 +266,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         }
         // Register to receive the next change notification before drawing.
         _ = session.takeDirty()
+        spareDrawables.takeBack()
         guard let pass = currentRenderPassDescriptor,
               let drawable = currentDrawable,
               let commandBuffer = commandQueue.makeCommandBuffer()
@@ -284,6 +276,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             viewport: (Int(drawableSize.width), Int(drawableSize.height)))
         commandBuffer.present(drawable)
         commandBuffer.commit()
+        spareDrawables.drew()
         if finding { findBar?.show(count: session.findCount) }
         scroller.show(
             total: renderer.scroll.total, top: renderer.scroll.top, visible: renderer.scroll.visible,
@@ -825,8 +818,6 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// Arrow keys, Return, and similar keys arrive here instead of insertText. They are sent as keys, so nothing is done here.
     override func doCommand(by selector: Selector) {}
 
-    /// The drawable size of a layer that is out of the window, the smallest there is (viewDidMoveToWindow).
-    private static let hiddenDrawableSize = CGSize(width: 1, height: 1)
     /// How long a change of size waits before the grid follows it (mtkView(_:drawableSizeWillChange:)).
     private static let resizeDelay: TimeInterval = 0.025
     /// How long a view that is not shown waits before it hears of the next output (draw(in:)).
