@@ -286,7 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Runs the file in a new tab in its folder, once the user agrees: its path is typed into the shell, as Terminal runs a
     /// .command, so that the shell's startup files have set PATH, and the shell stays for its output.
     private func run(_ path: String) {
-        // A control character would act as a key while the path is typed, and shows in no alert.
+        // A control character would act as a key while the path is typed.
         guard !path.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return NSSound.beep() }
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()

@@ -10,6 +10,8 @@ enum TypedText {
     private static let delete: UInt32 = 0x7f
     /// Others that show nothing, or that change how what is around them reads.
     private static let unseen: Set<Unicode.GeneralCategory> = [.control, .format, .lineSeparator, .paragraphSeparator]
+    /// The blocks from Arabic to Myanmar, with the scripts of India between, where a joiner changes the letters beside it.
+    private static let joiningScripts: ClosedRange<UInt32> = 0x0600...0x109f
 
     /// The start of the text, for one that may be long.
     static func start(of text: String) -> String {
@@ -24,7 +26,7 @@ enum TypedText {
             switch scalar.value {
             case ..<firstPrintable: shown += "^" + String(Character(UnicodeScalar(UInt8(scalar.value + caretOffset))))
             case delete: shown += "^?"
-            case _ where isSeen(scalar) || isShape(scalars[...index]): shown.unicodeScalars.append(scalar)
+            case _ where isSeen(scalar) || isShape(scalars, at: index): shown.unicodeScalars.append(scalar)
             default: shown += "<U+" + String(scalar.value, radix: 16, uppercase: true) + ">"
             }
         }
@@ -35,12 +37,21 @@ enum TypedText {
         !scalar.properties.isDefaultIgnorableCodePoint && !unseen.contains(scalar.properties.generalCategory)
     }
 
-    /// Whether the last of the scalars only picks the shape of the letter or emoji before it (a variation selector, a
-    /// joiner, or one after the other), and so shows as part of that. Not after ASCII, whose letters have one shape.
-    private static func isShape(_ scalars: ArraySlice<Unicode.Scalar>) -> Bool {
-        guard let last = scalars.last?.properties, last.isJoinControl || last.isVariationSelector else { return false }
-        var before = scalars.dropLast()
-        if last.isJoinControl, before.last?.properties.isVariationSelector == true { before = before.dropLast() }
-        return before.last.map { !$0.isASCII && isSeen($0) } ?? false
+    /// Whether the one at index only picks the shape of what is around it, and so shows as part of that: a selector after
+    /// an emoji or an ideograph, or a joiner between two emoji, or two characters of a script that joins its letters.
+    private static func isShape(_ scalars: [Unicode.Scalar], at index: Int) -> Bool {
+        guard index > 0 else { return false }
+        let scalar = scalars[index].properties, before = scalars[index - 1]
+        if scalar.isVariationSelector { return isEmoji(before) || before.properties.isIdeographic }
+        guard scalar.isJoinControl, index + 1 < scalars.count else { return false }
+        let after = scalars[index + 1]
+        if joiningScripts.contains(before.value) { return joiningScripts.contains(after.value) }
+        let joined = before.properties.isVariationSelector && index > 1 ? scalars[index - 2] : before
+        return isEmoji(joined) && isEmoji(after)
+    }
+
+    /// Leaves out the ASCII digits, which count as emoji for the keycaps.
+    private static func isEmoji(_ scalar: Unicode.Scalar) -> Bool {
+        !scalar.isASCII && scalar.properties.isEmoji
     }
 }
