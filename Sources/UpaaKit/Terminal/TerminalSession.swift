@@ -162,14 +162,19 @@ final class TerminalSession {
         upaa_session_write(handle, bytes, bytes.count)
     }
 
-    /// How long after the text submit presses Return.
+    /// How long after the text submit presses Return, and how long after that the next text may come.
     private static let returnDelay: TimeInterval = 0.2
+    /// When the next submit may type.
+    private var nextSubmit = DispatchTime.now()
 
     /// Types text and presses Return, then calls done. Return goes a moment after the text: Claude Code takes a long text
-    /// for a paste together with a Return that comes with it, and does not send the message (#405).
-    func submit(_ text: String, then done: @escaping () -> Void = {}) {
-        write(text)
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.returnDelay) { [weak self] in
+    /// for a paste together with a Return that comes with it, and does not send the message (#405). Texts submitted at
+    /// once, by commands from several panes, go one after another.
+    func submit(_ text: String, then done: @escaping () -> Void) {
+        let start = max(.now(), nextSubmit)
+        nextSubmit = start + 2 * Self.returnDelay
+        DispatchQueue.main.asyncAfter(deadline: start) { [weak self] in self?.write(text) }
+        DispatchQueue.main.asyncAfter(deadline: start + Self.returnDelay) { [weak self] in
             self?.write(TabbedWindow.enter)
             done()
         }
