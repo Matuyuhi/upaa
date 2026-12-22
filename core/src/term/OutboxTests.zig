@@ -1,6 +1,7 @@
 //! What a session sends to its program (Outbox.zig).
 const std = @import("std");
 const c = @import("posix");
+const Outbox = @import("Outbox.zig");
 const Session = @import("Session.zig");
 
 const testing = std.testing;
@@ -25,25 +26,27 @@ fn processorTime() i128 {
 }
 
 test "sending does not wait for the program to read, and only so many answers wait" {
-    // Asks what kind of terminal this is (CSI c) more often than the answers that may wait.
-    const session = try Session.create(.{
-        .size = .{ .cols = 80, .rows = 24 },
-        .command = "stty raw -echo; awk 'BEGIN { for (i = 0; i < 200000; i++) printf \"\\033[c\" }'; echo asked; exec sleep 600",
-    });
-    defer session.destroy();
-    try expectShown(session, "asked");
-    const waiting = session.outbox.waiting();
-    try testing.expect(waiting > 0);
-    // One answer goes over the limit at most.
-    const answer_room = 64;
-    try testing.expect(waiting <= Session.answers_max + answer_room);
-    // Typing does not wait either.
-    session.write("x");
-    try testing.expectEqual(waiting + 1, session.outbox.waiting());
-    // Waiting for room takes no processor time.
-    const before = processorTime();
-    _ = c.usleep(500 * 1000);
-    try testing.expect(processorTime() - before < 100 * std.time.ns_per_ms);
+    // What kind of terminal this is, and what the clipboard holds, which is refused: more answers than may wait.
+    inline for (.{ "\\033[c", "\\033]52;c;?\\007" }) |question| {
+        const session = try Session.create(.{
+            .size = .{ .cols = 80, .rows = 24 },
+            .command = "stty raw -echo; awk 'BEGIN { for (i = 0; i < 200000; i++) printf \"" ++ question ++ "\" }'; echo asked; exec sleep 600",
+        });
+        defer session.destroy();
+        try expectShown(session, "asked");
+        const waiting = session.outbox.waiting();
+        try testing.expect(waiting > Outbox.answers_max);
+        // One answer goes over the limit at most.
+        const answer_room = 64;
+        try testing.expect(waiting <= Outbox.answers_max + answer_room);
+        // Typing does not wait either.
+        session.write("x");
+        try testing.expectEqual(waiting + 1, session.outbox.waiting());
+        // Waiting for room takes no processor time.
+        const before = processorTime();
+        _ = c.usleep(500 * 1000);
+        try testing.expect(processorTime() - before < 100 * std.time.ns_per_ms);
+    }
 }
 
 test "a long paste reaches a program that writes as it reads, whole and in order" {
@@ -62,4 +65,19 @@ test "a long paste reaches a program that writes as it reads, whole and in order
     std.crypto.hash.sha2.Sha256.hash(text, &sum, .{});
     try expectShown(session, &std.fmt.bytesToHex(sum, .lower));
     try testing.expectEqual(@as(usize, 0), session.outbox.waiting());
+}
+
+test "an answer waits behind a long paste" {
+    // Asks once the paste has begun, then shows what comes after it.
+    const session = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = "stty raw -echo; echo ready; dd bs=1 count=1 > /dev/null 2>&1; printf '\\033[5n'; tr -ud x | head -c 4 | cat -v; exec cat",
+    });
+    defer session.destroy();
+    try expectShown(session, "ready");
+    const text = try testing.allocator.alloc(u8, 2 * Outbox.answers_max);
+    defer testing.allocator.free(text);
+    @memset(text, 'x');
+    try testing.expectEqual(Session.PasteResult.pasted, session.paste(text, false));
+    try expectShown(session, "^[[0n");
 }

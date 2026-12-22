@@ -18,9 +18,8 @@ const alloc = std.heap.c_allocator;
 
 pty: Pty,
 outbox: Outbox = .{},
-/// What the library writes to the program now is text the user gave (a paste), which is sent whole however long it is.
-/// Written with the mutex held.
-sends_paste: bool = false,
+/// Whose what the library writes to the program now is: its own answers, or a paste. Read and written with the mutex held.
+sender: Outbox.Sender = .terminal,
 terminal: vt.GhosttyTerminal,
 key_encoder: vt.GhosttyKeyEncoder,
 key_event: vt.GhosttyKeyEvent,
@@ -284,15 +283,12 @@ pub fn destroy(self: *Session) void {
 pub fn write(self: *Session, bytes: []const u8) void {
     // Typing brings the view back to the live screen if it was scrolled into the scrollback.
     self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM, .value = .{ .delta = 0 } });
-    self.send(bytes);
+    self.send(.user, bytes);
 }
 
-/// The most bytes of answers that wait for a program that asks without reading them. Later ones are dropped.
-pub const answers_max = 1024 * 1024;
-
 /// Sends bytes to the program without waiting for it to read them.
-fn send(self: *Session, bytes: []const u8) void {
-    if (self.outbox.send(self.pty, bytes, std.math.maxInt(usize))) self.wake(wake_send);
+fn send(self: *Session, sender: Outbox.Sender, bytes: []const u8) void {
+    if (self.outbox.send(self.pty, sender, bytes)) self.wake(wake_send);
 }
 
 const wake_stop = 's';
@@ -320,7 +316,7 @@ const down_keys = [_][]const u8{ "\x1b[B", "\x1bOB" };
 pub fn wheel(self: *Session, rows: isize) void {
     const keys = self.wheelKeys(if (rows < 0) &up_keys else &down_keys) orelse
         return self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA, .value = .{ .delta = rows } });
-    for (0..@abs(rows)) |_| self.send(keys);
+    for (0..@abs(rows)) |_| self.send(.user, keys);
 }
 
 /// The one of keys (normal, application) to send for a row of the wheel, or null when the wheel scrolls the view.
@@ -386,7 +382,7 @@ pub fn clear(self: *Session, erase: bool) bool {
         }
     }
     self.changed();
-    if (at_prompt) self.send(&.{form_feed});
+    if (at_prompt) self.send(.user, &.{form_feed});
     return true;
 }
 
@@ -443,7 +439,7 @@ pub fn setColors(self: *Session, config: *const Config, dark: bool) void {
         self.dark = dark;
         break :tell self.mode(vt.GHOSTTY_MODE_REPORT_COLOR_SCHEME);
     };
-    if (tell) self.send(if (dark) color_scheme_report.dark else color_scheme_report.light);
+    if (tell) self.send(.terminal, if (dark) color_scheme_report.dark else color_scheme_report.light);
 }
 
 /// True if the screen changed since the previous call. Resets so that the next on_wakeup is received.
@@ -697,7 +693,7 @@ pub fn reportMouse(self: *Session, p: Pointer) void {
         _ = vt.ghostty_mouse_encoder_set(self.mouse_encoder, vt.GHOSTTY_MOUSE_ENCODER_OPT_ANY_BUTTON_PRESSED, &pressed);
         if (vt.ghostty_mouse_encoder_encode(self.mouse_encoder, ev, &buf, buf.len, &len) != vt.GHOSTTY_SUCCESS) return;
     }
-    if (len > 0) self.send(buf[0..len]);
+    if (len > 0) self.send(.user, buf[0..len]);
 }
 
 /// Tells the program that the pane took the keyboard or gave it up (CSI I, CSI O), if it asked to be told (DEC mode
@@ -712,7 +708,7 @@ pub fn reportFocus(self: *Session, gained: bool) void {
     var len: usize = 0;
     const event: vt.GhosttyFocusEvent = if (gained) vt.GHOSTTY_FOCUS_GAINED else vt.GHOSTTY_FOCUS_LOST;
     if (vt.ghostty_focus_encode(event, &buf, buf.len, &len) != vt.GHOSTTY_SUCCESS) return;
-    self.send(buf[0..len]);
+    self.send(.user, buf[0..len]);
 }
 
 pub const PasteResult = enum(u8) { pasted = 0, rejected = 1, failed = 2 };
@@ -730,8 +726,8 @@ pub fn paste(self: *Session, text: []const u8, allow_unsafe: bool) PasteResult {
         if (self.pasted) |old| alloc.free(old);
         self.pasted = alloc.dupe(u8, text) catch null;
     }
-    self.sends_paste = true;
-    defer self.sends_paste = false;
+    self.sender = .user;
+    defer self.sender = .terminal;
     var source = text;
     const mime: vt.GhosttyString = .{ .ptr = text_mime, .len = text_mime.len };
     const request: vt.GhosttyPaste = .{
@@ -1209,12 +1205,11 @@ fn onWritePty(_: vt.GhosttyTerminal, userdata: ?*anyopaque, data: [*c]const u8, 
             return;
         }
         // Longer than a refusal: nothing to keep back.
-        self.send(held.bytes[0..held.len]);
+        self.send(.terminal, held.bytes[0..held.len]);
         held.len = 0;
         self.refusal = null;
     }
-    if (self.sends_paste) return self.send(data[0..len]);
-    if (self.outbox.send(self.pty, data[0..len], answers_max)) self.wake(wake_send);
+    self.send(self.sender, data[0..len]);
 }
 
 fn onTitleChanged(_: vt.GhosttyTerminal, userdata: ?*anyopaque) callconv(.c) void {
@@ -1364,8 +1359,8 @@ fn onClipboardRead(_: vt.GhosttyTerminal, userdata: ?*anyopaque, request: [*c]co
         reply.result = vt.GHOSTTY_CLIPBOARD_READ_RESULT_SUCCESS;
         reply.contents = &content;
         reply.contents_len = 1;
-        self.sends_paste = true;
-        defer self.sends_paste = false;
+        self.sender = .user;
+        defer self.sender = .terminal;
         return answer(request, &reply);
     }
     var refusal: Refusal = .{};
@@ -1377,7 +1372,7 @@ fn onClipboardRead(_: vt.GhosttyTerminal, userdata: ?*anyopaque, request: [*c]co
         self.unanswered_read = refusal;
         return ask(self.callbacks.userdata);
     };
-    self.send(held);
+    self.send(.terminal, held);
 }
 
 /// Answers the clipboard read on_clipboard_read asked about: with text when the user lets the program read it, with
@@ -1390,16 +1385,16 @@ pub fn answerClipboardRead(self: *Session, text: ?[]const u8) void {
     self.unanswered_read = null;
     const empty = refusal.bytes[0..refusal.len];
     const end = (std.mem.lastIndexOfScalar(u8, empty, ';') orelse return) + 1;
-    self.send(empty[0..end]);
+    self.send(.user, empty[0..end]);
     const encoder = std.base64.standard.Encoder;
     var encoded: [encoder.calcSize(base64_piece)]u8 = undefined;
     var rest = text orelse "";
     while (rest.len > 0) {
         const piece = rest[0..@min(rest.len, base64_piece)];
-        self.send(encoder.encode(&encoded, piece));
+        self.send(.user, encoder.encode(&encoded, piece));
         rest = rest[piece.len..];
     }
-    self.send(empty[end..]);
+    self.send(.user, empty[end..]);
 }
 
 /// Answers what kind of terminal this is (CSI c and its variants) as the library does by default, a VT220 with color,
