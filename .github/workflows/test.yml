@@ -184,17 +184,81 @@ jobs:
         if: matrix.part == 'screens'
         run: |
           dir="$RUNNER_TEMP/runtime"
-          mkdir -p "$dir/config/upaa" "$dir/ssh" "$dir/hard" "$dir/plain"
-          ditto build/upaa.app "$dir/hard/upaa.app"
-          ditto build/upaa.app "$dir/plain/upaa.app"
+          mkdir -p "$dir/config/upaa" "$dir/hard" "$dir/plain" "$dir/updated"
+          for app in hard plain updated; do ditto build/upaa.app "$dir/$app/upaa.app"; done
           codesign --force --sign - "$dir/plain/upaa.app"
-          for app in hard plain; do codesign -dv "$dir/$app/upaa.app" 2>&1 | grep flags; done
-          # An sshd that takes one key.
-          ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/host"
-          ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/user"
-          cp "$dir/ssh/user.pub" "$dir/ssh/authorized"
-          printf '%s\n' 'Port 2222' 'ListenAddress 127.0.0.1' "HostKey $dir/ssh/host" "AuthorizedKeysFile $dir/ssh/authorized" 'StrictModes no' "PidFile $dir/ssh/pid" > "$dir/ssh/config"
-          sudo /usr/sbin/sshd -f "$dir/ssh/config" -E "$dir/ssh/log"
+          for app in hard plain updated; do codesign -dv "$dir/$app/upaa.app" 2>&1 | grep flags; done
+          swiftc -o "$dir/window" - <<'SWIFT'
+          import CoreGraphics
+          let pid = Int(CommandLine.arguments[1])!
+          let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+          if windows.contains(where: { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 }) { print("yes") }
+          SWIFT
+          # Starts the app as the Finder does, so that macOS takes it, and not this job, for the one that asks.
+          start_app() {
+            open -n "$dir/$1/upaa.app" --env "XDG_CONFIG_HOME=$dir/config" "${@:2}" --args -AppleLanguages '(en)'
+            pid=
+            for _ in $(seq 60); do
+              pid="$(pgrep -f "$dir/$1/upaa.app/Contents/MacOS/upaa" | head -1)" || true
+              if [ -n "$pid" ] && [ -n "$("$dir/window" "$pid")" ]; then sleep 2; echo "pid $pid has a window"; return 0; fi
+              sleep 0.5
+            done
+            echo "no window"; return 1
+          }
+          front() { osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"; }
+          texts() { osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to get {name, value of static texts} of every window" || true; }
+
+          # The update, pressed as a person does: the toolbar's button, Return in the notice, then Return in the question.
+          echo "== update"
+          defaults delete com.matuyuhi.upaa 2> /dev/null || true
+          defaults write com.matuyuhi.upaa updateCheck.latestTag v1.12.0
+          app="$dir/updated/upaa.app"
+          "$app/Contents/MacOS/upaa" --version
+          start_app updated
+          front
+          cat > "$dir/press.applescript" <<'AS'
+          on run argv
+            tell application "System Events" to tell (first process whose unix id is ((item 1 of argv) as integer))
+              set seen to {}
+              repeat with e in (entire contents of toolbar 1 of window 1)
+                set words to ""
+                try
+                  set words to words & (description of e as text)
+                end try
+                try
+                  set words to words & "/" & (help of e as text)
+                end try
+                try
+                  set words to words & "/" & (title of e as text)
+                end try
+                set end of seen to (class of e as text) & " " & words
+                if (class of e is button) and (words contains "Update Available") then
+                  click e
+                  return "pressed " & words
+                end if
+              end repeat
+              return seen
+            end tell
+          end run
+          AS
+          osascript "$dir/press.applescript" "$pid" || true
+          sleep 2
+          osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to get value of static texts of sheet 1 of window 1" || true
+          osascript -e 'tell application "System Events" to key code 36'
+          sleep 2
+          texts
+          osascript -e 'tell application "System Events" to key code 36'
+          old="$pid"
+          for _ in $(seq 60); do kill -0 "$old" 2> /dev/null || break; sleep 1; done
+          kill -0 "$old" 2> /dev/null && { echo "the old one still runs"; texts; }
+          sleep 6
+          "$app/Contents/MacOS/upaa" --version
+          pid="$(pgrep -f "$app/Contents/MacOS/upaa" | head -1)" || true
+          echo "now pid ${pid:-none}, before $old"
+          [ -z "$pid" ] || [ -z "$("$dir/window" "$pid")" ] || echo "it has a window"
+          [ -z "$pid" ] || kill "$pid" || true
+          sleep 1
+
           # What a program in a pane gets when it asks macOS for something, one question to a run.
           cat > "$dir/ask.swift" <<'SWIFT'
           import AVFoundation
@@ -215,91 +279,35 @@ jobs:
           case "photos": PHPhotoLibrary.requestAuthorization(for: .readWrite) { answer($0 == .authorized, nil) }
           default: break
           }
-          print(done.wait(timeout: .now() + 6) == .success ? "done" : "no answer in 6 seconds")
+          print(done.wait(timeout: .now() + 5) == .success ? "done" : "no answer in 5 seconds")
           SWIFT
           swiftc "$dir/ask.swift" -o "$dir/ask"
           cat > "$dir/pane.sh" <<'SH'
           dir="$1" out="$2"
           exec > "$out" 2>&1
-          echo "ssh:"
-          ssh -tt -p 2222 -i "$dir/ssh/user" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes 127.0.0.1 'echo in ssh; tty; uname' < /dev/null
+          echo "Apple events:"
+          perl -e 'alarm 5; exec @ARGV' osascript -e 'tell application "Finder" to get name of startup disk'
           echo "exit $?"
           for what in audio video contacts calendars photos; do echo "$what:"; "$dir/ask" "$what"; echo "exit $?"; done
-          echo "Apple events:"
-          perl -e 'alarm 8; exec @ARGV' osascript -e 'tell application "Finder" to get name of startup disk'
-          echo "exit $?"
           echo end
           SH
-          swiftc -o "$dir/window" - <<'SWIFT'
-          import CoreGraphics
-          let pid = Int(CommandLine.arguments[1])!
-          let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
-          if windows.contains(where: { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 }) { print("yes") }
-          SWIFT
-          type_line() {
-            osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-              -e "tell application \"System Events\" to keystroke \"$1\"" -e 'tell application "System Events" to key code 36'
-          }
-          wait_window() { for _ in $(seq 60); do [ -z "$("$dir/window" "$pid")" ] || return 0; sleep 0.5; done; echo "no window"; return 1; }
           for app in plain hard; do
             echo "== $app"
             defaults delete com.matuyuhi.upaa 2> /dev/null || true
+            tccutil reset All com.matuyuhi.upaa || true
             start="$(date '+%Y-%m-%d %H:%M:%S')"
-            UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$dir/config" "$dir/$app/upaa.app/Contents/MacOS/upaa" -AppleLanguages '(en)' &
-            pid=$!
-            wait_window
-            sleep 2
-            type_line "sh $dir/pane.sh $dir $dir/$app.txt"
-            for _ in $(seq 90); do ! grep -qx end "$dir/$app.txt" 2> /dev/null || break; sleep 1; done
-            cat "$dir/$app.txt"
-            log show --style compact --start "$start" --predicate 'process == "tccd"' 2> /dev/null | grep -iE 'refus|prompt|entitle|usage' | grep -i upaa | cut -c 1-400 | head -40 || true
-            kill "$pid"; wait "$pid" || true
-            osascript -e 'tell application "System Events" to get name of every process whose visible is true' || true
+            start_app "$app" --env UPAA_NO_UPDATE_CHECK=1
+            front
+            osascript -e "tell application \"System Events\" to keystroke \"sh $dir/pane.sh $dir $dir/$app.txt\"" -e 'tell application "System Events" to key code 36'
+            for _ in $(seq 60); do ! grep -qx end "$dir/$app.txt" 2> /dev/null || break; sleep 1; done
+            cat "$dir/$app.txt" || true
+            log show --info --style compact --start "$start" --predicate 'subsystem == "com.apple.TCC"' 2> /dev/null \
+              | grep -E 'AUTHREQ_PROMPTING|AUTHREQ_RESULT|[Rr]efus|[Ee]ntitlement|UsageDescription' | grep -i upaa | cut -c 1-330 | tail -40 || true
+            kill "$pid" || true
             pkill -x UserNotificationCenter || true
+            sleep 1
           done
-          # Return in the question about a program's clipboard read (#450): the program gets no text.
-          echo "== clipboard"
-          cat > "$dir/clipboard.sh" <<'SH'
-          stty raw -echo min 0 time 70
-          printf '\033]52;c;?\007'
-          dd bs=200 count=1 2> /dev/null | od -c > "$1"
-          stty sane
-          echo end >> "$1"
-          SH
-          printf 'secret' | pbcopy
-          UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$dir/config" "$dir/hard/upaa.app/Contents/MacOS/upaa" -AppleLanguages '(en)' &
-          pid=$!
-          wait_window
-          sleep 2
-          type_line "sh $dir/clipboard.sh $dir/clipboard.txt"
-          sleep 3
-          osascript -e "tell application \"System Events\" to get value of static texts of sheet 1 of window 1 of (first process whose unix id is $pid)" || true
-          osascript -e 'tell application "System Events" to key code 36'
-          for _ in $(seq 12); do ! grep -qx end "$dir/clipboard.txt" 2> /dev/null || break; sleep 1; done
-          cat "$dir/clipboard.txt"
-          kill "$pid"; wait "$pid" || true
-          # The update, pressed as a person does: Return in the notice, then Return in the question after it.
-          echo "== update"
-          defaults delete com.matuyuhi.upaa 2> /dev/null || true
-          app="$dir/hard/upaa.app"
-          "$app/Contents/MacOS/upaa" --version
-          open -n "$app" --args -AppleLanguages '(en)'
-          sleep 8
-          pid="$(pgrep -f "$app/Contents/MacOS/upaa" | head -1)"
-          echo "pid $pid"
-          wait_window
-          osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" -e 'delay 1' -e 'tell application "System Events" to key code 36'
-          sleep 2
-          osascript -e "tell application \"System Events\" to get value of static texts of windows of (first process whose unix id is $pid)" || true
-          osascript -e 'tell application "System Events" to key code 36'
-          for _ in $(seq 60); do kill -0 "$pid" 2> /dev/null || break; sleep 1; done
-          sleep 5
-          "$app/Contents/MacOS/upaa" --version
-          new="$(pgrep -f "$app/Contents/MacOS/upaa" | head -1)"
-          echo "new pid $new"
-          pid="$new"
-          wait_window && echo "the new version has its window"
-          echo "This run only looks" && exit 1
+          echo "This run only looks"; exit 1
 
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
