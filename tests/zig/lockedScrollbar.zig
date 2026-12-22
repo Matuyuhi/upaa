@@ -1,4 +1,3 @@
-const std = @import("std");
 const vt = @import("ghostty");
 const Session = @import("core").Session;
 
