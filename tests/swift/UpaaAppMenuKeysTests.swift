@@ -29,9 +29,12 @@ final class UpaaAppMenuKeysTests: XCTestCase {
         for bind in config.keybinds {
             let command = try XCTUnwrap(UpaaApp.commands[bind.action], "\(bind.action) has no menu item")
             let reached = items(for: bind.key, bind.modifiers)
-            XCTAssertEqual(reached.count, 1, bind.action)
-            XCTAssertEqual(reached.first?.action, command.action, bind.action)
-            XCTAssertEqual(reached.first?.tag, command.tag, bind.action)
+            XCTAssertFalse(reached.isEmpty, bind.action)
+            // Minimize is there twice, since AppKit gives it Cmd-M by itself (#454).
+            for item in reached {
+                XCTAssertEqual(item.action, command.action, "\(bind.action) and \(item.title)")
+                XCTAssertEqual(item.tag, command.tag, "\(bind.action) and \(item.title)")
+            }
         }
     }
 
