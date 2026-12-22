@@ -44,7 +44,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// What a pane's Claude Code is doing: what it says, or else what its status file says; nil without one.
         func status(of pane: TerminalView) -> ClaudeStatus? {
             let id = ObjectIdentifier(pane)
-            return said[id]?.status ?? claudes[id]?.status
+            return said[id]?.current ?? claudes[id]?.status
         }
         /// What the tab's Claude Code that asks said about it: the focused pane's, or else the first pane's; nil when
         /// none said, as one known only from its status file.
@@ -1221,7 +1221,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         terminal.session.onStatus = { [weak self, weak terminal] said in
             guard let self, let terminal, let tab = self.tab(of: terminal) else { return }
             let had = tab.claude != nil
-            let before = tab.status(of: terminal)
+            // What it said last, also when it was silent since for so long that the tab stopped showing it.
+            let before = tab.said[ObjectIdentifier(terminal)]?.status ?? tab.status(of: terminal)
             tab.said[ObjectIdentifier(terminal)] = self.config().claude ? ClaudeReport(said) : nil
             let now = tab.status(of: terminal)
             if !had, now != nil { tab.unseen = false }
@@ -1740,8 +1741,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// A program that ended without taking its progress off leaves it in the terminal (libghostty-vt keeps it until a
     /// reset), so it goes once the pane's shell is back at its prompt (#314). So does what Claude Code said it was doing
-    /// (#350), which upaa's startup files take off at the prompt, but bash's does not.
+    /// (#350), which upaa's startup files take off at the prompt, but bash's does not. On the far side of ssh, one that was
+    /// killed or cut off says nothing, so the silence of one at work is followed (#410), without the time the Mac slept.
     private func endReports() {
+        let now = ProcessInfo.processInfo.systemUptime
         for tab in tabs {
             for pane in tab.panes where pane.session.foreground == nil {
                 pane.session.progress = nil
@@ -1749,6 +1752,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             }
             let panes = Set(tab.panes.map(ObjectIdentifier.init))
             tab.said = tab.said.filter { panes.contains($0.key) }
+            for pane in tab.panes {
+                tab.said[ObjectIdentifier(pane)]?.follow(received: pane.session.received, now: now)
+            }
         }
     }
 

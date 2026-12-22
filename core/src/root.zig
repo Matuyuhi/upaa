@@ -14,6 +14,7 @@ const Check = @import("link/Check.zig");
 
 comptime {
     _ = @import("term/Pty.zig");
+    _ = @import("term/SessionTests.zig");
     _ = @import("term/keymap.zig");
     _ = @import("font/Face.zig");
     _ = @import("font/Atlas.zig");
@@ -214,6 +215,11 @@ export fn upaa_session_resize(session: *Session, cols: u16, rows: u16, cell_widt
 
 export fn upaa_session_take_dirty(session: *Session) bool {
     return session.takeDirty();
+}
+
+/// How many bytes the program has sent since the session started (#410).
+export fn upaa_session_received(session: *Session) u64 {
+    return session.received.load(.monotonic);
 }
 
 /// The shell's current directory. Returns its length; 0 if unknown or longer than cap.
