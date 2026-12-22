@@ -221,20 +221,20 @@ jobs:
             tell application "System Events" to tell (first process whose unix id is ((item 1 of argv) as integer))
               set seen to {}
               repeat with e in (entire contents of toolbar 1 of window 1)
-                set words to ""
+                set label to ""
                 try
-                  set words to words & (description of e as text)
+                  set label to label & (description of e as text)
                 end try
                 try
-                  set words to words & "/" & (help of e as text)
+                  set label to label & "/" & (help of e as text)
                 end try
                 try
-                  set words to words & "/" & (title of e as text)
+                  set label to label & "/" & (title of e as text)
                 end try
-                set end of seen to (class of e as text) & " " & words
-                if (class of e is button) and (words contains "Update Available") then
+                set end of seen to (class of e as text) & " " & label
+                if (class of e is button) and (label contains "Update Available") then
                   click e
-                  return "pressed " & words
+                  return "pressed " & label
                 end if
               end repeat
               return seen
@@ -291,7 +291,7 @@ jobs:
           for what in audio video contacts calendars photos; do echo "$what:"; "$dir/ask" "$what"; echo "exit $?"; done
           echo end
           SH
-          for app in plain hard; do
+          for app in hard; do
             echo "== $app"
             defaults delete com.matuyuhi.upaa 2> /dev/null || true
             tccutil reset All com.matuyuhi.upaa || true

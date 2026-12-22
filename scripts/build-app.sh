@@ -102,9 +102,10 @@ xcrun appintentsmetadataprocessor \
 # fewer function names. The linker's -x leaves much more in, so strip it here, before it is signed.
 [ "$CONFIG" = debug ] || strip -x "$APP/Contents/MacOS/upaa"
 # The hardened runtime keeps other programs from loading code into upaa, which would then have what the user allowed upaa.
-# It also keeps a debugger out, so a debug build goes without. The entitlements are what a program in a pane may ask the
-# user for: macOS takes such a program for a part of upaa, and refuses what is not in the list without asking. The file
-# has no comments, since codesign does not read them.
+# It also keeps a debugger out, so a debug build goes without. macOS takes a program in a pane for a part of upaa, so the
+# entitlements let it ask the user to control other apps, as osascript does. (The file has no comments, since codesign
+# does not read them.) Without one of its own, what such a program asks for is refused: for the microphone and the like it
+# is anyway, since Info.plist does not say what for.
 set --
 [ "$CONFIG" = debug ] || set -- --options runtime --entitlements Resources/upaa.entitlements
 codesign --force "$@" --sign - "$APP"
