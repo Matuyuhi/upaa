@@ -223,9 +223,9 @@ jobs:
               }
               for c in attr(e, "AXChildren") as? [AXUIElement] ?? [] { walk(c, depth + 1) }
           }
-          let center = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first!
+          let center = pid_t(CommandLine.arguments[1])!
           let until = Date(timeIntervalSinceNow: press ? 7 : 0.1)
-          repeat { walk(AXUIElementCreateApplication(center.processIdentifier), 0); usleep(300_000) } while !pressed && Date() < until
+          repeat { walk(AXUIElementCreateApplication(center), 0); usleep(300_000) } while !pressed && Date() < until
           SWIFT
           ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/host"
           ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/user"
@@ -263,9 +263,9 @@ jobs:
             osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
               -e "tell application \"System Events\" to keystroke \"sh $dir/pane.sh $dir $dir/$1.txt\"" -e 'tell application "System Events" to key code 36'
             for _ in $(seq 40); do ! grep -q notify: "$dir/$1.txt" 2> /dev/null || break; sleep 0.5; done
-            "$dir/notes" allow || true
+            "$dir/notes" "$(pgrep -x NotificationCenter | head -1)" allow || true
             for _ in $(seq 40); do ! grep -qx end "$dir/$1.txt" 2> /dev/null || break; sleep 1; done
-            echo "banners at the end:"; "$dir/notes" || true
+            echo "banners at the end:"; "$dir/notes" "$(pgrep -x NotificationCenter | head -1)" || true
             cat "$dir/$1.txt" || true
             # What macOS made of the notification.
             log show --info --style compact --start "$start" --predicate 'process == "usernoted" OR subsystem == "com.apple.UserNotifications"' 2> /dev/null \
