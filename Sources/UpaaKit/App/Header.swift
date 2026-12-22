@@ -20,12 +20,8 @@ final class Header: NSView {
     var room: CGFloat = 0 {
         didSet { fit() }
     }
-    /// What show showed beside the name, and the line's width without the name's and at its narrowest with it, measured
-    /// again only when that changes: measuring took a third of what a new name cost, and Claude Code changes its title
-    /// as it works (#377).
-    private var shown: (place: String, branch: String?, words: String?, line: String?)?
-    private var others: CGFloat = 0
-    private var narrowest: CGFloat = 0
+    private var natural: CGFloat = 0
+    private var least: CGFloat = 0
     private var width: NSLayoutConstraint!
 
     /// The design's gap between the parts and the capsule's padding (M5: 8, and 1 by 8).
@@ -95,10 +91,6 @@ final class Header: NSView {
     /// waiting is what the capsule says while the tab's Claude Code waits (line "" without Claude Code's), nil otherwise.
     func show(name: String, place: String, branch: String?, waiting: (words: String, line: String)?) {
         self.name.stringValue = name
-        defer { fit() }
-        let beside = (place: place, branch: branch, words: waiting?.words, line: waiting?.line)
-        if P.v != "A", let shown, shown == beside { return }
-        shown = beside
         self.place.stringValue = place
         chevron.isHidden = place.isEmpty
         self.place.isHidden = place.isEmpty
@@ -108,16 +100,16 @@ final class Header: NSView {
         says.stringValue = waiting?.words ?? ""
         line.stringValue = waiting?.line ?? ""
         line.isHidden = line.stringValue.isEmpty
-        others = stack.fittingSize.width - self.name.intrinsicContentSize.width
+        natural = stack.fittingSize.width
         // The capsules always show whole, but for what of Claude Code's line can give way.
         let whole = [capsule, self.waiting].filter { !$0.isHidden }.map { $0.fittingSize.width + Self.spacing }
         let lineGives = line.isHidden ? 0 : max(0, line.fittingSize.width - Self.leastName)
-        narrowest = Self.leastName + whole.reduce(0, +) - lineGives
+        least = min(natural, Self.leastName + whole.reduce(0, +) - lineGives)
+        fit()
     }
 
     private func fit() {
-        let natural = others + name.intrinsicContentSize.width
-        let fitted = max(min(natural, narrowest), min(natural, room))
+        let fitted = max(least, min(natural, room))
         if width.constant != fitted { width.constant = fitted }
     }
 }

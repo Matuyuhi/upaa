@@ -1183,7 +1183,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Follows the pane's title, output, copies, focus and shell. Its shell exiting closes the pane.
     private func watch(_ terminal: TerminalView) {
-        terminal.session.onTitle = { [weak self, weak terminal] in P.tick(terminal?.session.title ?? ""); P.title = true; self?.refresh(); P.title = false }
+        terminal.session.onTitle = { [weak self] in self?.refresh(naming: false) }
         terminal.onOutput = { [weak self, weak terminal] in
             guard let self, let terminal, let tab = self.tab(of: terminal), tab !== self.tabs[self.selected],
                   !tab.unseen, tab.claude == nil else { return }
@@ -1601,12 +1601,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     // MARK: Layout
 
-    /// Brings the tab list, the panes and the window's title up to date.
-    func refresh() {
+    /// Brings the tab list, the panes and the window's title up to date. A new title from a program leaves the window's
+    /// (naming) to the next one, readInterval later at most: setting it took about half of what a title cost, and Claude
+    /// Code changes its title several times a second as it works (#377).
+    func refresh(naming: Bool = true) {
         let tab = tabs[selected]
         let titles = tabs.map(name(of:))
         // The title still names the window in the Window menu and Mission Control; the header shows it.
-        if !(P.title && P.v == "P") { window.title = titles[selected] }
+        if naming { window.title = titles[selected] }
         header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: waiting(in: tab))
         tabList.show(zip(titles, tabs).map {
             let (lead, rest) = detail(of: $1)
@@ -1822,23 +1824,4 @@ private func terminals(in view: NSView) -> [TerminalView] {
     if let terminal = view as? TerminalView { return [terminal] }
     if let slot = view as? ZoomSlot { return [slot.pane] }
     return (view as? NSSplitView)?.arrangedSubviews.flatMap(terminals(in:)) ?? []
-}
-
-enum P {
-    static var v: Character = "A", title = false, ticks = 0, cpu0 = 0.0, wall0 = 0.0
-    static var old: Bool { "ANS".contains(v) }
-    static func tick(_ title: String) {
-        guard title.contains("Fixing"), let v = title.first else { return }
-        if v != Self.v {
-            var u = rusage()
-            getrusage(RUSAGE_SELF, &u)
-            let cpu = Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
-            let wall = ProcessInfo.processInfo.systemUptime
-            if ticks > 5 {
-                FileHandle.standardError.write(Data("ABL \(Self.v) \((cpu - cpu0) / (wall - wall0) * 100) \(ticks)\n".utf8))
-            }
-            (Self.v, ticks, cpu0, wall0) = (v, 0, cpu, wall)
-        }
-        ticks += 1
-    }
 }
