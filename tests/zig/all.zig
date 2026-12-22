@@ -2,4 +2,5 @@
 //! scripts/test.sh fails when one in this folder is not.
 comptime {
     _ = @import("KeymapTests.zig");
+    _ = @import("UpaaCoreTests.zig");
 }

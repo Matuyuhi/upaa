@@ -66,6 +66,12 @@ pub fn build(b: *std.Build) void {
     test_mod.linkFramework("CoreGraphics", .{});
     test_mod.linkFramework("CoreText", .{});
     test_mod.addObjectFile(b.path(ghostty_vt_dir ++ "/libghostty-vt.a"));
+    // The header Swift reads, for the tests that compare it with the core.
+    const header = b.addTranslateC(.{
+        .root_source_file = b.path("Sources/CUpaaCore/include/upaa_core.h"),
+        .target = target,
+        .optimize = optimize,
+    });
     // The tests in tests/zig, and those still beside the code they test.
     const tests_mod = b.createModule(.{
         .root_source_file = b.path("tests/zig/all.zig"),
@@ -74,6 +80,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "core", .module = test_mod },
             .{ .name = "ghostty", .module = opts.ghostty },
+            .{ .name = "upaa_core", .module = header.createModule() },
         },
     });
     const test_step = b.step("test", "Run the Zig-side tests");
