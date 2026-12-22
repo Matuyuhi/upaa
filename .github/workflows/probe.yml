@@ -52,8 +52,18 @@ jobs:
           echo 'remote-control = true' > /tmp/conf/upaa/config
           sudo dscl . -create "/Users/$USER" UserShell "$PANE_SHELL"
           u="$PWD/build/upaa.app/Contents/Resources/bin/upaa"
-          launches=8
-          tabs=14
+          cat > /tmp/inherit.swift <<'SWIFT'
+          import Foundation
+          dup2(2, 100)
+          let process = Process()
+          process.executableURL = URL(fileURLWithPath: "/bin/sh")
+          process.arguments = ["-c", "test -e /dev/fd/100 && echo PROCESS inherits || echo PROCESS does not inherit"]
+          try! process.run()
+          process.waitUntilExit()
+          SWIFT
+          swift /tmp/inherit.swift
+          launches=6
+          commands=14
           hangs=0
           total=0
           for launch in $(seq $launches); do
@@ -62,31 +72,24 @@ jobs:
             app=$!
             sock="$(getconf DARWIN_USER_TEMP_DIR)upaa-$app.sock"
             for _ in $(seq 50); do [ -S "$sock" ] && break; sleep 0.2; done
-            [ -S "$sock" ] || sock="${TMPDIR%/}/upaa-$app.sock"
             export UPAA_SOCKET="$sock"
             sleep 1
             pane="$("$u" list | head -1 | cut -f1)"
-            echo "== launch $launch app $app pane $pane open files $(lsof -a -p "$app" -d 0-999 2>/dev/null | tail -n +2 | wc -l)"
-            for tab in $(seq $tabs); do
+            for n in $(seq $commands); do
+              what=new-tab
+              [ $((n % 4)) != 0 ] || what=split
               total=$((total + 1))
-              "$u" new-tab --pane "$pane" > /tmp/out &
+              "$u" $what --pane "$pane" > /tmp/out &
               cmd=$!
               ended=
               for _ in $(seq 30); do kill -0 $cmd 2>/dev/null || { ended=1; break; }; sleep 0.1; done
-              if [ -z "$ended" ]; then
-                hangs=$((hangs + 1))
-                echo "HANG launch $launch tab $tab"
-                if [ "$hangs" -le 6 ]; then
-                  echo "-- command"; ps -o pid,ppid,command -p $cmd; pgrep -P $cmd || true
-                  lsof -nP -a -U -p "$cmd" || true
-                  echo "-- app's sockets"; lsof -nP -a -U -p "$app" || true
-                  echo "-- the shells' files"
-                  for child in $(pgrep -P "$app"); do lsof -nP -a -d 3-999 -p "$child" 2>/dev/null | tail -n +2; done | tail -30
-                fi
-                kill $cmd 2>/dev/null || true
-              fi
+              [ -n "$ended" ] || { hangs=$((hangs + 1)); echo "HANG launch $launch $what $n"; kill $cmd; }
               wait $cmd 2>/dev/null || true
+              [ $what = new-tab ] || pane="$(tail -1 /tmp/out)"
             done
+            sleep 1
+            echo "== launch $launch: panes $("$u" list | wc -l), files the shells hold beyond their terminal:"
+            for child in $(pgrep -P "$app" -x "$(basename "$PANE_SHELL")|-$(basename "$PANE_SHELL")"); do lsof -nP -a -d 3-9999 -p "$child" 2>/dev/null | tail -n +2; done | awk '{print $1, $5, $NF}' | sed 's/ttys[0-9]*/ttys/' | sort | uniq -c
             kill "$app"; wait "$app" 2>/dev/null || true
           done
           echo "RESULT $PANE_SHELL: $hangs of $total did not return"

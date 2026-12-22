@@ -43,6 +43,19 @@ pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, int
         null;
     const env = try childEnv(arena.allocator(), integration);
 
+    // posix_spawn in place of execve, for a flag execve does not have: the child keeps its terminal (0, 1 and 2) and
+    // none of this process's other files.
+    var attr: c.posix_spawnattr_t = null;
+    if (c.posix_spawnattr_init(&attr) != 0) return error.OutOfMemory;
+    defer _ = c.posix_spawnattr_destroy(&attr);
+    var files: c.posix_spawn_file_actions_t = null;
+    if (c.posix_spawn_file_actions_init(&files) != 0) return error.OutOfMemory;
+    defer _ = c.posix_spawn_file_actions_destroy(&files);
+    if (c.posix_spawnattr_setflags(&attr, c.POSIX_SPAWN_SETEXEC | c.POSIX_SPAWN_CLOEXEC_DEFAULT) != 0) return error.OutOfMemory;
+    for ([_]c_int{ c.STDIN_FILENO, c.STDOUT_FILENO, c.STDERR_FILENO }) |fd| {
+        if (c.posix_spawn_file_actions_addinherit_np(&files, fd) != 0) return error.OutOfMemory;
+    }
+
     var ws = size.winsize();
     var master: c_int = -1;
     const pid = c.forkpty(&master, null, null, &ws);
@@ -50,7 +63,8 @@ pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, int
     if (pid == 0) {
         // Child process. From here to exec, call only async-signal-safe functions.
         if (dir) |d| _ = c.chdir(d);
-        _ = c.execve(path, @ptrCast(&argv), @ptrCast(env.ptr));
+        // With SETEXEC it replaces this process, as execve does, and returns only when it fails.
+        _ = c.posix_spawn(null, path, &files, &attr, @ptrCast(&argv), @ptrCast(env.ptr));
         c._exit(127);
     }
     return .{ .master = master, .child = pid };
