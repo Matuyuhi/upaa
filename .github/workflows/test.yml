@@ -837,9 +837,92 @@ jobs:
             -e 'end repeat' -e 'set selected of item 3 of found to true' -e 'end tell' || echo "could not select Colors"
           sleep 1
           [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-colors.png"
-          kill "$pid"
+          # Settings made larger, its groups as wide as the page, and as small as it goes. Then Cmd-W closes it, and not
+          # the tab behind it. Fails if Settings does not take a size, or if Cmd-W leaves it open or closes the tab.
+          resize() {
+            osascript -e "tell application \"System Events\" to tell ($process)" -e "set position of window \"Settings\" to {$WINDOW_PLACE}" \
+              -e "set size of window \"Settings\" to {$1, $2}" -e 'delay 1' -e 'get size of window "Settings"' -e 'end tell'
+          }
+          size="$(resize 900 640)" || true
+          [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-large.png"
+          [ "$size" = '900, 640' ] || { echo "Settings did not take the size 900, 640 ($size)"; failed=1; }
+          echo "the smallest Settings: $(resize 1 1)"
+          [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-small.png"
+          osascript -e 'tell application "System Events" to keystroke "w" using command down' || echo "could not press Cmd-W"
+          sleep 1
+          left="$(osascript -e "tell application \"System Events\" to get name of every window of ($process)")" || left='no upaa'
+          case "$left" in
+            *Settings*) echo "Cmd-W left Settings open ($left)"; failed=1 ;;
+            '' | 'no upaa') echo "Cmd-W closed the window behind Settings ($left)"; failed=1 ;;
+            *) echo "ok: Cmd-W closed Settings and left $left" ;;
+          esac
+          kill "$pid" || true
           wait "$pid" || true
           [ -z "$failed" ]
+
+      # TEMPORARY, taken out before the merge (#402): every page at other sizes, and Cmd-W in the other small windows.
+      - name: Probe
+        if: always() && matrix.part == 'screens'
+        continue-on-error: true
+        env:
+          UPAA_NO_UPDATE_CHECK: "1"
+        run: |
+          dir=build/screenshots
+          for language in en ja; do
+            defaults delete com.matuyuhi.upaa 2>/dev/null || true
+            XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages "($language)" &
+            pid=$!
+            swift "$dir/window.swift" "$pid" wait > /dev/null
+            sleep 1
+            process="first process whose unix id is $pid"
+            windows() { osascript -e "tell application \"System Events\" to get {name, subrole, size} of every window of ($process)" || echo "no process"; }
+            osascript -e "tell application \"System Events\" to set frontmost of ($process) to true" \
+              -e 'tell application "System Events" to keystroke "," using command down'
+            sleep 2
+            id="$(swift "$dir/window.swift" "$pid")"
+            osascript -e "tell application \"System Events\" to tell ($process)" -e "set position of window 1 to {$WINDOW_PLACE}" \
+              -e 'get {role, subrole, description, enabled} of every button of window 1' -e 'end tell' || true
+            for size in '1, 1' '1100, 640' '720, 900' '1, 1' '720, 540'; do
+              osascript -e "tell application \"System Events\" to tell ($process)" -e "set size of window 1 to {$size}" -e 'delay 0.5' \
+                -e 'get size of window 1' -e 'end tell' || true
+              for page in 1 2 3 4 5; do
+                osascript -e "tell application \"System Events\" to tell ($process)" -e 'set found to {}' \
+                  -e 'repeat with candidate in (get entire contents of window 1)' \
+                  -e 'if role of candidate is "AXRow" then set end of found to contents of candidate' \
+                  -e 'end repeat' -e "set selected of item $page of found to true" -e 'end tell' > /dev/null || true
+                sleep 0.5
+                n=$((n + 1))
+                screencapture -x -o -l "$id" "$dir/probe-$language-$n-$(echo "$size" | tr -d ' ' | tr , x)-$page.png"
+              done
+            done
+            # Sized while a page shows, not before it.
+            for size in '1100, 700' '720, 700'; do
+              osascript -e "tell application \"System Events\" to tell ($process)" -e 'set found to {}' \
+                -e 'repeat with candidate in (get entire contents of window 1)' \
+                -e 'if role of candidate is "AXRow" then set end of found to contents of candidate' \
+                -e 'end repeat' -e 'set selected of item 1 of found to true' -e "set size of window 1 to {$size}" -e 'end tell' > /dev/null || true
+              sleep 0.5
+              n=$((n + 1))
+              screencapture -x -o -l "$id" "$dir/probe-$language-$n-live.png"
+            done
+            osascript -e 'tell application "System Events" to keystroke "w" using {command down, shift down}'
+            sleep 1
+            menu="menu bar item 2 of menu bar 1 of ($process)"
+            for item in 2 1; do
+              echo "== the app menu's item $item ($language)"
+              osascript -e "tell application \"System Events\" to click menu item $item of menu 1 of $menu" || true
+              sleep 2
+              echo "before Cmd-W: $(windows)"
+              osascript -e 'tell application "System Events" to keystroke "w" using command down'
+              sleep 2
+              echo "after Cmd-W: $(windows)"
+              osascript -e 'tell application "System Events" to keystroke "w" using {command down, shift down}'
+              sleep 1
+              echo "after Cmd-Shift-W: $(windows)"
+            done
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" || true
+          done
 
       # The app menu with Licenses in it, and the Licenses window it opens. Clicking the menu needs the runner to allow
       # it, so a missing picture does not fail here.
@@ -1161,6 +1244,8 @@ jobs:
           settings-reload|Settings after the file is fixed and font-size = 20 is added
           settings-restore|Restore Defaults… in Settings, asking which settings to restore
           settings-colors|The Colors page of Settings, at background-opacity = 1
+          settings-large|Settings made larger
+          settings-small|Settings as small as it goes
           licenses-menu|The app menu with Licenses
           licenses|Licenses (upaa > Licenses)
           SHOTS
