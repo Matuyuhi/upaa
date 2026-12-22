@@ -1,14 +1,11 @@
 #!/bin/sh
-# The memory of a window that fills a Retina screen: retina.sh <old|new> <app> <out> <results>. The main screen is
-# already one of that size (VirtualDisplay.m). A pane's memory follows its pixels, so the small window on the CI Mac's
-# own screen does not show it (#371). The mascot is off, so that the pane comes to rest.
+# The memory of a window that fills a Retina screen: retina.sh <old|new> <app> <out> <results> <width> <height>. The main
+# screen is already one of that size in points (VirtualDisplay.m). A pane's memory follows its pixels, so the small
+# window on the CI Mac's own screen does not show it (#371). The mascot is off, so that the pane comes to rest.
 set -eu
-which=$1 app=$2 out=$3 results=$4
+which=$1 app=$2 out=$3 results=$4 width=$5 height=$6
 . "$(dirname "$0")/app.sh"
 
-# The window's size in points: more than the screen has, so that it takes all there is.
-width=2560
-height=1440
 # Until the pane has rested and let go of what it does not need.
 rest_s=15
 

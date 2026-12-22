@@ -13,7 +13,8 @@ cd "$(dirname "$0")/.."
 # How many turns each app takes.
 turns=3
 # The Retina screen the memory is measured on, in points: a 5K display's.
-retina="2560 1440"
+retina_width=2560
+retina_height=1440
 
 out="$PWD/build/measure"
 rm -rf "$out"
@@ -37,6 +38,8 @@ keep() {
   record metallib_kib "$(kib "$app/Contents/Resources/default.metallib")"
 }
 
+# Only for the app here, so nothing calls them worse: the commit's own build starts with what this one left in Zig's cache,
+# and one cold build took 99 to 212 seconds on the same day.
 start=$(now)
 zig build -Doptimize=ReleaseFast --summary all
 zig_done=$(now)
@@ -47,22 +50,34 @@ record build_swift_and_bundle_s "$(calc 1 "$app_done - $zig_done")"
 keep .
 
 apps=new
+# Goes on without the old app. A commit that does not build or run here (after a change of Xcode, say) would otherwise
+# stop every run from now on, since a run that fails does not move on to a newer commit.
+without_old() {
+  echo "$1, so only the app here is measured" >&2
+  apps=new
+  grep -v '^old' "$results" > "$out/new.tsv"
+  mv "$out/new.tsv" "$results"
+}
 if [ -n "${1:-}" ]; then
-  which=old
-  git worktree add --detach "$out/old" "$1"
-  mkdir "$out/old/vendor"
-  # The commit's own libghostty-vt and Zig, which are the ones here unless it fetches others.
-  for part in ghostty-vt zig; do
-    if cmp -s "scripts/fetch-$part.sh" "$out/old/scripts/fetch-$part.sh"; then
-      ln -s "$PWD/vendor/$part" "$out/old/vendor/$part"
-    else
-      sh "$out/old/scripts/fetch-$part.sh"
-    fi
-  done
-  (cd "$out/old" && PATH="$PWD/vendor/zig:$PATH" && CONFIG=release sh scripts/build-app.sh > /dev/null)
-  keep "$out/old"
-  apps="old new"
+  if sh scripts/measure/build-old.sh "$1" "$out/old"; then
+    which=old
+    keep "$out/old"
+    apps="old new"
+  else
+    without_old "$1 does not build"
+  fi
 fi
+# One turn of each app, with the script and what it takes after the results.
+take_turns() {
+  script=$1
+  shift
+  for which in $apps; do
+    sh "scripts/measure/$script" "$which" "$out/$which.app" "$out" "$results" "$@" ||
+      { [ "$which" = old ] || exit 1; without_old "The old app failed in $script"; }
+  done
+  # The one that went first goes last next, so that neither always runs on the warmer Mac.
+  case "$apps" in "old new") apps="new old" ;; "new old") apps="old new" ;; esac
+}
 
 [ -f build/bench.txt ] || head -c 15000000 /dev/urandom | base64 -b 100 > build/bench.txt
 swiftc -O scripts/measure/WindowID.swift -o "$out/window"
@@ -78,23 +93,24 @@ launch_calculator() {
   quit
 }
 
-turn=0
-while [ "$turn" -lt "$turns" ]; do
+for _ in $(seq "$turns"); do
   launch_calculator
-  for which in $apps; do sh scripts/measure/window.sh "$which" "$out/$which.app" "$out" "$results"; done
-  # The one that went first goes last next, so that neither always runs on the warmer Mac.
-  [ "$apps" = new ] || { [ "$apps" = "old new" ] && apps="new old" || apps="old new"; }
-  turn=$((turn + 1))
+  take_turns window.sh
 done
 
-# Only on CI, since the Retina screen takes the place of the Mac's own while it is there.
+# Only on CI, since the Retina screen takes the place of the Mac's own while it is there. Without it, the other numbers
+# still count.
 if [ -n "${CI:-}" ]; then
   clang -fobjc-arc -framework Cocoa scripts/measure/VirtualDisplay.m -o "$out/display"
-  "$out/display" $retina > "$out/display.txt" &
+  "$out/display" "$retina_width" "$retina_height" > "$out/display.txt" &
   display=$!
-  until grep -q ready "$out/display.txt"; do kill -0 "$display"; sleep 1; done
-  for which in $apps; do sh scripts/measure/retina.sh "$which" "$out/$which.app" "$out" "$results"; done
-  kill "$display"
+  until grep -q ready "$out/display.txt" || ! kill -0 "$display" 2> /dev/null; do sleep 1; done
+  if grep -q ready "$out/display.txt"; then
+    for _ in $(seq "$turns"); do take_turns retina.sh "$retina_width" "$retina_height"; done
+    kill "$display"
+  else
+    echo "no Retina screen could be added, so its memory is not measured" >&2
+  fi
 fi
 
 jq -Rn '
