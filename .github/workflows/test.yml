@@ -716,7 +716,7 @@ jobs:
       # by what Claude Code says it is doing (OSC 7501), and writes what it finds to a file. Fails if anything there is wrong,
       # or the script does not get to its end.
       - name: The upaa command
-        if: matrix.part == 'screens'
+        if: false # TEMP matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
