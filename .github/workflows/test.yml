@@ -218,39 +218,44 @@ jobs:
           front
           cat > "$dir/press.applescript" <<'AS'
           on run argv
+            set out to ""
             tell application "System Events" to tell (first process whose unix id is ((item 1 of argv) as integer))
-              set seen to {}
               repeat with e in (entire contents of toolbar 1 of window 1)
-                set label to ""
                 try
-                  set label to label & (description of e as text)
+                  set d to ((role of e) as text)
+                  try
+                    set d to d & " " & ((description of e) as text)
+                  end try
+                  try
+                    set d to d & " / " & ((help of e) as text)
+                  end try
+                  try
+                    set d to d & " / " & ((title of e) as text)
+                  end try
+                  set out to out & d & linefeed
+                  if (d starts with "AXButton") and (d contains "Update Available") then
+                    click e
+                    return "pressed " & d
+                  end if
                 end try
-                try
-                  set label to label & "/" & (help of e as text)
-                end try
-                try
-                  set label to label & "/" & (title of e as text)
-                end try
-                set end of seen to (class of e as text) & " " & label
-                if (class of e is button) and (label contains "Update Available") then
-                  click e
-                  return "pressed " & label
-                end if
               end repeat
-              return seen
             end tell
+            return out
           end run
           AS
+          mkdir -p build/screenshots
           osascript "$dir/press.applescript" "$pid" || true
           sleep 2
+          screencapture -x build/screenshots/tmp-1.png
           osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to get value of static texts of sheet 1 of window 1" || true
           osascript -e 'tell application "System Events" to key code 36'
           sleep 2
           texts
+          screencapture -x build/screenshots/tmp-2.png
           osascript -e 'tell application "System Events" to key code 36'
           old="$pid"
           for _ in $(seq 60); do kill -0 "$old" 2> /dev/null || break; sleep 1; done
-          kill -0 "$old" 2> /dev/null && { echo "the old one still runs"; texts; }
+          kill -0 "$old" 2> /dev/null && { echo "the old one still runs"; texts; screencapture -x build/screenshots/tmp-3.png; }
           sleep 6
           "$app/Contents/MacOS/upaa" --version
           pid="$(pgrep -f "$app/Contents/MacOS/upaa" | head -1)" || true
@@ -259,54 +264,17 @@ jobs:
           [ -z "$pid" ] || kill "$pid" || true
           sleep 1
 
-          # What a program in a pane gets when it asks macOS for something, one question to a run.
-          cat > "$dir/ask.swift" <<'SWIFT'
-          import AVFoundation
-          import Contacts
-          import EventKit
-          import Photos
-          setvbuf(stdout, nil, _IONBF, 0)
-          let done = DispatchSemaphore(value: 0)
-          let answer = { (allowed: Bool, error: Error?) in
-              print("answered \(allowed) \(error.map { "\($0)" } ?? "")")
-              done.signal()
-          }
-          switch CommandLine.arguments[1] {
-          case "audio": AVCaptureDevice.requestAccess(for: .audio) { answer($0, nil) }
-          case "video": AVCaptureDevice.requestAccess(for: .video) { answer($0, nil) }
-          case "contacts": CNContactStore().requestAccess(for: .contacts) { answer($0, $1) }
-          case "calendars": EKEventStore().requestFullAccessToEvents { answer($0, $1) }
-          case "photos": PHPhotoLibrary.requestAuthorization(for: .readWrite) { answer($0 == .authorized, nil) }
-          default: break
-          }
-          print(done.wait(timeout: .now() + 5) == .success ? "done" : "no answer in 5 seconds")
-          SWIFT
-          swiftc "$dir/ask.swift" -o "$dir/ask"
-          cat > "$dir/pane.sh" <<'SH'
-          dir="$1" out="$2"
-          exec > "$out" 2>&1
-          echo "Apple events:"
-          perl -e 'alarm 5; exec @ARGV' osascript -e 'tell application "Finder" to get name of startup disk'
-          echo "exit $?"
-          for what in audio video contacts calendars photos; do echo "$what:"; "$dir/ask" "$what"; echo "exit $?"; done
-          echo end
-          SH
-          for app in hard; do
-            echo "== $app"
-            defaults delete com.matuyuhi.upaa 2> /dev/null || true
-            tccutil reset All com.matuyuhi.upaa || true
-            start="$(date '+%Y-%m-%d %H:%M:%S')"
-            start_app "$app" --env UPAA_NO_UPDATE_CHECK=1
-            front
-            osascript -e "tell application \"System Events\" to keystroke \"sh $dir/pane.sh $dir $dir/$app.txt\"" -e 'tell application "System Events" to key code 36'
-            for _ in $(seq 60); do ! grep -qx end "$dir/$app.txt" 2> /dev/null || break; sleep 1; done
-            cat "$dir/$app.txt" || true
-            log show --info --style compact --start "$start" --predicate 'subsystem == "com.apple.TCC"' 2> /dev/null \
-              | grep -E 'AUTHREQ_PROMPTING|AUTHREQ_RESULT|[Rr]efus|[Ee]ntitlement|UsageDescription' | grep -i upaa | cut -c 1-330 | tail -40 || true
-            kill "$pid" || true
-            pkill -x UserNotificationCenter || true
-            sleep 1
-          done
+          # The same from a pane, with the command.
+          echo "== upaa update in a pane"
+          defaults delete com.matuyuhi.upaa 2> /dev/null || true
+          start_app hard --env UPAA_NO_UPDATE_CHECK=1
+          front
+          echo "'$dir/hard/upaa.app/Contents/Resources/bin/upaa' update v1.12.0 > '$dir/update.txt' 2>&1; echo end >> '$dir/update.txt'" > "$dir/update.sh"
+          osascript -e "tell application \"System Events\" to keystroke \"sh $dir/update.sh\"" -e 'tell application "System Events" to key code 36'
+          for _ in $(seq 60); do ! grep -qx end "$dir/update.txt" 2> /dev/null || break; sleep 1; done
+          cat "$dir/update.txt" || true
+          "$dir/hard/upaa.app/Contents/MacOS/upaa" --version
+          codesign -dv "$dir/hard/upaa.app" 2>&1 | grep flags
           echo "This run only looks"; exit 1
 
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
