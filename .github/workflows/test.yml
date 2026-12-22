@@ -715,7 +715,7 @@ jobs:
           check "focus --waiting with none waiting" 1 code focus --waiting
           say idle
           check "list once its turn is over" idle column "$me" 9
-          rm -f "$2.typed" "$2.notified" "$2.ran"
+          rm -f "$2.typed" "$2.notified" "$2.ran" "$2.claude"
           check "send --enter, once the sheet allows it" 0 code send --pane "$other" --enter "echo typed > '$2.typed'"
           check "the shell runs what send --enter types" typed cat "$2.typed"
           check "type notify into the other tab" 0 code send --pane "$other" --enter "'$u' notify \"\$(printf 'Build\\ndone')\"; echo \$? > '$2.notified'"
@@ -726,11 +726,16 @@ jobs:
           check "and goes on in the pane whose ID it printed" cat column "$pane" 6
           check "--in with no such folder" 1 code new-tab --in /nowhere
           check "--run and --claude together" 2 code new-tab --run ls --claude
-          check "--run with a command too long to type" 1 code new-tab --run "$(printf '%01001d' 0)"
+          "$u" new-tab --in /usr --claude > /dev/null
+          check "new-tab --claude starts Claude Code in the folder of --in" /usr cat "$2.claude"
           echo end >&3
           SH
+          # A claude that says where it was started.
+          mkdir -p "$dir/bin"
+          printf '#!/bin/sh\npwd > "%s.claude"\n' "$found" > "$dir/bin/claude"
+          chmod +x "$dir/bin/claude"
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
-          XDG_CONFIG_HOME="$PWD/$dir/remote" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
+          PATH="$PWD/$dir/bin:$PATH" XDG_CONFIG_HOME="$PWD/$dir/remote" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
           swift "$dir/window.swift" "$pid" wait > /dev/null
           sleep 1

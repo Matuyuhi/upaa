@@ -54,7 +54,7 @@ assert (whole.returncode, whole.stdout, whole.stderr) == (0, b"hello\n", b""), w
 # A folder goes as an absolute path, since the app does not know where the command runs. Text to type stays as it is.
 for arguments, sent in [
     (["new-tab", "--in", "src"], b"new-tab\0--in\0" + os.path.join(os.getcwd(), "src").encode() + b"\0"),
-    (["split", "--in", "/usr"], b"split\0--in\0/usr\0"),
+    (["split", "--in", "/usr", "--in", "src"], b"split\0--in\0/usr\0--in\0" + os.path.join(os.getcwd(), "src").encode() + b"\0"),
     (["split", "--in", ""], b"split\0--in\0\0"),
     (["send", "--in", "src"], b"send\0--in\0src\0"),
 ]:

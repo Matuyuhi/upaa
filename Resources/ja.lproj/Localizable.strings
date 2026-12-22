@@ -295,7 +295,8 @@
 "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in." = "ペインの ID はそのシェルのプロセス ID で、upaa list で見られます。--pane を省くと、コマンドを実行したペインが対象です。";
 "new-tab and split start a shell in DIR, or else in the pane's directory, and run COMMAND or Claude Code in it." = "new-tab と split は、DIR（省くとペインのディレクトリ）でシェルを始め、そこで COMMAND か Claude Code を動かします。";
 "No pane %@." = "ペイン %@ はありません。";
-"There is no folder %@." = "フォルダー %@ はありません。";
+"The folder %@ cannot be opened." = "フォルダー %@ を開けません。";
+"It runs in the folder %@." = "実行するフォルダーは %@ です。";
 "The command is longer than %lld bytes. Put it in a script." = "コマンドが %lld バイトを超えています。スクリプトに書いて、それを実行してください。";
 "Name the pane with --pane: this process is not in an upaa pane." = "--pane でペインを指定してください。このプロセスは upaa のペインの中にありません。";
 "Could not start a shell." = "シェルを起動できませんでした。";
