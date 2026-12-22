@@ -716,7 +716,7 @@ jobs:
           check "focus --waiting with none waiting" 1 code focus --waiting
           say idle
           check "list once its turn is over" idle column "$me" 9
-          rm -f "$2.typed" "$2.notified" "$2.ran" "$2.claude" "$2.slept" "$2.closed"
+          rm -f "$2.typed" "$2.notified" "$2.ran" "$2.claude" "$2.slept" "$2.closed" "$2.over"
           check "send --enter, once the sheet allows it" 0 code send --pane "$other" --enter "echo typed > '$2.typed'"
           check "the shell runs what send --enter types" typed cat "$2.typed"
           check "type notify into the other tab" 0 code send --pane "$other" --enter "'$u' notify \"\$(printf 'Build\\ndone')\"; echo \$? > '$2.notified'"
@@ -739,8 +739,10 @@ jobs:
           check "close" 0 code close --pane "$pane"
           check "wait ends with the pane" closed cat "$2.closed"
           say working
-          (sleep 2; say idle) &
-          check "wait for the end of Claude Code's turn" idle "$u" wait --pane "$me" --timeout 30
+          (sleep 2; touch "$2.over"; say idle) &
+          ended="$("$u" wait --pane "$me" --timeout 30)"
+          [ -e "$2.over" ] || ended="$ended, too early"
+          check "wait for the end of Claude Code's turn" idle echo "$ended"
           echo end >&3
           SH
           # A claude that says where it was started.
