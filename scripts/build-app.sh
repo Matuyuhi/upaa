@@ -16,9 +16,10 @@ zig build -Doptimize="$ZIG_OPT"
 # SDKROOT. xcrun sets SDKROOT; SwiftPM runs the toolchain directly without it, so the executable would record
 # the SDK version as the minimum OS (13.0). AppKit changes behavior based on that value, so pass -isysroot.
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
-# The actions for the Shortcuts app and Siri (Shortcuts.swift, #363): macOS finds them only in Metadata.appintents in the
-# app, which Xcode writes and SwiftPM does not. The compiler writes the literal values of the types that conform to
-# these protocols (.swiftconstvalues), and appintentsmetadataprocessor below makes the metadata from them.
+# The actions for the Shortcuts app and Siri (Sources/UpaaKit/Shortcuts, #363): macOS finds them only in
+# Metadata.appintents in the app, which Xcode writes and SwiftPM does not. The compiler writes the literal values of the
+# types that conform to these protocols (.swiftconstvalues), and appintentsmetadataprocessor below makes the metadata
+# from them.
 INTENTS=build/app-intents
 mkdir -p "$INTENTS"
 printf '%s\n' '["AppIntent", "EntityQuery", "AppEntity", "TransientEntity", "AppEnum", "AppShortcutProviding",' \
