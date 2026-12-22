@@ -29,7 +29,7 @@ enum Chrome {
     /// A tab's close button, in the tab list and along the top.
     static let closeSize: CGFloat = 16
     /// The ✕ in a close button: a tab's in the tab list, and the right panel heading's. A tab along the top has a
-    /// smaller one (TabStrip), as its name is smaller.
+    /// smaller one (TabStripTab), as its name is smaller.
     static let closeSymbolSize: CGFloat = 10
     /// A right-panel row's corner (A3, 5), and how far a heading or note sits in from the rows' edges.
     static let rowRadius: CGFloat = 9
