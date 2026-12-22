@@ -860,7 +860,8 @@ jobs:
           wait "$pid" || true
           [ -z "$failed" ]
 
-      # TEMPORARY, taken out before the merge (#402): every page at other sizes, and Cmd-W in the other small windows.
+      # TEMPORARY, taken out before the merge (#402): dragging a corner, the green button, full screen, and Cmd-W in the
+      # other small windows, as text.
       - name: Probe
         if: always() && matrix.part == 'screens'
         continue-on-error: true
@@ -882,6 +883,16 @@ jobs:
           post(.leftMouseUp, v[2], v[3])
           SWIFT
           swiftc -o "$dir/drag" "$dir/drag.swift"
+          # The windows on the Space shown, front to back.
+          cat > "$dir/shown.swift" <<'SWIFT'
+          import CoreGraphics
+          let pid = Int(CommandLine.arguments[1])!
+          let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+          print(windows.filter { $0["kCGWindowOwnerPID"] as? Int == pid }.map {
+              let bounds = $0["kCGWindowBounds"] as? [String: Double] ?? [:]
+              return "\($0["kCGWindowName"] ?? "?") layer \($0["kCGWindowLayer"] ?? "?") \(Int(bounds["Width"] ?? 0))x\(Int(bounds["Height"] ?? 0))"
+          }.joined(separator: "; "))
+          SWIFT
           for language in en ja; do
             defaults delete com.matuyuhi.upaa 2>/dev/null || true
             XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages "($language)" &
@@ -893,38 +904,20 @@ jobs:
             windows() { osascript -e "tell application \"System Events\" to get {name, subrole, size} of every window of ($process)" || echo "no process"; }
             events -e 'set frontmost to true' -e 'keystroke "," using command down'
             sleep 2
-            id="$(swift "$dir/window.swift" "$pid")"
-            shot() { n=$((n + 1)); sleep 0.5; screencapture -x -o -l "$id" "$dir/probe-$language-$(printf %02d "$n")-$1.png"; }
             events -e 'set position of window 1 to {20, 40}' -e 'get {subrole, enabled} of every button of window 1'
-            # The sidebar is a table: Down goes to the next page, once the first is clicked.
-            for size in '980, 700' '1, 1'; do
-              events -e "set size of window 1 to {$size}" -e 'delay 0.5' -e 'get size of window 1' -e 'click at {80, 100}'
-              for page in 1 2 3 4 5; do
-                shot "$(echo "$size" | tr -d ' ' | tr , x)-page$page"
-                events -e 'key code 125'
-              done
-              events -e 'key code 126' -e 'key code 126' -e 'key code 126' -e 'key code 126'
-            done
-            # Dragged by its corner while General shows, wider and narrower again, and scrolled to its end before it grows.
-            events -e 'set size of window 1 to {720, 540}'
-            "$dir/drag" 739 579 1000 720; events -e 'get size of window 1'; shot dragged-large
-            "$dir/drag" 999 719 300 200; events -e 'get size of window 1'; shot dragged-small
-            events -e 'click at {80, 100}' -e 'set value of scroll bar 1 of scroll area 1 of group 2 of splitter group 1 of window 1 to 1'
-            shot end-small
-            "$dir/drag" 739 359 1000 720; events -e 'get size of window 1'; shot end-large
-            # The green button.
-            events -e 'click (first button of window 1 whose subrole is "AXZoomButton")' -e 'delay 1' -e 'get {size, value of attribute "AXFullScreen"} of window 1'
-            shot zoomed
+            "$dir/drag" 739 579 980 720; echo "dragged larger: $(events -e 'get size of window 1')"
+            "$dir/drag" 979 719 300 200; echo "dragged as small as it goes: $(events -e 'get size of window 1')"
+            events -e 'click (first button of window 1 whose subrole is "AXZoomButton")' -e 'delay 1'
+            echo "the green button: $(events -e 'get {size, value of attribute "AXFullScreen"} of window 1')"
             events -e 'keystroke "w" using command down' -e 'delay 1'
-            echo "Settings closed: $(windows)"
-            # Over a terminal in full screen.
-            events -e 'keystroke "f" using {command down, control down}' -e 'delay 3' -e 'keystroke "," using command down' -e 'delay 2'
-            screencapture -x "$dir/probe-$language-fullscreen.png"
+            echo "Cmd-W in Settings: $(windows)"
             events -e 'keystroke "f" using {command down, control down}' -e 'delay 3'
-            screencapture -x "$dir/probe-$language-fullscreen-again.png"
-            echo "full screen: $(windows)"
+            echo "the terminal in full screen: $(swift "$dir/shown.swift" "$pid")"
+            events -e 'keystroke "," using command down' -e 'delay 2'
+            echo "Settings over it: $(swift "$dir/shown.swift" "$pid")"
             events -e 'keystroke "w" using command down' -e 'delay 1'
-            echo "Settings closed in full screen: $(windows)"
+            echo "Cmd-W there: $(windows)"
+            events -e 'keystroke "f" using {command down, control down}' -e 'delay 3'
             menu="menu bar item 2 of menu bar 1 of ($process)"
             for item in 2 1; do
               echo "== the app menu's item $item ($language)"
