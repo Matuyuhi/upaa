@@ -3,16 +3,16 @@
 const std = @import("std");
 const vt = @import("ghostty");
 const version = @import("version.zig");
-const Config = @import("Config.zig");
 const Renderer = @import("render/Renderer.zig");
-const Cell = @import("render/Cell.zig").Cell;
-const Frame = @import("render/Frame.zig");
-const Face = @import("font/Face.zig");
 const Atlas = @import("font/Atlas.zig");
 // pub is what the tests in tests/zig see.
 pub const Session = @import("term/Session.zig");
-pub const Outbox = @import("term/Outbox.zig");
+pub const Config = @import("Config.zig");
+pub const Cell = @import("render/Cell.zig").Cell;
+pub const Frame = @import("render/Frame.zig");
+pub const Face = @import("font/Face.zig");
 pub const Check = @import("link/Check.zig");
+pub const Outbox = @import("term/Outbox.zig");
 pub const keymap = @import("term/keymap.zig");
 
 comptime {
@@ -99,7 +99,7 @@ export fn upaa_session_write(session: *Session, data: [*]const u8, len: usize) v
 }
 
 /// What upaa_session_scroll's amount counts. Same values as UPAA_SCROLL_* in Sources/CUpaaCore.
-const ScrollBy = enum(u8) { rows = 0, prompts = 1, top = 2, bottom = 3, row = 4, wheel = 5, _ };
+pub const ScrollBy = enum(u8) { rows = 0, prompts = 1, top = 2, bottom = 3, row = 4, wheel = 5, _ };
 
 /// Moves the view through the scrollback by rows or prompts (up is negative), to its top or bottom, or to a row of it.
 /// Rows of the wheel go to a full-screen program that does not ask for the mouse as up and down keys instead
