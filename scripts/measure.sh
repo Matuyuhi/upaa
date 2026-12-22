@@ -34,13 +34,24 @@ sub("""        // A renderer starts with the keyboard, for""", """        if Sel
         // A renderer starts with the keyboard, for""")
 sub("""                if drawableSize != size { metal.drawableSize = size }
             } else if""", """                if drawableSize != size { metal.drawableSize = size }
-                if Self.x.contains("drop") { releaseDrawables(); metal.contents = nil }
+                if Self.x.contains("flush") { releaseDrawables(); metal.contents = nil; CATransaction.flush() }
+                if Self.x.contains("blank") {
+                    releaseDrawables()
+                    metal.drawableSize = Self.hiddenDrawableSize
+                    if let drawable = metal.nextDrawable(), let buffer = commandQueue.makeCommandBuffer() {
+                        let pass = MTLRenderPassDescriptor()
+                        pass.colorAttachments[0].texture = drawable.texture
+                        pass.colorAttachments[0].loadAction = .clear
+                        pass.colorAttachments[0].storeAction = .store
+                        buffer.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
+                        buffer.present(drawable)
+                        buffer.commit()
+                    }
+                    metal.drawableSize = size
+                }
             } else if""")
-sub("""        guard let pass = currentRenderPassDescriptor,""", """        var trimmed = false
-        if let metal = layer as? CAMetalLayer, metal.drawableSize == Self.hiddenDrawableSize {
-            trimmed = true
-            metal.drawableSize = drawableSize
-        }
+sub("""        guard let pass = currentRenderPassDescriptor,""", """        let trimmed = self.trimmed
+        self.trimmed = false
         let asked = DispatchTime.now().uptimeNanoseconds
         defer {
             if Self.x.contains("time") {
@@ -55,6 +66,7 @@ sub("""        guard let pass = currentRenderPassDescriptor,""", """        var 
                     self.releaseDrawables()
                     metal.drawableSize = Self.hiddenDrawableSize
                     if self.drawableSize != size { metal.drawableSize = size }
+                    self.trimmed = true
                 }
             }
         }
@@ -63,6 +75,7 @@ sub("""    let session: TerminalSession
 """, """    let session: TerminalSession
     static let x = ProcessInfo.processInfo.environment["UPAA_X"] ?? ""
     private var idleTrim: Timer?
+    private var trimmed = false
 """)
 open(p, "w").write(s)
 PY
@@ -300,25 +313,43 @@ tabs16() {
   quit; pid=
 }
 
-round native 1900 1000
-use_display 1512 982
-round retina14 1512 950
-screencapture -x "$out/retina.png" || true
-tabs16 retina14 1512 950 "" scroll
-tabs16 retina14 1512 950 drop
-tabs16 retina14 1512 950 two
-tabs16 retina14 1512 950 idle
-tabs16 retina14 1512 950 "drop idle"
-use_display 2560 1440
-round retina5k 2560 1400
-tabs16 retina5k 2560 1400 "" scroll
-tabs16 retina5k 2560 1400 "drop idle" scroll
 
-# What it costs to draw after giving the drawables up, against drawing with them kept.
+mkdir -p "$out/config/upaa"
+scroll_one() {
+  osascript -e "tell application \"System Events\" to keystroke \"cat $PWD/build/bench.txt\"" -e 'tell application "System Events" to key code 36'
+}
+quiet() { echo 'mascot = false' > "$out/config/upaa/config"; }
+loud() { rm -f "$out/config/upaa/config"; }
+# The switches' effect: one tab, then 16.
+trial() {
+  x=$1; start; sleep 2; fill 2560 1400; sleep 5
+  n=0; while [ $n -lt 6 ]; do osascript -e 'tell application "System Events" to keystroke "a"'; sleep 1; n=$((n + 1)); done
+  sleep "${2:-6}"; show "5k [$x] $3 1 tab"
+  keys; newtabs 15; show "5k [$x] $3 16 tabs"
+  quit; pid=
+}
+use_display 2560 1440
+quiet
+trial "" 6 quiet
+trial idle 6 quiet
+trial flush 6 quiet
+trial blank 6 quiet
+trial "blank idle" 6 quiet
+loud
+trial "blank idle" 40 mascot-rested
+
+# Scrollback: the same tab before and after 15 MB of output, three times.
+x= ; start; sleep 3; keys; show "scrollback before"
+for i in 1 2 3; do c=$(cpu); scroll_one; sleep 6; echo "CPU used by cat $i: $(calc 2 "$(cpu) - $c")"; show "scrollback after cat $i"; done
+heap "$pid" 2>/dev/null | sed -n 24,60p || true
+press k 3; show "scrollback after Cmd-K"
+quit; pid=
+
+quiet
 for sw in time "time idle"; do
   x=$sw; start; sleep 3; fill 2560 1400; keys
-  n=0; while [ $n -lt 15 ]; do osascript -e 'tell application "System Events" to keystroke "a"'; sleep 2; n=$((n + 1)); done
-  echo "TIMES | $sw"; sort "$out/err.txt" | awk '/^draw/ {k=$2; v[k]=v[k] " " sprintf("%.1f",$3)} END {for (k in v) print k ":" v[k]}'
+  n=0; while [ $n -lt 12 ]; do osascript -e 'tell application "System Events" to keystroke "a"'; sleep 2; n=$((n + 1)); done
+  echo "TIMES | $sw"; tail -40 "$out/err.txt" | sort | awk '/^draw/ {k=$2; v[k]=v[k] " " sprintf("%.1f",$3)} END {for (k in v) print k ":" v[k]}'
   quit; pid=
 done
 use_display
