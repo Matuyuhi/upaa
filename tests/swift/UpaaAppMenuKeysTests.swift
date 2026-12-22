@@ -1,0 +1,76 @@
+import XCTest
+@testable import UpaaKit
+
+/// The keys that the config's keybind lines give the main menu's items.
+@MainActor
+final class UpaaAppMenuKeysTests: XCTestCase {
+    /// Kept, since a menu does not keep its delegate.
+    private final class RecentTabs: NSObject, NSMenuDelegate {}
+    private let recentTabs = RecentTabs()
+    private var menu: NSMenu!
+
+    override func setUp() async throws {
+        menu = UpaaApp.makeMainMenu(recentTabs: recentTabs)
+    }
+
+    private func items(in menu: NSMenu) -> [NSMenuItem] {
+        menu.items.flatMap { [$0] + ($0.submenu.map(items(in:)) ?? []) }
+    }
+
+    /// The items that a key reaches.
+    private func items(for key: String, _ modifiers: NSEvent.ModifierFlags) -> [NSMenuItem] {
+        items(in: menu).filter { $0.keyEquivalent == key && $0.keyEquivalentModifierMask == modifiers }
+    }
+
+    func testEachDefaultKeyReachesItsCommandAndNoOther() throws {
+        let config = Config()
+        UpaaApp.bindKeys(config)
+        XCTAssertFalse(config.keybinds.isEmpty)
+        for bind in config.keybinds {
+            let command = try XCTUnwrap(UpaaApp.commands[bind.action], "\(bind.action) has no menu item")
+            let reached = items(for: bind.key, bind.modifiers)
+            XCTAssertFalse(reached.isEmpty, bind.action)
+            // Minimize is there twice, since AppKit gives it Cmd-M by itself (#454).
+            for item in reached {
+                XCTAssertEqual(item.action, command.action, "\(bind.action) and \(item.title)")
+                XCTAssertEqual(item.tag, command.tag, "\(bind.action) and \(item.title)")
+            }
+        }
+    }
+
+    func testEachItemsCommandIsOneThatALineCanName() {
+        for command in UpaaApp.commands.keys {
+            let config = Config(text: "keybind = ctrl+f5=\(command)")
+            XCTAssertEqual(config.problems.map(\.text), [], command)
+            XCTAssertEqual(config.keybinds.last?.action, command)
+        }
+    }
+
+    func testALineTakesAKeyFromTheCommandThatHadIt() {
+        UpaaApp.bindKeys(Config(text: "keybind = super+t=close_tab"))
+        XCTAssertEqual(items(for: "t", .command).map(\.action), [UpaaApp.commands["close_tab"]?.action])
+    }
+
+    /// Reading the file again does not leave the keys of the last time.
+    func testAKeyIsGoneOnceItsLineIs() {
+        UpaaApp.bindKeys(Config(text: "keybind = super+f5=new_tab\nkeybind = super+f6=new_tab"))
+        let count = items(in: menu).count
+        XCTAssertEqual(items(for: "\u{F708}", .command).count, 1)
+        XCTAssertEqual(items(for: "\u{F709}", .command).count, 1)
+        UpaaApp.bindKeys(Config())
+        XCTAssertEqual(items(for: "\u{F708}", .command).count, 0)
+        XCTAssertEqual(items(for: "\u{F709}", .command).count, 0)
+        XCTAssertEqual(items(in: menu).count, count - 2)
+    }
+
+    func testWithoutClaudeCodeItsItemsAreHiddenAndHaveNoKeys() throws {
+        UpaaApp.bindKeys(Config(text: "claude = false"))
+        for command in UpaaApp.claudeCommands {
+            let item = try XCTUnwrap(UpaaApp.commands[command])
+            XCTAssertTrue(item.isHidden, command)
+            XCTAssertEqual(item.keyEquivalent, "", command)
+        }
+        UpaaApp.bindKeys(Config())
+        for command in UpaaApp.claudeCommands { XCTAssertEqual(UpaaApp.commands[command]?.isHidden, false, command) }
+    }
+}

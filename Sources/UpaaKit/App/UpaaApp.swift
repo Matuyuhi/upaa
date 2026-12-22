@@ -98,7 +98,7 @@ public enum UpaaApp {
 
     /// The main menu's items for upaa's commands, by the command's name in a keybind line (Action in
     /// core/src/Config.zig), and the hidden copies of them that bindKeys made for their other keys.
-    private static var commands: [String: NSMenuItem] = [:]
+    static var commands: [String: NSMenuItem] = [:]
     private static var keyCopies: [NSMenuItem] = []
     /// Cmd-1 to Cmd-8 pick a tab, and Cmd-9 the last one, as in Ghostty.
     private static let tabNumbers = 1...9
@@ -114,7 +114,7 @@ public enum UpaaApp {
     /// File > New Claude Tab In, which has no command of its own.
     private static var claudeIn: NSMenuItem?
     /// The commands File has for Claude Code, hidden with claude = false.
-    private static let claudeCommands = ["new_claude_tab", "open_past_claude_session"]
+    static let claudeCommands = ["new_claude_tab", "open_past_claude_session"]
 
     /// Gives upaa's commands in the main menu the keys the config binds them to (Config.keybinds): a command's first key
     /// is on its item, and each other key on a hidden copy after it. The Claude Code items are hidden with claude =
@@ -142,7 +142,7 @@ public enum UpaaApp {
     }
 
     /// recentTabs fills File > Recent Tabs as it opens. The keys of upaa's commands are set by bindKeys.
-    private static func makeMainMenu(recentTabs: NSMenuDelegate) -> NSMenu {
+    static func makeMainMenu(recentTabs: NSMenuDelegate) -> NSMenu {
         let mainMenu = NSMenu()
         let appItem = NSMenuItem()
         // The items every Mac app has, in their usual order.

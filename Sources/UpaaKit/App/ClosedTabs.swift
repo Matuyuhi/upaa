@@ -31,7 +31,7 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
     }
 
     /// The most tabs kept: those open at a quit, which come with it all at once, leave room for those closed before.
-    private static let limit = 50
+    static let limit = 50
     /// The most tabs in the menu.
     private static let menuLimit = 20
     /// How often tabs past the retention are deleted while upaa runs, besides when a tab closes or the menu opens.
