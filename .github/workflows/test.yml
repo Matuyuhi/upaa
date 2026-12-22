@@ -186,7 +186,7 @@ jobs:
         if: matrix.part == 'screens'
         run: |
           dir="$RUNNER_TEMP/after"
-          mkdir -p "$dir/config/upaa" "$dir/apps" "$dir/bin" "$dir/new" "$dir/ssh" "$dir/check"
+          mkdir -p "$dir/config/upaa" "$dir/apps" "$dir/bin" "$dir/new" "$dir/ssh" "$dir/check" "$dir/plain"
           echo 'remote-control = true' > "$dir/config/upaa/config"
           app="$dir/apps/upaa.app"
           export UPAA_APP_DIR="$dir/apps" UPAA_BIN_DIR="$dir/bin"
@@ -225,9 +225,10 @@ jobs:
               }
               for c in attr(e, "AXChildren") as? [AXUIElement] ?? [] { walk(c, depth + 1) }
           }
-          let center = pid_t(CommandLine.arguments[1])!
+          let centers = CommandLine.arguments.compactMap { pid_t($0) }
+          print("trusted:", AXIsProcessTrusted(), "looking in:", centers)
           let until = Date(timeIntervalSinceNow: press ? 7 : 0.1)
-          repeat { walk(AXUIElementCreateApplication(center), 0); usleep(300_000) } while !pressed && Date() < until
+          repeat { for center in centers { walk(AXUIElementCreateApplication(center), 0) }; usleep(300_000) } while !pressed && Date() < until
           SWIFT
           ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/host"
           ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/user"
@@ -248,6 +249,16 @@ jobs:
           sleep 2
           echo end
           SH
+          ps -axo pid=,comm= | grep -i notif || true
+          cat > "$dir/kept.py" <<'PY'
+          import glob, os, plistlib
+          for path in glob.glob(os.path.expanduser("~/Library/Preferences/com.apple.ncprefs.plist")) + glob.glob(os.path.expanduser("~/Library/Group Containers/group.com.apple.usernoted/Library/Preferences/*.plist")):
+              try: apps = plistlib.load(open(path, "rb")).get("apps", [])
+              except Exception as error: print(path, error); continue
+              for one in apps:
+                  if isinstance(one, dict) and "upaa" in str(one.get("bundle-id")):
+                      print("kept:", {k: (v if isinstance(v, (int, str)) else type(v).__name__) for k, v in one.items() if k != "path"})
+          PY
           # Launches the app through its login item's path, and runs the script above in its pane.
           look() {
             echo "== $1: $("$app/Contents/MacOS/upaa" --version), $(codesign -dv "$app" 2>&1 | grep -o 'flags=[^ ]*')"
@@ -265,10 +276,11 @@ jobs:
             osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
               -e "tell application \"System Events\" to keystroke \"sh $dir/pane.sh $dir $dir/$1.txt\"" -e 'tell application "System Events" to key code 36'
             for _ in $(seq 40); do ! grep -q notify: "$dir/$1.txt" 2> /dev/null || break; sleep 0.5; done
-            "$dir/notes" "$(pgrep -f NotificationCenter.app/Contents/MacOS | head -1)" allow || true
+            "$dir/notes" $(ps -axo pid=,comm= | grep -i notif | grep -iv upaa | awk '{ print $1 }') allow || true
             for _ in $(seq 40); do ! grep -qx end "$dir/$1.txt" 2> /dev/null || break; sleep 1; done
-            echo "banners at the end:"; "$dir/notes" "$(pgrep -f NotificationCenter.app/Contents/MacOS | head -1)" || true
+            echo "banners at the end:"; "$dir/notes" $(ps -axo pid=,comm= | grep -i notif | grep -iv upaa | awk '{ print $1 }') || true
             cat "$dir/$1.txt" || true
+            /usr/bin/python3 -I "$dir/kept.py" || true
             # What macOS made of the notification.
             log show --info --style compact --start "$start" --predicate 'process == "usernoted" OR subsystem == "com.apple.UserNotifications"' 2> /dev/null \
               | grep -i upaa | grep -E 'didGrant|(Delivering|Presenting) <' | cut -c 1-230 | tail -12 || true
@@ -279,35 +291,19 @@ jobs:
           UPAA_VERSION=v1.13.1 sh install.sh
           osascript -e "tell application \"System Events\" to make login item at end with properties {path:\"$app\", hidden:false}"
           look before
+          # The app built here without the hardened runtime, as any update up to now, to tell apart what the runtime changes.
+          ditto build/upaa.app "$dir/plain/upaa.app"
+          codesign --force --sign - "$dir/plain/upaa.app"
+          ditto -c -k --keepParent "$dir/plain/upaa.app" "$dir/new/upaa-macos-arm64.zip"
+          (cd "$dir/new" && shasum -a 256 upaa-macos-arm64.zip > SHA256SUMS)
+          UPAA_DOWNLOAD_BASE="file://$dir/new" sh install.sh
+          look plain
+          rm "$dir/new/upaa-macos-arm64.zip"
           # The app built here, put in its place by the same installer.
           ditto -c -k --keepParent build/upaa.app "$dir/new/upaa-macos-arm64.zip"
           (cd "$dir/new" && shasum -a 256 upaa-macos-arm64.zip > SHA256SUMS)
           UPAA_DOWNLOAD_BASE="file://$dir/new" sh install.sh
           look after
-          # The steps for a Mac in use: a copy with an identifier of its own, beside the app that keeps running.
-          echo "== beside the installed app"
-          daily="$pid"
-          defaults export com.matuyuhi.upaa "$dir/before.plist"
-          (
-            cd "$dir/check"
-            ditto "$app" upaa.app
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier com.matuyuhi.upaa.check468' upaa.app/Contents/Info.plist
-            /usr/libexec/PlistBuddy -c 'Add :com.apple.security.automation.apple-events bool true' allow.plist
-            codesign --force --options runtime,library --entitlements allow.plist --sign - upaa.app
-            codesign -dv --entitlements - upaa.app 2>&1 | grep -E 'flags|^Identifier|apple-events|Bool'
-            open -n upaa.app
-          )
-          sleep 6
-          pid="$(pgrep -f "$dir/check/upaa.app/Contents/MacOS/upaa" | head -1)" || true
-          echo "the copy: pid ${pid:-none}, window: $("$dir/window" "$pid")"
-          osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-            -e 'tell application "System Events" to keystroke "q" using command down'
-          sleep 3
-          kill -0 "$pid" 2> /dev/null && echo "the copy still runs after Cmd-Q"
-          kill -0 "$daily" && echo "the installed app still runs: pid $daily, window: $("$dir/window" "$daily")"
-          defaults export com.matuyuhi.upaa "$dir/after.plist"
-          cmp "$dir/before.plist" "$dir/after.plist" && echo "its settings are as they were"
-          kill "$daily" || true
           echo "This run only looks"; exit 1
 
       # What the launches below need, in either job.
