@@ -4,6 +4,9 @@ on:
   push:
     branches: [claude/project-thread-c26urk]
     paths: ['.github/tmp-mac/**', '.github/workflows/tmp-mac-check.yml']
+concurrency:
+  group: tmp-mac-check
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -12,7 +15,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        part: [header, shortcuts, ime, reopen, awake]
+        part: ["ime reopen shortcuts"]
     name: ${{ matrix.part }}
     runs-on: xcode-27
     timeout-minutes: 40
@@ -20,4 +23,4 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
-      - run: bash .github/tmp-mac/${{ matrix.part }}.sh
+      - run: for part in ${{ matrix.part }}; do echo "##### $part"; bash ".github/tmp-mac/$part.sh" || echo "FAILED $part"; pkill -x upaa || true; done

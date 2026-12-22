@@ -1,7 +1,7 @@
 # Shared by the checks: builds the tools, fetches the released app, starts it.
 T="$PWD/.github/tmp-mac"; W="$RUNNER_TEMP/w"; mkdir -p "$W/bin" "$W/config/upaa" "$W/zsh"; export T W
 for tool in $TOOLS window; do swiftc -O -o "$W/bin/$tool" "$T/$tool.swift" 2>&1 | grep -E "error" || true; done
-gh release download v1.11.0 -R Matuyuhi/upaa -p '*.zip' -D "$W/zip"
+gh release download v1.12.0 -R Matuyuhi/upaa --skip-existing -p '*.zip' -D "$W/zip"
 ditto -x -k "$W"/zip/*.zip "$W/app"
 APP="$(find "$W/app" -maxdepth 2 -name upaa.app)"; echo "app: $APP"
 : > "$W/zsh/.zshrc"; : > "$W/config/upaa/config"
