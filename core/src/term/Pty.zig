@@ -63,7 +63,9 @@ pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, int
     if (pid == 0) {
         // Child process. From here to exec, call only async-signal-safe functions.
         if (dir) |d| _ = c.chdir(d);
-        // With SETEXEC it replaces this process, as execve does, and returns only when it fails.
+        // With SETEXEC it replaces this process, as execve does, and returns only when it fails. POSIX does not list it
+        // as async-signal-safe, but macOS's (xnu libsyscall posix_spawn.c) allocates and locks nothing: it fills a
+        // struct on the stack and makes the system call.
         _ = c.posix_spawn(null, path, &files, &attr, @ptrCast(&argv), @ptrCast(env.ptr));
         c._exit(127);
     }
