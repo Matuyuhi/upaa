@@ -39,6 +39,27 @@ if args[1] == "dump" {
     }
     exit(0)
 }
+// ax click <pid> <text> [times] [role] [which]: clicks the middle of the element that has the text, as a person does
+if args[1] == "click" {
+    let text = args[3], times = args.count > 4 ? Int(args[4])! : 1, role = args.count > 5 ? args[5] : "", which = args.count > 6 ? Int(args[6])! : 0
+    var found: [CGRect] = []
+    walk(app, 0) { e, _ in
+        guard role.isEmpty || one(attr(e, "AXRole")) == role else { return }
+        guard ["AXTitle", "AXDescription", "AXValue", "AXIdentifier"].contains(where: { one(attr(e, $0)).contains(text) }) else { return }
+        let r = rect(e); if r.width > 1, r.height > 1, !found.contains(r) { found.append(r) }
+    }
+    guard found.count > which else { print("NOT FOUND: \(text)"); exit(1) }
+    let r = found[which], p = CGPoint(x: r.midX, y: r.midY)
+    print("click \(text) x\(times) at \(Int(p.x)),\(Int(p.y)) (\(found.count) found)")
+    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(200_000)
+    for n in 1...times {
+        for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+            let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)
+            e?.setIntegerValueField(.mouseEventClickState, value: Int64(n)); e?.post(tap: .cghidEventTap); usleep(40_000)
+        }
+    }
+    exit(0)
+}
 let end = Date().addingTimeInterval(Double(args[3])!)
 var last: [String] = []
 while Date() < end, kill(pid_t(args[2])!, 0) == 0 {
