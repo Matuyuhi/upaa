@@ -5,7 +5,7 @@ import XCTest
 /// What the toolbar's one line about the selected tab shows when it has no room for all of it.
 @MainActor
 final class HeaderTests: XCTestCase {
-    private let name = "Claude Code", place = "~/work/projects/upaa/repo", branch = "main", words = "Question"
+    private let title = "Claude Code", place = "~/work/projects/upaa/repo", branch = "main", words = "Question"
     /// As Claude Code 2.1.355 sent it with a question (OSC 7501).
     private let line = "answer: Which color do you want for the very long question that goes on and on so that the line "
         + "in the header has to be cut somewhere before the end of the window? (Red · Blue)"
@@ -15,7 +15,7 @@ final class HeaderTests: XCTestCase {
     private func header(room: CGFloat, waiting: Bool = true) -> Header {
         let header = Header()
         header.room = room
-        header.show(name: name, place: place, branch: branch, waiting: waiting ? (words, line) : nil)
+        header.show(name: title, place: place, branch: branch, waiting: waiting ? (words, line) : nil)
         header.frame.size = header.fittingSize
         header.layoutSubtreeIfNeeded()
         return header
@@ -45,20 +45,20 @@ final class HeaderTests: XCTestCase {
             let line = try label(line, in: header)
             XCTAssertLessThan(line.shown, 1)
             XCTAssertLessThanOrEqual(line.view.convert(line.view.bounds, to: header).maxX, room)
-            for whole in [name, branch, words] { XCTAssertEqual(try label(whole, in: header).shown, 1, "\(whole) in \(room)") }
+            for whole in [title, branch, words] { XCTAssertEqual(try label(whole, in: header).shown, 1, "\(whole) in \(room)") }
         }
     }
 
     func testWithRoomEverythingShowsWhole() throws {
         let header = header(room: plenty)
         XCTAssertLessThan(header.frame.width, plenty)
-        for whole in [name, place, branch, words, line] { XCTAssertEqual(try label(whole, in: header).shown, 1, whole) }
+        for whole in [title, place, branch, words, line] { XCTAssertEqual(try label(whole, in: header).shown, 1, whole) }
     }
 
     func testWithoutClaudeWaitingThePlaceGivesWayBeforeTheName() throws {
         XCTAssertEqual(try label(place, in: header(room: little, waiting: false)).shown, 1)
         let header = header(room: little / 2, waiting: false)
         XCTAssertLessThan(try label(place, in: header).shown, 1)
-        XCTAssertEqual(try label(name, in: header).shown, 1)
+        XCTAssertEqual(try label(title, in: header).shown, 1)
     }
 }
