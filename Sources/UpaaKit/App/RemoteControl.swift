@@ -313,7 +313,7 @@ final class RemoteControl {
     static func notice(_ text: String) -> String {
         let breaks: Set<Unicode.GeneralCategory> = [.control, .lineSeparator, .paragraphSeparator]
         let line = text.unicodeScalars.split { breaks.contains($0.properties.generalCategory) }.map { String($0) }.joined(separator: " ")
-        return String(line.prefix(noticeLength))
+        return String(line.trimmingCharacters(in: .whitespaces).prefix(noticeLength))
     }
 
     /// The start of the text to send, for the sheet, with control characters shown as ^J and the like.

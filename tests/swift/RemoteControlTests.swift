@@ -12,7 +12,7 @@ final class RemoteControlTests: XCTestCase {
             ("\u{1b}]0;title\u{7}done", "]0;title done"),
             (longest, longest),
             (longest + "い", longest),
-            ("\n", ""),
+            (" \n ", ""),
             ("", ""),
         ] {
             XCTAssertEqual(RemoteControl.notice(text), shown)
