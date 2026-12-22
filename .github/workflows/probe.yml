@@ -1,0 +1,92 @@
+# Temporary: looks for why `upaa new-tab` sometimes does not return (#387). Removed before review.
+name: probe
+on:
+  push:
+    branches: [claude/ci-wait-tab-colors-q39v39]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [/bin/bash, /bin/zsh]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      UPAA_NO_UPDATE_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - id: vendor
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            vendor/ghostty-vt
+            vendor/zig
+          key: vendor-${{ hashFiles('scripts/fetch-ghostty-vt.sh', 'scripts/fetch-zig.sh') }}
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            ~/.cache/zig
+            .zig-cache
+            .build
+          key: build-screens-${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('Sources/CUpaaCore/**') }}-${{ hashFiles('build.zig', 'build.zig.zon', 'Package.swift', 'core/**', 'Sources/**') }}
+          restore-keys: build-screens-${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('Sources/CUpaaCore/**') }}-
+      - run: git ls-files -s Sources Package.swift | while read -r _ blob _ path; do touch -t "$(date -r $((0x${blob:0:7})) +%Y%m%d%H%M.%S)" "$path"; done
+      - run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+      - if: steps.vendor.outputs.cache-hit != 'true'
+        run: |
+          brew install minisign
+          sh scripts/fetch-ghostty-vt.sh
+          sh scripts/fetch-zig.sh
+      - run: |
+          PATH="$PWD/vendor/zig:$PATH" CONFIG=release sh scripts/build-app.sh
+      - name: Probe
+        env:
+          PANE_SHELL: ${{ matrix.shell }}
+        run: |
+          mkdir -p /tmp/conf/upaa /tmp/zd && : > /tmp/zd/.zshrc
+          echo 'remote-control = true' > /tmp/conf/upaa/config
+          sudo dscl . -create "/Users/$USER" UserShell "$PANE_SHELL"
+          u="$PWD/build/upaa.app/Contents/Resources/bin/upaa"
+          launches=8
+          tabs=14
+          hangs=0
+          total=0
+          for launch in $(seq $launches); do
+            defaults delete com.matuyuhi.upaa 2>/dev/null || true
+            env SHELL="$PANE_SHELL" ZDOTDIR=/tmp/zd XDG_CONFIG_HOME=/tmp/conf build/upaa.app/Contents/MacOS/upaa 2>/dev/null &
+            app=$!
+            sock="$(getconf DARWIN_USER_TEMP_DIR)upaa-$app.sock"
+            for _ in $(seq 50); do [ -S "$sock" ] && break; sleep 0.2; done
+            [ -S "$sock" ] || sock="${TMPDIR%/}/upaa-$app.sock"
+            export UPAA_SOCKET="$sock"
+            sleep 1
+            pane="$("$u" list | head -1 | cut -f1)"
+            echo "== launch $launch app $app pane $pane open files $(lsof -a -p "$app" -d 0-999 2>/dev/null | tail -n +2 | wc -l)"
+            for tab in $(seq $tabs); do
+              total=$((total + 1))
+              "$u" new-tab --pane "$pane" > /tmp/out &
+              cmd=$!
+              ended=
+              for _ in $(seq 30); do kill -0 $cmd 2>/dev/null || { ended=1; break; }; sleep 0.1; done
+              if [ -z "$ended" ]; then
+                hangs=$((hangs + 1))
+                echo "HANG launch $launch tab $tab"
+                if [ "$hangs" -le 6 ]; then
+                  echo "-- command"; ps -o pid,ppid,command -p $cmd; pgrep -P $cmd || true
+                  lsof -nP -a -U -p "$cmd" || true
+                  echo "-- app's sockets"; lsof -nP -a -U -p "$app" || true
+                  echo "-- the shells' files"
+                  for child in $(pgrep -P "$app"); do lsof -nP -a -d 3-999 -p "$child" 2>/dev/null | tail -n +2; done | tail -30
+                fi
+                kill $cmd 2>/dev/null || true
+              fi
+              wait $cmd 2>/dev/null || true
+            done
+            kill "$app"; wait "$app" 2>/dev/null || true
+          done
+          echo "RESULT $PANE_SHELL: $hangs of $total did not return"
