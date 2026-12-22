@@ -53,7 +53,8 @@ extension GitChanges {
         // A merge's changes are those from its first parent, as on the branch it was merged into.
         let inCommit = ["show"] + Git.ownDiff + ["--diff-merges=first-parent", "--format="]
         let files = commit.map { commit in
-            (Git.run(inCommit + ["--name-only", commit], in: root) ?? "").split(separator: "\n").map {
+            // Ended by a NUL each, since git otherwise writes a name that is not ASCII in quotes and as numbers.
+            (Git.run(inCommit + ["--name-only", "-z", commit], in: root) ?? "").split(separator: "\0").map {
                 // A submodule's change in a commit is the commit it moved to, which its diff shows.
                 ChangedFile(path: String($0), isNew: false)
             }
@@ -92,7 +93,8 @@ extension GitChanges {
     private static func numbered(_ text: String, file: String) -> [DiffLine] {
         var next = 1
         // An empty line is a context line where diff.suppressBlankEmpty is set; only the one after the last newline is not.
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        // In a file with Windows line endings, "\r\n" is one character to Swift.
+        var lines = text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
         if lines.last?.isEmpty == true { lines.removeLast() }
         return lines.drop { !$0.hasPrefix("@@") }.map { line in
             if line.hasPrefix("@@"),

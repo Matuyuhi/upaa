@@ -62,8 +62,13 @@ final class UpaaAppMenuKeysTests: XCTestCase {
 
     /// AppKit gives Minimize Cmd-M by itself, which has to go too (#454).
     func testClearTakesTheKeyOffEveryItem() {
-        UpaaApp.bindKeys(Config(text: "keybind = clear"))
-        XCTAssertEqual(items(in: menu).filter { !$0.keyEquivalent.isEmpty }.map(\.title), [])
+        // In a new menu, and in one that had the keys, as when the file changes while upaa runs.
+        for had in [false, true] {
+            menu = UpaaApp.makeMainMenu(recentTabs: recentTabs)
+            if had { UpaaApp.bindKeys(Config()) }
+            UpaaApp.bindKeys(Config(text: "keybind = clear"))
+            XCTAssertEqual(items(in: menu).filter { !$0.keyEquivalent.isEmpty }.map(\.title), [], "had the keys: \(had)")
+        }
     }
 
     func testWithoutClaudeCodeItsItemsAreHiddenAndHaveNoKeys() throws {
