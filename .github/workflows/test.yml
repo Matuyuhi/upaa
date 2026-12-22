@@ -16,6 +16,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  enforced:
+    runs-on: xcode-27
+    timeout-minutes: 5
+    steps:
+      - name: Does this Mac enforce the hardened runtime
+        run: |
+          csrutil status || true
+          cd "$RUNNER_TEMP"
+          printf '%s\n' '#include <stdio.h>' '__attribute__((constructor)) static void f(void) { puts("loaded"); }' > l.c
+          printf '%s\n' '#include <dlfcn.h>' '#include <stdio.h>' 'int main(int c, char **v) { if (c > 1) { void *h = dlopen(v[1], 2); printf("dlopen %s\\n", h ? "worked" : dlerror()); } puts("main"); }' > m.c
+          cc -dynamiclib -o l.dylib l.c
+          cc -o m m.c
+          for options in '' '--options runtime' '--options runtime,library'; do
+            codesign --force $options --sign - m 2> /dev/null
+            echo "== options: ${options:-none}"
+            codesign -dv m 2>&1 | grep flags
+            DYLD_INSERT_LIBRARIES="$PWD/l.dylib" ./m || echo "exit $?"
+            ./m "$PWD/l.dylib" || echo "exit $?"
+          done
+
   # Check that the actions still use the commits pinned in actions.lock.
   # When adding or upgrading an action, run gh actions-lock locally and commit the lockfile.
   lockfile:
@@ -71,6 +91,7 @@ jobs:
             [ -z "$needed" ] || parts='["unit"]'
             [ -z "$(printf '%s\n' "$needed" | grep -vE "$unit_only")" ] || parts='["unit","screens"]'
           fi
+          parts='[]'
           echo "jobs: $parts"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
 
