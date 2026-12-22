@@ -113,6 +113,7 @@ jobs:
       # started from unit's when it has none.
       # fetch-zig.sh pins the Zig version, so a new Zig starts a cache of its own and never restores another Zig's.
       - name: Zig build cache
+        id: zig
         uses: actions/cache@v6.1.0
         with:
           path: |
@@ -122,6 +123,17 @@ jobs:
           restore-keys: |
             zig-${{ matrix.part }}-${{ hashFiles('scripts/fetch-zig.sh') }}-
             zig-unit-${{ hashFiles('scripts/fetch-zig.sh') }}-
+
+      # Zig keeps what it built from every earlier version of the sources. Once that is too much to save and restore in a few
+      # seconds, this run starts over and saves only its own. A cache with this run's own key stays, as it is not saved again.
+      - name: Start Zig's build cache over when it is large
+        if: steps.zig.outputs.cache-hit != 'true'
+        env:
+          LIMIT_MB: 1000
+        run: |
+          size="$(du -cm ~/.cache/zig .zig-cache 2>/dev/null | tail -n 1 | cut -f 1)"
+          echo "$size MB"
+          [ "$size" -lt "$LIMIT_MB" ] || rm -rf ~/.cache/zig .zig-cache
 
       # The C headers are in the prefix: the Swift sources' times below are older than the restored precompiled CUpaaCore
       # module, so SwiftPM would not rebuild that module from changed headers.
@@ -167,16 +179,6 @@ jobs:
       - name: Build
         if: matrix.part == 'screens'
         run: CONFIG=release sh scripts/build-app.sh
-
-      # Zig keeps what it built from every earlier version of the sources. Once that is too much to save and restore in a few
-      # seconds, the next run starts over.
-      - name: Keep Zig's build cache small
-        env:
-          LIMIT_MB: 1000
-        run: |
-          size="$(du -sm .zig-cache | cut -f 1)"
-          echo "$size MB"
-          [ "$size" -lt "$LIMIT_MB" ] || rm -rf .zig-cache
 
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
