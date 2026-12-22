@@ -29,12 +29,9 @@ final class UpaaAppMenuKeysTests: XCTestCase {
         for bind in config.keybinds {
             let command = try XCTUnwrap(UpaaApp.commands[bind.action], "\(bind.action) has no menu item")
             let reached = items(for: bind.key, bind.modifiers)
-            XCTAssertFalse(reached.isEmpty, bind.action)
-            // Minimize is there twice, since AppKit gives it Cmd-M by itself (#454).
-            for item in reached {
-                XCTAssertEqual(item.action, command.action, "\(bind.action) and \(item.title)")
-                XCTAssertEqual(item.tag, command.tag, "\(bind.action) and \(item.title)")
-            }
+            XCTAssertEqual(reached.count, 1, bind.action)
+            XCTAssertEqual(reached.first?.action, command.action, bind.action)
+            XCTAssertEqual(reached.first?.tag, command.tag, bind.action)
         }
     }
 
@@ -61,6 +58,12 @@ final class UpaaAppMenuKeysTests: XCTestCase {
         XCTAssertEqual(items(for: "\u{F708}", .command).count, 0)
         XCTAssertEqual(items(for: "\u{F709}", .command).count, 0)
         XCTAssertEqual(items(in: menu).count, count - 2)
+    }
+
+    /// AppKit gives Minimize Cmd-M by itself, which has to go too (#454).
+    func testClearTakesTheKeyOffEveryItem() {
+        UpaaApp.bindKeys(Config(text: "keybind = clear"))
+        XCTAssertEqual(items(in: menu).filter { !$0.keyEquivalent.isEmpty }.map(\.title), [])
     }
 
     func testWithoutClaudeCodeItsItemsAreHiddenAndHaveNoKeys() throws {
