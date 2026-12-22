@@ -26,14 +26,16 @@ enum Git {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = ["-C", directory] + arguments
-        var variables = environment
-        let all = always + settings
-        variables[settingCount] = String(all.count)
-        for (index, setting) in all.enumerated() {
-            variables[settingKey + String(index)] = setting.key
-            variables[settingValue + String(index)] = setting.value
+        var variables = ProcessInfo.processInfo.environment.merging(environment) { $1 }
+        // After those upaa itself was started with, so that these win.
+        var count = variables[settingCount].flatMap(Int.init) ?? 0
+        for setting in always + settings {
+            variables[settingKey + String(count)] = setting.key
+            variables[settingValue + String(count)] = setting.value
+            count += 1
         }
-        process.environment = ProcessInfo.processInfo.environment.merging(variables) { $1 }
+        variables[settingCount] = String(count)
+        process.environment = variables
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

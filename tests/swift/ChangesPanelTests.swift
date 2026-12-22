@@ -97,12 +97,17 @@ final class ChangesPanelTests: XCTestCase {
         XCTAssertFalse(words.contains("note.txt"), "\(words)")
     }
 
-    func testListsASubmoduleWithChangedFiles() async throws {
+    /// A repository with another one as its submodule sub.
+    private func repositoryWithASubmodule() throws {
         try repository("library")
         try repository("repo")
         try git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", folder.appendingPathComponent("library").path, "sub",
                 in: "repo")
         try git("commit", "-qm", "second", in: "repo")
+    }
+
+    func testListsASubmoduleWithChangedFiles() async throws {
+        try repositoryWithASubmodule()
         var words = await shown("repo")
         XCTAssertFalse(words.contains("sub"), "\(words)")
 
@@ -113,5 +118,22 @@ final class ChangesPanelTests: XCTestCase {
         try git("config", "--file", ".gitmodules", "submodule.sub.ignore", "dirty", in: "repo")
         words = await shown("repo")
         XCTAssertFalse(words.contains("sub"), "\(words)")
+    }
+
+    func testListsASubmoduleAtAnotherCommitUnlessAllIsIgnored() async throws {
+        try repositoryWithASubmodule()
+        try git("commit", "-q", "--allow-empty", "-m", "another", in: "repo/sub")
+        var words = await shown("repo")
+        XCTAssertTrue(words.contains("sub"), "\(words)")
+
+        // What the config says goes over .gitmodules.
+        try git("config", "--file", ".gitmodules", "submodule.sub.ignore", "none", in: "repo")
+        try git("config", "submodule.sub.ignore", "all", in: "repo")
+        words = await shown("repo")
+        XCTAssertFalse(words.contains("sub"), "\(words)")
+
+        try git("add", "sub", in: "repo")
+        words = await shown("repo")
+        XCTAssertTrue(words.contains("sub"), "\(words)")
     }
 }

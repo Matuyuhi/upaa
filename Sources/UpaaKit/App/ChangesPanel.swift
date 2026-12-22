@@ -35,7 +35,7 @@ final class ChangesPanel: NSView {
     private struct Submodule {
         /// From the repository's root.
         var path: String
-        /// Which of its changes .gitmodules has git leave out: none, untracked, dirty or all; nil when it does not say.
+        /// Which of its changes git is set to leave out: none, untracked, dirty or all; nil when not set.
         var ignored: String?
     }
 
@@ -648,8 +648,11 @@ final class ChangesPanel: NSView {
                 path = from
             }
             let untracked = code == "??"
+            let submodule = untracked ? nil : submodules.first(where: { $0.path == path })
+            // As git does with ignore = all by itself: another commit is listed only once it is staged.
+            if submodule?.ignored == "all", code.first == " " { continue }
             files.append(File(path: path, isNew: untracked || unborn,
-                              isRepository: untracked ? path.hasSuffix("/") : submodules.contains { $0.path == path }))
+                              isRepository: untracked ? path.hasSuffix("/") : submodule != nil))
         }
         // The submodules' own files are read with the settings of each, which git would not do.
         for submodule in submodules where !["dirty", "all"].contains(submodule.ignored)
@@ -669,16 +672,24 @@ final class ChangesPanel: NSView {
     private static func submodules(in root: String) -> [Submodule] {
         let modules = (root as NSString).appendingPathComponent(".gitmodules")
         guard FileManager.default.fileExists(atPath: modules) else { return [] }
-        // "submodule.<name>.path\n<path>", and the same with ignore, each ended by a NUL.
-        var values: [Substring: String] = [:]
-        for entry in (Git.run(["config", "--file", modules, "-z", "--get-regexp", #"\.(path|ignore)$"#], in: root) ?? "")
-            .split(separator: "\0") {
-            guard let end = entry.firstIndex(of: "\n") else { continue }
-            values[entry[..<end]] = String(entry[entry.index(after: end)...])
+        // Each "submodule.<name>.path\n<path>", and the same with ignore, ended by a NUL.
+        func values(_ source: [String], _ keys: String) -> [Substring: String] {
+            var values: [Substring: String] = [:]
+            for entry in (Git.run(["config"] + source + ["-z", "--get-regexp", keys], in: root) ?? "").split(separator: "\0") {
+                guard let end = entry.firstIndex(of: "\n") else { continue }
+                values[entry[..<end]] = String(entry[entry.index(after: end)...])
+            }
+            return values
         }
-        let pathKey = ".path", ignoreKey = ".ignore"
-        return values.filter { $0.key.hasSuffix(pathKey) }
-            .map { Submodule(path: $0.value, ignored: values[$0.key.dropLast(pathKey.count) + ignoreKey]) }
+        let pathKey = ".path", ignoreKey = ".ignore", everyIgnoreKey: Substring = "diff.ignoresubmodules"
+        let named = values(["--file", modules], #"\.(path|ignore)$"#)
+        // Config goes over .gitmodules, and what it says of every submodule is for those neither names.
+        let config = values([], #"^(submodule\..*\.ignore|diff\.ignoresubmodules)$"#)
+        return named.filter { $0.key.hasSuffix(pathKey) }
+            .map { key, path in
+                let ignore: Substring = key.dropLast(pathKey.count) + ignoreKey
+                return Submodule(path: path, ignored: config[ignore] ?? named[ignore] ?? config[everyIgnoreKey])
+            }
             .filter { FileManager.default.fileExists(atPath: (root as NSString).appendingPathComponent($0.path + "/.git")) }
             .sorted { $0.path < $1.path }
     }
