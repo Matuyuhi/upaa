@@ -1333,16 +1333,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         split.setShares(split.arrangedSubviews.map { _ in 1 })
     }
 
-    /// Puts view where old was: in old's split view, at old's size and with the dividers where they were, or as the tab's
-    /// top view. A new split view has no size of its own yet, and AppKit would leave it without one (#466).
+    /// Puts view where old was: in old's split view, or as the tab's top view.
     private func replace(_ old: NSView, with view: NSView, in tab: Tab) {
         if let split = old.superview as? NSSplitView {
-            let index = split.arrangedSubviews.firstIndex(of: old)!
-            let ends = split.arrangedSubviews.dropLast().map { split.isVertical ? $0.frame.maxX : $0.frame.maxY }
-            view.frame = old.frame
-            old.removeFromSuperview()
-            split.insertArrangedSubview(view, at: index)
-            for (index, end) in ends.enumerated() { split.setPosition(end, ofDividerAt: index) }
+            split.replacePart(old, with: view)
         } else {
             let shown = old.superview != nil
             old.removeFromSuperview()
