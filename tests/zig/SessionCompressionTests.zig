@@ -1,4 +1,5 @@
 const std = @import("std");
+const c = @import("posix");
 const vt = @import("ghostty");
 const Session = @import("core").Session;
 const waitForText = @import("waitForText.zig").waitForText;
@@ -42,7 +43,7 @@ fn compressedPages(session: *Session) !u64 {
 fn waitForCompression(session: *Session) !void {
     for (0..200) |_| {
         if (try compressedPages(session) > 0) return;
-        _ = std.c.usleep(100 * std.time.us_per_ms);
+        _ = c.usleep(100 * std.time.us_per_ms);
     }
     return error.Timeout;
 }
