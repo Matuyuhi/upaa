@@ -533,7 +533,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                          detail: String(localized: "The display still turns off. Closing the lid still puts the Mac to sleep."),
                          [featureSwitch("claude-keep-awake")]),
             ], note: String(localized: """
-                With Work with Claude Code off, the tabs do not show what Claude Code does or follow its folder, a closed \
+                With “Work with Claude Code” off, the tabs do not show what Claude Code does or follow its folder, a closed \
                 tab does not resume its session, File has no Claude items, Claude Code started in a pane does not get the \
                 skill for the upaa command, and the Mac is not kept awake.
                 """)),
