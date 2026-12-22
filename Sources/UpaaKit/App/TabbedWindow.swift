@@ -1183,7 +1183,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Follows the pane's title, output, copies, focus and shell. Its shell exiting closes the pane.
     private func watch(_ terminal: TerminalView) {
-        terminal.session.onTitle = { [weak self, weak terminal] in P.tick(terminal?.session.title ?? ""); self?.refresh(naming: "AD".contains(P.v)) }
+        terminal.session.onTitle = { [weak self] in self?.refresh(naming: false) }
         terminal.onOutput = { [weak self, weak terminal] in
             guard let self, let terminal, let tab = self.tab(of: terminal), tab !== self.tabs[self.selected],
                   !tab.unseen, tab.claude == nil else { return }
@@ -1824,22 +1824,4 @@ private func terminals(in view: NSView) -> [TerminalView] {
     if let terminal = view as? TerminalView { return [terminal] }
     if let slot = view as? ZoomSlot { return [slot.pane] }
     return (view as? NSSplitView)?.arrangedSubviews.flatMap(terminals(in:)) ?? []
-}
-
-enum P {
-    static var v: Character = "A", title = false, ticks = 0, cpu0 = 0.0, wall0 = 0.0
-    static func tick(_ title: String) {
-        guard title.contains("Fixing"), let v = title.first else { return }
-        if v != Self.v {
-            var u = rusage()
-            getrusage(RUSAGE_SELF, &u)
-            let cpu = Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
-            let wall = ProcessInfo.processInfo.systemUptime
-            if ticks > 0 {
-                FileHandle.standardError.write(Data("ABL \(Self.v) \((cpu - cpu0) / (wall - wall0) * 100) \(ticks)\n".utf8))
-            }
-            (Self.v, ticks, cpu0, wall0) = (v, 0, cpu, wall)
-        }
-        ticks += 1
-    }
 }
