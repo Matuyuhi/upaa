@@ -94,8 +94,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSNotification.Name(kCTFontManagerRegisteredFontsChangedNotification as String), object: nil,
             queue: .main) { [weak self] _ in self?.reloadFont() }
         remote.windows = { [weak self] in self?.windows ?? [] }
-        // One opened from File > Recent Tabs does not open from there as well.
-        closedTabs.onTake = { [weak self] id in self?.lastPanes.removeAll { $0.tab == id.uuidString } }
+        closedTabs.onTake = { [weak self] tab, screens in
+            guard let self else { return }
+            lastPanes = LastPane.offered(lastPanes, without: tab, screens: screens)
+        }
         notifications.onOpen = { [weak self] shell in self?.show { $0.pane.session.pid == shell } }
         remote.enabled = config.remoteControl
         if config.autoUpdate { checkForUpdate() }
@@ -588,11 +590,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.reopenTabs(reopening.map { panes in
             // Taken out of File > Recent Tabs with its screens, so that the tab does not open from there as well.
             guard let id = panes[0].tab.flatMap(UUID.init(uuidString:)), let screens = closedTabs.take(id)?.screens else { return panes }
-            return panes.map { pane in
-                var pane = pane
-                if screens.indices.contains(pane.index) { pane.screen = screens[pane.index] }
-                return pane
-            }
+            return panes.map { $0.with(screens) }
         })
     }
 
@@ -605,9 +603,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.set(kept, forKey: Self.lastPanesKey)
     }
 
-    /// What the next launch offers with these windows open. A window's empty tab, as a launch opens it, is nothing open.
+    /// What the next launch offers with these windows open. One with only its empty tab, as a launch opens it, has nothing
+    /// to offer: kept, there would be one more at each launch.
     private func panesToKeep(in windows: [TabbedWindow]) -> [LastPane] {
-        let open = windows.allSatisfy(\.isBlank) ? [] : windows.flatMap { $0.lastPanes() }
+        let open = windows.filter { !$0.isBlank }.flatMap { $0.lastPanes() }
         return LastPane.kept(open: open, offered: LastPane.left(of: lastPanes, running: Set(open.compactMap(\.session))),
                              limit: Self.claudeSessionsLimit)
     }

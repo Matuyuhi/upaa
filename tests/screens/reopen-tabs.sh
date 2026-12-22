@@ -68,6 +68,13 @@ start() {
   reached has_window || stop 'upaa showed no window'
 }
 
+quit() {
+  press 'keystroke "q" using command down'
+  reached asks_to_quit || stop 'it did not ask about Claude Code'
+  events 'key code 36'
+  reached ended || stop 'upaa did not end'
+}
+
 for way in close quit kill; do
   skipped=
   defaults delete "$domain" 2>/dev/null || true
@@ -102,10 +109,7 @@ for way in close quit kill; do
       press 'keystroke "w" using {command down, shift down}'
       reached has_sheet || stop 'closing the window did not ask about Claude Code'
       events 'key code 36' ;;
-    quit)
-      press 'keystroke "q" using command down'
-      reached asks_to_quit || stop 'it did not ask about Claude Code'
-      events 'key code 36' ;;
+    quit) quit ;;
     kill)
       reached kept_for_next_launch /usr/libexec || wrong 'the second window was not kept while upaa ran'
       kill -9 "$pid" ;;
@@ -141,7 +145,12 @@ for way in close quit kill; do
       grep -q '^Restored from ' "$work/screen" || wrong "pane $pane has no screen from before"
     done
   fi
-  kill "$pid"
+  if [ "$way" = quit ]; then
+    # The empty tab of the other window would come back with them, one more at each launch.
+    quit
+    ! kept_for_next_launch ">$HOME<" || wrong 'an empty tab was kept'
+  fi
+  kill "$pid" 2>/dev/null || true
   wait "$pid" || true
   pid=
 done

@@ -120,6 +120,20 @@ final class LastPaneTests: XCTestCase {
         XCTAssertEqual(names(LastPane.left(of: [shell("/gone")], running: [], exists: { $0 != "/gone" })), [[NSHomeDirectory()]])
     }
 
+    /// File > Recent Tabs opens one pane of a tab, so the button still has the ones that were beside it (#422).
+    func testAPaneOpenedFromRecentTabsIsNotOfferedAndThoseBesideItAre() {
+        let id = UUID()
+        func pane(_ folder: String, _ index: Int, tab: UUID) -> LastPane {
+            LastPane(session: nil, cwd: folder, colors: TabColors(), tab: tab.uuidString, index: index, places: [])
+        }
+        let opened = ClosedTabs.Tab(id: id, title: "", cwd: "/b", closed: Date(), index: 0, claude: nil, colors: nil,
+                                    lengths: nil, pane: 1)
+        let left = LastPane.offered([pane("/a", 0, tab: id), pane("/b", 1, tab: id), pane("/c", 2, tab: id), pane("/other", 1, tab: UUID())],
+                                    without: opened, screens: [[1], [2], [3]])
+        XCTAssertEqual(left.map(\.cwd), ["/a", "/c", "/other"])
+        XCTAssertEqual(left.map(\.screen), [[1], [3], []])
+    }
+
     // MARK: What the next launch offers
 
     func testEveryPaneOpenIsOffered() {

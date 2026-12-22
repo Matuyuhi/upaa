@@ -57,6 +57,22 @@ struct LastPane {
         return entries
     }
 
+    /// The pane with its own of its tab's screens (ClosedTabs.take).
+    func with(_ screens: [[UInt8]]) -> LastPane {
+        var pane = self
+        if screens.indices.contains(index) { pane.screen = screens[index] }
+        return pane
+    }
+
+    /// The panes still offered once a tab of theirs opens from File > Recent Tabs, which opens one pane of it: those that
+    /// were beside it, with their screens, which went with the tab.
+    static func offered(_ panes: [LastPane], without opened: ClosedTabs.Tab, screens: [[UInt8]]) -> [LastPane] {
+        panes.compactMap { pane in
+            guard pane.tab == opened.id.uuidString else { return pane }
+            return pane.index == opened.pane ? nil : pane.with(screens)
+        }
+    }
+
     /// The panes of each tab, in the order of the tabs' first ones.
     static func byTab(_ panes: [LastPane]) -> [[LastPane]] {
         var tabs: [[LastPane]] = []

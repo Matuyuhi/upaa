@@ -42,7 +42,7 @@ final class ClosedTabsTests: XCTestCase {
         let closed = launch()
         let id = add("a", to: closed)
         var taken: [UUID] = []
-        closed.onTake = { taken.append($0) }
+        closed.onTake = { tab, screens in taken.append(contentsOf: screens.map { _ in tab.id }) }
         XCTAssertNotNil(closed.take(id))
         XCTAssertNil(closed.take(id))
         XCTAssertEqual(taken, [id], "the button for the last time's tabs is told")

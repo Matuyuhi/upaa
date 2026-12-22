@@ -57,8 +57,8 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
     private var screens: [UUID: Data] = [:]
     private var timer: Timer?
 
-    /// A tab was taken out to open again.
-    var onTake: ((UUID) -> Void)?
+    /// A tab was taken out to open again, with its panes' screens (take).
+    var onTake: ((Tab, [[UInt8]]) -> Void)?
 
     /// Where the tabs' files are.
     private let folder: URL
@@ -102,16 +102,20 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         let saved = screens.removeValue(forKey: tab.id)
             ?? (try? Data(contentsOf: file)).flatMap { data in data.firstIndex(of: Self.headerEnd).map { data[($0 + 1)...] } }
         try? FileManager.default.removeItem(at: file)
-        onTake?(tab.id)
-        guard var rest = saved else { return (tab, []) }
+        guard var rest = saved else {
+            onTake?(tab, [])
+            return (tab, [])
+        }
         let reset = "\u{1b}[0m", dim = "\u{1b}[2m"
         let when = tab.closed.formatted(date: .abbreviated, time: .shortened)
         let line = "\(reset)\r\n\(dim)" + String(localized: "Restored from \(when)") + "\(reset)\r\n"
-        return (tab, (tab.lengths ?? [rest.count]).map { length in
+        let panes = (tab.lengths ?? [rest.count]).map { length -> [UInt8] in
             let screen = rest.prefix(max(0, length))
             rest = rest.dropFirst(screen.count)
             return screen.isEmpty ? [] : Array(screen) + Array(line.utf8)
-        })
+        }
+        onTake?(tab, panes)
+        return (tab, panes)
     }
 
     /// File > Recent Tabs > Clear Recent Tabs.
