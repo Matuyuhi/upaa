@@ -38,6 +38,8 @@ dirty: std.atomic.Value(bool) = .init(false),
 /// The program printed since the last call of newText, which has nothing to read otherwise. Set at first, for the
 /// screen a session starts with.
 printed: std.atomic.Value(bool) = .init(true),
+/// How many bytes the program has sent, so the app can tell one that goes on from one gone silent (#410).
+received: std.atomic.Value(u64) = .init(0),
 callbacks: Callbacks,
 /// The find bar's search through the screen and the scrollback. null while the find bar is closed.
 search: vt.GhosttySearch = null,
@@ -1189,6 +1191,7 @@ fn readLoop(self: *Session) void {
         // When the child exits, read returns 0 or EIO.
         if (n <= 0) break;
 
+        _ = self.received.fetchAdd(@intCast(n), .monotonic);
         self.feed(buf[0..@intCast(n)]);
     }
     if (self.callbacks.on_exit) |f| f(self.callbacks.userdata);

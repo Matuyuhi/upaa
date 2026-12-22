@@ -1,27 +1,34 @@
 import AppKit
 
-/// A pane kept for the next launch (AppDelegate.keepPanes): the Claude Code session in it, or none for a shell beside
-/// one, its directory (where the session was started), its tab's colors, and, when its tab was split, which tab that was
-/// and where in it the pane was (#383). What ran in a shell is not kept: it opens again as a new one.
+/// A pane kept for the next launch (AppDelegate.keepPanes): the Claude Code session in it, or none for a shell, its
+/// directory (where the session was started), its tab and the tab's colors, and, when the tab was split, where in it the
+/// pane was (#383). What ran in a shell is not kept: it opens again as a new one.
 struct LastPane {
     let session: String?
     var cwd: String
     let colors: TabColors
-    /// Names the tab among those kept; nil for a tab with one pane, and in an entry from before the splits were kept.
+    /// Names the tab, as its entry in File > Recent Tabs does (ClosedTabs.Tab.id); nil in an entry from before the splits
+    /// were kept.
     let tab: String?
+    /// Which of the tab's panes it is, from left to right, top to bottom.
+    let index: Int
     /// The way to its pane from the tab's outermost split view.
     let places: [PanePlace]
+    /// What shows above its new shell (ClosedTabs.take), which its entry does not have.
+    var screen: [UInt8] = []
 
     private static let sessionKey = "session"
     private static let cwdKey = "cwd"
     private static let tabKey = "tab"
+    private static let indexKey = "index"
     private static let placesKey = "places"
 
-    init(session: String?, cwd: String, colors: TabColors, tab: String?, places: [PanePlace]) {
+    init(session: String?, cwd: String, colors: TabColors, tab: String?, index: Int, places: [PanePlace]) {
         self.session = session
         self.cwd = cwd
         self.colors = colors
-        self.tab = places.isEmpty ? nil : tab
+        self.tab = tab
+        self.index = index
         self.places = places
     }
 
@@ -30,7 +37,7 @@ struct LastPane {
         guard let cwd = entries[Self.cwdKey] else { return nil }
         let places = entries[Self.placesKey].flatMap { try? JSONDecoder().decode([PanePlace].self, from: Data($0.utf8)) }
         self.init(session: entries[Self.sessionKey], cwd: cwd, colors: TabColors(entries: entries), tab: entries[Self.tabKey],
-                  places: places ?? [])
+                  index: entries[Self.indexKey].flatMap(Int.init) ?? 0, places: places ?? [])
     }
 
     /// As the defaults keep it: only strings, as an older upaa reads them, which passes over what it does not know, a
@@ -40,6 +47,7 @@ struct LastPane {
         entries[Self.sessionKey] = session
         entries[Self.cwdKey] = cwd
         entries[Self.tabKey] = tab
+        if index > 0 { entries[Self.indexKey] = String(index) }
         if !places.isEmpty {
             // Sorted, so that the same places are the same string each time and are not written again.
             let encoder = JSONEncoder()
@@ -49,8 +57,23 @@ struct LastPane {
         return entries
     }
 
-    /// The panes of each tab with a Claude Code session, in the order of the tabs' first ones: a tab with shells only
-    /// does not open again (#147).
+    /// The pane with its own of its tab's screens (ClosedTabs.take).
+    func with(_ screens: [[UInt8]]) -> LastPane {
+        var pane = self
+        if screens.indices.contains(index) { pane.screen = screens[index] }
+        return pane
+    }
+
+    /// The panes still offered once a tab of theirs opens from File > Recent Tabs, which opens one pane of it: those that
+    /// were beside it, with their screens, which went with the tab.
+    static func offered(_ panes: [LastPane], without opened: ClosedTabs.Tab, screens: [[UInt8]]) -> [LastPane] {
+        panes.compactMap { pane in
+            guard pane.tab == opened.id.uuidString else { return pane }
+            return pane.index == opened.pane ? nil : pane.with(screens)
+        }
+    }
+
+    /// The panes of each tab, in the order of the tabs' first ones.
     static func byTab(_ panes: [LastPane]) -> [[LastPane]] {
         var tabs: [[LastPane]] = []
         for pane in panes {
@@ -60,22 +83,32 @@ struct LastPane {
                 tabs.append([pane])
             }
         }
-        return tabs.filter { $0.contains { $0.session != nil } }
+        return tabs
     }
 
     /// The panes left to open again, by tab, without the sessions that run again already and those whose folder is gone
-    /// (a worktree removed), which have no conversation to resume in. A shell whose folder is gone opens in the folder of
-    /// its tab's first session.
+    /// (a worktree removed), which have no conversation to resume in; the shells beside them go with the tab's last one.
+    /// A shell whose folder is gone opens in the folder of its tab's first session, or at home.
     static func left(of panes: [LastPane], running: Set<String>,
                      exists: (String) -> Bool = { _ in true }) -> [[LastPane]] {
-        byTab(panes.filter { pane in pane.session.map { !running.contains($0) && exists(pane.cwd) } ?? true }).map { tab in
-            let folder = tab.first { $0.session != nil }!.cwd
-            return tab.map { pane in
+        byTab(panes).compactMap { tab in
+            let left = tab.filter { pane in pane.session.map { !running.contains($0) && exists(pane.cwd) } ?? true }
+            let folder = left.first { $0.session != nil }?.cwd
+            guard folder != nil || tab.allSatisfy({ $0.session == nil }) else { return nil }
+            return left.map { pane in
                 var pane = pane
-                if !exists(pane.cwd) { pane.cwd = folder }
+                if !exists(pane.cwd) { pane.cwd = folder ?? NSHomeDirectory() }
                 return pane
             }
         }
+    }
+
+    /// What the next launch offers: the panes open now, and after them, of the tabs offered and not opened again, those
+    /// with a session, up to limit sessions, since they add up from one launch to the next. The others give way to the
+    /// open ones and stay in File > Recent Tabs; with none open, all that was offered still is (#422).
+    static func kept(open: [LastPane], offered: [[LastPane]], limit: Int) -> [LastPane] {
+        guard !open.isEmpty else { return Array(offered.joined()) }
+        return open + first(limit, of: offered.filter { $0.contains { $0.session != nil } }.flatMap { $0 })
     }
 
     /// The first panes, up to and with those beside the last of limit sessions.

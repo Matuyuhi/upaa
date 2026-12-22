@@ -7,13 +7,13 @@ import XCTest
 final class LastPaneTests: XCTestCase {
     private let size = NSSize(width: 1000, height: 600)
 
-    private func session(_ name: String, tab: String? = "t", _ places: [PanePlace] = []) -> LastPane {
-        LastPane(session: name, cwd: "/tmp/\(name)", colors: TabColors(text: .red), tab: tab, places: places)
+    private func session(_ name: String, tab: String? = "t", index: Int = 0, _ places: [PanePlace] = []) -> LastPane {
+        LastPane(session: name, cwd: "/tmp/\(name)", colors: TabColors(text: .red), tab: tab, index: index, places: places)
     }
 
-    /// A shell beside a session, in the folder.
-    private func shell(_ folder: String, tab: String? = "t", _ places: [PanePlace]) -> LastPane {
-        LastPane(session: nil, cwd: folder, colors: TabColors(), tab: tab, places: places)
+    /// A shell in the folder, which its tab is named after unless it is beside another pane.
+    private func shell(_ folder: String, tab: String? = nil, _ places: [PanePlace] = []) -> LastPane {
+        LastPane(session: nil, cwd: folder, colors: TabColors(), tab: tab ?? folder, index: 0, places: places)
     }
 
     private func place(_ vertical: Bool, _ index: Int, _ share: Double) -> PanePlace {
@@ -46,18 +46,21 @@ final class LastPaneTests: XCTestCase {
     // MARK: The record
 
     func testAnEntryComesBackAsItWasKept() throws {
-        let kept = session("a", [place(true, 1, 0.25), place(false, 0, 0.5)])
+        let kept = session("a", index: 2, [place(true, 1, 0.25), place(false, 0, 0.5)])
         let back = try XCTUnwrap(LastPane(entries: kept.entries))
         XCTAssertEqual(back.session, "a")
         XCTAssertEqual(back.cwd, "/tmp/a")
         XCTAssertEqual(back.colors, TabColors(text: .red))
         XCTAssertEqual(back.tab, "t")
+        XCTAssertEqual(back.index, 2)
         XCTAssertEqual(back.places, kept.places)
         XCTAssertEqual(back.entries, kept.entries)
     }
 
-    func testATabWithOnePaneIsKeptAsBeforeTheSplits() {
-        XCTAssertEqual(session("a").entries, ["session": "a", "cwd": "/tmp/a", "text-color": "red"])
+    /// The tab's name finds its entry in File > Recent Tabs, so a tab with one pane has it too (#422).
+    func testATabWithOnePaneIsKeptWithItsName() throws {
+        XCTAssertEqual(session("a").entries, ["session": "a", "cwd": "/tmp/a", "text-color": "red", "tab": "t"])
+        XCTAssertEqual(try XCTUnwrap(LastPane(entries: shell("/a").entries)).tab, "/a")
     }
 
     func testEntriesFromBeforeTheSplitsOpenATabEach() throws {
@@ -74,13 +77,15 @@ final class LastPaneTests: XCTestCase {
                        #"[{"index":1e99,"share":1,"vertical":true}]"#] {
             let back = LastPane(entries: ["session": "a", "cwd": "/a", "tab": "t", "places": places])
             XCTAssertEqual(back?.places, [], places)
-            XCTAssertNil(back?.tab, places)
+        }
+        for index in ["", "one", "1.5"] {
+            XCTAssertEqual(LastPane(entries: ["cwd": "/a", "tab": "t", "index": index])?.index, 0, index)
         }
     }
 
     /// Only its folder and its place: nothing says what ran in it, so nothing can run again.
     func testAShellIsKeptWithoutWhatRanInIt() throws {
-        let entries = shell("/a", [place(true, 1, 0.5)]).entries
+        let entries = shell("/a", tab: "t", [place(true, 1, 0.5)]).entries
         XCTAssertEqual(Set(entries.keys), ["cwd", "tab", "places"])
         let back = try XCTUnwrap(LastPane(entries: entries))
         XCTAssertNil(back.session)
@@ -98,18 +103,56 @@ final class LastPaneTests: XCTestCase {
 
     private func names(_ tabs: [[LastPane]]) -> [[String]] { tabs.map { $0.map { $0.session ?? $0.cwd } } }
 
-    func testATabWithShellsOnlyDoesNotOpen() {
+    func testTabsWithShellsOnlyOpenInTheirPlacesToo() {
         let left = [place(true, 0, 0.5)], right = [place(true, 1, 0.5)]
-        let kept = [shell("/alone", tab: nil, []), shell("/x", tab: "x", left), shell("/y", tab: "x", right),
-                    session("a", left), shell("/b", right)]
-        XCTAssertEqual(names(LastPane.byTab(kept)), [["a", "/b"]])
-        // Nor one whose sessions run again already, or have no folder.
-        XCTAssertEqual(names(LastPane.left(of: kept, running: ["a"])), [])
-        XCTAssertEqual(names(LastPane.left(of: kept, running: [], exists: { $0 != "/tmp/a" })), [])
+        let kept = [shell("/first"), session("a", left), shell("/b", tab: "t", right), shell("/x", tab: "x", left),
+                    shell("/y", tab: "x", right), shell("/last")]
+        XCTAssertEqual(names(LastPane.left(of: kept, running: [])), [["/first"], ["a", "/b"], ["/x", "/y"], ["/last"]])
+    }
+
+    func testShellsBesideASessionThatIsBackOrGoneDoNotOpenWithoutIt() {
+        let kept = [session("a", [place(true, 0, 0.5)]), shell("/b", tab: "t", [place(true, 1, 0.5)]), shell("/alone")]
+        XCTAssertEqual(names(LastPane.left(of: kept, running: ["a"])), [["/alone"]])
+        XCTAssertEqual(names(LastPane.left(of: kept, running: [], exists: { $0 != "/tmp/a" })), [["/alone"]])
+    }
+
+    func testAShellAloneWhoseFolderIsGoneOpensAtHome() {
+        XCTAssertEqual(names(LastPane.left(of: [shell("/gone")], running: [], exists: { $0 != "/gone" })), [[NSHomeDirectory()]])
+    }
+
+    /// File > Recent Tabs opens one pane of a tab, so the button still has the ones that were beside it (#422).
+    func testAPaneOpenedFromRecentTabsIsNotOfferedAndThoseBesideItAre() {
+        let id = UUID()
+        func pane(_ folder: String, _ index: Int, tab: UUID) -> LastPane {
+            LastPane(session: nil, cwd: folder, colors: TabColors(), tab: tab.uuidString, index: index, places: [])
+        }
+        let opened = ClosedTabs.Tab(id: id, title: "", cwd: "/b", closed: Date(), index: 0, claude: nil, colors: nil,
+                                    lengths: nil, pane: 1)
+        let left = LastPane.offered([pane("/a", 0, tab: id), pane("/b", 1, tab: id), pane("/c", 2, tab: id), pane("/other", 1, tab: UUID())],
+                                    without: opened, screens: [[1], [2], [3]])
+        XCTAssertEqual(left.map(\.cwd), ["/a", "/c", "/other"])
+        XCTAssertEqual(left.map(\.screen), [[1], [3], []])
+    }
+
+    // MARK: What the next launch offers
+
+    func testEveryPaneOpenIsOffered() {
+        let open = (1...30).flatMap { [shell("/\($0)"), session("\($0)", tab: "\($0)")] }
+        XCTAssertEqual(LastPane.kept(open: open, offered: [], limit: 2).map(\.entries), open.map(\.entries))
+    }
+
+    func testOfTheTabsNotOpenedAgainThoseWithSessionsAreOfferedAfterTheOpenOnes() {
+        let offered = [[shell("/old")], [session("a"), shell("/a", tab: "t")], [session("b", tab: "b")], [session("c", tab: "c")]]
+        XCTAssertEqual(names([LastPane.kept(open: [shell("/new")], offered: offered, limit: 2)]), [["/new", "a", "/a", "b"]])
+    }
+
+    func testWithNothingOpenedSinceAllThatWasOfferedStays() {
+        let offered = [[shell("/old")], [session("a")], [session("b", tab: "b")]]
+        XCTAssertEqual(names([LastPane.kept(open: [], offered: offered, limit: 1)]), [["/old", "a", "b"]])
     }
 
     func testAShellWhoseFolderIsGoneOpensInTheFolderOfItsTabsFirstSession() {
-        let kept = [shell("/gone", [place(true, 0, 0.2)]), shell("/here", [place(true, 1, 0.2)]),
+        let kept = [shell("/gone", tab: "t", [place(true, 0, 0.2)]), shell("/here", tab: "t", [place(true, 1, 0.2)]),
                     session("a", [place(true, 2, 0.3)]), session("b", [place(true, 3, 0.3)])]
         let tabs = LastPane.left(of: kept, running: [], exists: { $0 != "/gone" })
         XCTAssertEqual(tabs.map { $0.map(\.cwd) }, [["/tmp/a", "/here", "/tmp/a", "/tmp/b"]])
@@ -161,7 +204,7 @@ final class LastPaneTests: XCTestCase {
             session("b", [place(true, 1, 0.1), place(false, 0, 0.2)]),
             session("c", [place(true, 1, 0.1), place(false, 1, 0.8), place(true, 0, 0.5)]),
             session("d", [place(true, 1, 0.1), place(false, 1, 0.8), place(true, 1, 0.5)]),
-            shell("e", [place(true, 2, 0.2)]),
+            shell("e", tab: "t", [place(true, 2, 0.2)]),
         ]
         let (top, panes) = try layOut(PaneTree(kept))
         for pane in kept {

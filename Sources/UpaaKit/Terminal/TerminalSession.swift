@@ -145,6 +145,7 @@ final class TerminalSession {
         self.handle = handle
         self.events = events
         self.config = config
+        isBlank = cwd == nil && screen.isEmpty
     }
 
     /// Sets the default colors for light or dark mode: the config's, and design A3's where it names none.
@@ -157,7 +158,11 @@ final class TerminalSession {
         upaa_session_free(handle)
     }
 
+    /// Nothing was asked of it yet: its shell started at home on an empty screen, and nothing was typed or sent to it.
+    private(set) var isBlank: Bool
+
     func write(_ text: String) {
+        isBlank = false
         let bytes = Array(text.utf8)
         upaa_session_write(handle, bytes, bytes.count)
     }
@@ -188,6 +193,7 @@ final class TerminalSession {
     /// A key was pressed once. text is the character this key inputs (nil if none); with optionIsAlt, the one it inputs
     /// without Option, which goes after ESC.
     func key(code: UInt16, isRepeat: Bool, mods: UInt8, unshifted: UInt32, text: String?, optionIsAlt: Bool) {
+        isBlank = false
         let bytes = text.map { Array($0.utf8) } ?? []
         bytes.withUnsafeBufferPointer { buffer in
             var event = UpaaKeyEvent(
@@ -286,6 +292,7 @@ final class TerminalSession {
 
     /// Pastes text into the shell. .rejected means the text could run a command by itself; ask, then retry with allowUnsafe.
     func paste(_ text: String, allowUnsafe: Bool) -> PasteResult {
+        isBlank = false
         let bytes = Array(text.utf8)
         switch Int(upaa_session_paste(handle, bytes, bytes.count, allowUnsafe)) {
         case UPAA_PASTE_PASTED: return .pasted
@@ -370,6 +377,9 @@ final class TerminalSession {
         return n > 0 ? String(decoding: out.prefix(n), as: UTF8.self) : nil
     }
 
+    /// How many bytes the program has sent. While it stays the same, the program is silent.
+    var received: UInt64 { upaa_session_received(handle) }
+
     /// The shell's process ID, which the upaa command names the pane by.
     var pid: Int32 { upaa_session_pid(handle) }
 
@@ -399,11 +409,14 @@ final class TerminalSession {
             .dropLast().map(String.init)
     }
 
-    /// The title the program set (OSC 0 or 2), or nil if it set none.
+    /// The title the program set (OSC 0 or 2), or nil if it set none. It is shown among upaa's own words, so what would
+    /// change the direction of those is taken out.
     var title: String? {
         var out = [UInt8](repeating: 0, count: Room.text)
         let n = upaa_session_title(handle, &out, out.count)
-        return n > 0 ? String(decoding: out.prefix(n), as: UTF8.self) : nil
+        var title = String(decoding: out.prefix(n), as: UTF8.self)
+        title.unicodeScalars.removeAll(where: \.properties.isBidiControl)
+        return title.isEmpty ? nil : title
     }
 
     /// Plain text of the screen.

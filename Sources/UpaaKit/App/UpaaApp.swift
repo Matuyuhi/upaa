@@ -4,7 +4,7 @@ import CUpaaCore
 /// Entry point of the app. The executable (Sources/upaa/main.swift) calls only this.
 ///
 /// Arguments:
-///   list, focus, new-tab, split, read, close, send ...
+///   list, focus, new-tab, split, color, notify, read, close, send ...
 ///                                        From a pane, act on the app's tabs and panes (RemoteControl)
 ///   -h, --help                           Print how to use the upaa command and exit
 ///   -v, --version                        Print the version and exit
@@ -114,7 +114,7 @@ public enum UpaaApp {
     /// File > New Claude Tab In, which has no command of its own.
     private static var claudeIn: NSMenuItem?
     /// The commands File has for Claude Code, hidden with claude = false.
-    private static let claudeCommands = ["new_claude_tab", "reopen_claude_sessions", "open_past_claude_session"]
+    private static let claudeCommands = ["new_claude_tab", "open_past_claude_session"]
 
     /// Gives upaa's commands in the main menu the keys the config binds them to (Config.keybinds): a command's first key
     /// is on its item, and each other key on a hidden copy after it. The Claude Code items are hidden with claude =
@@ -178,7 +178,8 @@ public enum UpaaApp {
         claudeIn = fileMenu.addItem(withTitle: String(localized: "New Claude Tab In"), action: nil, keyEquivalent: "")
         claudeIn?.submenu = claudeMenu
         add(fileMenu, String(localized: "Reopen Closed Tab"), #selector(TabbedWindow.reopenClosedTab(_:)), "reopen_closed_tab")
-        add(fileMenu, String(localized: "Reopen Claude Sessions from Last Time"), #selector(AppDelegate.reopenLastClaudeSessions(_:)),
+        // Its command has the name from when it opened only the tabs with Claude Code, which configs use.
+        add(fileMenu, String(localized: "Reopen Tabs from Last Time"), #selector(AppDelegate.reopenLastTabs(_:)),
             "reopen_claude_sessions")
         add(fileMenu, String(localized: "Open Past Claude Session…"), #selector(AppDelegate.showPastClaudeSessions(_:)),
             "open_past_claude_session")
