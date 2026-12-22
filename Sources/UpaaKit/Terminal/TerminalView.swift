@@ -29,7 +29,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             session.reportFocus(focused)
             renderer.focused = focused
             redraw(wakingMascot: false)
-            SecureInput.shared.look()
+            // Once the window has named the view that took the keyboard its first responder.
+            DispatchQueue.main.async { SecureInput.shared.look() }
         }
     }
     /// Sees Cmd pressed and released while the view is in a window, also when another pane has the keyboard.
