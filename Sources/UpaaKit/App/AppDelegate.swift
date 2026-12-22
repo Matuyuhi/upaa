@@ -1,11 +1,10 @@
 import AppKit
 import Metal
 import CoreText
-import CUpaaCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The file's language and light or dark mode are put in place here, before the first text and window.
-    private var config: Config = {
+    private(set) var config: Config = {
         let config = Config.load()
         config.applyLanguage()
         NSApp.appearance = config.appearance.flatMap(NSAppearance.init(named:))
@@ -40,31 +39,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var zoom = 0.0
     /// A newer version's tag (UpdateCheck), its notice shown in every window's toolbar until Later is pressed or a newer
     /// one is found.
-    private var update: String? {
+    var update: String? {
         didSet { windows.forEach { $0.update = update } }
     }
     /// The panes open when upaa last quit (or stopped), also by its last window closing (#422), and the Claude Code
     /// sessions not opened again before it (#147), until they are opened again: the button for them shows in every
     /// window's toolbar meanwhile.
-    private var lastPanes = AppDelegate.loadPanes() {
+    var lastPanes = AppDelegate.loadPanes() {
         didSet { windows.forEach { $0.lastTabs = lastTabs } }
     }
     private var lastTabs: Int { LastPane.byTab(lastPanes).count }
-    /// Rewritten as the panes are read, so that a crash leaves them too (keepPanes). Named after what was kept at first.
-    private static let lastPanesKey = "claude-sessions"
-    /// The most sessions not opened again that are kept from one launch to the next.
-    private static let claudeSessionsLimit = 20
     /// Set once the sessions are kept at quit: AppKit closes the windows after that, which is not closing them by hand.
-    private var quitting = false
+    private(set) var quitting = false
     /// Update and Restart is installing the release; another press waits for it.
-    private(set) var installingUpdate = false
+    var installingUpdate = false
     /// The update is installed and upaa is quitting to open again: the programs that the restart was asked about.
     /// Quitting asks again only about others started since, and opens upaa again once it has quit.
-    private var restartingWith: Set<String>?
+    var restartingWith: Set<String>?
     /// The Dock icon bounced for a bell since upaa was last the active app; it bounces once until then (#270).
     private var bounced = false
-    /// A chime that fires later than this after its hour (the Mac slept through it) is left out.
-    private static let chimeLateness: TimeInterval = 60
     private var fontSize: Double { min(Config.fontSizes.upperBound, max(Config.fontSizes.lowerBound, config.fontSize + zoom)) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -105,39 +98,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// Has the mascots tell the time at the next hour after `after`, and again at each hour after. After a chime it
-    /// counts from that hour, so a clock set back a little does not bring the same hour again.
-    private func scheduleChime(after: Date = Date()) {
-        guard let hour = Calendar.current.nextDate(after: max(after, Date()), matching: DateComponents(minute: 0, second: 0),
-                                                   matchingPolicy: .nextTime) else { return }
-        let timer = Timer(fire: hour, interval: 0, repeats: false) { [weak self] _ in
-            self?.chime(at: hour)
-            self?.scheduleChime(after: hour)
-        }
-        RunLoop.main.add(timer, forMode: .common)
-    }
-
-    /// Each window's mascot says the hour in a bubble, with how many tabs Claude waits in, in every window (#262).
-    private func chime(at hour: Date) {
-        guard config.mascot, config.mascotChime, Date().timeIntervalSince(hour) < Self.chimeLateness else { return }
-        let time = Self.hourFormatter.string(from: hour)
-        let waiting = windows.map(\.waitingTabs).reduce(0, +)
-        let words = switch waiting {
-        case 0: String(localized: "It's \(time).")
-        case 1: String(localized: "It's \(time). Claude is waiting in a tab.")
-        default: String(localized: "It's \(time). Claude is waiting in \(waiting) tabs.")
-        }
-        windows.forEach { $0.say(words) }
-    }
-
-    /// "3 PM", or "15時" in Japanese: the hour as the app's language says it.
-    private static let hourFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
-        formatter.setLocalizedDateFormatFromTemplate("j")
-        return formatter
-    }()
-
     /// Puts the folder of the Claude Code plugin with the skill for the upaa command in UPAA_CLAUDE_PLUGIN, which the
     /// panes' shells take from this process's environment, as UPAA_SOCKET. The startup files for zsh and fish pass it
     /// to claude (#255). Unset when the config turns it off (claude-plugin, or claude for all of upaa's Claude Code
@@ -149,12 +109,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             unsetenv(name)
         }
-    }
-
-    /// The notice opens only from the toolbar's button, also after the check at launch: as a sheet, it would keep the
-    /// terminal from the keyboard until it is answered (#187).
-    private func checkForUpdate() {
-        UpdateCheck.start { [weak self] in self?.update = $0 }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -227,7 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Puts a new window slightly below and to the right of the current one, or, with none (at launch), where the last
     /// window used was (the first launch: in the middle), and brings it to the front.
-    private func show(_ window: NSWindow) {
+    func show(_ window: NSWindow) {
         if let current = NSApp.keyWindow ?? NSApp.orderedWindows.first(where: { $0 !== window && $0.delegate is TabbedWindow }) {
             window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: current.frame.minX, y: current.frame.maxY)))
         } else if window.setFrameUsingName(TabbedWindow.frameName) {
@@ -239,108 +193,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: Folders and files opened with upaa (#252)
-
-    /// A folder or file opened with upaa from Finder's Open With, the Dock icon or `open -a upaa` (Info.plist's
-    /// CFBundleDocumentTypes). A folder opens in a new tab of the front window, or in the first window at launch. A program
-    /// or script runs in a new tab in its folder once the user agrees, asked after the launch. Any other file, which
-    /// `open -a upaa` can send, opens a tab in its folder: there is nothing to run.
-    func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls where url.isFileURL {
-            if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
-                openTerminal(in: url.path, newWindow: false)
-            } else if FileManager.default.isExecutableFile(atPath: url.path) {
-                DispatchQueue.main.async { [weak self] in self?.run(url.path) }
-            } else {
-                openTerminal(in: url.deletingLastPathComponent().path, newWindow: false)
-            }
-        }
-    }
-
-    /// Services > New upaa Tab Here, for folders selected in Finder (Info.plist's NSServices).
-    @objc func openTab(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
-        openFolders(from: pasteboard, newWindow: false, error: error)
-    }
-
-    /// Services > New upaa Window Here.
-    @objc func openWindow(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
-        openFolders(from: pasteboard, newWindow: true, error: error)
-    }
-
-    private func openFolders(from pasteboard: NSPasteboard, newWindow: Bool, error: AutoreleasingUnsafeMutablePointer<NSString>) {
-        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
-        guard !urls.isEmpty else {
-            error.pointee = String(localized: "No folder to open.") as NSString
-            return
-        }
-        for url in urls { openTerminal(in: url.path, newWindow: newWindow) }
-    }
-
-    /// A new tab in the folder, in the front window unless newWindow, or else in a new window; nil if it could not start.
-    @discardableResult
-    private func openTerminal(in folder: String, newWindow: Bool) -> TerminalView? {
-        NSApp.activate(ignoringOtherApps: true)
-        if !newWindow, let front { return front.openTab(in: folder) }
-        guard let terminal = makeTerminal(cwd: folder), let window = makeWindow(first: terminal) else {
-            NSSound.beep()
-            return nil
-        }
-        show(window)
-        return terminal
-    }
-
-    /// Runs the file in a new tab in its folder, once the user agrees: its path is typed into the shell, as Terminal runs a
-    /// .command, so that the shell's startup files have set PATH, and the shell stays for its output.
-    private func run(_ path: String) {
-        // A control character would act as a key while the path is typed.
-        guard !path.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return NSSound.beep() }
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Run “\(TypedText.visible((path as NSString).lastPathComponent))” in a new tab?")
-        alert.informativeText = TypedText.visible(path)
-        alert.addButton(withTitle: String(localized: "Run"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        guard alert.runModal() == .alertFirstButtonReturn,
-              let terminal = openTerminal(in: (path as NSString).deletingLastPathComponent, newWindow: false) else { return }
-        terminal.session.write(TerminalView.shellEscaped(path) + TabbedWindow.enter)
-    }
-
-    /// Later, in the update notice: no window shows it again until the next launch.
-    @objc func hideUpdate(_ sender: Any?) {
-        update = nil
-    }
-
-    /// Update and Restart, in the update notice. It asks first, since the restart ends every pane's program, then
-    /// installs the release and opens upaa again. A failed install says why and leaves upaa running as it was.
-    @objc func installUpdate(_ sender: Any?) {
-        guard let tag = update, !installingUpdate else { return }
-        let running = windows.flatMap(\.running)
-        let title = String(localized: "Update and Restart")
-        let alert = TabbedWindow.alert(String(localized: "Update and restart upaa?"), button: title, running: running)
-        if running.isEmpty {
-            alert.informativeText = String(localized: "Every tab closes, and upaa opens again in the new version.")
-        }
-        guard alert.runModal() == .alertFirstButtonReturn, !installingUpdate else { return }
-        installingUpdate = true
-        let button = sender as? NSButton
-        button?.isEnabled = false
-        button?.title = String(localized: "Updating…")
-        UpdateCheck.install(tag) { [weak self] failure in
-            self?.installingUpdate = false
-            guard let failure else {
-                self?.restartingWith = Set(running)
-                // The notice goes first: AppKit does not quit while a window has a sheet, and the notice is one. The new
-                // version is installed, so it is not shown again if the quit is kept back either.
-                self?.update = nil
-                return NSApp.terminate(nil)
-            }
-            button?.isEnabled = true
-            button?.title = title
-            let alert = NSAlert()
-            alert.messageText = String(localized: "The update failed")
-            alert.informativeText = failure
-            alert.runModal()
-        }
-    }
 
     /// Cmd-,.
     @objc func showSettings(_ sender: Any?) {
@@ -355,44 +207,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func closePane(_ sender: Any?) {
         NSApp.keyWindow?.performClose(sender)
     }
-
-    /// About upaa, the system's panel with a line under the version that says whether a newer one is out. While the check
-    /// is on, it asks GitHub each time it opens, and puts the answer in the panel while it is still open.
-    @objc func showAbout(_ sender: Any?) {
-        guard UpdateCheck.enabled, config.autoUpdate else {
-            return NSApp.orderFrontStandardAboutPanel(options: [.version: Self.build])
-        }
-        showAbout(line: String(localized: "Checking for a new version…"), color: .secondaryLabelColor)
-        // The panel, which the system makes key. upaa's own windows are not panels, so if one is still key, the answer
-        // is not shown rather than opening About again after it was closed.
-        let panel = NSApp.keyWindow as? NSPanel
-        UpdateCheck.fetch { [weak self] tag, known in
-            guard let self else { return }
-            // As the toolbar's check does: a version already announced is not shown again, so Later keeps it away, and
-            // nothing is shown once the check is turned off.
-            if let tag, tag != known, upaa_version_is_newer(tag), config.autoUpdate { update = tag }
-            guard panel?.isVisible == true else { return }
-            switch tag {
-            case let tag? where upaa_version_is_newer(tag):
-                showAbout(line: String(localized: "\(tag) is available"), color: .systemOrange)
-            case .some: showAbout(line: String(localized: "This is the latest version"), color: .systemGreen)
-            case nil: showAbout(line: String(localized: "Could not check for a new version"), color: .secondaryLabelColor)
-            }
-        }
-    }
-
-    private func showAbout(line: String, color: NSColor) {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        NSApp.orderFrontStandardAboutPanel(options: [.version: Self.build, .credits: NSAttributedString(string: line, attributes: [
-            .font: NSFont.systemFont(ofSize: Chrome.smallText), .foregroundColor: color, .paragraphStyle: paragraph,
-        ])])
-    }
-
-    /// The build in parentheses after the version, such as "20261204 · a1b2c3d": the date and short hash of the commit
-    /// it was built from, which scripts/build-app.sh puts into Info.plist.
-    private static let build = ["CFBundleVersion", "UpaaCommit"]
-        .compactMap { Bundle.main.object(forInfoDictionaryKey: $0) as? String }.joined(separator: " · ")
 
     /// Licenses, in the app menu.
     @objc func showLicenses(_ sender: Any?) {
@@ -502,7 +316,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// A window sized for the config's columns and rows, with one tab: the terminal given, or else a new one.
-    private func makeWindow(first: TerminalView? = nil) -> NSWindow? {
+    func makeWindow(first: TerminalView? = nil) -> NSWindow? {
         guard let terminal = first ?? makeTerminal() else { return nil }
         let renderer = terminal.renderer
         let pixels = renderer.pixelSize(cols: config.cols, rows: config.rows)
@@ -563,60 +377,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keepAwake.follow(config.claude && config.claudeKeepAwake ? windows.flatMap(\.claudeStatuses) : [])
     }
 
-    /// The panes the last quit kept. Each session is typed into a shell when opened, which lets only a session ID's own shape
-    /// through (ClaudeCode.command).
-    private static func loadPanes() -> [LastPane] {
-        let saved = UserDefaults.standard.array(forKey: lastPanesKey) as? [[String: String]] ?? []
-        return saved.compactMap(LastPane.init(entries:))
-    }
-
-    /// The sessions running in any window, or waiting for their turn to open again.
-    private var runningSessions: Set<String> { Set(windows.flatMap { $0.lastPanes() }.compactMap(\.session)) }
-
-    /// File > Open Past Claude Session, as a sheet on the key window (or the window of the sheet that is key), leaving out
-    /// the sessions running in any window.
-    @objc func showPastClaudeSessions(_ sender: Any?) {
-        let key = NSApp.keyWindow.map { $0.sheetParent ?? $0 }
-        guard let window = (key?.delegate as? TabbedWindow) ?? windows.first else { return NSSound.beep() }
-        window.showPastClaudeSessions(running: runningSessions)
-    }
-
-    /// The toolbar's button for them, and File > Reopen Tabs from Last Time: they open in the key window, split as they
-    /// were and with their screens, but for the sessions running again already; their Claude Codes start one at a time
-    /// (TabbedWindow.reopenTabs).
-    @objc func reopenLastTabs(_ sender: Any?) {
-        guard let window = (NSApp.keyWindow?.delegate as? TabbedWindow) ?? windows.first else { return NSSound.beep() }
-        let reopening = LastPane.left(of: lastPanes, running: runningSessions,
-                                      exists: FileManager.default.fileExists(atPath:))
-        lastPanes = []
-        guard !reopening.isEmpty else { return NSSound.beep() }
-        window.reopenTabs(reopening.map { panes in
-            // Taken out of File > Recent Tabs with its screens, so that the tab does not open from there as well.
-            guard let id = panes[0].tab.flatMap(UUID.init(uuidString:)), let screens = closedTabs.take(id)?.screens else { return panes }
-            return panes.map { $0.with(screens) }
-        })
-    }
-
-    /// Keeps the panes for the next launch, with those offered. It runs as the panes are read, when a window closes and at
-    /// quit, so the next launch offers what was open last however upaa stopped.
-    private func keepPanes() {
-        guard !quitting else { return }
-        let kept = panesToKeep(in: windows).map(\.entries)
-        guard UserDefaults.standard.array(forKey: Self.lastPanesKey) as? [[String: String]] != kept else { return }
-        UserDefaults.standard.set(kept, forKey: Self.lastPanesKey)
-    }
-
-    /// What the next launch offers with these windows open. One with only its empty tab, as a launch opens it, has nothing
-    /// to offer: kept, there would be one more at each launch.
-    private func panesToKeep(in windows: [TabbedWindow]) -> [LastPane] {
-        let open = windows.filter { !$0.isBlank }.flatMap { $0.lastPanes() }
-        return LastPane.kept(open: open, offered: LastPane.left(of: lastPanes, running: Set(open.compactMap(\.session))),
-                             limit: Self.claudeSessionsLimit)
-    }
-
     /// A terminal view with its own shell, started in cwd (nil for the home directory) below screen (VT sequences).
     /// It draws at the main screen's scale until it is in a window, then at that window's (TerminalView.cacheForScale).
-    private func makeTerminal(cwd: String? = nil, screen: [UInt8] = []) -> TerminalView? {
+    func makeTerminal(cwd: String? = nil, screen: [UInt8] = []) -> TerminalView? {
         guard let cache = cache(scale: Double(NSScreen.main?.backingScaleFactor ?? 2)),
               // The window's card behind the terminal has its default background, so the terminal draws none. The
               // window turns the mascot on in one of its panes (TabbedWindow.refresh).
