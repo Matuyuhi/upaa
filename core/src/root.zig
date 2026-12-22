@@ -15,6 +15,7 @@ const Check = @import("link/Check.zig");
 comptime {
     _ = @import("term/Pty.zig");
     _ = @import("term/keymap.zig");
+    if (@import("builtin").is_test) _ = @import("term/OutboxTests.zig");
     _ = @import("font/Face.zig");
     _ = @import("font/Atlas.zig");
     _ = @import("render/Frame.zig");
