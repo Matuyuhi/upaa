@@ -1,0 +1,142 @@
+#!/bin/bash
+# The tabs open when upaa ends come back with File > Reopen Tabs from Last Time (#422), however it ends: its last window
+# is closed, it quits, or it is killed. Tabs with shells only, splits, a Claude Code (a stand-in) and a second window are
+# open. Fails if a pane is missing, is there twice, has moved or is in another folder, if a shell comes back without the
+# screen it had, or if the new launch's empty tab stays among them.
+# Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
+# its pictures (which has window.swift, from the job's first step).
+set -euo pipefail
+
+pictures="$PWD/$1"
+app="$PWD/build/upaa.app"
+domain=com.matuyuhi.upaa
+closed="$HOME/Library/Caches/$domain/closed-tabs"
+work="$(cd "$(mktemp -d)" && pwd -P)"
+session=44444444-4444-4444-8444-444444444444
+failed=
+pid=
+trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true; defaults delete "$domain" 2>/dev/null || true; rm -rf "$work" "$closed"' EXIT
+
+project="$work/claude/projects/${work//[^A-Za-z0-9]/-}"
+mkdir -p "$work/config/upaa" "$work/bin" "$work/claude/sessions" "$project"
+printf '%s\n' 'remote-control = true' 'mascot = false' 'notifications = false' > "$work/config/upaa/config"
+# The stand-in says in its status file that its turn is over, as Claude Code does, and stays in the foreground.
+echo "{\"type\":\"user\",\"cwd\":\"$work\"}" > "$project/$session.jsonl"
+cat > "$work/bin/claude" <<SH
+#!/bin/sh
+echo '{"status":"idle","sessionId":"'"\$2"'","cwd":"$work"}' > "$work/claude/sessions/\$\$.json"
+exec sleep 600
+SH
+chmod +x "$work/bin/claude"
+# Typed into the first pane's own shell, whose folder each new tab and pane takes. A new tab opens right after this one,
+# so the last opened comes first.
+cat > "$work/open" <<SH
+u="$app/Contents/Resources/bin/upaa"
+cd /usr/bin && "\$u" new-tab
+cd /usr/lib && tab=\$("\$u" new-tab) && "\$u" color --pane "\$tab" --text red && "\$u" split --down --pane "\$tab"
+cd /usr/share && "\$u" split
+cd "$work" && claude --resume $session
+SH
+export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="$work/claude" PATH="$work/bin:$PATH"
+
+# Waits up to 15 seconds for the command to succeed.
+reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; return 1; }
+events() { osascript -e "tell application \"System Events\" to $1"; }
+has_window() { [ "$(events "exists window 1 of $process" 2>/dev/null)" = true ]; }
+has_sheet() { [ "$(events "exists sheet 1 of window 1 of $process" 2>/dev/null)" = true ]; }
+asks_to_quit() { [ "$(events "exists button \"Quit\" of window 1 of $process" 2>/dev/null)" = true ]; }
+ended() { ! kill -0 "$pid" 2>/dev/null; }
+press() { events "set frontmost of $process to true" && events "$1"; }
+type_line() { press "keystroke \"$1\"" && events 'key code 36'; }
+upaa() { UPAA_SOCKET="${TMPDIR%/}/upaa-$pid.sock" "$app/Contents/Resources/bin/upaa" "$@"; }
+# A line per pane: its tab, counted through the windows, its folder, and what its Claude Code does. The panes in the folder
+# in $skipped are left out.
+tabs() {
+  upaa list | awk -F '\t' -v skipped="$skipped" \
+    '$5 == skipped { next } { tab = $2 "/" $3; if (tab != last) count++; last = tab; print count, $5, $9 }'
+}
+tabs_are() { [ "$(tabs)" = "$1" ]; }
+has_tab_in() { upaa list | cut -f 5 | grep -qxF "$1"; }
+kept_for_next_launch() { defaults export "$domain" - | grep -q "$1"; }
+wrong() { echo "wrong: $way: $1"; failed=1; }
+stop() { echo "$way: $1"; exit 1; }
+
+start() {
+  "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' &
+  pid=$!
+  process="(first process whose unix id is $pid)"
+  reached has_window || stop 'upaa showed no window'
+}
+
+for way in close quit kill; do
+  skipped=
+  defaults delete "$domain" 2>/dev/null || true
+  rm -rf "$closed"
+  defaults write "$domain" NSQuitAlwaysKeepsWindows -bool "$([ "$way" = quit ] && echo true || echo false)"
+  start
+  type_line ". $work/open"
+  expected="$(printf '%s\n' "1 $work idle" '1 /usr/share -' '2 /usr/lib -' '2 /usr/lib -' '3 /usr/bin -')"
+  reached tabs_are "$expected" || { tabs; stop 'the tabs did not open'; }
+  press 'keystroke "n" using command down'
+  reached has_tab_in "$HOME" || stop 'no second window'
+  type_line 'cd /usr/libexec'
+  reached has_tab_in /usr/libexec || stop 'could not type cd'
+  by_hand=0
+  if [ "$way" = close ]; then
+    # Closed by hand while another window is open: it stays in File > Recent Tabs only.
+    press 'keystroke "w" using {command down, shift down}'
+    reached tabs_are "$expected" || stop 'the second window did not close'
+    by_hand=1
+  else
+    expected="$expected"$'\n''4 /usr/libexec -'
+  fi
+
+  case "$way" in
+    close)
+      press 'keystroke "w" using {command down, shift down}'
+      reached has_sheet || stop 'closing the window did not ask about Claude Code'
+      events 'key code 36' ;;
+    quit)
+      press 'keystroke "q" using command down'
+      reached asks_to_quit || stop 'it did not ask about Claude Code'
+      events 'key code 36' ;;
+    kill)
+      reached kept_for_next_launch /usr/libexec || wrong 'the second window was not kept while upaa ran'
+      kill -9 "$pid" ;;
+  esac
+  reached ended || stop 'upaa did not end'
+  wait "$pid" || true
+
+  start
+  if [ "$way" = close ]; then
+    id="$(swift "$pictures/window.swift" "$pid" wait)"
+    screencapture -x -o -l "$id" "$pictures/last-tabs.png"
+  else
+    # The system brings both windows back, each with an empty tab, and the tabs open in one of them.
+    skipped="$HOME"
+  fi
+  press "click (first menu item of menu 1 of menu bar item \"File\" of menu bar 1 of $process whose name contains \"from Last Time\")"
+  if reached tabs_are "$expected"; then
+    echo "ok: $way: every pane came back"
+  else
+    wrong 'the panes are not as they were (< then, > now)'
+    diff <(echo "$expected") <(tabs) || true
+  fi
+  # A tab opened again is not offered a second time.
+  recent="$(find "$closed" -type f 2>/dev/null | wc -l | tr -d ' ')"
+  [ "$recent" = "$by_hand" ] || wrong "File > Recent Tabs has $recent tabs, not $by_hand"
+  if [ "$way" = close ]; then
+    screencapture -x -o -l "$id" "$pictures/last-tabs-reopened.png"
+    for pane in $(upaa list | awk -F '\t' '$5 ~ "^/usr/" { print $1 }'); do
+      upaa read --pane "$pane" > "$work/screen" &
+      reached has_sheet || stop 'upaa read did not ask'
+      events "click button \"Allow\" of sheet 1 of window 1 of $process" > /dev/null
+      wait $!
+      grep -q '^Restored from ' "$work/screen" || wrong "pane $pane has no screen from before"
+    done
+  fi
+  kill "$pid"
+  wait "$pid" || true
+  pid=
+done
+[ -z "$failed" ]
