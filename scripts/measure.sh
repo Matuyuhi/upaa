@@ -28,28 +28,28 @@ for (my $i = 0; time < $end; $i++) {
 }
 PERL
 run() { # app what label sample?
-  type "perl $out/claude.pl $2 16; clear"; sleep 3
+  type "perl $out/claude.pl $2 8; clear"; sleep 2
   b=$(cpu); s=$(perl -MTime::HiRes=time -e 'print time')
-  sleep 10
-  echo "$1 $3 $(perl -MTime::HiRes=time -e "printf '%.2f', ($(cpu) - $b) / (time - $s) * 100")" | tee -a "$out/r.txt"
   sleep 5
+  echo "$1 $3 $(perl -MTime::HiRes=time -e "printf '%.2f', ($(cpu) - $b) / (time - $s) * 100")" | tee -a "$out/r.txt"
+  sleep 2
   if [ "$4" = 1 ]; then
-    type "perl $out/claude.pl $2 14; clear"; sleep 2
-    sample "$pid" 10 1 -file "$out/$1-$3.sample" > /dev/null 2>&1 || true
-    sleep 4
+    type "perl $out/claude.pl $2 8; clear"; sleep 1
+    sample "$pid" 5 1 -file "$out/$1-$3.sample" > /dev/null 2>&1 || true
+    sleep 3
   fi
 }
-for round in 1 2 3 4; do
+for round in 1 2; do
   for app in before after; do
     XDG_CONFIG_HOME="$out/config" UPAA_NO_UPDATE_CHECK=1 "$out/$app.app/Contents/MacOS/upaa" -AppleLanguages '(en)' > /dev/null 2>&1 &
     pid=$!
-    sleep 10
+    sleep 6
     prof=0; [ $round = 1 ] && prof=1
     run $app title title $prof
     run $app screen screen 0
     run $app both both 0
     for i in 1 2 3 4; do keys -e 'tell application "System Events" to keystroke "t" using command down'; sleep 1; done
-    sleep 5
+    sleep 2
     run $app title title_5tabs 0
     kill $pid; wait $pid || true
     defaults delete com.matuyuhi.upaa 2>/dev/null || true
@@ -59,7 +59,7 @@ sort "$out/r.txt" | awk '{ k = $1 " " $2; if (!(k in v)) n[++c] = k; v[k] = v[k]
 for app in before after; do
   echo "=== $app call tree"
   awk '/Call graph/ { on = 1 } /Total number in stack/ { on = 0 } on' "$out/$app-title.sample" \
-    | perl -ne 'if (/^([ +!:|]*)(\d+) (.*?)  \(in ([^)]*)\)/ and $2 >= 6) { printf "%s%d %s [%s]\n", " " x int(length($1) / 2), $2, substr($3, 0, 110), $4 }' | head -400
+    | perl -ne 'if (/^([ +!:|]*)(\d+) (.*?)  \(in ([^)]*)\)/ and $2 >= 4) { printf "%s%d %s [%s]\n", " " x int(length($1) / 2), $2, substr($3, 0, 110), $4 }' | head -400
   echo "=== $app top of stack"
   sed -n '/Sort by top of stack/,/^$/p' "$out/$app-title.sample" | head -40
 done
