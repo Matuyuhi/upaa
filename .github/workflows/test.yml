@@ -845,16 +845,21 @@ jobs:
           front
           # Settings shows every General switch as the defaults have it, from the top: the mascot, its chime, notifications,
           # passwords, the three panels, Claude Code, keeping the Mac awake (off) and the check for a new version.
+          # Looks again for a while, since a busy runner takes its time to open the window.
           events 'keystroke "," using command down'
-          sleep 2
-          switches="$(osascript -e "tell application \"System Events\" to tell $process" -e 'set found to ""' \
-            -e 'repeat with candidate in (get entire contents of window "Settings")' \
-            -e 'set theRole to (role of candidate as text) & " " & (subrole of candidate as text)' -e 'set theValue to "?"' \
-            -e 'try' -e 'set theValue to (value of candidate as text)' -e 'end try' -e 'log theRole & ": " & theValue' \
-            -e 'if theRole contains "Switch" or theRole contains "CheckBox" or theRole contains "Toggle" then' \
-            -e 'set found to found & theValue & " "' -e 'end if' \
-            -e 'end repeat' -e 'return found' -e 'end tell' | sed 's/true/1/g; s/false/0/g')"
-          if [ "$switches" = "1 1 1 1 1 1 1 1 0 1 " ]; then
+          default='1 1 1 1 1 1 1 1 0 1 '
+          for _ in $(seq 10); do
+            sleep 1
+            switches="$(osascript -e "tell application \"System Events\" to tell $process" -e 'set found to ""' \
+              -e 'repeat with candidate in (get entire contents of window "Settings")' \
+              -e 'set theRole to (role of candidate as text) & " " & (subrole of candidate as text)' -e 'set theValue to "?"' \
+              -e 'try' -e 'set theValue to (value of candidate as text)' -e 'end try' -e 'log theRole & ": " & theValue' \
+              -e 'if theRole contains "Switch" or theRole contains "CheckBox" or theRole contains "Toggle" then' \
+              -e 'set found to found & theValue & " "' -e 'end if' \
+              -e 'end repeat' -e 'return found' -e 'end tell' | sed 's/true/1/g; s/false/0/g')"
+            [ "$switches" != "$default" ] || break
+          done
+          if [ "$switches" = "$default" ]; then
             echo "ok: the switches in Settings"
           else
             echo "wrong: the switches in Settings ($switches)"
