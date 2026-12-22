@@ -16,6 +16,7 @@ final class TypedTextTests: XCTestCase {
             ("日\u{200d}本\u{200c}é\u{200d}\u{fe0f}", "日<U+200D>本<U+200C>é<U+200D><U+FE0F>"),
             ("👍\u{200d}rm\u{200d}👍\u{200d}", "👍<U+200D>rm<U+200D>👍<U+200D>"),
             ("👩\u{fe0f}\u{fe0f}\u{200d}\u{200d}", "👩\u{fe0f}<U+FE0F><U+200D><U+200D>"),
+            ("日\u{fe0f}本👍\u{e0100}", "日<U+FE0F>本👍<U+E0100>"),
             ("\u{e0041}", "<U+E0041>"),
         ] {
             XCTAssertEqual(TypedText.visible(text), shown)
@@ -29,10 +30,10 @@ final class TypedTextTests: XCTestCase {
         }
     }
 
-    func testALongTextIsCut() {
+    func testALongTextIsCutAndSaysHowMuchIsLeftOut() {
         let most = String(repeating: "a", count: 200)
         XCTAssertEqual(TypedText.start(of: most), most)
-        XCTAssertEqual(TypedText.start(of: most + "b"), most + "…")
+        XCTAssertEqual(TypedText.start(of: most + "bc\r"), most + "…\n" + String(localized: "Characters not shown: \(3)"))
         XCTAssertEqual(TypedText.visible(most + "b"), most + "b")
     }
 }
