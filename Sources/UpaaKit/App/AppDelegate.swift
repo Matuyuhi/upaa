@@ -516,6 +516,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The system keeps where it is, to bring it back at the next launch.
         window.identifier = NSUserInterfaceItemIdentifier("terminal")
         window.restorationClass = Self.self
+        // Without a picture of it, which the system would show until upaa has drawn the window again. Taking one leaves a
+        // bitmap of the window's size in memory (52 MiB on a 5K screen, #371).
+        window.disableSnapshotRestoration()
         // Make the size change in steps of one cell.
         window.contentResizeIncrements = renderer.cache.cellPoints
         // A background the config names sets light or dark mode for the whole window; otherwise the system's does.

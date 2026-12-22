@@ -55,6 +55,19 @@ test "the header's structs have the core's fields, in the same places" {
     }
 }
 
+test "each struct in the header is compared" {
+    @setEvalBranchQuota(1_000_000);
+    inline for (@typeInfo(header).@"struct".decl_names) |name| {
+        if (comptime !std.mem.startsWith(u8, name, "Upaa")) continue;
+        const Struct = @field(header, name);
+        // UpaaSession and the like are opaque: Swift only passes their pointers.
+        if (@typeInfo(Struct) != .@"struct") continue;
+        errdefer std.debug.print("{s}\n", .{name});
+        // The cell has a test of its own, since the core's holds the glyph in a struct.
+        try testing.expect(Struct == header.UpaaCell or comptime isCompared(Struct));
+    }
+}
+
 test "the header's cell has the core's fields, the glyph's one by one, in the same places" {
     const C = header.UpaaCell;
     const Cell = core.Cell;
@@ -131,6 +144,13 @@ fn expectSamePlace(comptime C: type, comptime name: []const u8, offset: usize, c
     errdefer std.debug.print("{s}\n", .{name});
     try testing.expectEqual(offset, @offsetOf(C, name));
     try testing.expectEqual(@sizeOf(Field), @sizeOf(@FieldType(C, name)));
+}
+
+fn isCompared(comptime Struct: type) bool {
+    inline for (structs) |pair| {
+        if (pair[0] == Struct) return true;
+    }
+    return false;
 }
 
 /// The core's value for a name of the header's, or null when no group has it.
