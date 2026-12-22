@@ -1,0 +1,70 @@
+# TEMPORARY, for #440 only: whether commands pressed with About in front reach the terminal behind it, in upaa and in
+# Terminal.app. It runs the released app, so nothing is built.
+name: tmp-440
+on:
+  push:
+    branches: [claude/project-thread-ncts0n]
+permissions:
+  contents: read
+jobs:
+  about:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPAA_NO_UPDATE_CHECK: "1"
+    steps:
+      - name: Press commands with About in front
+        run: |
+          gh release download v1.12.0 -R "$GITHUB_REPOSITORY" -p '*.zip'
+          unzip -q ./*.zip
+          app="$(find "$PWD" -name upaa.app -maxdepth 2 | head -1)"
+          mkdir -p config/upaa
+          printf '%s\n' 'mascot = false' > config/upaa/config
+          cat > window.swift <<'SWIFT'
+          import CoreGraphics
+          let pid = Int(CommandLine.arguments[1])!
+          let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+          let mine = windows.filter { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 }
+          // The largest: the terminal, not About.
+          func area(_ window: [String: Any]) -> Double {
+              let bounds = window["kCGWindowBounds"] as? [String: Double] ?? [:]
+              return (bounds["Width"] ?? 0) * (bounds["Height"] ?? 0)
+          }
+          if let id = mine.max(by: { area($0) < area($1) })?["kCGWindowNumber"] { print(id) }
+          SWIFT
+          swiftc -o window window.swift
+          # The app's process, and the menu item and keys to press.
+          probe() {
+            name="$1" pid="$2"
+            process="first process whose unix id is $pid"
+            says() { osascript -e "tell application \"System Events\" to $1" 2>&1 || true; }
+            press() { says "keystroke \"$1\" using $2" > /dev/null; sleep 2; }
+            shells() { ps -ax -o ppid= -o comm= | awk -v pid="$pid" '$1 == pid' | wc -l | tr -d ' '; }
+            shot() { screencapture -x -o -l "$id" shot.png && shasum shot.png | cut -c1-12; }
+            says "set frontmost of ($process) to true"
+            sleep 2
+            says 'keystroke "seq 30"'; says 'key code 36'
+            sleep 2
+            id="$(./window "$pid")"
+            echo "== $name: windows $(says "get name of every window of ($process)"), shells $(shells)"
+            says "click menu item 1 of menu 1 of menu bar item 2 of menu bar 1 of ($process)"
+            sleep 2
+            echo "$name with About: windows $(says "get name of every window of ($process)"), front one $(says "get subrole of window 1 of ($process)")"
+            echo "$name before Cmd-K: $(shot) $(sleep 1; shot)"
+            press k '{command down}'
+            echo "$name after Cmd-K: $(shot) $(sleep 1; shot)"
+            press d '{command down}'
+            echo "$name after Cmd-D: shells $(shells), picture $(shot)"
+            press t '{command down}'
+            echo "$name after Cmd-T: shells $(shells), windows $(says "get name of every window of ($process)")"
+            echo "$name, the front window now: $(says "get subrole of window 1 of ($process)")"
+          }
+          SHELL=/bin/zsh XDG_CONFIG_HOME="$PWD/config" "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' &
+          pid=$!
+          sleep 5
+          probe upaa "$pid"
+          kill "$pid" || true
+          open -a Terminal
+          sleep 5
+          probe Terminal "$(pgrep -x Terminal | head -1)"
