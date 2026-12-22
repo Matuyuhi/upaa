@@ -196,40 +196,6 @@ jobs:
           let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
           if windows.contains(where: { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 }) { print("yes") }
           SWIFT
-          swiftc -o "$dir/notes" - <<'SWIFT'
-          // The banners on the screen: their texts, and with "allow" the press on Allow in a question for permission.
-          import AppKit
-          func attr(_ e: AXUIElement, _ n: String) -> AnyObject? {
-              var v: CFTypeRef?
-              return AXUIElementCopyAttributeValue(e, n as CFString, &v) == .success ? v : nil
-          }
-          let press = CommandLine.arguments.contains("allow")
-          var pressed = false, seen = Set<String>()
-          func walk(_ e: AXUIElement, _ depth: Int) {
-              if depth > 25 || pressed { return }
-              var list: CFArray?
-              AXUIElementCopyActionNames(e, &list)
-              let actions = list as? [String] ?? []
-              let words = ["AXRole", "AXTitle", "AXDescription", "AXValue"].compactMap { attr(e, $0) as? String }.filter { !$0.isEmpty }
-              let line = (words + actions.map { "<" + $0.replacingOccurrences(of: "\n", with: " ") + ">" }).joined(separator: " ")
-              if words.count > 1 || actions.count > 1, seen.insert(line).inserted { print("  ", line.prefix(260)) }
-              if press {
-                  let named = actions.first { $0.contains("Allow") && !$0.contains("Don") }
-                  let title = words.dropFirst().first ?? ""
-                  if let named { print("press", AXUIElementPerformAction(e, named as CFString).rawValue); pressed = true; return }
-                  if title == "Allow" || title == "Options" {
-                      print("press \(title)", AXUIElementPerformAction(e, "AXPress" as CFString).rawValue)
-                      pressed = title == "Allow"
-                      usleep(700_000)
-                  }
-              }
-              for c in attr(e, "AXChildren") as? [AXUIElement] ?? [] { walk(c, depth + 1) }
-          }
-          let centers = CommandLine.arguments.compactMap { pid_t($0) }
-          print("trusted:", AXIsProcessTrusted(), "looking in:", centers)
-          let until = Date(timeIntervalSinceNow: press ? 7 : 0.1)
-          repeat { for center in centers { walk(AXUIElementCreateApplication(center), 0) }; usleep(300_000) } while !pressed && Date() < until
-          SWIFT
           ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/host"
           ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/user"
           cp "$dir/ssh/user.pub" "$dir/ssh/authorized"
@@ -244,20 +210,24 @@ jobs:
           # Shown by macOS once upaa is behind another app.
           open -a Finder; sleep 2
           "$dir/bin/upaa" notify "first words"; echo "upaa notify: exit $?"
-          sleep 10
+          case "$out" in *before*) sleep 10 ;; *) sleep 2 ;; esac
           printf '\033]9;second words\a' > /dev/tty
           sleep 2
           echo end
           SH
           ps -axo pid=,comm= | grep -i notif || true
           cat > "$dir/kept.py" <<'PY'
-          import glob, os, plistlib
+          # Prints what macOS keeps on upaa's notifications; with "allow", turns them on, as a press on Allow does.
+          import glob, os, plistlib, sys
+          ALLOWED = 1 << 25
           for path in glob.glob(os.path.expanduser("~/Library/Preferences/com.apple.ncprefs.plist")) + glob.glob(os.path.expanduser("~/Library/Group Containers/group.com.apple.usernoted/Library/Preferences/*.plist")):
-              try: apps = plistlib.load(open(path, "rb")).get("apps", [])
+              try: kept = plistlib.load(open(path, "rb"))
               except Exception as error: print(path, error); continue
-              for one in apps:
+              for one in kept.get("apps", []):
                   if isinstance(one, dict) and "upaa" in str(one.get("bundle-id")):
-                      print("kept:", {k: (v if isinstance(v, (int, str)) else type(v).__name__) for k, v in one.items() if k != "path"})
+                      if "allow" in sys.argv: one["flags"] |= ALLOWED
+                      print("kept in", os.path.basename(path), {k: (v if isinstance(v, (int, str)) else type(v).__name__) for k, v in one.items()})
+              if "allow" in sys.argv: plistlib.dump(kept, open(path, "wb"), fmt=plistlib.FMT_BINARY)
           PY
           # Launches the app through its login item's path, and runs the script above in its pane.
           look() {
@@ -275,10 +245,7 @@ jobs:
             start="$(date '+%Y-%m-%d %H:%M:%S')"
             osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
               -e "tell application \"System Events\" to keystroke \"sh $dir/pane.sh $dir $dir/$1.txt\"" -e 'tell application "System Events" to key code 36'
-            for _ in $(seq 40); do ! grep -q notify: "$dir/$1.txt" 2> /dev/null || break; sleep 0.5; done
-            "$dir/notes" $(ps -axo pid=,comm= | grep -i notif | grep -iv upaa | awk '{ print $1 }') allow || true
             for _ in $(seq 40); do ! grep -qx end "$dir/$1.txt" 2> /dev/null || break; sleep 1; done
-            echo "banners at the end:"; "$dir/notes" $(ps -axo pid=,comm= | grep -i notif | grep -iv upaa | awk '{ print $1 }') || true
             cat "$dir/$1.txt" || true
             /usr/bin/python3 -I "$dir/kept.py" || true
             # What macOS made of the notification.
@@ -291,6 +258,10 @@ jobs:
           UPAA_VERSION=v1.13.1 sh install.sh
           osascript -e "tell application \"System Events\" to make login item at end with properties {path:\"$app\", hidden:false}"
           look before
+          /usr/bin/python3 -I "$dir/kept.py" allow
+          killall cfprefsd usernoted || true
+          sleep 2
+          look allowed
           # The app built here without the hardened runtime, as any update up to now, to tell apart what the runtime changes.
           ditto build/upaa.app "$dir/plain/upaa.app"
           codesign --force --sign - "$dir/plain/upaa.app"
