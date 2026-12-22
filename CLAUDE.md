@@ -34,7 +34,7 @@ Progress, remaining work, and unconfirmed items are tracked in GitHub Issues (la
 Do not proceed by just piling on code. Avoid increasing the amount of code itself.
 
 - Before adding code, look for a way that needs no addition. First consider whether changing or removing existing code, or hooking into an existing mechanism, can solve the problem.
-- Do not add launch options, public functions, or hooks only for checking or measuring. Verify with tests or a throwaway local script. If one must stay, state the reason and get confirmation before adding it.
+- Do not add launch options, public functions, or hooks only for checking or measuring. Letting the tests see code that is already there is not that (`docs/testing.md`). Verify with tests or a throwaway local script. If one must stay, state the reason and get confirmation before adding it.
 - When a problem occurs, do not stack workarounds. Identify the cause and fix it at the source. If a workaround must go in before the cause is identified, consult first.
 - Remove code that is no longer needed because the premise changed, in the same change.
 - One file holds one type and is named after it, so the name alone says what is inside. Huge files, and contents nobody would guess from the name, slow down everyone who reads the code, Claude too.

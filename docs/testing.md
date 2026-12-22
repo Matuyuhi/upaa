@@ -29,11 +29,11 @@ Check a thing in the lowest layer that can catch it, and do not check it again i
 
 - Tests are in files of their own, one for each type: `tests/swift/<Type>Tests.swift` and `tests/zig/<Type>Tests.zig`. When a type has too many for one file, split by what they check: `<Type><What>Tests`.
 - `zig build test` runs the files listed in `tests/zig/all.zig`; `scripts/test.sh` fails when one is not listed. SwiftPM finds the Swift ones by itself.
-- Zig tests see the core as the module `core`, through what is `pub` in `core/src/root.zig`. Tests still in `core/src/` run too, and move to `tests/zig/` when they or their code change.
+- Zig tests see the core as the module `core`, through what is `pub` in `core/src/root.zig`. New tests go there even when the code's older ones are still beside it in `core/src/`. Those run too, and move in the order of #412, in pull requests of their own.
 - The name is a sentence about the behavior, in English (in Swift, a camel-case one), with the issue number for a bug: `test "a new tab's command ends (#387)"`.
 - A helper more than one test file needs has a file of its own named after what it does, in the same folder. Look for an existing one first. A helper for one file stays in it.
 - Short sample input goes in the test, long input in `tests/fixtures/`.
-- Nothing is added to the app only for a test: no argument, branch or function. Making what is there visible to the tests is fine (removing `private` in Swift, adding `pub` in the Zig core), since neither leaves the app.
+- Nothing is added to the app only for a test: no launch option, argument, branch or function. Letting the tests see what is already there is fine (removing `private` in Swift, adding `pub` in the Zig core): `pub` there is seen only inside the core, while what the app calls is `export fn`.
 
 ## Keeping tests stable
 

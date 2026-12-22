@@ -18,7 +18,7 @@ grep -q "^| libghostty-vt | $ghostty |" THIRD_PARTY_LICENSES.md ||
   { echo "THIRD_PARTY_LICENSES.md does not list libghostty-vt $ghostty (scripts/fetch-ghostty-vt.sh)" >&2; exit 1; }
 
 # zig build test runs the files that tests/zig/all.zig lists, so one left out would never run and nothing would say so.
-for file in tests/zig/*Tests.zig; do
+for file in $(grep -l '^test ' tests/zig/*.zig); do
   grep -qF "@import(\"$(basename "$file")\")" tests/zig/all.zig ||
     { echo "$file is not in tests/zig/all.zig" >&2; exit 1; }
 done
