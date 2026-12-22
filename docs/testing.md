@@ -33,11 +33,11 @@ Check a thing in the lowest layer that can catch it, and do not check it again i
 - The name is a sentence about the behavior, in English (in Swift, a camel-case one), with the issue number for a bug: `test "a new tab's command ends (#387)"`.
 - A helper more than one test file needs has a file of its own named after what it does, in the same folder. Look for an existing one first. A helper for one file stays in it.
 - Short sample input goes in the test, long input in `tests/fixtures/`.
-- Nothing is added to the app only for a test: no launch option, argument, branch or function. Letting the tests see what is already there is fine (removing `private` in Swift, adding `pub` in the Zig core): `pub` there is seen only inside the core, while what the app calls is `export fn`.
+- Nothing is added to the app only for a test: no launch option, branch or function. Letting the tests see what is already there is fine (removing `private` in Swift, adding `pub` in the Zig core): `pub` there is seen only inside the core, while what the app calls is `export fn`.
 
 ## Keeping tests stable
 
-- Time: pass the current time in as an argument. Wait until something is true, with a limit, through one shared helper; do not sleep for a fixed time.
+- What the code takes from outside (the time, a folder): pass it in as an argument, which the app passes too, without a default that only the app uses. Wait until something is true, with a limit, through one shared helper; do not sleep for a fixed time.
 - Animation: check only the state after it ends.
 - Focus: before sending a key, check that the right window is in front. When a step's result is checked, failing to send it fails the test.
 - Processes: run `/bin/sh` with a fixed script, and end it when the test ends. The real zsh and fish are only for the shell integration tests.
