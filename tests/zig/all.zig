@@ -1,0 +1,6 @@
+//! The Zig core's tests, one file for each type (docs/testing.md). zig build test runs the files listed here, and
+//! scripts/test.sh fails when one in this folder is not.
+comptime {
+    _ = @import("KeymapTests.zig");
+    _ = @import("SessionTests.zig");
+}

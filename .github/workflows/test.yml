@@ -159,57 +159,12 @@ jobs:
         if: matrix.part == 'screens'
         run: CONFIG=release sh scripts/build-app.sh
 
-      # TEMP (#410): whether the real app lets the Mac sleep again once a killed Claude Code is silent, and not before.
-      - name: TEMP silent Claude Code
-        if: matrix.part == 'screens'
-        env:
-          UPAA_NO_UPDATE_CHECK: "1"
-        run: |
-          dir="$PWD/build/silent"
-          mkdir -p "$dir/conf/upaa"
-          printf '%s\n' 'claude-keep-awake = true' 'notifications = false' > "$dir/conf/upaa/config"
-          cat > "$dir/killed.sh" <<'SH'
-          clear
-          printf '\033]7501;state=working:app=claude-code\a'
-          for i in $(seq 20); do printf '\rWorking %s' "$i"; sleep 1; done
-          printf '\r\nKilled\r\n\033[?2004hfar$ '
-          exec sleep 1200
-          SH
-          cat > "$dir/slow.sh" <<'SH'
-          clear
-          printf '\033]7501;state=working:app=claude-code\a'
-          while :; do printf .; sleep 200; done
-          SH
-          start() {
-            XDG_CONFIG_HOME="$dir/conf" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
-            pid=$!
-            sleep 8
-            osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-              -e 'delay 1' -e "tell application \"System Events\" to keystroke \"sh $dir/$1.sh\"" \
-              -e 'tell application "System Events" to key code 36'
-          }
-          held() { pmset -g assertions | grep "pid $1(" | grep -c 'Claude Code is working' || true; }
-          start slow; slow=$pid
-          start killed; killed=$pid
-          SECONDS=0
-          bad=
-          while [ "$SECONDS" -lt 440 ]; do
-            sleep 20
-            k=$(held "$killed"); s=$(held "$slow")
-            echo "${SECONDS}s after the start: killed (silent from 20s on) holds $k, slow (prints every 200s) holds $s"
-            [ "$s" = 1 ] || bad="$bad slow-let-go@$SECONDS"
-            if [ "$SECONDS" -lt 310 ]; then [ "$k" = 1 ] || bad="$bad killed-let-go-early@$SECONDS"; fi
-            if [ "$SECONDS" -gt 335 ]; then [ "$k" = 0 ] || bad="$bad killed-still-held@$SECONDS"; fi
-          done
-          kill "$killed" "$slow"
-          [ -z "$bad" ] || { echo "wrong:$bad"; exit 1; }
-
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
       # Only a launch failure, a crash, a missing window or an upaa command that does not return (#387) fails here;
       # screenshots-comment compares the pictures with main's.
       - name: Launch screenshots
-        if: false # TEMP matrix.part == 'screens'
+        if: matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -673,7 +628,7 @@ jobs:
       # disowned, as themes start their daemons (powerlevel10k's gitstatusd), and in an idle bash. Fails if the window
       # stays, and keeps a picture of it, or if zsh did not start the job.
       - name: Close without asking
-        if: false # TEMP matrix.part == 'screens'
+        if: matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -716,7 +671,7 @@ jobs:
       # by what Claude Code says it is doing (OSC 7501), and writes what it finds to a file. Fails if anything there is wrong,
       # or the script does not get to its end.
       - name: The upaa command
-        if: false # TEMP matrix.part == 'screens'
+        if: matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -766,7 +721,7 @@ jobs:
       # password in the pane typed into (#374). Fails if upaa keeps it on with the system after that, in another app or
       # tab, with the setting off or once it is killed, or if the end of a question undoes the one turned on in the menu.
       - name: Secure Keyboard Entry
-        if: false # TEMP matrix.part == 'screens'
+        if: matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -853,7 +808,7 @@ jobs:
       # A folder opened with upaa as Finder's Open With and the Dock icon open it (open -a) goes to the running upaa, as a
       # new tab in that folder (#252), photographed. Fails if a second upaa starts for it or the window goes.
       - name: Open a folder
-        if: false # TEMP matrix.part == 'screens'
+        if: matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -875,7 +830,7 @@ jobs:
       # The Settings window (Cmd-,), alone, with the config file above. Pressing keys needs the runner to allow it,
       # so a missing picture does not fail here.
       - name: Settings screenshot
-        if: false # TEMP matrix.part == 'screens'
+        if: matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -958,7 +913,7 @@ jobs:
       # The app menu with Licenses in it, and the Licenses window it opens. Clicking the menu needs the runner to allow
       # it, so a missing picture does not fail here.
       - name: Licenses screenshots
-        if: false # TEMP matrix.part == 'screens'
+        if: matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -992,7 +947,7 @@ jobs:
       # to close them, when upaa opens one window where the front one was. Two windows are open, the front one moved and
       # resized. Fails if a window comes back elsewhere or at another size.
       - name: Restart
-        if: false # TEMP matrix.part == 'screens'
+        if: matrix.part == 'screens'
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -1046,7 +1001,7 @@ jobs:
       # The clips take about 70 seconds. A recording once hung until the job's limit (#125), so the step has a limit of
       # its own, a hang only loses the clips, not the test result, and set -x shows the command it stopped on.
       - name: Motion clips
-        if: false # TEMP matrix.part == 'screens'
+        if: matrix.part == 'screens'
         timeout-minutes: 5
         continue-on-error: true
         env:
@@ -1091,7 +1046,7 @@ jobs:
           wait "$pid" || true
 
       - name: Keep the launch screenshots
-        if: false # TEMP always() && matrix.part == 'screens'
+        if: always() && matrix.part == 'screens'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: launch-screenshots

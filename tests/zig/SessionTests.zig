@@ -1,7 +1,6 @@
-//! Tests of Session.zig from outside it.
 const std = @import("std");
 const c = @import("posix");
-const Session = @import("Session.zig");
+const Session = @import("core").Session;
 
 test "what a program sends is counted, and nothing while it is silent (#410)" {
     const session = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf abc; read _; printf defg; read _" });
