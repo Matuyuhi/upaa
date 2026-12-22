@@ -352,29 +352,29 @@ private final class Tab: NSView {
     var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
     var title = "" {
-        didSet { needsDisplay = true }
+        didSet { if title != oldValue || P.old { needsDisplay = true } }
     }
     var isSelected = false {
         didSet {
-            needsDisplay = true
+            if isSelected != oldValue || P.old { needsDisplay = true }
             if isSelected != oldValue { NSAccessibility.post(element: self, notification: .valueChanged) }
         }
     }
     /// What the dot means, or nil for no dot.
     var dot: String? {
-        didSet { needsDisplay = true }
+        didSet { if dot != oldValue || P.old { needsDisplay = true } }
     }
     /// Its Claude Code waits for the user: an orange dot, even while the tab is selected.
     var waiting = false {
-        didSet { needsDisplay = true }
+        didSet { if waiting != oldValue || P.old { needsDisplay = true } }
     }
     /// A bell not seen yet: an orange bell in the dot's place, unless its Claude Code waits.
     var bell = false {
-        didSet { needsDisplay = true }
+        didSet { if bell != oldValue || P.old { needsDisplay = true } }
     }
     /// The name's color and the tint behind it (#302); a tinted tab shows its tint in the selected pill's place.
     var colors = TabColors() {
-        didSet { needsDisplay = true }
+        didSet { if colors != oldValue || P.old { needsDisplay = true } }
     }
     /// It opens a Claude Code session from last time when its turn comes (#382): drawn faded until then.
     var opening = false {

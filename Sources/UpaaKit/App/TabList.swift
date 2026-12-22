@@ -365,7 +365,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
                 (table.rowView(atRow: row, makeIfNecessary: false) as? PillRow)?.tint = items[row].colors.background
             }
         }
-        table.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false)
+        if table.selectedRow != selected || "AN".contains(P.v) { table.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false) }
         reloading = false
     }
 
