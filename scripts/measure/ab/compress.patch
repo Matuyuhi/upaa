@@ -1,0 +1,53 @@
+diff --git a/core/src/term/Session.zig b/core/src/term/Session.zig
+index cdfce12..e98921e 100644
+--- a/core/src/term/Session.zig
++++ b/core/src/term/Session.zig
+@@ -1165,18 +1165,39 @@ fn changed(self: *Session) void {
+     }
+ }
+ 
++/// How long after the last output the scrollback is compressed. Longer than the pauses of a program that is still
++/// printing, so that it does not wait for the lock.
++const compress_after_ms = 5_000;
++
++/// Compresses a part of the scrollback, which reading it undoes. Returns whether there is more to do. In parts, so that
++/// a key or a frame waits for one part at most.
++pub fn compress(self: *Session) bool {
++    self.lock();
++    defer self.unlock();
++    var result: vt.GhosttyTerminalCompressionResult = undefined;
++    if (vt.ghostty_terminal_compress(self.terminal, vt.GHOSTTY_TERMINAL_COMPRESSION_MODE_INCREMENTAL, &result) != vt.GHOSTTY_SUCCESS) return false;
++    return result == vt.GHOSTTY_TERMINAL_COMPRESSION_RESULT_PENDING;
++}
++
+ fn readLoop(self: *Session) void {
+     var buf: [64 * 1024]u8 = undefined;
+     var fds = [_]c.struct_pollfd{
+         .{ .fd = self.pty.master, .events = c.POLLIN, .revents = 0 },
+         .{ .fd = self.wake_pipe[0], .events = c.POLLIN, .revents = 0 },
+     };
++    // Until the next part of the scrollback is compressed; forever once all of it is.
++    var wait_ms: c_int = compress_after_ms;
+     while (true) {
+         fds[0].events = if (self.outbox.waiting() > 0) c.POLLIN | c.POLLOUT else c.POLLIN;
+-        if (c.poll(&fds, fds.len, -1) < 0) {
++        const ready = c.poll(&fds, fds.len, wait_ms);
++        if (ready < 0) {
+             if (std.c._errno().* == c.EINTR) continue;
+             break;
+         }
++        if (ready == 0) {
++            wait_ms = if (self.compress()) 0 else -1;
++            continue;
++        }
+         if (fds[1].revents != 0) {
+             const woken = c.read(self.wake_pipe[0], &buf, buf.len);
+             if (woken <= 0 or std.mem.indexOfScalar(u8, buf[0..@intCast(woken)], wake_stop) != null) return;
+@@ -1190,6 +1211,7 @@ fn readLoop(self: *Session) void {
+         if (n <= 0) break;
+ 
+         self.feed(buf[0..@intCast(n)]);
++        wait_ms = compress_after_ms;
+     }
+     if (self.callbacks.on_exit) |f| f(self.callbacks.userdata);
+ }

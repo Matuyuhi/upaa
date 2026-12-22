@@ -1,0 +1,199 @@
+diff --git a/Sources/UpaaKit/Render/ShownDrawable.swift b/Sources/UpaaKit/Render/ShownDrawable.swift
+new file mode 100644
+index 0000000..728684b
+--- /dev/null
++++ b/Sources/UpaaKit/Render/ShownDrawable.swift
+@@ -0,0 +1,29 @@
++import IOSurface
++import MetalKit
++
++/// The drawable a pane's layer shows (#371). A layer holds on to it for as long as it is out of the window, whatever its
++/// drawableSize, so each hidden tab kept a picture of the whole pane that nobody saw. While the pane is hidden, the
++/// memory behind the picture is given back instead.
++final class ShownDrawable {
++    private var surface: IOSurfaceRef?
++
++    /// The layer shows this drawable from now on.
++    func show(_ drawable: CAMetalDrawable) {
++        surface = drawable.texture.iosurface
++    }
++
++    /// The pane is hidden: the picture's memory goes back to the system. A frame has to replace it before the pane shows.
++    func empty() {
++        setPurgeable(kIOSurfacePurgeableEmpty)
++    }
++
++    /// The pane is about to be drawn again, so its memory is not to be taken from it.
++    func keep() {
++        setPurgeable(kIOSurfacePurgeableNonVolatile)
++    }
++
++    private func setPurgeable(_ state: Int) {
++        guard let surface else { return }
++        IOSurfaceSetPurgeable(surface, UInt32(state), nil)
++    }
++}
+diff --git a/Sources/UpaaKit/Render/SpareDrawables.swift b/Sources/UpaaKit/Render/SpareDrawables.swift
+new file mode 100644
+index 0000000..ae9edff
+--- /dev/null
++++ b/Sources/UpaaKit/Render/SpareDrawables.swift
+@@ -0,0 +1,56 @@
++import MetalKit
++
++/// The drawables a pane's layer keeps beside the one it shows (#371). Each is a picture of the pane at four bytes a
++/// pixel, 46 MiB for a pane that fills a 5K screen, and the layer keeps up to three for as long as the pane is open. A
++/// pane that rests without the keyboard gives up the ones it does not show. The next frame makes one again, which takes
++/// it some milliseconds longer, so the pane that is typed into keeps its own: the frame that shows it has the keyboard
++/// comes before the first key.
++final class SpareDrawables {
++    /// How long after its last frame a pane rests. Longer than between the mascot's pictures.
++    static let restDelay: TimeInterval = 5
++    /// The smallest drawable there is. A layer lets go of drawables of another size than its own.
++    static let restSize = CGSize(width: 1, height: 1)
++
++    private unowned let view: MTKView
++    /// The pane has the keyboard.
++    var typing = false
++    private var lastFrame: DispatchTime = .now()
++    private var waiting = false
++    private var layer: CAMetalLayer? { view.layer as? CAMetalLayer }
++
++    init(of view: MTKView) {
++        self.view = view
++    }
++
++    /// The view drew a frame. The one wait under way covers every frame that comes while it runs.
++    func drew() {
++        lastFrame = .now()
++        guard !waiting else { return }
++        waiting = true
++        wait()
++    }
++
++    private func wait() {
++        DispatchQueue.main.asyncAfter(deadline: lastFrame + Self.restDelay) { [weak self] in
++            guard let self else { return }
++            guard .now() >= self.lastFrame + Self.restDelay else { return self.wait() }
++            self.waiting = false
++            if !self.typing { self.giveUp() }
++        }
++    }
++
++    /// Lets go of the drawables that are not on screen. The one that is stays until the next frame.
++    /// The view's own drawableSize, which the grid is fitted to, stays as it was (MTKView does not document that); where
++    /// it followed the layer's instead, the layer takes its size back at once.
++    func giveUp() {
++        let size = view.drawableSize
++        layer?.drawableSize = Self.restSize
++        if view.drawableSize != size { layer?.drawableSize = size }
++    }
++
++    /// Gives the layer its size back, before a frame asks it for a drawable.
++    func takeBack() {
++        guard let layer, layer.drawableSize == Self.restSize else { return }
++        layer.drawableSize = view.drawableSize
++    }
++}
+diff --git a/Sources/UpaaKit/Terminal/TerminalView.swift b/Sources/UpaaKit/Terminal/TerminalView.swift
+index 3c54068..7859b37 100644
+--- a/Sources/UpaaKit/Terminal/TerminalView.swift
++++ b/Sources/UpaaKit/Terminal/TerminalView.swift
+@@ -7,6 +7,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
+     let session: TerminalSession
+     let renderer: Renderer
+     private let commandQueue: MTLCommandQueue
++    private lazy var spareDrawables = SpareDrawables(of: self)
++    private let shownDrawable = ShownDrawable()
+     private(set) var gridSize: (cols: Int, rows: Int) = (0, 0)
+     /// The cursor cell from the last frame. The IME candidate window is placed below it.
+     private var cursor: (col: Int, row: Int)?
+@@ -28,6 +30,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
+             guard focused != oldValue else { return }
+             session.reportFocus(focused)
+             renderer.focused = focused
++            spareDrawables.typing = focused
+             redraw(wakingMascot: false)
+             // Once the window has named the view that took the keyboard its first responder.
+             DispatchQueue.main.async { SecureInput.shared.look() }
+@@ -202,18 +205,13 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
+         // Nor does it have the keyboard, whether or not the window took it from the view first.
+         focused = hasKeyboard
+         layer?.isOpaque = renderer.backgroundOpacity >= 1
+-        // The layer keeps three drawables of the view's size in pixels. Out of the window (a hidden tab) none is drawn,
+-        // so it gives up the two it does not show (#319); the one it shows stays until the frame drawn below.
+-        // The view's own drawableSize, which the grid is fitted to, stays as it was (MTKView does not document that);
+-        // where it followed the layer's instead, the layer takes its size back at once.
+-        if let metal = layer as? CAMetalLayer {
+-            if window == nil {
+-                let size = drawableSize
+-                metal.drawableSize = Self.hiddenDrawableSize
+-                if drawableSize != size { metal.drawableSize = size }
+-            } else if metal.drawableSize == Self.hiddenDrawableSize {
+-                metal.drawableSize = drawableSize
+-            }
++        // Out of the window (a hidden tab) nothing is drawn, so it keeps no picture (#319). Back in it, a frame is drawn
++        // below, in the same step that puts the view on screen.
++        if window == nil {
++            spareDrawables.giveUp()
++            shownDrawable.empty()
++        } else {
++            shownDrawable.keep()
+         }
+         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+         for name in Self.keyChanges { NotificationCenter.default.removeObserver(self, name: name, object: nil) }
+@@ -230,7 +228,17 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
+             self?.showLink()
+             return event
+         }
+-        redraw()
++        // A new pane has no grid yet, and is drawn once it has (fitGrid).
++        if gridSize == (0, 0) { redraw() } else { drawWithLayout() }
++    }
++
++    /// Draws a frame that comes on screen together with the changes of views and layers under way, not some time after.
++    private func drawWithLayout() {
++        guard let metal = layer as? CAMetalLayer else { return }
++        wakesMascot = true
++        metal.presentsWithTransaction = true
++        draw()
++        metal.presentsWithTransaction = false
+     }
+ 
+     override func viewDidChangeBackingProperties() {
+@@ -274,6 +282,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
+         }
+         // Register to receive the next change notification before drawing.
+         _ = session.takeDirty()
++        spareDrawables.takeBack()
+         guard let pass = currentRenderPassDescriptor,
+               let drawable = currentDrawable,
+               let commandBuffer = commandQueue.makeCommandBuffer()
+@@ -281,8 +290,16 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
+         cursor = renderer.draw(
+             session: session, preedit: markedText.string, commandBuffer: commandBuffer, pass: pass,
+             viewport: (Int(drawableSize.width), Int(drawableSize.height)))
+-        commandBuffer.present(drawable)
+-        commandBuffer.commit()
++        if (layer as? CAMetalLayer)?.presentsWithTransaction == true {
++            commandBuffer.commit()
++            commandBuffer.waitUntilScheduled()
++            drawable.present()
++        } else {
++            commandBuffer.present(drawable)
++            commandBuffer.commit()
++        }
++        shownDrawable.show(drawable)
++        spareDrawables.drew()
+         if finding { findBar?.show(count: session.findCount) }
+         scroller.show(
+             total: renderer.scroll.total, top: renderer.scroll.top, visible: renderer.scroll.visible,
+@@ -820,8 +837,6 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
+     /// Arrow keys, Return, and similar keys arrive here instead of insertText. They are sent as keys, so nothing is done here.
+     override func doCommand(by selector: Selector) {}
+ 
+-    /// The drawable size of a layer that is out of the window, the smallest there is (viewDidMoveToWindow).
+-    private static let hiddenDrawableSize = CGSize(width: 1, height: 1)
+     /// How long a change of size waits before the grid follows it (mtkView(_:drawableSizeWillChange:)).
+     private static let resizeDelay: TimeInterval = 0.025
+     /// How long a view that is not shown waits before it hears of the next output (draw(in:)).
