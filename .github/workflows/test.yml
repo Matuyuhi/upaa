@@ -108,22 +108,31 @@ jobs:
             vendor/zig
           key: vendor-${{ hashFiles('scripts/fetch-ghostty-vt.sh', 'scripts/fetch-zig.sh') }}
 
-      # Intermediate outputs of Zig and SwiftPM. Rebuilt only for the parts whose sources changed.
-      - name: Build cache
+      # Intermediate outputs of Zig and SwiftPM, so only what changed is built again. Each has a cache of its own, so that
+      # what one cannot reuse does not take the other's away. screens builds only the app, so it keeps caches of its own,
+      # started from unit's when it has none.
+      # fetch-zig.sh pins the Zig version, so a new Zig starts a cache of its own and never restores another Zig's.
+      - name: Zig build cache
         uses: actions/cache@v6.1.0
         with:
           path: |
             ~/.cache/zig
             .zig-cache
-            .build
-          # fetch-zig.sh pins the Zig version, so a new Zig starts a cache of its own and never restores another Zig's.
-          # The C headers are in the prefix too: the Swift sources' times below are older than the restored precompiled
-          # CUpaaCore module, so SwiftPM would not rebuild that module from changed headers.
-          # screens builds only the app, so it keeps a cache of its own, started from unit's when it has none.
-          key: build-${{ matrix.part == 'screens' && 'screens-' || '' }}${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('Sources/CUpaaCore/**') }}-${{ hashFiles('build.zig', 'build.zig.zon', 'Package.swift', 'core/**', 'Sources/**') }}
+          key: zig-${{ matrix.part }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('build.zig', 'build.zig.zon', 'core/**', 'Sources/CUpaaCore/**') }}
           restore-keys: |
-            build-${{ matrix.part == 'screens' && 'screens-' || '' }}${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('Sources/CUpaaCore/**') }}-
-            build-${{ runner.os }}-${{ hashFiles('scripts/fetch-zig.sh') }}-${{ hashFiles('Sources/CUpaaCore/**') }}-
+            zig-${{ matrix.part }}-${{ hashFiles('scripts/fetch-zig.sh') }}-
+            zig-unit-${{ hashFiles('scripts/fetch-zig.sh') }}-
+
+      # The C headers are in the prefix: the Swift sources' times below are older than the restored precompiled CUpaaCore
+      # module, so SwiftPM would not rebuild that module from changed headers.
+      - name: Swift build cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: .build
+          key: swift-${{ matrix.part }}-${{ hashFiles('Sources/CUpaaCore/**') }}-${{ hashFiles('Package.swift', 'Sources/**') }}
+          restore-keys: |
+            swift-${{ matrix.part }}-${{ hashFiles('Sources/CUpaaCore/**') }}-
+            swift-unit-${{ hashFiles('Sources/CUpaaCore/**') }}-
 
       # SwiftPM rebuilds every file whose modification time changed, and checkout gives each file a new one.
       # Take the time from the file's contents instead, so the restored .build is reused for the files that did not change.

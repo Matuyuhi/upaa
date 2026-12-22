@@ -26,8 +26,9 @@ zig build test --summary all
 
 CONFIG=release sh scripts/build-app.sh
 BIN=build/upaa.app/Contents/MacOS/upaa
-# After the app build, which leaves the Zig core in zig-out/lib for the tests to link.
-swift test
+# After the app build, which leaves the Zig core in zig-out/lib for the tests to link. In a folder of its own: in the app's,
+# the next app build compiles all of UpaaKit again, though no source changed.
+swift test --scratch-path .build/tests
 
 python3 -I tests/remote-answer.py "$BIN"
 sh tests/update.sh
