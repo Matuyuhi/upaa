@@ -13,7 +13,7 @@ Be strict. Most pull requests here are written by Claude and merged by Claude wi
   - A workaround stacked on a problem instead of a fix at its cause. Also a fix whose cause is only guessed ("probably", "seems", "might") with nothing in the pull request that confirms it, or a second or third attempt at the same symptom that changes the guess instead of finding the cause.
   - Swift and Zig crossing per cell instead of per frame or per chunk, an `export fn` outside `core/src/root.zig`, or `root.zig` changed without the header in `Sources/CUpaaCore/`.
   - The cell layout changed in only some of `core/src/render/Cell.zig`, `UpaaCell`, and the shader `Cell`.
-  - A libghostty-vt function that is not in the `vt-1.0.2` headers.
+  - A libghostty-vt function that is not in the `vt-1.1.0` headers.
   - The version number written anywhere other than `build.zig.zon`.
   - References in `tests/snapshots/` replaced without a drawing change that explains them.
   - UI text not written through `String(localized:)`, or an English string without its Japanese entry in `Resources/ja.lproj/Localizable.strings` in the same change. Text shown in the UI that comes from Zig counts too.

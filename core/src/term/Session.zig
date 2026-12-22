@@ -348,7 +348,7 @@ pub fn clear(self: *Session, erase: bool) bool {
             const cursor_y = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_CURSOR_Y);
             // Scrolls the rows above the cursor away (SU) and moves the cursor up with its row (CUU), then erases the
             // scrollback, where SU may have put them. Under a scrolling region a program set on this screen (DECSTBM),
-            // both stay in the region, so only its rows above the cursor go; libghostty-vt 1.0 has no call to erase
+            // both stay in the region, so only its rows above the cursor go; libghostty-vt 1.1 has no call to erase
             // rows as Ghostty does, and the rows outside are the program's, such as a progress bar.
             var buf: [32]u8 = undefined;
             const up = if (cursor_y == 0) "" else std.fmt.bufPrint(&buf, "\x1b[{d}S\x1b[{d}A", .{ cursor_y, cursor_y }) catch unreachable;
@@ -2151,10 +2151,10 @@ fn pointerAt(kind: Pointer.Kind, col: u32, row: u32, time_ms: u64) Pointer {
 }
 
 test "mouse gestures select words, ranges and everything" {
-    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf 'hello world\\nsecond line\\n'; read _" });
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf 'hello world\\nsecond line\\n    indented line\\n'; read _" });
     defer self.destroy();
     var out: [4096]u8 = undefined;
-    try self.waitForText("second line", &out);
+    try self.waitForText("indented line", &out);
 
     try std.testing.expectEqual(@as(?usize, 0), self.selectionText(&out));
 
@@ -2164,6 +2164,13 @@ test "mouse gestures select words, ranges and everything" {
     _ = self.select(pointerAt(.press, 7, 0, 1100));
     _ = self.select(pointerAt(.release, 7, 0, 1100));
     try std.testing.expectEqualStrings("world", out[0..self.selectionText(&out).?]);
+
+    // A triple click selects the whole line, its indentation included (libghostty-vt 1.1).
+    for (0..3) |click| {
+        _ = self.select(pointerAt(.press, 7, 2, 3000 + 100 * click));
+        _ = self.select(pointerAt(.release, 7, 2, 3000 + 100 * click));
+    }
+    try std.testing.expectEqualStrings("    indented line", out[0..self.selectionText(&out).?]);
 
     // Dragging selects from the press to the pointer, across lines. libghostty-vt includes the cell under the
     // pointer only once the pointer is past its middle, so ending in the middle of cell 6 selects "second".
@@ -2516,43 +2523,4 @@ test "the wheel sends up and down keys to a full-screen program that does not as
     n = self.plainText(&out) orelse return error.FormatFailed;
     // Three from the first step, two from the second.
     try std.testing.expectEqual(@as(usize, 5), std.mem.count(u8, out[0..n], "^["));
-}
-
-test "PROBE #357 (temporary)" {
-    var kitty: bool = false;
-    _ = vt.ghostty_build_info(vt.GHOSTTY_BUILD_INFO_KITTY_GRAPHICS, &kitty);
-    std.debug.print("\nPROBE version {s} kitty_graphics {}\n", .{ vt.ghostty_version(), kitty });
-    var out: [4096]u8 = undefined;
-    {
-        const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "stty raw -echo; printf '\\033_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\\033\\\\\\033[c'; dd bs=1 count=4 2>/dev/null | cat -v; printf ' probe-done'; read _" });
-        defer self.destroy();
-        try self.waitForText("probe-done", &out);
-        const n = self.plainText(&out) orelse 0;
-        std.debug.print("PROBE kitty query, first 4 bytes of the answer: {s}\n", .{std.mem.trim(u8, out[0..@min(n, out.len)], " \n")});
-    }
-    {
-        const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "read _" });
-        defer self.destroy();
-        self.feed("\x1b]133;A\x07$ \x1b]133;B\x07seq\r\n\x1b]133;C\x07");
-        for (0..100) |_| self.feed("line\r\n");
-        self.feed("\x1b]133;D\x07\x1b]133;A\x07$ \x1b]133;B\x07clear\r\n\x1b]133;C\x07\x1b[3J\x1b[H\x1b[2J");
-        const bar = self.lockedScrollbar();
-        std.debug.print("PROBE rows left above the screen after clear: {d}\n", .{bar.total - bar.len});
-    }
-    {
-        const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "read _" });
-        defer self.destroy();
-        self.feed("    indented line   \r\nnext");
-        for (0..3) |i| {
-            _ = self.select(pointerAt(.press, 6, 0, 1000 + 100 * i));
-            _ = self.select(pointerAt(.release, 6, 0, 1000 + 100 * i));
-        }
-        std.debug.print("PROBE triple click copies: [{s}]\n", .{out[0..self.selectionText(&out).?]});
-        var usage: vt.GhosttyTerminalMemoryUsage = std.mem.zeroes(vt.GhosttyTerminalMemoryUsage);
-        usage.size = @sizeOf(vt.GhosttyTerminalMemoryUsage);
-        self.lock();
-        _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MEMORY_USAGE, &usage);
-        self.unlock();
-        std.debug.print("PROBE memory of a new terminal: resident {d} virtual {d}\n", .{ usage.primary_resident_bytes, usage.primary_virtual_bytes });
-    }
 }
