@@ -1,8 +1,8 @@
 //! What a session sends to its program (Outbox.zig).
 const std = @import("std");
 const c = @import("posix");
-const Outbox = @import("Outbox.zig");
-const Session = @import("Session.zig");
+const Outbox = @import("core").Outbox;
+const Session = @import("core").Session;
 
 const testing = std.testing;
 

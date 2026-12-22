@@ -2,7 +2,6 @@
 //! Only export fn lives here; the implementation is in each module.
 const std = @import("std");
 const vt = @import("ghostty");
-const Session = @import("term/Session.zig");
 const version = @import("version.zig");
 const Config = @import("Config.zig");
 const Renderer = @import("render/Renderer.zig");
@@ -11,11 +10,13 @@ const Frame = @import("render/Frame.zig");
 const Face = @import("font/Face.zig");
 const Atlas = @import("font/Atlas.zig");
 const Check = @import("link/Check.zig");
+// pub is what the tests in tests/zig see.
+pub const Session = @import("term/Session.zig");
+pub const Outbox = @import("term/Outbox.zig");
+pub const keymap = @import("term/keymap.zig");
 
 comptime {
     _ = @import("term/Pty.zig");
-    _ = @import("term/keymap.zig");
-    if (@import("builtin").is_test) _ = @import("term/OutboxTests.zig");
     _ = @import("font/Face.zig");
     _ = @import("font/Atlas.zig");
     _ = @import("render/Frame.zig");
