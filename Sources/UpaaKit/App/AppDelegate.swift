@@ -297,6 +297,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = String(localized: "Run “\(TypedText.visible((path as NSString).lastPathComponent))” in a new tab?")
         alert.informativeText = TypedText.visible(path)
+        if URL(fileURLWithPath: path).cameFromTheInternet {
+            alert.informativeText += "\n\n" + String(localized: "This file came from the internet.")
+        }
         alert.addButton(withTitle: String(localized: "Run"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn,

@@ -250,11 +250,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The footer (A3, 2): the space between its parts and the problem button's symbol.
     private static let footerSpacing: CGFloat = 14
     private static let problemSymbolSize: CGFloat = 10
-    /// How many characters of the clipboard the question about a program's read shows.
-    private static let clipboardPreviewLength = 80
-    /// How long that question stays up before it closes by itself (#356): less than the 10 seconds Neovim waits for
-    /// the answer, with room for the answer to cross ssh.
-    private static let clipboardQuestionTime: TimeInterval = 8
 
     /// config is the config the window's ground is drawn with, read each time it is drawn.
     init(window: NSWindow, first: TerminalView, config: @escaping () -> Config, closed: ClosedTabs,
@@ -960,7 +955,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             unzoom(tab)
         } else if tab.focus.superview is NSSplitView {
             let slot = ZoomSlot(tab.focus)
-            swap(tab.focus, for: slot, in: tab)
+            replace(tab.focus, with: slot, in: tab)
             tab.zoom = slot
             show(tab)
         } else {
@@ -974,17 +969,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private func unzoom(_ tab: Tab) {
         guard let slot = tab.zoom else { return }
         tab.zoom = nil
-        swap(slot, for: slot.pane, in: tab)
+        replace(slot, with: slot.pane, in: tab)
         tab.top.isHidden = false
-    }
-
-    /// Puts view in place of old in old's split view, at old's size, with the split view's dividers where they were.
-    private func swap(_ old: NSView, for view: NSView, in tab: Tab) {
-        guard let split = old.superview as? NSSplitView else { return }
-        let ends = split.arrangedSubviews.dropLast().map { split.isVertical ? $0.frame.maxX : $0.frame.maxY }
-        view.frame = old.frame
-        replace(old, with: view, in: tab)
-        for (index, end) in ends.enumerated() { split.setPosition(end, ofDividerAt: index) }
     }
 
     /// Window > Resize Pane > Move Divider (Control-Cmd-arrows, as in Ghostty): moves the divider beside the focused pane
@@ -1283,36 +1269,24 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
     }
 
-    /// A program asks for the clipboard (OSC 52, as Neovim's "+p does on the far side of ssh, #318): asks each time, on
-    /// this window and naming the program's tab, which may not be the one shown, with how the text begins. Return
-    /// lets the program read that text; Escape, or a clipboard without text, gives it an empty one. So does a window
-    /// that already shows a sheet, and the question once its time is up (#356): the program stops waiting, and an
-    /// answer after that would be typed into whatever reads the pane by then. A queued sheet could not be taken down
-    /// (see allow). While the question shows, the tab has the bell's mark and counts in the Dock, whose icon bounces
-    /// with upaa behind other apps.
+    /// A program asks for the clipboard: asks each time, on this window (ClipboardQuestion). A clipboard without text gives
+    /// the program an empty one without asking, and so does a window that already shows a sheet, since a queued sheet could
+    /// not be taken down (see allow). While the question shows, the tab has the bell's mark and counts in the Dock, whose
+    /// icon bounces with upaa behind other apps.
     private func askClipboardRead(_ terminal: TerminalView) {
         guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty, let tab = tab(of: terminal),
               window.attachedSheet == nil else {
             return terminal.session.answerClipboardRead(nil)
         }
-        let start = String(text.prefix(Self.clipboardPreviewLength))
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Let the program read the clipboard?")
-        alert.informativeText = String(localized: "The program in “\(name(of: tab))” asks for what the clipboard holds now.")
-            + "\n\n" + start + (start.count < text.count ? "…" : "")
-        alert.addButton(withTitle: String(localized: "Let It Read"))
-        alert.addButton(withTitle: String(localized: "Don't Let It Read")).keyEquivalent = NSButton.escapeKey
+        let question = ClipboardQuestion(tab: name(of: tab), text: text)
         tab.asksClipboard = true
         refresh()
         onBells?(true)
-        alert.beginSheetModal(for: window) { [weak self, session = terminal.session] response in
-            session.answerClipboardRead(response == .alertFirstButtonReturn ? text : nil)
+        question.ask(on: window) { [weak self, session = terminal.session] answer in
+            session.answerClipboardRead(answer)
             tab.asksClipboard = false
             // The tab may have closed under the question, and the window with it.
             if let self, self.tabs.contains(where: { $0 === tab }) { self.refresh() }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.clipboardQuestionTime) { [weak self] in
-            if alert.window.sheetParent != nil { self?.window.endSheet(alert.window, returnCode: .cancel) }
         }
     }
 
@@ -1359,12 +1333,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         split.setShares(split.arrangedSubviews.map { _ in 1 })
     }
 
-    /// Puts view where old was: in old's split view, or as the tab's top view.
+    /// Puts view where old was: in old's split view, at old's size and with the dividers where they were, or as the tab's
+    /// top view. A new split view has no size of its own yet, and AppKit would leave it without one (#466).
     private func replace(_ old: NSView, with view: NSView, in tab: Tab) {
         if let split = old.superview as? NSSplitView {
             let index = split.arrangedSubviews.firstIndex(of: old)!
+            let ends = split.arrangedSubviews.dropLast().map { split.isVertical ? $0.frame.maxX : $0.frame.maxY }
+            view.frame = old.frame
             old.removeFromSuperview()
             split.insertArrangedSubview(view, at: index)
+            for (index, end) in ends.enumerated() { split.setPosition(end, ofDividerAt: index) }
         } else {
             let shown = old.superview != nil
             old.removeFromSuperview()
