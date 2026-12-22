@@ -137,6 +137,8 @@ fn split(url: []const u8) error{ Malformed, Scheme }!Parts {
     if (!std.mem.startsWith(u8, rest, slashes)) return error.Malformed;
     const after = rest[slashes.len..];
     const authority = after[0 .. std.mem.indexOfAny(u8, after, "/?#") orelse after.len];
+    // Not every program reads a backslash there the same way.
+    if (std.mem.indexOfScalar(u8, authority, '\\') != null) return error.Malformed;
     const at = std.mem.lastIndexOfScalar(u8, authority, '@');
     const place = if (at) |i| authority[i + 1 ..] else authority;
 

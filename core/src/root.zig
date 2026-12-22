@@ -9,10 +9,10 @@ const Cell = @import("render/Cell.zig").Cell;
 const Frame = @import("render/Frame.zig");
 const Face = @import("font/Face.zig");
 const Atlas = @import("font/Atlas.zig");
-const Check = @import("link/Check.zig");
 // pub is what the tests in tests/zig see.
 pub const Session = @import("term/Session.zig");
 pub const Outbox = @import("term/Outbox.zig");
+pub const Check = @import("link/Check.zig");
 pub const keymap = @import("term/keymap.zig");
 
 comptime {
