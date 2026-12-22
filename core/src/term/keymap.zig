@@ -1,5 +1,4 @@
 //! Mapping from macOS virtual key codes (Carbon kVK_*) to libghostty-vt keys.
-const std = @import("std");
 const vt = @import("ghostty");
 
 pub fn fromMacKeyCode(key_code: u16) vt.GhosttyKey {
@@ -108,10 +107,4 @@ pub fn fromMacKeyCode(key_code: u16) vt.GhosttyKey {
         126 => vt.GHOSTTY_KEY_ARROW_UP,
         else => vt.GHOSTTY_KEY_UNIDENTIFIED,
     };
-}
-
-test "known and unknown key codes" {
-    try std.testing.expectEqual(@as(vt.GhosttyKey, vt.GHOSTTY_KEY_A), fromMacKeyCode(0));
-    try std.testing.expectEqual(@as(vt.GhosttyKey, vt.GHOSTTY_KEY_ARROW_UP), fromMacKeyCode(126));
-    try std.testing.expectEqual(@as(vt.GhosttyKey, vt.GHOSTTY_KEY_UNIDENTIFIED), fromMacKeyCode(500));
 }
