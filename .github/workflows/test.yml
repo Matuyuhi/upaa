@@ -306,8 +306,6 @@ jobs:
               print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
           }
           SWIFT
-          # Every launch and shot runs these two, and swift compiles a script anew each time.
-          for tool in window bounds; do swiftc "$dir/$tool.swift" -o "$dir/$tool"; done
           # Takes a picture of a window with the mascot: the picture's file, how many seconds from now the screen may still
           # change, then screencapture's arguments. The mascot's gills sway and it blinks, so one capture keeps whichever
           # pose shows at that moment. This captures all along, and once those seconds are over keeps the first picture that
@@ -420,7 +418,7 @@ jobs:
             sudo dscl . -create "/Users/$USER" UserShell "$shell"
             env $check SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" "$app/Contents/MacOS/upaa" -AppleLanguages "($lang)" &
             pid=$!
-            "$dir/window" "$pid" wait > /dev/null
+            swift "$dir/window.swift" "$pid" wait > /dev/null
             sleep 1
             sudo dscl . -create "/Users/$USER" UserShell "$login"
             kill -0 "$pid" || { echo "upaa exited during launch ($name)"; exit 1; }
@@ -596,20 +594,20 @@ jobs:
               # (#323). Without the sheet there is no picture, rather than one of another screen, and a line for the cause.
               sheet() { [ "$(osascript -e "tell application \"System Events\" to exists sheet 1 of window 1 of (first process whose unix id is $pid)")" = true ]; }
               if ! reached sheet; then
-                echo "no sheet showed after Cmd-W ($name), so it has no picture; upaa's window, if it still has one: $("$dir/window" "$pid" || true)"
+                echo "no sheet showed after Cmd-W ($name), so it has no picture; upaa's window, if it still has one: $(swift "$dir/window.swift" "$pid" || true)"
                 kill "$pid" 2>/dev/null || true
                 wait "$pid" || true
                 continue
               fi ;;
             esac
-            id="$("$dir/window" "$pid")"
+            id="$(swift "$dir/window.swift" "$pid")"
             [ -n "$id" ] || { echo "upaa opened no window ($name)"; exit 1; }
             if [ "$name" = update ] || [ "$name" = clear ] || [ "$name" = usage-top ] || [ "$name" = past ]; then
-              bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x -R "$("$dir/bounds" "$pid")"
+              bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x -R "$(swift "$dir/bounds.swift" "$pid")"
             elif [ "$name" = recent ]; then
               # The whole screen if the menu bar or the window is not found.
               bar="$(osascript -e "tell application \"System Events\" to get item 2 of (get size of menu bar 1 of (first process whose unix id is $pid))")" || bar=
-              bounds="$("$dir/bounds" "$pid")" || bounds=
+              bounds="$(swift "$dir/bounds.swift" "$pid")" || bounds=
               if [ -n "$bar" ] && [ -n "$bounds" ]; then
                 IFS=, read -r x y w h <<< "$bounds"
                 bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x -R "0,$bar,$((x + w)),$((y + h - bar))"
@@ -624,7 +622,7 @@ jobs:
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "," using command down' || echo "could not press Cmd-,"
               sleep 2
-              id="$("$dir/window" "$pid")"
+              id="$(swift "$dir/window.swift" "$pid")"
               [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-ja.png"
             fi
             kill "$pid"
@@ -650,7 +648,7 @@ jobs:
             sudo dscl . -create "/Users/$USER" UserShell "/bin/$shell"
             SHELL="/bin/$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
             pid=$!
-            "$dir/window" "$pid" wait > /dev/null
+            swift "$dir/window.swift" "$pid" wait > /dev/null
             sleep 1
             sudo dscl . -create "/Users/$USER" UserShell "$login"
             osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -659,7 +657,7 @@ jobs:
               -e 'delay 1' \
               -e 'tell application "System Events" to keystroke "w" using command down' || echo "could not press Cmd-W"
             sleep 2
-            id="$("$dir/window" "$pid")"
+            id="$(swift "$dir/window.swift" "$pid")"
             if [ -n "$id" ]; then
               echo "the window stayed open after Cmd-W ($shell)"
               screencapture -x -o -l "$id" "$dir/close-$shell.png"
@@ -712,7 +710,7 @@ jobs:
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
           XDG_CONFIG_HOME="$PWD/$dir/remote" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
-          "$dir/window" "$pid" wait > /dev/null
+          swift "$dir/window.swift" "$pid" wait > /dev/null
           sleep 1
           osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
             -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/commands.sh $PWD/build/upaa.app/Contents/Resources/bin/upaa $found\"" \
@@ -738,7 +736,7 @@ jobs:
           : > "$dir/secure/upaa/config"
           XDG_CONFIG_HOME="$PWD/$dir/secure" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
-          "$dir/window" "$pid" wait > /dev/null
+          swift "$dir/window.swift" "$pid" wait > /dev/null
           sleep 1
           failed=
           events() { osascript -e "tell application \"System Events\" to $1" > /dev/null || { echo "could not: $1"; failed=1; }; }
@@ -822,13 +820,13 @@ jobs:
           dir=build/screenshots
           XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
-          "$dir/window" "$pid" wait > /dev/null
+          swift "$dir/window.swift" "$pid" wait > /dev/null
           sleep 1
           open -a "$PWD/build/upaa.app" /usr/share
           sleep 3
           pgrep -x upaa
           [ "$(pgrep -x upaa | wc -l)" -eq 1 ] || { echo "open -a started another upaa"; pkill -x upaa; exit 1; }
-          id="$("$dir/window" "$pid")"
+          id="$(swift "$dir/window.swift" "$pid")"
           [ -n "$id" ] || { echo "upaa has no window after open -a"; kill "$pid"; exit 1; }
           bash "$dir/shoot.sh" "$dir/open-folder.png" 1 -x -o -l "$id"
           kill "$pid"
@@ -844,12 +842,12 @@ jobs:
           dir=build/screenshots
           XDG_CONFIG_HOME="$PWD/$dir/config" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
-          "$dir/window" "$pid" wait > /dev/null
+          swift "$dir/window.swift" "$pid" wait > /dev/null
           sleep 1
           osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
             -e 'tell application "System Events" to keystroke "," using command down' || echo "could not press Cmd-,"
           sleep 2
-          id="$("$dir/window" "$pid")"
+          id="$(swift "$dir/window.swift" "$pid")"
           [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings.png"
           # The file changed by hand reaches the open window: the size shows 20, and the lines it could not read are gone.
           sed -i '' -e '/^cursor-style/d' -e '/^window-height/d' "$dir/config/upaa/config"
@@ -941,7 +939,7 @@ jobs:
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
           XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
-          "$dir/window" "$pid" wait > /dev/null
+          swift "$dir/window.swift" "$pid" wait > /dev/null
           sleep 1
           menu="menu bar item 2 of menu bar 1 of (first process whose unix id is $pid)"
           osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -958,7 +956,7 @@ jobs:
           wait "$opener" || echo "could not open the app menu"
           osascript -e "tell application \"System Events\" to click menu item \"Licenses\" of menu 1 of $menu" || echo "could not click Licenses"
           sleep 2
-          id="$("$dir/window" "$pid")"
+          id="$(swift "$dir/window.swift" "$pid")"
           [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/licenses.png"
           kill "$pid"
           wait "$pid" || true
@@ -988,7 +986,7 @@ jobs:
             defaults write com.matuyuhi.upaa NSQuitAlwaysKeepsWindows -bool "$keep"
             build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
             pid=$!
-            "$dir/window" "$pid" wait > /dev/null
+            swift "$dir/window.swift" "$pid" wait > /dev/null
             sleep 1
             app="first process whose unix id is $pid"
             osascript -e "tell application \"System Events\" to set frontmost of ($app) to true" \
@@ -1032,7 +1030,7 @@ jobs:
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
           XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
-          "$dir/window" "$pid" wait > /dev/null && sleep 1 && read -r x y w h < <(swift "$dir/frames.swift" "$pid" | head -n 1) ||
+          swift "$dir/window.swift" "$pid" wait > /dev/null && sleep 1 && read -r x y w h < <(swift "$dir/frames.swift" "$pid" | head -n 1) ||
             { echo "no window to record"; kill "$pid"; exit 0; }
           # Records the given seconds while the given AppleScript lines run, starting a second in, as screencapture
           # takes about that long to start.
