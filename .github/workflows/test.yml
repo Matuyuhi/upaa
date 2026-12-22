@@ -868,6 +868,20 @@ jobs:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
           dir=build/screenshots
+          cat > "$dir/drag.swift" <<'SWIFT'
+          import CoreGraphics
+          import Foundation
+          let v = CommandLine.arguments.dropFirst().map { Double($0)! }
+          func post(_ type: CGEventType, _ x: Double, _ y: Double) {
+              CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)?.post(tap: .cghidEventTap)
+              usleep(30_000)
+          }
+          post(.mouseMoved, v[0], v[1])
+          post(.leftMouseDown, v[0], v[1])
+          for step in 1...20 { post(.leftMouseDragged, v[0] + (v[2] - v[0]) * Double(step) / 20, v[1] + (v[3] - v[1]) * Double(step) / 20) }
+          post(.leftMouseUp, v[2], v[3])
+          SWIFT
+          swiftc -o "$dir/drag" "$dir/drag.swift"
           for language in en ja; do
             defaults delete com.matuyuhi.upaa 2>/dev/null || true
             XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages "($language)" &
@@ -875,38 +889,42 @@ jobs:
             swift "$dir/window.swift" "$pid" wait > /dev/null
             sleep 1
             process="first process whose unix id is $pid"
+            events() { osascript -e "tell application \"System Events\" to tell ($process)" "$@" -e 'end tell' || true; }
             windows() { osascript -e "tell application \"System Events\" to get {name, subrole, size} of every window of ($process)" || echo "no process"; }
-            osascript -e "tell application \"System Events\" to set frontmost of ($process) to true" \
-              -e 'tell application "System Events" to keystroke "," using command down'
+            events -e 'set frontmost to true' -e 'keystroke "," using command down'
             sleep 2
             id="$(swift "$dir/window.swift" "$pid")"
-            osascript -e "tell application \"System Events\" to tell ($process)" -e "set position of window 1 to {$WINDOW_PLACE}" \
-              -e 'get {role, subrole, description, enabled} of every button of window 1' -e 'end tell' || true
-            for size in '1, 1' '1100, 640' '720, 900' '1, 1' '720, 540'; do
-              osascript -e "tell application \"System Events\" to tell ($process)" -e "set size of window 1 to {$size}" -e 'delay 0.5' \
-                -e 'get size of window 1' -e 'end tell' || true
+            shot() { n=$((n + 1)); sleep 0.5; screencapture -x -o -l "$id" "$dir/probe-$language-$(printf %02d "$n")-$1.png"; }
+            events -e 'set position of window 1 to {20, 40}' -e 'get {subrole, enabled} of every button of window 1'
+            # The sidebar is a table: Down goes to the next page, once the first is clicked.
+            for size in '980, 700' '1, 1'; do
+              events -e "set size of window 1 to {$size}" -e 'delay 0.5' -e 'get size of window 1' -e 'click at {80, 100}'
               for page in 1 2 3 4 5; do
-                osascript -e "tell application \"System Events\" to tell ($process)" -e 'set found to {}' \
-                  -e 'repeat with candidate in (get entire contents of window 1)' \
-                  -e 'if role of candidate is "AXRow" then set end of found to contents of candidate' \
-                  -e 'end repeat' -e "set selected of item $page of found to true" -e 'end tell' > /dev/null || true
-                sleep 0.5
-                n=$((n + 1))
-                screencapture -x -o -l "$id" "$dir/probe-$language-$n-$(echo "$size" | tr -d ' ' | tr , x)-$page.png"
+                shot "$(echo "$size" | tr -d ' ' | tr , x)-page$page"
+                events -e 'key code 125'
               done
+              events -e 'key code 126' -e 'key code 126' -e 'key code 126' -e 'key code 126'
             done
-            # Sized while a page shows, not before it.
-            for size in '1100, 700' '720, 700'; do
-              osascript -e "tell application \"System Events\" to tell ($process)" -e 'set found to {}' \
-                -e 'repeat with candidate in (get entire contents of window 1)' \
-                -e 'if role of candidate is "AXRow" then set end of found to contents of candidate' \
-                -e 'end repeat' -e 'set selected of item 1 of found to true' -e "set size of window 1 to {$size}" -e 'end tell' > /dev/null || true
-              sleep 0.5
-              n=$((n + 1))
-              screencapture -x -o -l "$id" "$dir/probe-$language-$n-live.png"
-            done
-            osascript -e 'tell application "System Events" to keystroke "w" using {command down, shift down}'
-            sleep 1
+            # Dragged by its corner while General shows, wider and narrower again, and scrolled to its end before it grows.
+            events -e 'set size of window 1 to {720, 540}'
+            "$dir/drag" 739 579 1000 720; events -e 'get size of window 1'; shot dragged-large
+            "$dir/drag" 999 719 300 200; events -e 'get size of window 1'; shot dragged-small
+            events -e 'click at {80, 100}' -e 'set value of scroll bar 1 of scroll area 1 of group 2 of splitter group 1 of window 1 to 1'
+            shot end-small
+            "$dir/drag" 739 359 1000 720; events -e 'get size of window 1'; shot end-large
+            # The green button.
+            events -e 'click (first button of window 1 whose subrole is "AXZoomButton")' -e 'delay 1' -e 'get {size, value of attribute "AXFullScreen"} of window 1'
+            shot zoomed
+            events -e 'keystroke "w" using command down' -e 'delay 1'
+            echo "Settings closed: $(windows)"
+            # Over a terminal in full screen.
+            events -e 'keystroke "f" using {command down, control down}' -e 'delay 3' -e 'keystroke "," using command down' -e 'delay 2'
+            screencapture -x "$dir/probe-$language-fullscreen.png"
+            events -e 'keystroke "f" using {command down, control down}' -e 'delay 3'
+            screencapture -x "$dir/probe-$language-fullscreen-again.png"
+            echo "full screen: $(windows)"
+            events -e 'keystroke "w" using command down' -e 'delay 1'
+            echo "Settings closed in full screen: $(windows)"
             menu="menu bar item 2 of menu bar 1 of ($process)"
             for item in 2 1; do
               echo "== the app menu's item $item ($language)"
@@ -916,9 +934,6 @@ jobs:
               osascript -e 'tell application "System Events" to keystroke "w" using command down'
               sleep 2
               echo "after Cmd-W: $(windows)"
-              osascript -e 'tell application "System Events" to keystroke "w" using {command down, shift down}'
-              sleep 1
-              echo "after Cmd-Shift-W: $(windows)"
             done
             kill "$pid" 2>/dev/null || true
             wait "$pid" || true
