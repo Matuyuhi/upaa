@@ -70,7 +70,7 @@ struct TabColors: Equatable, Codable {
     var text: TabColor?
     var background: TabColor?
 
-    /// As the Claude Code sessions to reopen keep them in the defaults (AppDelegate.keepClaudeSessions): one entry for
+    /// As the Claude Code sessions to reopen keep them in the defaults (AppDelegate.keepPanes): one entry for
     /// each color set, beside the session's own.
     private static let textKey = "text-color"
     private static let backgroundKey = "background-color"

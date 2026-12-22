@@ -1,10 +1,11 @@
 import AppKit
 
-/// A Claude Code session kept for the next launch (AppDelegate.keepClaudeSessions): its directory, where it was started,
-/// its tab's colors, and, when its tab was split, which tab that was and where in it the session's pane was (#383).
-struct LastClaudeSession {
-    let session: String
-    let cwd: String
+/// A pane kept for the next launch (AppDelegate.keepPanes): the Claude Code session in it, or none for a shell beside
+/// one, its directory (where the session was started), its tab's colors, and, when its tab was split, which tab that was
+/// and where in it the pane was (#383). What ran in a shell is not kept: it opens again as a new one.
+struct LastPane {
+    let session: String?
+    var cwd: String
     let colors: TabColors
     /// Names the tab among those kept; nil for a tab with one pane, and in an entry from before the splits were kept.
     let tab: String?
@@ -16,7 +17,7 @@ struct LastClaudeSession {
     private static let tabKey = "tab"
     private static let placesKey = "places"
 
-    init(session: String, cwd: String, colors: TabColors, tab: String?, places: [PanePlace]) {
+    init(session: String?, cwd: String, colors: TabColors, tab: String?, places: [PanePlace]) {
         self.session = session
         self.cwd = cwd
         self.colors = colors
@@ -24,15 +25,16 @@ struct LastClaudeSession {
         self.places = places
     }
 
-    /// From an entry in the defaults; nil without a session and a directory. Places that cannot be read are left out.
+    /// From an entry in the defaults; nil without a directory. Places that cannot be read are left out.
     init?(entries: [String: String]) {
-        guard let session = entries[Self.sessionKey], let cwd = entries[Self.cwdKey] else { return nil }
+        guard let cwd = entries[Self.cwdKey] else { return nil }
         let places = entries[Self.placesKey].flatMap { try? JSONDecoder().decode([PanePlace].self, from: Data($0.utf8)) }
-        self.init(session: session, cwd: cwd, colors: TabColors(entries: entries), tab: entries[Self.tabKey],
+        self.init(session: entries[Self.sessionKey], cwd: cwd, colors: TabColors(entries: entries), tab: entries[Self.tabKey],
                   places: places ?? [])
     }
 
-    /// As the defaults keep it: only strings, as an older upaa reads them, which leaves out the entries it does not know.
+    /// As the defaults keep it: only strings, as an older upaa reads them, which passes over what it does not know, a
+    /// shell too.
     var entries: [String: String] {
         var entries = colors.entries
         entries[Self.sessionKey] = session
@@ -47,17 +49,42 @@ struct LastClaudeSession {
         return entries
     }
 
-    /// The sessions of each tab, in the order of the tabs' first ones.
-    static func byTab(_ sessions: [LastClaudeSession]) -> [[LastClaudeSession]] {
-        var tabs: [[LastClaudeSession]] = []
-        for session in sessions {
-            if let tab = session.tab, let index = tabs.firstIndex(where: { $0[0].tab == tab }) {
-                tabs[index].append(session)
+    /// The panes of each tab with a Claude Code session, in the order of the tabs' first ones: a tab with shells only
+    /// does not open again (#147).
+    static func byTab(_ panes: [LastPane]) -> [[LastPane]] {
+        var tabs: [[LastPane]] = []
+        for pane in panes {
+            if let tab = pane.tab, let index = tabs.firstIndex(where: { $0[0].tab == tab }) {
+                tabs[index].append(pane)
             } else {
-                tabs.append([session])
+                tabs.append([pane])
             }
         }
-        return tabs
+        return tabs.filter { $0.contains { $0.session != nil } }
+    }
+
+    /// The panes left to open again, by tab, without the sessions that run again already and those whose folder is gone
+    /// (a worktree removed), which have no conversation to resume in. A shell whose folder is gone opens in the folder of
+    /// its tab's first session.
+    static func left(of panes: [LastPane], running: Set<String>,
+                     exists: (String) -> Bool = { _ in true }) -> [[LastPane]] {
+        byTab(panes.filter { pane in pane.session.map { !running.contains($0) && exists(pane.cwd) } ?? true }).map { tab in
+            let folder = tab.first { $0.session != nil }!.cwd
+            return tab.map { pane in
+                var pane = pane
+                if !exists(pane.cwd) { pane.cwd = folder }
+                return pane
+            }
+        }
+    }
+
+    /// The first panes, up to and with those beside the last of limit sessions.
+    static func first(_ limit: Int, of panes: [LastPane]) -> [LastPane] {
+        var sessions = 0
+        return Array(panes.prefix(while: {
+            if $0.session != nil { sessions += 1 }
+            return sessions <= limit
+        }))
     }
 }
 
@@ -80,28 +107,27 @@ struct PanePlace: Codable, Equatable {
     }
 }
 
-/// How the sessions kept from one tab are laid out when it opens again.
+/// How the panes kept from one tab are laid out when it opens again.
 indirect enum PaneTree {
-    case pane(LastClaudeSession)
+    case pane(LastPane)
     case split(vertical: Bool, parts: [(tree: PaneTree, share: Double)])
 
-    /// sessions has at least one. The panes that are not opened again (without Claude Code, or whose folder is gone)
-    /// leave their room to the ones beside them. Sessions whose places do not fit together, as in a damaged record, are
-    /// side by side.
-    init(_ sessions: [LastClaudeSession], depth: Int = 0) {
-        guard sessions.count > 1 else {
-            self = .pane(sessions[0])
+    /// panes has at least one. Those that are not opened again (LastPane.left) leave their room to the ones beside them.
+    /// Panes whose places do not fit together, as in a damaged record, are side by side.
+    init(_ panes: [LastPane], depth: Int = 0) {
+        guard panes.count > 1 else {
+            self = .pane(panes[0])
             return
         }
-        let places = sessions.compactMap { $0.places.dropFirst(depth).first }
-        guard places.count == sessions.count,
+        let places = panes.compactMap { $0.places.dropFirst(depth).first }
+        guard places.count == panes.count,
               places.allSatisfy({ $0.vertical == places[0].vertical && (0...1).contains($0.share) }) else {
-            self = .split(vertical: true, parts: sessions.map { (.pane($0), 1) })
+            self = .split(vertical: true, parts: panes.map { (.pane($0), 1) })
             return
         }
-        let parts = Dictionary(grouping: sessions) { $0.places[depth].index }.sorted { $0.key < $1.key }.map(\.value)
+        let parts = Dictionary(grouping: panes) { $0.places[depth].index }.sorted { $0.key < $1.key }.map(\.value)
         guard parts.count > 1 else {
-            self.init(sessions, depth: depth + 1)
+            self.init(panes, depth: depth + 1)
             return
         }
         self = .split(vertical: places[0].vertical, parts: parts.map {
@@ -109,10 +135,10 @@ indirect enum PaneTree {
         })
     }
 
-    /// The view for a tab: the pane made for its session, or split views with the panes; nil when one could not be made.
-    func view(_ pane: (LastClaudeSession) -> NSView?) -> NSView? {
+    /// The view for a tab: what pane makes for its one, or split views with the panes; nil when one could not be made.
+    func view(_ pane: (LastPane) -> NSView?) -> NSView? {
         switch self {
-        case .pane(let session): return pane(session)
+        case .pane(let kept): return pane(kept)
         case .split(let vertical, let parts):
             let split = PaneSplit(vertical: vertical)
             for part in parts {

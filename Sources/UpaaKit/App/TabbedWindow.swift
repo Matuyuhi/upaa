@@ -69,11 +69,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// The Claude Code session from last time that each of its panes opens again, and its folder, until its turn
         /// comes (#382), the panes' shells started.
         var resuming: [ObjectIdentifier: (session: String, cwd: String)] = [:]
-        /// The focused pane's folder while every pane waits for its turn: the tab shows faded.
-        var opening: String? {
-            panes.allSatisfy { resuming[ObjectIdentifier($0)] != nil } ? resuming[ObjectIdentifier(focus)]?.cwd : nil
-        }
-        /// Names the tab in the sessions kept for the next launch (LastClaudeSession.tab).
+        /// The focused pane's folder while that pane waits for its turn: the tab shows faded. It is the tab's first with a
+        /// session, so its turn comes before the others'.
+        var opening: String? { resuming[ObjectIdentifier(focus)]?.cwd }
+        /// Names the tab in the panes kept for the next launch (LastPane.tab).
         let id = UUID().uuidString
 
         init(_ terminal: TerminalView) {
@@ -235,7 +234,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// opens the same way (#13), as Finder and Xcode keep their sidebars.
     private static let tabsOnTopKey = "tabs-on-top"
     /// How often the tabs and the panel read the panes' directories, programs, files and links, and the app keeps the
-    /// Claude Code sessions read (AppDelegate.keepClaudeSessions).
+    /// Claude Code sessions read (AppDelegate.keepPanes).
     static let readInterval: TimeInterval = 3
     /// The footer (A3, 2): the space between its parts and the problem button's symbol.
     private static let footerSpacing: CGFloat = 14
@@ -763,29 +762,31 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         terminal.session.write(ClaudeCode.command(resuming: session) + Self.enter)
     }
 
-    /// Opens the tabs of the Claude Code sessions from last time, in order after the selected tab, each session in its
-    /// folder and each tab with its colors and splits (#383), and selects the first. They all show at once, but their
-    /// Claude Codes start one at a time (resume), the first as it is selected; tabs with none started yet show faded
-    /// (#382).
-    func reopenClaudeTabs(_ sessions: [LastClaudeSession]) {
+    /// Opens the tabs with Claude Code sessions from last time, in order after the selected tab, each pane in its folder
+    /// and each tab with its colors and splits (#383), and selects the first. A pane without a session gets a new shell,
+    /// in which nothing is run. The tabs all show at once, but their Claude Codes start one at a time (resume), the
+    /// first as it is selected; tabs with none started yet show faded (#382).
+    func reopenClaudeTabs(_ kept: [[LastPane]]) {
         let first = selected + 1
         var next = first
-        for sessions in LastClaudeSession.byTab(sessions) {
-            let tree = PaneTree(sessions)
-            var panes: [(terminal: TerminalView, session: LastClaudeSession)] = []
-            guard let top = tree.view({ session in
-                guard let terminal = makeTerminal(session.cwd, []) else { return nil }
-                panes.append((terminal, session))
+        for tabPanes in kept {
+            let tree = PaneTree(tabPanes)
+            var panes: [(terminal: TerminalView, kept: LastPane)] = []
+            guard let top = tree.view({ pane in
+                guard let terminal = makeTerminal(pane.cwd, []) else { return nil }
+                panes.append((terminal, pane))
                 return terminal
-            }) else { break }
+            }), let focus = panes.first(where: { $0.kept.session != nil })?.terminal else { break }
             for pane in panes { watch(pane.terminal) }
-            let tab = Tab(panes[0].terminal)
+            let tab = Tab(focus)
             tab.top = top
-            tab.colors = sessions[0].colors
+            tab.colors = tabPanes[0].colors
             tabs.insert(tab, at: next)
             select(next)
             tree.size(top)
-            for (terminal, session) in panes { tab.resuming[ObjectIdentifier(terminal)] = (session.session, session.cwd) }
+            for (terminal, pane) in panes {
+                if let session = pane.session { tab.resuming[ObjectIdentifier(terminal)] = (session, pane.cwd) }
+            }
             next += 1
         }
         guard next > first else { return NSSound.beep() }
@@ -810,34 +811,21 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
     }
 
-    /// The Claude Code sessions running in the panes, as last read, with each pane's directory, where it was started,
-    /// its tab's colors and its place in it; and those of the panes that wait to open them again.
-    var claudeSessions: [LastClaudeSession] {
-        sessions { tab, pane in
-            if let resuming = tab.resuming[ObjectIdentifier(pane)] { return resuming }
-            guard let claude = tab.claudes[ObjectIdentifier(pane)], claude.pid == pane.session.foreground,
-                  let session = claude.session, let cwd = pane.session.cwd else { return nil }
-            return (session, cwd)
-        }
-    }
-
-    /// The sessions from last time whose panes wait for their turn: offered again when the window closes before they
-    /// open.
-    var waitingClaudeSessions: [LastClaudeSession] {
-        sessions { tab, pane in tab.resuming[ObjectIdentifier(pane)] }
-    }
-
-    /// What find gives for each pane, with the pane's place (a zoomed pane's among the others) to keep for the next launch.
-    private func sessions(_ find: (Tab, TerminalView) -> (session: String, cwd: String)?) -> [LastClaudeSession] {
-        tabs.flatMap { tab in
-            tab.panes.compactMap { pane in
-                find(tab, pane).map {
-                    let view: NSView = tab.zoom.flatMap { $0.pane === pane ? $0 : nil } ?? pane
-                    return LastClaudeSession(session: $0.session, cwd: $0.cwd, colors: tab.colors, tab: tab.id,
-                                             places: PanePlace.way(to: view, in: tab.top))
-                }
+    /// The panes to keep for the next launch: those of each tab with a Claude Code session, running, as last read, or
+    /// waiting for its turn to open again. Only those with one that waits when the window closes before they open.
+    func lastPanes(waitingOnly: Bool = false) -> [LastPane] {
+        Array(LastPane.byTab(tabs.flatMap { tab -> [LastPane] in
+            tab.panes.compactMap { pane -> LastPane? in
+                let id = ObjectIdentifier(pane)
+                let running = tab.claudes[id].flatMap { $0.pid == pane.session.foreground ? $0.session : nil }
+                if waitingOnly, running != nil { return nil }
+                guard let cwd = tab.resuming[id]?.cwd ?? pane.session.cwd else { return nil }
+                // A zoomed pane's place is among the others.
+                let view: NSView = tab.zoom.flatMap { $0.pane === pane ? $0 : nil } ?? pane
+                return LastPane(session: tab.resuming[id]?.session ?? running, cwd: cwd, colors: tab.colors, tab: tab.id,
+                                places: PanePlace.way(to: view, in: tab.top))
             }
-        }
+        }).joined())
     }
 
     /// The session of the Claude Code running in the pane, once it has one, and the pane's directory.
