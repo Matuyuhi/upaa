@@ -1,10 +1,11 @@
 name: measure
 
 # Every Monday at 9:00 in Japan, measures how big and how fast upaa is (scripts/measure.sh) and keeps the numbers in
-# one Issue with the label measurements, edited each week, with what got worse than the last runs. A run that finds
-# something worse also comments on the Issue, so it notifies. Then Claude reads the numbers and the code and files
+# one Issue with the label measurements, edited each week. Each run also builds the commit of the run before and the two
+# take turns, so what is worse is upaa and not a slower runner. A run that finds something worse also comments on the
+# Issue, so it notifies. Then Claude reads the numbers and the code and files
 # what could be lighter or faster as Issues; it pushes nothing.
-# A pull request that changes the measuring only measures, to show the numbers in its run.
+# A pull request that changes the measuring only measures, to show the numbers in its run, against its base.
 on:
   schedule:
     - cron: "0 0 * * 1"
@@ -12,10 +13,12 @@ on:
   pull_request:
     paths:
       - scripts/measure.sh
+      - scripts/measure/**
       - .github/workflows/measure.yml
 
 permissions:
   contents: read
+  issues: read
 
 # A new push to a pull request replaces its run. Weekly and manual runs are never cancelled.
 concurrency:
@@ -28,11 +31,13 @@ jobs:
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          # The commit measured before too.
+          fetch-depth: 0
 
       # Only the fetched dependencies, as in test.yml. No build cache, so the build times are of a cold build.
       - name: Fetched dependencies cache
@@ -57,11 +62,26 @@ jobs:
       - name: Put Zig on the PATH
         run: echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
 
+      # A pull request's base, or the commit of the last run, which the Issue names. Nothing if it is this one.
+      - name: Pick the commit to compare with
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          [ -n "$BASE" ] || BASE="$(gh issue list --label measurements --state open --limit 1 --json body --jq '.[0].body // ""' \
+            | sed -n 's/^Weekly measurements .*, at \([0-9a-f]\{40\}\) on .*/\1/p')"
+          if [ -n "$BASE" ] && [ "$BASE" != "$(git rev-parse HEAD)" ] && git merge-base --is-ancestor "$BASE" HEAD; then
+            echo "BASE=$BASE" >> "$GITHUB_ENV"
+          fi
+
+      # The commit compared with may be from before a change of libghostty-vt or Zig, which it then fetches itself.
       - name: Measure
         run: |
-          sh scripts/measure.sh
-          jq -r 'to_entries[] | "| \(.key) | \(.value) |"' build/measure/results.json \
-            | { printf '| Measure | Value |\n|---|---|\n'; cat; } >> "$GITHUB_STEP_SUMMARY"
+          command -v minisign > /dev/null || brew install minisign
+          sh scripts/measure.sh "${BASE:-}"
+          jq -r 'to_entries[] | "| \(.key) | \(.value.old // "") | \(.value.new) | \(.value.old_all // [] | join(", ")) | \(.value.new_all | join(", ")) |"' \
+            build/measure/results.json \
+            | { printf '| Measure | %s | New | Each, before | Each, new |\n|---|---|---|---|---|\n' "${BASE:-Before}"; cat; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7.0.2
         with:
@@ -90,24 +110,23 @@ jobs:
             hist="$(gh issue view "$issue" --json body --jq .body | sed -n 's/^<!-- measurements: \(.*\) -->$/\1/p')"
             [ -n "$hist" ] || hist='[]'
           fi
-          # Compared with the last four runs (from the second run on), since shared runners are noisy (a cold build took 99 to 212 s on the
-          # same day). Worse means beyond the worst of them by 10%, more than 25% from their middle value, and by
-          # more than the noise floor of its unit. A slow drift of a few percent a week is not flagged; the middle
-          # value in the table shows it.
+          # Worse means that every turn of this commit was worse than every turn of the last run's, the middle ones by
+          # more than 10% and by more than the noise floor of its unit. The middle of the last four runs, on other days
+          # and other runners, is only to look at; a slow drift of a few percent a week shows there.
           jq -rn --argjson cur "$(cat results.json)" --argjson hist "$hist" '
             def noise: if endswith("_percent") then 1 elif endswith("_ms") then 0.05 elif endswith("_kib") then 16
               elif endswith("_mib") then 2 else 0.1 end;
-            [$cur | to_entries[] | .key as $k | .value as $a | [$hist[] | .[$k] | numbers] as $v
-              | ($v | sort | .[length / 2 | floor]) as $mid
-              | { k: $k, a: $a, mid: $mid, range: (if $v == [] then "" else "\($v | min) to \($v | max)" end),
-                  worse: (($v | length) >= 2 and (if $k | endswith("_per_s")
-                    then $a < ($v | min) * 0.9 and $a < $mid * 0.75 and $mid - $a > 1
-                    else $a > ($v | max) * 1.1 and $a > $mid * 1.25 and $a - $mid > ($k | noise) end)),
-                  change: (if $mid == null or $mid == 0 then "" else "\((($a - $mid) / $mid * 100) | round)%" end) }]
+            [$cur | to_entries[] | .key as $k | .value as $v | ($v.new - ($v.old // $v.new)) as $d
+              | ([$hist[] | .[$k] | numbers] | sort | .[length / 2 | floor]) as $mid
+              | { k: $k, new: $v.new, old: $v.old, mid: $mid,
+                  worse: ($v.old != null and (if $k | endswith("_per_s")
+                    then ($v.new_all | max) < ($v.old_all | min) and -$d > $v.old * 0.1 and -$d > 1
+                    else ($v.new_all | min) > ($v.old_all | max) and $d > $v.old * 0.1 and $d > ($k | noise) end)),
+                  change: (if ($v.old // 0) == 0 then "" else "\(($d / $v.old * 100) | round)%" end) }]
             | (map(select(.worse) | .k) | join(", ")) as $worse
-            | "\(if $worse == "" then "Nothing got worse." else "Worse than the last runs: \($worse)" end)\n",
-              "| Measure | This run | Middle of last \($hist | length) | Their range | Change |", "|---|---|---|---|---|",
-              (.[] | "| \(.k) | \(.a)\(if .worse then " ⚠️" else "" end) | \(.mid // "") | \(.range) | \(.change) |"),
+            | "\(if $worse == "" then "Nothing got worse." else "Worse than the commit of the last run: \($worse)" end)\n",
+              "| Measure | This commit | The last run'"'"'s commit, now | Change | Middle of last \($hist | length) runs |", "|---|---|---|---|---|",
+              (.[] | "| \(.k) | \(.new)\(if .worse then " ⚠️" else "" end) | \(.old // "") | \(.change) | \(.mid // "") |"),
               "", "WORSE=\($worse)"' > report.txt
           worse="$(sed -n 's/^WORSE=//p' report.txt)"
           {
@@ -116,9 +135,9 @@ jobs:
             echo
             grep -v '^WORSE=' report.txt
             echo
-            echo "Names ending in _per_s are better higher; all others are better lower."
+            echo "Names ending in _per_s are better higher; all others are better lower. Both commits took turns on one Mac; each number is the middle of its turns."
             echo
-            echo "<!-- measurements: $(jq -nc --argjson cur "$(cat results.json)" --argjson hist "$hist" '$hist + [$cur] | .[-4:]') -->"
+            echo "<!-- measurements: $(jq -nc --argjson cur "$(jq 'map_values(.new)' results.json)" --argjson hist "$hist" '$hist + [$cur] | .[-4:]') -->"
           } > body.md
           if [ -n "$issue" ]; then
             gh issue edit "$issue" --body-file body.md
@@ -126,7 +145,7 @@ jobs:
             issue="$(gh issue create --title "週ごとの計測（サイズと速さ）" --label measurements --body-file body.md | sed 's#.*/##')"
           fi
           if [ -n "$worse" ]; then
-            gh issue comment "$issue" --body "Worse than the last runs: $worse. See the table above."
+            gh issue comment "$issue" --body "Worse than the commit of the last run: $worse. See the table above."
           fi
 
   # Claude reads the numbers and the code, and files ways to make upaa lighter or faster. It can only read the
