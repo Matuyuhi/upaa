@@ -846,11 +846,11 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     }
 
     /// Control characters (such as 0x03 for Ctrl+C) and private-use characters assigned to arrow keys are
-    /// not sent as text. The encoder builds them from the key and modifier keys.
+    /// not sent as text. The encoder builds them from the key and modifier keys. U+F8FF after those is the Apple logo.
     static func printable(_ text: String) -> String? {
         guard let first = text.unicodeScalars.first else { return nil }
         if first.value < 0x20 || first.value == 0x7F { return nil }
-        if (0xF700...0xF8FF).contains(first.value) { return nil }
+        if (0xF700..<0xF8FF).contains(first.value) { return nil }
         return text
     }
 }

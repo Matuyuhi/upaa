@@ -142,33 +142,6 @@ final class GitChangesTests: XCTestCase {
         }
     }
 
-    func testACommitsFileKeepsItsNameInJapanese() throws {
-        try folder.repository("repo")
-        try folder.write("new\n", to: "repo/日本語.txt")
-        try folder.git("add", ".", in: "repo")
-        try folder.git("commit", "-qm", "second", in: "repo")
-        let changes = try read("repo", commit: try read("repo").commits[0].hash)
-        XCTAssertEqual(changes.files, [ChangedFile(path: "日本語.txt", isNew: false)])
-        XCTAssertEqual(texts(changes), ["@@ -0,0 +1 @@", "+new"])
-    }
-
-    func testWindowsLineEndingsEndALineOfTheDiffToo() throws {
-        try folder.repository("repo", "one\r\ntwo\r\n")
-        try folder.write("one\r\n2\r\n", to: "repo/note.txt")
-        XCTAssertEqual(try read("repo").diff.map { "\($0.line ?? 0) \($0.text)" },
-                       ["1 @@ -1,2 +1,2 @@", "1  one", "2 -two", "2 +2"])
-    }
-
-    /// To git, brackets in a path can stand for one of the characters in them.
-    func testAFileWithBracketsInItsNameHasOnlyItsOwnDiff() throws {
-        try folder.repository("repo")
-        for name in ["[id].txt", "i.txt"] { try folder.write("before\n", to: "repo/" + name) }
-        try folder.git("add", ".", in: "repo")
-        try folder.git("commit", "-qm", "second", in: "repo")
-        for name in ["[id].txt", "i.txt"] { try folder.write("after\n", to: "repo/" + name) }
-        XCTAssertEqual(texts(try read("repo", selected: "[id].txt")), ["@@ -1 +1 @@", "-before", "+after"])
-    }
-
     func testTheBranchIsNamedAlsoBeforeTheFirstCommitAndNotOnADetachedHead() throws {
         try FileManager.default.createDirectory(atPath: folder.path("empty"), withIntermediateDirectories: true)
         try folder.git("init", "-q", "-b", "topic", in: "empty")

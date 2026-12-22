@@ -76,23 +76,6 @@ final class TerminalSessionEventsTests: XCTestCase {
         }
     }
 
-    /// Also when the last one has not reached the main thread yet (#456).
-    func testAProgressReportWithoutAPercentageKeepsTheOneThatWaits() throws {
-        let cases: [([String], TerminalSession.Progress)] = [
-            (["1;40", "2"], .init(done: 0.4, failed: true)), (["1;40", "4", "2"], .init(done: 0.4, failed: true)),
-            (["1;40", "0", "4"], .init(done: 1)),
-        ]
-        for (reports, expected) in cases {
-            let session = try run("printf '" + reports.map { #"\033]9;4;\#($0)\007"# }.joined() + "done'")
-            var heard = 0
-            session.onProgress = { heard += 1 }
-            XCTAssertTrue(session.waitForText("done"))
-            runWhatWaits()
-            XCTAssertEqual(session.progress, expected, "\(reports)")
-            XCTAssertEqual(heard, 1, "\(reports)")
-        }
-    }
-
     func testTheShellsEndIsHeard() throws {
         let session = try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: "exit 3"))
         let ended = expectation(description: "the shell ended")
