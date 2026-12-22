@@ -168,6 +168,16 @@ jobs:
         if: matrix.part == 'screens'
         run: CONFIG=release sh scripts/build-app.sh
 
+      # Zig keeps what it built from every earlier version of the sources. Once that is too much to save and restore in a few
+      # seconds, the next run starts over.
+      - name: Keep Zig's build cache small
+        env:
+          LIMIT_MB: 1000
+        run: |
+          size="$(du -sm .zig-cache | cut -f 1)"
+          echo "$size MB"
+          [ "$size" -lt "$LIMIT_MB" ] || rm -rf .zig-cache
+
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
       # Only a launch failure, a crash, a missing window or an upaa command that does not return (#387) fails here;
