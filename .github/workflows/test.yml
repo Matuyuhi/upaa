@@ -329,7 +329,69 @@ jobs:
           # Which runner image and screen took the pictures. Pictures from another differ all over (the window's size, the
           # edges of the text), so screenshots-comment compares these only with main's from the same.
           echo "${ImageOS:-} ${ImageVersion:-}, screen $(osascript -e 'tell application "Finder" to get bounds of window of desktop' || true)" | tee "$dir/runner.txt"
-          for name in default config plain clear panels top top-many top-panel tabs colors colors-top split reopen recent past find ja changes links usage usage-top copied notice notice-top notice-here dark usage-dark close close-ja update waiting colors-dark; do
+          # THROWAWAY (#383)
+          mkdir -p "$dir/bin"
+          cat > "$dir/bin/claude" <<SH
+          #!/bin/sh
+          for id; do :; done
+          echo "{\"status\":\"idle\",\"sessionId\":\"\$id\",\"cwd\":\"\$PWD\"}" > "$claude/sessions/\$\$.json"
+          clear
+          echo "Claude Code \$*"
+          date +%S
+          exec sleep 600
+          SH
+          chmod +x "$dir/bin/claude"
+          past 44444444-4444-4444-8444-444444444444 'Four' 'Four' '' 4
+          past 55555555-5555-4555-8555-555555555555 'Five' 'Five' '' 5
+          cat > "$dir/seed.py" <<'PY'
+          import json, plistlib, sys
+          repo = sys.argv[1]
+          def entry(n, tab=None, places=None, **more):
+              e = {"session": "%s-%s-4%s-8%s-%s" % (n * 8, n * 4, n * 3, n * 3, n * 12), "cwd": repo, **more}
+              if tab: e["tab"] = tab
+              if places: e["places"] = json.dumps([dict(vertical=v, index=i, share=s) for v, i, s in places])
+              return e
+          sessions = [entry("1", "x", [(True, 0, 0.6)], **{"background-color": "blue"}),
+                      entry("2", "x", [(True, 1, 0.4), (False, 0, 0.3)], **{"background-color": "blue"}),
+                      entry("3", "x", [(True, 1, 0.4), (False, 1, 0.7)], **{"background-color": "blue"}),
+                      entry("4", "y", [(False, 0, 0.5)]), entry("5", "y", [(False, 1, 0.5)])]
+          plistlib.dump({"claude-sessions": sessions}, open(sys.argv[2], "wb"))
+          PY
+          for name in last last-top; do
+            app=build/upaa.app
+            defaults delete com.matuyuhi.upaa 2>/dev/null || true
+            python3 "$dir/seed.py" "$repo" "$dir/seed.plist"
+            defaults import com.matuyuhi.upaa "$dir/seed.plist"
+            for run in 1 2; do
+              env PATH="$PWD/$dir/bin:$PATH" CLAUDE_CONFIG_DIR="$claude" XDG_CONFIG_HOME="$PWD/$dir/default" "$app/Contents/MacOS/upaa" -AppleLanguages "(en)" &
+              pid=$!
+              swift "$dir/window.swift" "$pid" wait > /dev/null
+              sleep 2
+              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"
+              [ "$name$run" != last-top1 ] || osascript -e 'tell application "System Events" to keystroke "b" using command down'
+              osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu item \"Reopen Claude Sessions from Last Time\" of menu 1 of menu bar item \"File\" of menu bar 1"
+              sleep 2
+              id="$(swift "$dir/window.swift" "$pid")"
+              screencapture -x -o -l "$id" "$dir/$name-$run-a.png"
+              # Picks the faded tab: Cmd-3.
+              [ "$run" = 1 ] || osascript -e 'tell application "System Events" to keystroke "3" using command down'
+              sleep 1
+              screencapture -x -o -l "$id" "$dir/$name-$run-b.png"
+              sleep 25
+              screencapture -x -o -l "$id" "$dir/$name-$run-c.png"
+              osascript -e 'tell application "System Events" to keystroke "2" using command down'
+              sleep 1
+              screencapture -x -o -l "$id" "$dir/$name-$run-d.png"
+              [ "$run" = 1 ] || osascript -e 'tell application "System Events" to keystroke "3" using command down'
+              sleep 1
+              screencapture -x -o -l "$id" "$dir/$name-$run-e.png"
+              defaults read com.matuyuhi.upaa claude-sessions
+              kill "$pid"
+              wait "$pid" || true
+              pkill -fx 'sleep 600' || true
+            done
+          done
+          for name in split; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one rings the bell and prints a line, for its bell mark (#270).
             # top-many, top-panel: no config file, with the tab list hidden (Cmd-B) and eleven more tabs opened there
