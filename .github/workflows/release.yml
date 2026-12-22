@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
 
       # A failure here must not stop the release: it then goes out with only GitHub's generated notes.
-      - uses: anthropics/claude-code-action@v1.0.296
+      - uses: anthropics/claude-code-action@v1.0.298
         id: claude
         continue-on-error: true
         timeout-minutes: 10

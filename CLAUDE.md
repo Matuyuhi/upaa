@@ -11,7 +11,7 @@ Progress, remaining work, and unconfirmed items are tracked in GitHub Issues (la
 - Zig was chosen because the user wants to write in it. If the mix costs noticeable performance or effort, say so plainly; the fallback is a core in C.
 - Build uses SwiftPM and `scripts/build-app.sh` (`zig build` → `swift build` → `build/upaa.app`).
 - The prebuilt libghostty-vt XCFramework is fetched by `scripts/fetch-ghostty-vt.sh`. It is not included in the repository.
-- Use libghostty-vt 1.0.x. The full libghostty, including drawing and fonts (such as GhosttyKit), is not used because its API is not yet stable.
+- Use libghostty-vt 1.1.x. The full libghostty, including drawing and fonts (such as GhosttyKit), is not used because its API is not yet stable.
 - Drawing uses Metal. Glyph generation uses CoreText.
 - Display of Japanese text and IME are not postponed.
 
@@ -62,7 +62,7 @@ Do not proceed by just piling on code. Avoid increasing the amount of code itsel
 
 ## Rules to follow
 
-- Function names and usage for libghostty-vt follow the header at tag `vt-1.0.2` (`include/ghostty/vt/`) and `example/c-vt-*`, which are authoritative (docs: https://lib.ghostty.org/vt/). Ghostling is pinned to a commit from before 1.0 and calls functions that do not exist in 1.0.2.
+- Function names and usage for libghostty-vt follow the header at tag `vt-1.1.0` (`include/ghostty/vt/`) and `example/c-vt-*`, which are authoritative (docs: https://lib.ghostty.org/vt/). Ghostling is pinned to a commit from before 1.0 and calls functions that do not exist in 1.1.0.
 - In reports, separate confirmed facts from guesses. Do not write that something "works" if it was not run.
 - For operations involving external downloads, publishing, deletion, or overwriting, show the target and impact and get the user's confirmation before doing them.
 - Do not have the user enter credentials such as private keys or tokens.

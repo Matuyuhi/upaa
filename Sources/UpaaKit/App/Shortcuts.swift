@@ -5,7 +5,7 @@ import AppKit
 // Reading a pane and typing into it follow its tab's setting, as the upaa command does (RemoteControl).
 // scripts/build-app.sh writes what macOS reads about them (Metadata.appintents) into the app.
 
-/// What a pane's Claude Code is doing, for the Shortcuts app.
+/// What a pane's Claude Code is doing, for the Shortcuts app, and by its raw value in the last column of upaa list.
 enum ClaudeState: String, AppEnum, CaseIterable {
     case idle, working, asking
 
