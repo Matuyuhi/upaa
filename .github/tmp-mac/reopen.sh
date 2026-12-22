@@ -31,7 +31,19 @@ final class Out: NSObject, SCStreamOutput {
         frames.append((CMSampleBufferGetPresentationTimeStamp(b).seconds, px))
     }
 }
+_ = NSApplication.shared
+print("main display \(CGMainDisplayID())")
 let out = Out()
+/// A frame as letters by lightness, to see what it shows.
+func sketch(_ f: [UInt8]) {
+    let ramp = Array(" .:-=+*#%@")
+    for y in stride(from: 0, to: h, by: 5) {
+        print("  |" + stride(from: 0, to: w, by: 2).map { x -> String in
+            let o = (y * w + x) * 3
+            return String(ramp[min(9, (Int(f[o]) + Int(f[o + 1]) + Int(f[o + 2])) * 10 / 766)])
+        }.joined())
+    }
+}
 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
 let config = SCStreamConfiguration(); config.width = w; config.height = h; config.minimumFrameInterval = CMTime(value: 1, timescale: 60); config.pixelFormat = kCVPixelFormatType_32BGRA; config.showsCursor = false
 let stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: content.windows.first { $0.windowID == id }!), configuration: config, delegate: nil)
@@ -48,6 +60,7 @@ for i in 1..<max(1, out.frames.count) {
     let before = diff(out.frames[i - 1].1, f)
     let mean = Double(f.reduce(0) { $0 + Int($1) }) / Double(f.count)
     if before > 0.05 { print(String(format: "%.3f change %.2f from-start %.2f to-end %.2f mean %.1f", t - first.0, before, diff(first.1, f), diff(end.1, f), mean)) }
+    if before > 1.5 { print("  before:"); sketch(out.frames[i - 1].1); print("  after:"); sketch(f) }
 }
 S
 swiftc -O -o "$W/bin/frames" "$W/frames.swift" 2>&1 | grep error
@@ -60,5 +73,5 @@ osascript -e "tell application \"System Events\" to tell (first process whose un
 menu File "Reopen Claude Sessions from Last Time"
 sleep 2; "$W/bin/ax" dump "$pid" | grep -vE "ScrollBar|Splitter$" | cut -c1-200 | head -60; screencapture -x -o -l "$id" "$W/a.png"; "$W/bin/ocr" "$W/a.png"
 sleep 14; screencapture -x -o -l "$id" "$W/b.png"; "$W/bin/ocr" "$W/b.png"
-wait $rec; cat "$W/frames.txt" | head -200
+wait $rec; cat "$W/frames.txt" | head -420
 stop

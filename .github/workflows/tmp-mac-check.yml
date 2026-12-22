@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        part: [ime, voiceover]
+        part: [reopen]
     name: ${{ matrix.part }}
     runs-on: xcode-27
     timeout-minutes: 40
