@@ -1,0 +1,37 @@
+name: tmp-settings-probe
+# TEMPORARY for #397: why SettingsWindowTests fails only sometimes. Removed before the merge.
+on:
+  push:
+    branches: [claude/libghostty-vt-1-1-0-z3duwn]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the tests
+        run: |
+          brew install minisign
+          sh scripts/fetch-ghostty-vt.sh
+          sh scripts/fetch-zig.sh
+          PATH="$PWD/vendor/zig:$PATH" zig build
+          swift build --build-tests
+      - name: Probe
+        run: |
+          defaults read -g AppleShowScrollBars || true
+          for bars in none Always WhenScrolling Automatic; do
+            [ "$bars" = none ] || defaults write -g AppleShowScrollBars "$bars"
+            echo "PROBE == AppleShowScrollBars $bars"
+            swift test --skip-build --filter ProbeTests 2>&1 | grep -E "PROBE|error:" || true
+            fails=0
+            for i in $(seq 1 15); do
+              swift test --skip-build --filter SettingsWindowTests > run.log 2>&1 || { fails=$((fails + 1)); grep "error:" run.log | head -2 | cut -c1-300; }
+            done
+            echo "PROBE the test as it is: $fails of 15 failed"
+          done
