@@ -1,0 +1,23 @@
+# TEMPORARY: checks on a CI Mac for the issues that wait for the owner's Mac. Taken out before review.
+name: tmp-mac-check
+on:
+  push:
+    branches: [claude/project-thread-c26urk]
+    paths: ['.github/tmp-mac/**', '.github/workflows/tmp-mac-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        part: [claude, voiceover, ime, reopen, shortcuts, awake]
+    name: ${{ matrix.part }}
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+      - run: bash .github/tmp-mac/${{ matrix.part }}.sh
