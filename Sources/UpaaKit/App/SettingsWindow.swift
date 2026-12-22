@@ -121,6 +121,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     /// Settings can be made larger, and as low as this, with a few rows of the page still in view. The width is the least
     /// too: a row's name and control are laid out for it.
     private static let minHeight: CGFloat = 320
+    /// The name the system keeps the window's frame under.
+    static let frameName = "settings"
     static let sidebarWidth: CGFloat = 196
     static let sidebarRowHeight: CGFloat = 30
     private static let sidebarSymbolSize: CGFloat = 14
@@ -200,6 +202,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         show(config: config, problems: problems)
         // Opens on the page of the first setting that could not be used, as the footer's warning opens Settings.
         select(problems.first.map { Page.of($0.key) } ?? .general)
+        // At the size it was left at, also in an earlier launch, or smaller where the screen has no room for that.
+        window.setFrameAutosaveName(Self.frameName)
+        TabbedWindow.keepOnScreen(window)
         window.center()
         appearance = window.observe(\.effectiveAppearance) { [weak self] _, _ in
             self?.showColors()

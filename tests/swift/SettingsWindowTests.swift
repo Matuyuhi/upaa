@@ -8,6 +8,29 @@ final class SettingsWindowTests: XCTestCase {
         view.isHidden ? [] : ((view as? View).map { [$0] } ?? []) + view.subviews.flatMap { views(type, in: $0) }
     }
 
+    /// The frame is kept in the defaults as the system writes it: the window's place and size, then its screen's.
+    func testItOpensAtTheSizeItWasLeftAtWithinTheScreen() throws {
+        let key = "NSWindow Frame \(SettingsWindow.frameName)"
+        let before = UserDefaults.standard.string(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        let screen = try XCTUnwrap(NSScreen.main)
+        for (left, opened) in [(NSSize(width: 800, height: 600), NSSize(width: 800, height: 600)),
+                               (NSSize(width: 9000, height: 9000), screen.visibleFrame.size)] {
+            let numbers = [0, 0, left.width, left.height, screen.frame.minX, screen.frame.minY, screen.frame.width, screen.frame.height]
+            UserDefaults.standard.set(numbers.map { "\(Int($0)) " }.joined(), forKey: key)
+            let settings = SettingsWindow(config: Config(), problems: []) { _, _, _ in }
+            let window = try XCTUnwrap(settings.window)
+            // The name is one window's at a time.
+            defer { window.setFrameAutosaveName("") }
+            XCTAssertEqual(window.frame.size, opened)
+            XCTAssertTrue(screen.visibleFrame.contains(window.frame), "\(window.frame) is off \(screen.visibleFrame)")
+
+            window.setContentSize(NSSize(width: 760, height: 500))
+            let kept = try XCTUnwrap(UserDefaults.standard.string(forKey: key)).split(separator: " ")
+            XCTAssertEqual(kept[2..<4], ["760", "500"])
+        }
+    }
+
     // Which scroll bars a Mac shows depends on its mouse and on System Settings.
     func testEveryPageFitsAtAnySizeWithScrollBarsOverIt() throws { try checkPages(bars: .overlay) }
     func testEveryPageFitsAtAnySizeWithScrollBarsBesideIt() throws { try checkPages(bars: .legacy) }
