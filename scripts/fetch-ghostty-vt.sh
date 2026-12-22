@@ -3,14 +3,14 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-VERSION=1.0.2
+VERSION=1.1.0
 BASE="https://release.files.ghostty.org/libghostty-vt/$VERSION"
 ZIP="ghostty-vt-$VERSION.xcframework.zip"
 # Public key listed in PACKAGING-LIBGHOSTTY.md for tag vt-$VERSION
 PUBKEY=RWQlAjJC23149WL2sEpT/l0QKy7hMIFhYdQOFy0Z7z7PbneUgvlsnYcV
 DEST=vendor/ghostty-vt
 # Value obtained when the signature and SHA256SUMS were verified on the first fetch. Stop if the distributed file has been replaced.
-ZIP_SHA256=15477209ce86ad1c944f217e925c84acf796ecc51aba7a935aaa1a7769890bd6
+ZIP_SHA256=b5f38b438b152a9814ecb17b97b8303e61a56533613034f4486af4395def236a
 
 command -v minisign >/dev/null || { echo "minisign is required (brew install minisign)" >&2; exit 1; }
 
