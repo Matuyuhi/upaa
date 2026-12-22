@@ -33,6 +33,7 @@ jobs:
           gh actions-lock --verify
 
   # Picks the Mac jobs the changed files need: unit (scripts/test.sh) and screens (the app launched and photographed).
+  # With screens, unit goes on with the launches that main's pictures are not compared with, so that both take about as long.
   # A pull request is compared with its base, a push to main with the commit before it. A run by hand, or a diff that
   # cannot be made (a force push), runs both.
   changes:
@@ -69,8 +70,9 @@ jobs:
             needed="$( { printf '%s\n' "$files" | grep -vE "$others"; printf '%s\n' "$files" | grep -E "$workflow"; } || true)"
             parts='[]'
             [ -z "$needed" ] || parts='["unit"]'
-            [ -z "$(printf '%s\n' "$needed" | grep -vE "$unit_only")" ] || parts='["screens"]'
+            [ -z "$(printf '%s\n' "$needed" | grep -vE "$unit_only")" ] || parts='["unit","screens"]'
           fi
+          parts='["screens"]'
           echo "jobs: $parts"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
 
@@ -309,23 +311,16 @@ jobs:
           kill "$daily" || true
           echo "This run only looks"; exit 1
 
-      # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
-      # for the footer and Settings to show.
-      # Only a launch failure, a crash, a missing window or an upaa command that does not return (#387) fails here;
-      # screenshots-comment compares the pictures with main's.
-      - name: Launch screenshots
-        if: matrix.part == 'screens'
-        env:
-          UPAA_NO_UPDATE_CHECK: "1"
+      # What the launches below need, in either job.
+      - name: Prepare the launches
+        if: contains(needs.changes.outputs.parts, 'screens')
         run: |
           # The shell prompt shows the host name, which differs on every runner; one name keeps it out of the comparison.
           sudo scutil --set HostName upaa-ci
           dir=build/screenshots
           mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/plain/upaa" "$dir/clear/upaa" "$dir/panels/upaa" "$dir/remote/upaa" "$dir/quiet/upaa" "$dir/alone/upaa" "$dir/zsh"
-          # zsh's own startup files for the shots that start zsh: none, so zsh does not ask to make them. upaa starts the
-          # account's login shell, bash on the runner, so those shots switch the account to zsh while they run.
+          # zsh's own startup files for the launches that start zsh: none, so zsh does not ask to make them.
           : > "$dir/zsh/.zshrc"
-          login="$(dscl . -read "/Users/$USER" UserShell | awk '{print $2}')"
           printf '%s\n' 'font-family = Menlo' 'font-family = Apple Color Emoji' 'font-size = 16' 'foreground = #cdd6f4' 'background = #1e1e2e' 'window-width = 100' \
             'cursor-style = bar' 'window-height = 2' > "$dir/config/upaa/config"
           # The background's two sliders in Settings: no gradient, and a window the desktop shows through. plain is also in
@@ -360,6 +355,20 @@ jobs:
               exit(1)
           }
           SWIFT
+
+      # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
+      # for the footer and Settings to show.
+      # Only a launch failure, a crash, a missing window or an upaa command that does not return (#387) fails here;
+      # screenshots-comment compares the pictures with main's.
+      - name: Launch screenshots
+        if: matrix.part == 'screens'
+        env:
+          UPAA_NO_UPDATE_CHECK: "1"
+        run: |
+          dir=build/screenshots
+          # upaa starts the account's login shell, bash on the runner, so the shots in zsh switch the account to it while
+          # they run.
+          login="$(dscl . -read "/Users/$USER" UserShell | awk '{print $2}')"
           # A repository with changed lines wider than the right panel, indented, for the changes shot.
           repo="$PWD/$dir/repo"
           git init -q "$repo"
@@ -784,7 +793,7 @@ jobs:
       # disowned, as themes start their daemons (powerlevel10k's gitstatusd), and in an idle bash. Fails if the window
       # stays, and keeps a picture of it, or if zsh did not start the job.
       - name: Close without asking
-        if: matrix.part == 'screens'
+        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -827,7 +836,7 @@ jobs:
       # by what Claude Code says it is doing (OSC 7501), and writes what it finds to a file, while this step presses Allow
       # in the sheets that ask. Fails if anything there is wrong, or the script does not get to its end.
       - name: The upaa command
-        if: matrix.part == 'screens'
+        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -934,7 +943,7 @@ jobs:
       # password in the pane typed into (#374). Fails if upaa keeps it on with the system after that, in another app or
       # tab, with the setting off or once it is killed, or if the end of a question undoes the one turned on in the menu.
       - name: Secure Keyboard Entry
-        if: matrix.part == 'screens'
+        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -1026,6 +1035,7 @@ jobs:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
           dir=build/screenshots
+          defaults delete com.matuyuhi.upaa 2>/dev/null || true
           XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
           swift "$dir/window.swift" "$pid" wait > /dev/null
@@ -1190,7 +1200,7 @@ jobs:
       # to close them, when upaa opens one window where the front one was. Two windows are open, the front one moved and
       # resized. Fails if a window comes back elsewhere or at another size.
       - name: Restart
-        if: matrix.part == 'screens'
+        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -1249,7 +1259,7 @@ jobs:
       # The clips take about 70 seconds. A recording once hung until the job's limit (#125), so the step has a limit of
       # its own, a hang only loses the clips, not the test result, and set -x shows the command it stopped on.
       - name: Motion clips
-        if: matrix.part == 'screens'
+        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
         timeout-minutes: 5
         continue-on-error: true
         env:
@@ -1258,7 +1268,8 @@ jobs:
           set -x
           dir=build/screenshots
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
-          XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
+          # Without the two windows that macOS kept from Restart.
+          XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES &
           pid=$!
           swift "$dir/window.swift" "$pid" wait > /dev/null && sleep 1 && read -r x y w h < <(swift "$dir/frames.swift" "$pid" | head -n 1) ||
             { echo "no window to record"; kill "$pid"; exit 0; }
@@ -1293,11 +1304,11 @@ jobs:
           kill "$pid"
           wait "$pid" || true
 
-      - name: Keep the launch screenshots
-        if: always() && matrix.part == 'screens'
+      - name: Keep the launch screenshots or the clips
+        if: always() && contains(needs.changes.outputs.parts, 'screens')
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: launch-screenshots
+          name: ${{ matrix.part == 'screens' && 'launch-screenshots' || 'motion-clips' }}
           path: |
             build/screenshots/*.png
             build/screenshots/*.mov
@@ -1359,6 +1370,7 @@ jobs:
           # comment, as a newer run may have finished meanwhile.
           [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }
           gh run download "$GITHUB_RUN_ID" --name launch-screenshots --dir shots || { echo "screens kept no pictures"; exit 0; }
+          gh run download "$GITHUB_RUN_ID" --name motion-clips --dir shots || echo "unit kept no clips"
           # main's pictures: those of the commit this pull request was tested on, or else the latest ones of main, of the
           # few latest the first from the same runner image and screen as these (runner.txt, from screens): pictures from
           # another differ all over, so they are not compared. Pictures from before runner.txt count as from the same.

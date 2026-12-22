@@ -4,7 +4,7 @@
 # with a split inside a split (#466) are open. Fails if a pane is missing, is there twice, has moved or is in another
 # folder, if a shell comes back without the screen it had, or if the new launch's empty tab stays among them.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
-# its pictures (which has window.swift, from the job's first step).
+# its pictures (which has window.swift, from the step Prepare the launches).
 set -euo pipefail
 
 pictures="$PWD/$1"

@@ -477,19 +477,23 @@ final class TerminalSession {
         var onNotify: ((_ title: String, _ body: String) -> Void)?
         var onProgress: (() -> Void)?
         var onStatus: ((Status) -> Void)?
-        /// Read and set on the main thread.
-        var progress: Progress?
+        /// As the last report has it, also before onProgress is called for that one. The main thread sets it too.
+        var progress: Progress? {
+            get { lock.withLock { latest } }
+            set { lock.withLock { latest = newValue } }
+        }
+        private var latest: Progress?
         /// A bell, a title, a copy, a notification, a progress report or a status waits for the main thread, which takes those
         /// until then as one, so a program that rings thousands of times (yes $'\a', a binary printed, #270), sets its
         /// title many times in one read (#300) or copies many times (#320) does not pile them up there.
         private let lock = NSLock()
         private var bellQueued = false
         private var titleQueued = false
+        private var progressQueued = false
         /// The newest copy that waits for the main thread, the only one of them that reaches the clipboard, and the
-        /// newest notification and progress report, likewise.
+        /// newest notification, likewise.
         private var copied: String?
         private var notice: (title: String, body: String)?
-        private var reported: (progress: UInt8, percent: Int8)?
         private var status: Status?
 
         /// Called from the read thread for each bell.
@@ -519,16 +523,16 @@ final class TerminalSession {
         /// Called from the read thread for each progress report. One that fails or pauses without a percentage stays
         /// where the last report had it, or is a whole line.
         func report(_ progress: UInt8, percent: Int8) {
-            newest(\.reported, (progress: progress, percent: percent)) { events, report in
-                let done = report.percent < 0 ? events.progress?.done ?? 1 : Double(report.percent) / 100
-                switch Int(report.progress) {
-                case UPAA_PROGRESS_PERCENT, UPAA_PROGRESS_PAUSED: events.progress = Progress(done: done)
-                case UPAA_PROGRESS_FAILED: events.progress = Progress(done: done, failed: true)
-                case UPAA_PROGRESS_BUSY: events.progress = Progress()
-                default: events.progress = nil
+            lock.withLock {
+                let done = percent < 0 ? latest?.done ?? 1 : Double(percent) / 100
+                switch Int(progress) {
+                case UPAA_PROGRESS_PERCENT, UPAA_PROGRESS_PAUSED: latest = Progress(done: done)
+                case UPAA_PROGRESS_FAILED: latest = Progress(done: done, failed: true)
+                case UPAA_PROGRESS_BUSY: latest = Progress()
+                default: latest = nil
                 }
-                events.onProgress?()
             }
+            once(\.progressQueued) { $0.onProgress?() }
         }
 
         /// Called from the read thread for each report of what the program is doing.
