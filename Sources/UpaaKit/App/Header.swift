@@ -108,6 +108,8 @@ final class Header: NSView {
         fit()
     }
 
+    func showName(_ n: String) { name.stringValue = n }
+
     private func fit() {
         let fitted = max(least, min(natural, room))
         if width.constant != fitted { width.constant = fitted }

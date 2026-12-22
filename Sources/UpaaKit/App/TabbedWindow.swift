@@ -1183,7 +1183,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Follows the pane's title, output, copies, focus and shell. Its shell exiting closes the pane.
     private func watch(_ terminal: TerminalView) {
-        terminal.session.onTitle = { [weak self] in self?.showTabs() }
+        terminal.session.onTitle = { [weak self, weak terminal] in self?.ablate(terminal?.session.title ?? "") }
         terminal.onOutput = { [weak self, weak terminal] in
             guard let self, let terminal, let tab = self.tab(of: terminal), tab !== self.tabs[self.selected],
                   !tab.unseen, tab.claude == nil else { return }
@@ -1603,22 +1603,41 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Brings the tabs' names and what they show, and the window's title, up to date: all that a title or a progress
     /// report changes (Claude Code changes its title several times a second as it works, #377).
-    private func showTabs() {
+    private func showTabs(_ v: Character = "B") {
         let tab = tabs[selected]
         let titles = tabs.map(name(of:))
+        let on = { (letters: String) in letters.contains(v) }
         // The title still names the window in the Window menu and Mission Control; the header shows it.
-        window.title = titles[selected]
-        header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: waiting(in: tab))
-        tabList.show(zip(titles, tabs).map {
+        if on("BDEFH") { window.title = titles[selected] }
+        if on("BCEFI") { header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: waiting(in: tab)) }
+        if on("K") { header.showName(titles[selected]) }
+        if on("BCDFJ") { tabList.show(zip(titles, tabs).map {
             let (lead, rest) = detail(of: $1)
             return TabList.Item(title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking,
                                 bell: $1.rings, colors: $1.colors, notice: $1.notice, progress: $1.progress,
                                 opening: $1.opening != nil)
-        }, selected: selected)
-        tabStrip.show(zip(tabs, titles).map {
+        }, selected: selected) }
+        if on("BCDEM") { tabStrip.show(zip(tabs, titles).map {
             (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.rings,
              colors: $0.colors, progress: $0.progress, opening: $0.opening != nil)
-        }, selected: selected)
+        }, selected: selected) }
+    }
+
+    private static var variant: Character = "-", ticks = 0, cpu0 = 0.0, wall0 = 0.0
+    private func ablate(_ title: String) {
+        guard title.contains("Fixing"), let v = title.first else { return refresh() }
+        if v != Self.variant {
+            var u = rusage()
+            getrusage(RUSAGE_SELF, &u)
+            let cpu = Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
+            let wall = ProcessInfo.processInfo.systemUptime
+            if Self.ticks > 5 {
+                FileHandle.standardError.write(Data("ABL \(Self.variant) \((cpu - Self.cpu0) / (wall - Self.wall0) * 100) \(Self.ticks)\n".utf8))
+            }
+            (Self.variant, Self.ticks, Self.cpu0, Self.wall0) = (v, 0, cpu, wall)
+        }
+        Self.ticks += 1
+        if v == "A" { refresh() } else if v != "G" { showTabs(v) }
     }
 
     /// Brings the tabs, the panes and the panels up to date.
