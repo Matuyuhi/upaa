@@ -1,13 +1,13 @@
 # Third-party software
 
-upaa is distributed with libghostty-vt 1.0.2 statically linked. The table lists libghostty-vt itself and the libraries compiled into it.
-The list comes from the "linked" entries of `deps/libghostty-vt-third-party.json` at the ghostty tag `vt-1.0.2`.
-The license texts below are copied from the official libghostty-vt 1.0.2 source and dependency tarballs, whose minisign signatures were verified.
+upaa is distributed with libghostty-vt 1.1.0 statically linked. The table lists libghostty-vt itself and the libraries compiled into it.
+The list comes from the "linked" entries of `deps/libghostty-vt-third-party.json` at the ghostty tag `vt-1.1.0`.
+The license texts below are copied from the official libghostty-vt 1.0.2 source and dependency tarballs, whose minisign signatures were verified. At `vt-1.1.0` the license, the list and the versions of the libraries are the same.
 The two licenses that uucode refers to (a UTF-8 decoder by Bjoern Hoehrmann and the Unicode data license) are not in those tarballs, so they come from the `licenses/` directory of the uucode repository (https://github.com/jacobsandlund/uucode) at tag `v0.2.0`.
 
 | Name | Version | License | Source |
 |---|---|---|---|
-| libghostty-vt | 1.0.2 | MIT | https://github.com/ghostty-org/ghostty |
+| libghostty-vt | 1.1.0 | MIT | https://github.com/ghostty-org/ghostty |
 | highway | 1.2.0 | Apache-2.0 OR BSD-3-Clause | https://deps.files.ghostty.org/highway-66486a10623fa0d72fe91260f96c892e41aceb06.tar.gz |
 | simdutf | 9.0.0 | Apache-2.0 OR MIT | https://github.com/simdutf/simdutf |
 | translate_c | 2.0.0 | MIT | https://deps.files.ghostty.org/translate_c-02ff0c523fb92a38939b04d0145c4a9602a74d56.tar.gz |

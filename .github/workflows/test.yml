@@ -667,6 +667,56 @@ jobs:
           done
           [ -z "$failed" ]
 
+      # The upaa command in a pane, on the app itself (#405): a script typed into the pane runs it, stands in for Claude Code
+      # by what Claude Code says it is doing (OSC 7501), and writes what it finds to a file. Fails if anything there is wrong,
+      # or the script does not get to its end.
+      - name: The upaa command
+        if: matrix.part == 'screens'
+        env:
+          UPAA_NO_UPDATE_CHECK: "1"
+        run: |
+          dir=build/screenshots
+          found="$PWD/$dir/commands.txt"
+          cat > "$dir/commands.sh" <<'SH'
+          u="$1"
+          exec 3> "$2"
+          me=$PPID
+          check() { if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "wrong: $1 ('$2', expected '$3')"; fi >&3; }
+          # A column of a pane's line in upaa list, and what upaa exits with.
+          column() { "$u" list | awk -F '\t' -v id="$1" -v column="$2" '$1 == id { print $column }'; }
+          code() { "$u" "$@" > /dev/null 2>&1; echo $?; }
+          # What Claude Code says, and a moment for the app to take it.
+          say() { printf '\033]7501;state=%s:app=claude-code\a' "$1"; sleep 1; }
+          check "list without Claude Code" "$(column "$me" 9)" -
+          say blocked
+          check "list while Claude Code asks" "$(column "$me" 9)" asking
+          other="$("$u" new-tab)"
+          check "a new tab has the keyboard" "$(column "$other" 4)" '*'
+          check "focus --waiting" "$(code focus --waiting)" 0
+          check "focus --waiting goes to Claude Code" "$(column "$me" 4)" '*'
+          check "focus --waiting takes no pane" "$(code focus --waiting --pane "$me")" 2
+          say working
+          check "list while Claude Code works" "$(column "$me" 9)" working
+          check "focus --waiting with none waiting" "$(code focus --waiting)" 1
+          say idle
+          check "list once its turn is over" "$(column "$me" 9)" idle
+          echo end >&3
+          SH
+          defaults delete com.matuyuhi.upaa 2>/dev/null || true
+          XDG_CONFIG_HOME="$PWD/$dir/remote" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
+          pid=$!
+          swift "$dir/window.swift" "$pid" wait > /dev/null
+          sleep 1
+          osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+            -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/commands.sh $PWD/build/upaa.app/Contents/Resources/bin/upaa $found\"" \
+            -e 'tell application "System Events" to key code 36' || echo "could not type sh"
+          for _ in $(seq 60); do ! grep -qx end "$found" 2>/dev/null || break; sleep 1; done
+          kill "$pid"
+          wait "$pid" || true
+          cat "$found"
+          grep -qx end "$found" || { echo "the script did not end"; exit 1; }
+          ! grep '^wrong' "$found"
+
       # Secure Keyboard Entry, which keeps other apps from reading the keys, turns on by itself only while su asks for a
       # password in the pane typed into (#374). Fails if upaa keeps it on with the system after that, in another app or
       # tab, with the setting off or once it is killed, or if the end of a question undoes the one turned on in the menu.
@@ -837,7 +887,26 @@ jobs:
             -e 'end repeat' -e 'set selected of item 3 of found to true' -e 'end tell' || echo "could not select Colors"
           sleep 1
           [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-colors.png"
-          kill "$pid"
+          # Settings made larger, its groups as wide as the page, and as small as it goes. Then Cmd-W closes it, and not
+          # the tab behind it. Fails if Settings does not take a size, or if Cmd-W leaves it open or closes the tab.
+          resize() {
+            osascript -e "tell application \"System Events\" to tell ($process)" -e "set position of window \"Settings\" to {$WINDOW_PLACE}" \
+              -e "set size of window \"Settings\" to {$1, $2}" -e 'delay 1' -e 'get size of window "Settings"' -e 'end tell'
+          }
+          size="$(resize 900 640)" || true
+          [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-large.png"
+          [ "$size" = '900, 640' ] || { echo "Settings did not take the size 900, 640 ($size)"; failed=1; }
+          echo "the smallest Settings: $(resize 1 1)"
+          [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-small.png"
+          osascript -e 'tell application "System Events" to keystroke "w" using command down' || echo "could not press Cmd-W"
+          sleep 1
+          left="$(osascript -e "tell application \"System Events\" to get name of every window of ($process)")" || left='no upaa'
+          case "$left" in
+            *Settings*) echo "Cmd-W left Settings open ($left)"; failed=1 ;;
+            '' | 'no upaa') echo "Cmd-W closed the window behind Settings ($left)"; failed=1 ;;
+            *) echo "ok: Cmd-W closed Settings and left $left" ;;
+          esac
+          kill "$pid" || true
           wait "$pid" || true
           [ -z "$failed" ]
 
@@ -1161,6 +1230,8 @@ jobs:
           settings-reload|Settings after the file is fixed and font-size = 20 is added
           settings-restore|Restore Defaults… in Settings, asking which settings to restore
           settings-colors|The Colors page of Settings, at background-opacity = 1
+          settings-large|Settings made larger
+          settings-small|Settings as small as it goes
           licenses-menu|The app menu with Licenses
           licenses|Licenses (upaa > Licenses)
           SHOTS

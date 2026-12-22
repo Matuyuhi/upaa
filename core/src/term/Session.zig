@@ -171,6 +171,9 @@ pub const Options = struct {
     callbacks: Callbacks = .{},
 };
 
+/// A Kitty image storage limit of 0 turns the Kitty graphics protocol off in libghostty-vt.
+const kitty_images_off: u64 = 0;
+
 pub fn create(opts: Options) !*Session {
     const self = try alloc.create(Session);
     errdefer alloc.destroy(self);
@@ -200,6 +203,10 @@ pub fn create(opts: Options) !*Session {
     // The library default (10,000 bytes) keeps only a few hundred lines of scrollback.
     var scrollback: usize = 10 * 1024 * 1024;
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &scrollback);
+    // upaa does not draw Kitty graphics, so the protocol is off: a program that asks is not told yes and falls back to
+    // text, and no image it sends is kept unseen (#351).
+    var kitty_image_storage: u64 = kitty_images_off;
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &kitty_image_storage);
     // Before the shell starts, so that its first prompt comes below.
     vt.ghostty_terminal_vt_write(terminal, opts.screen.ptr, opts.screen.len);
 
@@ -348,7 +355,7 @@ pub fn clear(self: *Session, erase: bool) bool {
             const cursor_y = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_CURSOR_Y);
             // Scrolls the rows above the cursor away (SU) and moves the cursor up with its row (CUU), then erases the
             // scrollback, where SU may have put them. Under a scrolling region a program set on this screen (DECSTBM),
-            // both stay in the region, so only its rows above the cursor go; libghostty-vt 1.0 has no call to erase
+            // both stay in the region, so only its rows above the cursor go; libghostty-vt 1.1 has no call to erase
             // rows as Ghostty does, and the rows outside are the program's, such as a progress bar.
             var buf: [32]u8 = undefined;
             const up = if (cursor_y == 0) "" else std.fmt.bufPrint(&buf, "\x1b[{d}S\x1b[{d}A", .{ cursor_y, cursor_y }) catch unreachable;
@@ -1729,6 +1736,19 @@ test "a program that asks how big the terminal is learns it, and hears of each r
     try self.waitForText("[48;20;90;320;720t", &out);
 }
 
+test "a program that asks whether the terminal shows Kitty images gets no answer, on either screen (#351)" {
+    // A Kitty graphics query on the main screen and on the alternate screen, then device attributes (CSI c).
+    const query = "\\033_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\\033\\\\";
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '" ++ query ++ "\\033[?1049h" ++ query ++ "\\033[c'; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    // The replies come as input, which the terminal echoes with the escape as ^[. They come in order, so by the answer
+    // to the last question an answer to either Kitty query would have come.
+    try self.waitForText("[?62;22;52c", &out);
+    const n = @min(self.plainText(&out).?, out.len);
+    try std.testing.expect(std.mem.indexOf(u8, out[0..n], "_Gi=") == null);
+}
+
 test "a title set by the program can be read back" {
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '\\033]2;upaa-title\\007title-sent'; read _" });
     defer self.destroy();
@@ -2079,6 +2099,16 @@ test "clear erases the scrollback and the screen (#264)" {
     try std.testing.expect(std.mem.indexOf(u8, out[0..@min(n, out.len)], "seq-done") == null);
 }
 
+test "the shell's clear command leaves nothing in the scrollback (libghostty-vt 1.1)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "read _" });
+    defer self.destroy();
+    for (0..100) |_| self.feed("line\r\n");
+    // The command typed at a marked prompt, then what macOS's clear prints while it runs (OSC 133;C).
+    self.feed("\x1b]133;A\x07$ \x1b]133;B\x07clear\r\n\x1b]133;C\x07\x1b[3J\x1b[H\x1b[2J");
+    const bar = self.lockedScrollbar();
+    try std.testing.expectEqual(bar.len, bar.total);
+}
+
 test "clear keeps a prompt that is not marked, as bash's, at the top (#275)" {
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf 'one\\ntwo\\nbash$ '; read _" });
     defer self.destroy();
@@ -2151,10 +2181,10 @@ fn pointerAt(kind: Pointer.Kind, col: u32, row: u32, time_ms: u64) Pointer {
 }
 
 test "mouse gestures select words, ranges and everything" {
-    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf 'hello world\\nsecond line\\n'; read _" });
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf 'hello world\\nsecond line\\n    indented line\\n'; read _" });
     defer self.destroy();
     var out: [4096]u8 = undefined;
-    try self.waitForText("second line", &out);
+    try self.waitForText("indented line", &out);
 
     try std.testing.expectEqual(@as(?usize, 0), self.selectionText(&out));
 
@@ -2164,6 +2194,13 @@ test "mouse gestures select words, ranges and everything" {
     _ = self.select(pointerAt(.press, 7, 0, 1100));
     _ = self.select(pointerAt(.release, 7, 0, 1100));
     try std.testing.expectEqualStrings("world", out[0..self.selectionText(&out).?]);
+
+    // A triple click selects the whole line, its indentation included (libghostty-vt 1.1).
+    for (0..3) |click| {
+        _ = self.select(pointerAt(.press, 7, 2, 3000 + 100 * click));
+        _ = self.select(pointerAt(.release, 7, 2, 3000 + 100 * click));
+    }
+    try std.testing.expectEqualStrings("    indented line", out[0..self.selectionText(&out).?]);
 
     // Dragging selects from the press to the pointer, across lines. libghostty-vt includes the cell under the
     // pointer only once the pointer is past its middle, so ending in the middle of cell 6 selects "second".

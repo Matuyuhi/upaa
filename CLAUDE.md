@@ -11,7 +11,7 @@ Progress, remaining work, and unconfirmed items are tracked in GitHub Issues (la
 - Zig was chosen because the user wants to write in it. If the mix costs noticeable performance or effort, say so plainly; the fallback is a core in C.
 - Build uses SwiftPM and `scripts/build-app.sh` (`zig build` → `swift build` → `build/upaa.app`).
 - The prebuilt libghostty-vt XCFramework is fetched by `scripts/fetch-ghostty-vt.sh`. It is not included in the repository.
-- Use libghostty-vt 1.0.x. The full libghostty, including drawing and fonts (such as GhosttyKit), is not used because its API is not yet stable.
+- Use libghostty-vt 1.1.x. The full libghostty, including drawing and fonts (such as GhosttyKit), is not used because its API is not yet stable.
 - Drawing uses Metal. Glyph generation uses CoreText.
 - Display of Japanese text and IME are not postponed.
 
@@ -43,6 +43,7 @@ Do not proceed by just piling on code. Avoid increasing the amount of code itsel
 ## Pull requests and merging
 
 - The title is in Japanese, and the description is short, plain English.
+- A pull request that adds something people do in the app (a feature, a menu item, an action for the Shortcuts app) says in one line whether the `upaa` command needs it too, for Claude Code or a script in a pane, and why. If it does, ask the user about its name and how it works before adding it, since 1.0 promises to keep both; then `--help`, the README and the skill (`Resources/claude-plugin/`) change in the same pull request.
 - Every push to a pull request that is not a draft gets a Claude review (`.github/workflows/review.yml`, guidelines in `.github/review.md`). It ends with a verdict and puts the label `ready-to-merge` or `needs-human` on the pull request. The label is the review's view; Claude decides the merge as below.
 - Claude merges its own pull request without asking when all of these hold: on the latest commit the `review` workflow finished and `test` passed, every 要修正 or 重大 finding is fixed and each 軽微 one is fixed or answered on the pull request, Claude judges that the change will not cause a bug, and the user has asked for nothing on it that is still open. This holds whatever the label (`needs-human` too) and for changes to workflows and this file, as the user chose on 2026-12-01. This and the automatic release (see "Version and release") are the exceptions to asking before publishing (see "Rules to follow"). Then it checks that `test` passes on `main`.
 - Otherwise the user decides: when Claude cannot judge that it is safe, or the pull request needs a design or spec choice, deleting something outside the code (a release, a tag, data, or a branch other than a merged pull request's own), adding or changing a secret or which workflow gets one, or a repository setting. Ask with the reasons. Fix findings and push, so the review runs again, rather than asking about them.
@@ -61,7 +62,7 @@ Do not proceed by just piling on code. Avoid increasing the amount of code itsel
 
 ## Rules to follow
 
-- Function names and usage for libghostty-vt follow the header at tag `vt-1.0.2` (`include/ghostty/vt/`) and `example/c-vt-*`, which are authoritative (docs: https://lib.ghostty.org/vt/). Ghostling is pinned to a commit from before 1.0 and calls functions that do not exist in 1.0.2.
+- Function names and usage for libghostty-vt follow the header at tag `vt-1.1.0` (`include/ghostty/vt/`) and `example/c-vt-*`, which are authoritative (docs: https://lib.ghostty.org/vt/). Ghostling is pinned to a commit from before 1.0 and calls functions that do not exist in 1.1.0.
 - In reports, separate confirmed facts from guesses. Do not write that something "works" if it was not run.
 - For operations involving external downloads, publishing, deletion, or overwriting, show the target and impact and get the user's confirmation before doing them.
 - Do not have the user enter credentials such as private keys or tokens.

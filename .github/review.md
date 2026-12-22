@@ -13,7 +13,7 @@ Be strict. Most pull requests here are written by Claude and merged by Claude wi
   - A workaround stacked on a problem instead of a fix at its cause. Also a fix whose cause is only guessed ("probably", "seems", "might") with nothing in the pull request that confirms it, or a second or third attempt at the same symptom that changes the guess instead of finding the cause.
   - Swift and Zig crossing per cell instead of per frame or per chunk, an `export fn` outside `core/src/root.zig`, or `root.zig` changed without the header in `Sources/CUpaaCore/`.
   - The cell layout changed in only some of `core/src/render/Cell.zig`, `UpaaCell`, and the shader `Cell`.
-  - A libghostty-vt function that is not in the `vt-1.0.2` headers.
+  - A libghostty-vt function that is not in the `vt-1.1.0` headers.
   - The version number written anywhere other than `build.zig.zon`.
   - References in `tests/snapshots/` replaced without a drawing change that explains them.
   - UI text not written through `String(localized:)`, or an English string without its Japanese entry in `Resources/ja.lproj/Localizable.strings` in the same change. Text shown in the UI that comes from Zig counts too.
@@ -29,6 +29,7 @@ Be strict. Most pull requests here are written by Claude and merged by Claude wi
   - The title is Japanese, and the description is short, plain English.
   - Claims in the description that the diff does not back: something said to work that was not run, wrong line counts, or a missing `Closes #N` (or `Part of #N` when the issue stays open on purpose).
   - A change users can see with no milestone on the pull request or its issue, or in a milestone other than the next one, the open one with the lowest version (see "Version and release" in `CLAUDE.md`).
+  - Something new that people do in the app (a feature, a menu item, an action for the Shortcuts app) with no line in the description that says whether the `upaa` command needs it too, tagged 要修正. Also a new or changed `upaa` command with `--help`, `README.md` or the skill in `Resources/claude-plugin/` left as it was.
   - `README.md` is in English and does not list languages the app supports. Pictures in it show the app, not the Settings window.
 
 Skip style, naming taste, and formatting.

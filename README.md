@@ -68,8 +68,10 @@ upaa -h         # or --help: every command
 With `remote-control = true` in the config, a shell, a script or Claude Code in a pane can act on the other tabs and panes:
 
 ```sh
-upaa list                          # one line per pane: ID, window, tab, focus, directory, program, title, size
+upaa list                          # one line per pane: ID, window, tab, focus, directory, program, title, size,
+                                   # and Claude Code there: idle, working or asking
 upaa focus --pane 4321             # a pane's ID is its shell's process ID
+upaa focus --waiting               # the first pane where Claude Code waits for you
 upaa new-tab                       # prints the new pane's ID
 upaa split --down
 upaa color --background blue       # the tab's background; --text for its name, none to take a color off
