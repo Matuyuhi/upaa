@@ -162,6 +162,29 @@ final class TerminalSession {
         upaa_session_write(handle, bytes, bytes.count)
     }
 
+    /// How long submit waits after the text, and after Return.
+    private static let returnDelay = Duration.milliseconds(200)
+    /// The last submit, which the next one waits for.
+    private var lastSubmit: Task<Bool, Never>?
+
+    /// Types text and presses Return. Return goes a moment after the text: Claude Code takes a long text for a paste
+    /// together with a Return that comes with it, and does not send the message (#405). Texts submitted at once, by
+    /// commands from several panes, go one after another. Gives false, and types no more, once the pane is not open.
+    @MainActor
+    func submit(_ text: String, while isOpen: @escaping @MainActor () -> Bool) async -> Bool {
+        let submit = Task { [weak self, lastSubmit] () -> Bool in
+            _ = await lastSubmit?.value
+            for part in [text, TabbedWindow.enter] {
+                guard let self, isOpen() else { return false }
+                self.write(part)
+                try? await Task.sleep(for: Self.returnDelay)
+            }
+            return true
+        }
+        lastSubmit = submit
+        return await submit.value
+    }
+
     /// A key was pressed once. text is the character this key inputs (nil if none); with optionIsAlt, the one it inputs
     /// without Option, which goes after ESC.
     func key(code: UInt16, isRepeat: Bool, mods: UInt8, unshifted: UInt32, text: String?, optionIsAlt: Bool) {
@@ -346,6 +369,9 @@ final class TerminalSession {
         let n = upaa_session_cwd(handle, &out, out.count)
         return n > 0 ? String(decoding: out.prefix(n), as: UTF8.self) : nil
     }
+
+    /// How many bytes the program has sent. While it stays the same, the program is silent.
+    var received: UInt64 { upaa_session_received(handle) }
 
     /// The shell's process ID, which the upaa command names the pane by.
     var pid: Int32 { upaa_session_pid(handle) }

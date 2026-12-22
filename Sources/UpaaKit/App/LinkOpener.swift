@@ -178,10 +178,8 @@ enum LinkOpener {
             workspace.selectFile(nil, inFileViewerRootedAtPath: url.path)
         } else if !editor.isEmpty, workspace.urlForApplication(withBundleIdentifier: editor) != nil {
             Editor.open(url, line: nil, in: editor)
-        } else if let text = workspace.urlForApplication(toOpen: .plainText) {
-            workspace.open([url], withApplicationAt: text, configuration: NSWorkspace.OpenConfiguration())
         } else {
-            workspace.activateFileViewerSelecting([url])
+            Editor.openAsText(url)
         }
     }
 

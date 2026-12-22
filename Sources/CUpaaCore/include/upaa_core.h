@@ -68,7 +68,7 @@ typedef struct {
     bool custom_colors;
     // How many days a closed tab's screen is kept on disk (closed-tab-retention); 0 keeps none on disk.
     uint16_t closed_tab_days;
-    // The bundle identifier of the app the Changes panel opens files in; empty is the Mac's default app for the file.
+    // The bundle identifier of the app the Changes panel opens files in; empty when none is chosen (DefaultOpening.swift).
     // NUL-terminated. Valid while the config lives.
     const char *editor;
     // UPAA_LANGUAGE_*, applied when the app opens.
@@ -353,6 +353,8 @@ bool upaa_session_clear(UpaaSession *session, bool erase);
 void upaa_session_key(UpaaSession *session, const UpaaKeyEvent *event);
 void upaa_session_resize(UpaaSession *session, uint16_t cols, uint16_t rows, uint32_t cell_width_px, uint32_t cell_height_px);
 bool upaa_session_take_dirty(UpaaSession *session);
+// How many bytes the program has sent since the session started. While it stays the same, the program is silent.
+uint64_t upaa_session_received(UpaaSession *session);
 // The shell's current directory, read from the kernel. Returns its length; 0 if unknown or longer than cap.
 size_t upaa_session_cwd(UpaaSession *session, uint8_t *out, size_t cap);
 // The shell's process ID, which the upaa command names a pane by.

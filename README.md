@@ -76,7 +76,7 @@ upaa new-tab                       # prints the new pane's ID
 upaa split --down
 upaa color --background blue       # the tab's background; --text for its name, none to take a color off
 upaa read --pane 4321              # the screen's text, without the scrollback
-upaa send --pane 4321 $'ls\n'      # typed as is; write the Enter yourself
+upaa send --pane 4321 --enter ls   # types the text and presses Return; without --enter, only the text
 upaa close --pane 4321
 ```
 
@@ -132,7 +132,7 @@ claude-keep-awake = true
 claude-plugin = false
 # how long closed tabs and their screens are kept for File > Recent Tabs: none (until upaa quits) or 1d to 365d (default 1d)
 closed-tab-retention = 7d
-# the app the changes panel opens files in, by bundle ID (default: the Mac's default app for the file);
+# the app the changes panel opens files in, by bundle ID (default: the Mac's default app for the file, or its text editor when that app would run it);
 # Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs open at the clicked line of the diff
 editor = dev.zed.Zed
 # the language of upaa's text: system, or the code of a language upaa is translated into (default system); takes effect when upaa is opened again
