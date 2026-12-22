@@ -541,8 +541,8 @@ final class ChangesPanel: NSView {
         }
         guard let root = (picked ?? repositories.first)?.path else { return nil }
         let limit = root == shown ? limit : commitStep
-        let (branch, working, settings) = (root == folderRoot ? homeStatus : nil)
-            ?? Self.status(in: root, submodules: submodules(in: root))
+        let status = (root == folderRoot ? homeStatus : nil) ?? Self.status(in: root, submodules: submodules(in: root))
+        let (branch, working, settings) = status
         // One more than listed, to know whether there are earlier ones. Fields: short hash, commit time, subject.
         var commits = (Git.run(["log", "-n", String(limit + 1), "--format=%h%x09%ct%x09%s"], in: root) ?? "")
             .split(separator: "\n").compactMap { line -> Commit? in
