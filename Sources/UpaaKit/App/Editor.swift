@@ -41,11 +41,15 @@ enum Editor {
     }
 
     /// Opens file in the app whose bundle identifier is id, at line when the app is one of the above and line is not nil.
-    /// An id that is empty or not on this Mac is the default app.
+    /// With an id that is empty or not on this Mac, it opens as DefaultOpening says.
     static func open(_ file: URL, line: Int?, in id: String) {
         let workspace = NSWorkspace.shared
         guard let app = id.isEmpty ? nil : workspace.urlForApplication(withBundleIdentifier: id) else {
-            workspace.open(file)
+            switch DefaultOpening(file) {
+            case .app: workspace.open(file)
+            case .text: openAsText(file)
+            case .finder: workspace.activateFileViewerSelecting([file])
+            }
             return
         }
         let withoutLine = { workspace.open([file], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) }
@@ -71,5 +75,14 @@ enum Editor {
             process.terminationHandler = { if $0.terminationStatus != 0 { DispatchQueue.main.async(execute: withoutLine) } }
             do { try process.run() } catch { withoutLine() }
         }
+    }
+
+    /// Opens file in the Mac's editor for plain text, or shows it in Finder when there is none.
+    static func openAsText(_ file: URL) {
+        let workspace = NSWorkspace.shared
+        guard let editor = workspace.urlForApplication(toOpen: .plainText) else {
+            return workspace.activateFileViewerSelecting([file])
+        }
+        workspace.open([file], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
     }
 }

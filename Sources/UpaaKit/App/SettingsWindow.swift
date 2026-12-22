@@ -1,5 +1,4 @@
 import AppKit
-import UniformTypeIdentifiers
 
 /// The Settings window (Cmd-,), option A of #119: a sidebar with the pages (General, Font, Colors, Window), the chosen
 /// page, and along the bottom where the settings are saved and buttons that restore the defaults and open the file. As
@@ -958,11 +957,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     /// Opens the config file in the Mac's editor for plain text, making it first if there is none.
     @objc private func openFile(_ sender: Any?) {
         do {
-            let url = try Config.ensureFile()
-            guard let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText) else {
-                return NSWorkspace.shared.activateFileViewerSelecting([url])
-            }
-            NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
+            Editor.openAsText(try Config.ensureFile())
         } catch {
             if let window { NSAlert(error: error).beginSheetModal(for: window) }
         }

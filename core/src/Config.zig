@@ -56,8 +56,8 @@ auto_update: bool = true,
 /// How many days a closed tab's screen is kept on disk for File > Recent Tabs (closed-tab-retention = 7d); 0 keeps none
 /// on disk (none), and the tabs are listed only until upaa quits.
 closed_tab_days: u16 = 1,
-/// The bundle identifier of the app the Changes panel opens files in (editor = dev.zed.Zed), NUL-terminated; empty is
-/// the Mac's default app for the file. The last byte is never written.
+/// The bundle identifier of the app the Changes panel opens files in (editor = dev.zed.Zed), NUL-terminated; empty when
+/// none is chosen (DefaultOpening.swift). The last byte is never written.
 editor: [text_capacity]u8 = @splat(0),
 /// The domains whose links open without asking, subdomains included, one per line (link-trusted-domain, lowercase):
 /// each line adds one, and an empty one clears the list. NUL-terminated. The last byte is never written.
