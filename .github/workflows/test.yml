@@ -713,16 +713,18 @@ jobs:
           expect "$pid" "on again in the tab that asks"
           echo 'macos-auto-secure-input = false' > "$dir/secure/upaa/config"
           expect "" "off with the setting"
-          : > "$dir/secure/upaa/config"
+          echo 'macos-auto-secure-input = true' > "$dir/secure/upaa/config"
           expect "$pid" "on with the setting back"
           events 'key code 36'
           expect "" "off after the password"
           menu
           expect "$pid" "on from the menu"
+          # The su before may still be refusing its password, and the menu's one hides when this su asks.
+          sleep 4
           ask
-          sleep 1
+          sleep 2
           events 'key code 36'
-          sleep 5
+          sleep 4
           expect "$pid" "still on from the menu after a password"
           menu
           expect "" "off from the menu"
