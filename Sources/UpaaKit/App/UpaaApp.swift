@@ -107,6 +107,9 @@ public enum UpaaApp {
     @discardableResult
     private static func add(_ menu: NSMenu, _ title: String, _ action: Selector, _ command: String) -> NSMenuItem {
         let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+        // AppKit gives Minimize Cmd-M by itself until the item has had another key, so a config could not take it off (#454).
+        item.keyEquivalent = " "
+        item.keyEquivalent = ""
         commands[command] = item
         return item
     }

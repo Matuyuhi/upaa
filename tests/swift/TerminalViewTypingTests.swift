@@ -48,9 +48,12 @@ final class TerminalViewTypingTests: XCTestCase {
     }
 
     func testOnlyCharactersAreSentAsText() {
-        for text in [" ", "a", "é", "日本", "👍🏽", "\u{E000}"] { XCTAssertEqual(TerminalView.printable(text), text) }
+        // The Apple logo (U+F8FF) comes right after the characters for the keys (#455).
+        for text in [" ", "a", "é", "日本", "👍🏽", "\u{E000}", "\u{F6FF}", "\u{F8FF}", "\u{F900}"] {
+            XCTAssertEqual(TerminalView.printable(text), text, text.debugDescription)
+        }
         // Nothing, control characters, and the characters AppKit gives the arrow and function keys.
-        for text in ["", "\u{0}", "\u{3}", "\u{1B}", "\u{1F}", "\u{7F}", "\u{F700}", "\u{F747}"] {
+        for text in ["", "\u{0}", "\u{3}", "\u{1B}", "\u{1F}", "\u{7F}", "\u{F700}", "\u{F747}", "\u{F8FE}"] {
             XCTAssertNil(TerminalView.printable(text), text.debugDescription)
         }
     }
