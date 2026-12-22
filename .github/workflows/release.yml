@@ -190,21 +190,14 @@ jobs:
           git push origin HEAD:main || { echo "main moved while releasing. The run for the new commit releases instead"; exit 1; }
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-  release:
-    needs: [notes, milestone, version]
+  # Tests and builds with fetched code, so this job's token can only read. The release job publishes what it uploads.
+  build:
+    needs: [milestone, version]
     if: needs.milestone.outputs.ready == 'true'
-    # Adding a required reviewer to this environment in the repository settings makes each release wait for that person.
-    environment: release
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     timeout-minutes: 30
-    permissions:
-      # Create the tag and Release
-      contents: write
-      # Attach build provenance (attestation)
-      id-token: write
-      attestations: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -236,13 +229,44 @@ jobs:
           ditto -c -k --keepParent build/upaa.app dist/upaa-macos-arm64.zip
           cd dist && shasum -a 256 upaa-macos-arm64.zip > SHA256SUMS && cat SHA256SUMS
 
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+          # Running the job again replaces it.
+          overwrite: true
+
+  # Runs nothing from the repository and nothing fetched, since its token can write.
+  release:
+    needs: [notes, milestone, version, build]
+    if: needs.milestone.outputs.ready == 'true'
+    # Adding a required reviewer to this environment in the repository settings makes each release wait for that person.
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Read what the build job uploaded
+      actions: read
+      # Create the tag and Release
+      contents: write
+      # Attach build provenance (attestation)
+      id-token: write
+      attestations: write
+    steps:
+      - name: Get the files to distribute
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name dist --dir dist
+          cd dist && sha256sum --check SHA256SUMS
+
       - uses: actions/attest-build-provenance@v4.2.2
         with:
           subject-path: dist/upaa-macos-arm64.zip
 
       # The tag is placed on the commit that has the version (the version job's).
       # GitHub's generated notes (the "Full Changelog" link) are appended after Claude's notes.
-      # Only this step gets the token that can write: the steps above run fetched code.
       - name: Create the tag and Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -269,7 +293,7 @@ jobs:
 
   # Nobody watches a run that an event started, so a stop is reported in an issue.
   blocked:
-    needs: [milestone, notes, version, release, bump-version]
+    needs: [milestone, notes, version, build, release, bump-version]
     if: failure() && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
