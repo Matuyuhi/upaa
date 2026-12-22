@@ -1,0 +1,64 @@
+import AppKit
+import XCTest
+@testable import UpaaKit
+
+/// What the toolbar's one line about the selected tab shows when it has no room for all of it.
+@MainActor
+final class HeaderTests: XCTestCase {
+    private let title = "Claude Code", place = "~/work/projects/upaa/repo", branch = "main", words = "Question"
+    /// As Claude Code 2.1.355 sent it with a question (OSC 7501).
+    private let line = "answer: Which color do you want for the very long question that goes on and on so that the line "
+        + "in the header has to be cut somewhere before the end of the window? (Red · Blue)"
+    /// About what a window of the default size leaves for the line, and more than all of it takes.
+    private let little: CGFloat = 400, plenty: CGFloat = 5000
+
+    private func header(room: CGFloat, waiting: Bool = true) -> Header {
+        let header = Header()
+        header.room = room
+        header.show(name: title, place: place, branch: branch, waiting: waiting ? (words, line) : nil)
+        header.frame.size = header.fittingSize
+        header.layoutSubtreeIfNeeded()
+        return header
+    }
+
+    /// The label with the text, and how much of the text's width it shows, from 0 to 1.
+    private func label(_ text: String, in header: Header) throws -> (view: NSTextField, shown: CGFloat) {
+        func labels(in view: NSView) -> [NSTextField] {
+            view.subviews.flatMap { ($0 as? NSTextField).map { [$0] } ?? labels(in: $0) }
+        }
+        let label = try XCTUnwrap(labels(in: header).first { $0.stringValue == text }, text)
+        return (label, min(1, (label.frame.width + 1) / label.intrinsicContentSize.width))
+    }
+
+    func testWhileClaudeWaitsThePlaceGivesWayBeforeClaudesLine() throws {
+        let header = header(room: little)
+        let line = try label(line, in: header), place = try label(place, in: header)
+        XCTAssertGreaterThan(line.view.frame.width, place.view.frame.width)
+        XCTAssertLessThan(place.shown, 1)
+        XCTAssertGreaterThan(place.view.frame.width, 20, "a few letters of the place stay")
+    }
+
+    func testALongLineIsCutToTheRoomAndTheRestOfTheWaitingStaysWhole() throws {
+        for room in [little, 2 * little] {
+            let header = header(room: room)
+            XCTAssertEqual(header.frame.width, room, accuracy: 1)
+            let line = try label(line, in: header)
+            XCTAssertLessThan(line.shown, 1)
+            XCTAssertLessThanOrEqual(line.view.convert(line.view.bounds, to: header).maxX, room)
+            for whole in [title, branch, words] { XCTAssertEqual(try label(whole, in: header).shown, 1, "\(whole) in \(room)") }
+        }
+    }
+
+    func testWithRoomEverythingShowsWhole() throws {
+        let header = header(room: plenty)
+        XCTAssertLessThan(header.frame.width, plenty)
+        for whole in [title, place, branch, words, line] { XCTAssertEqual(try label(whole, in: header).shown, 1, whole) }
+    }
+
+    func testWithoutClaudeWaitingThePlaceGivesWayBeforeTheName() throws {
+        XCTAssertEqual(try label(place, in: header(room: little, waiting: false)).shown, 1)
+        let header = header(room: little / 2, waiting: false)
+        XCTAssertLessThan(try label(place, in: header).shown, 1)
+        XCTAssertEqual(try label(title, in: header).shown, 1)
+    }
+}
