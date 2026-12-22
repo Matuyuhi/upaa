@@ -72,8 +72,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// The focused pane's folder while that pane waits for its turn: the tab shows faded. It is the tab's first with a
         /// session, so its turn comes before the others'.
         var opening: String? { resuming[ObjectIdentifier(focus)]?.cwd }
-        /// Names the tab in the panes kept for the next launch (LastPane.tab).
-        let id = UUID().uuidString
+        /// Names the tab in the panes kept for the next launch (LastPane.tab) and among the closed tabs.
+        let id = UUID()
 
         init(_ terminal: TerminalView) {
             top = terminal
@@ -163,11 +163,18 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             show(Self.updateButton, update != nil)
         }
     }
-    /// How many Claude Code sessions the last quit left to open again (#147). The toolbar has a button that opens them
-    /// while there are any, beside the update's.
-    var lastClaudeSessions = 0 {
-        didSet { if lastClaudeSessions != oldValue { show(Self.lastClaudeButton, lastClaudeSessions > 0 && config().claude) } }
+    /// How many tabs the last quit left to open again (#147, #422). The toolbar has a button that opens them while there
+    /// are any, beside the update's.
+    var lastTabs = 0 {
+        didSet {
+            guard lastTabs != oldValue else { return }
+            show(Self.lastTabsButton, lastTabs > 0)
+            let item = window.toolbar?.items.first { $0.itemIdentifier == Self.lastTabsButton }
+            item?.label = lastTabsName
+            item?.toolTip = lastTabsName
+        }
     }
+    private var lastTabsName: String { String(localized: "Reopen Tabs from Last Time (\(lastTabs))") }
 
     /// Puts a button of its own after the header into the toolbar, or takes it out.
     private func show(_ button: NSToolbarItem.Identifier, _ shown: Bool) {
@@ -220,7 +227,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// overflow menu rather than narrow the header or the tabs along the top, so those are given the room the buttons
     /// leave (fitToolbar).
     private static let buttonWidths: [NSToolbarItem.Identifier: CGFloat] = [
-        splitRight: 40, splitDown: 39, findButton: 42, panelSwitch: 53, panelButton: 44, updateButton: 40, lastClaudeButton: 40,
+        splitRight: 40, splitDown: 39, findButton: 42, panelSwitch: 53, panelButton: 44, updateButton: 40, lastTabsButton: 40,
         newTabButton: 40, usageButton: 40,
     ]
     /// What of the terminal's column the header leaves to the toolbar besides the buttons (#183): its margins, and
@@ -412,8 +419,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// The window's close button asks first while a program runs in one of its panes. Its tabs are kept for
-    /// Cmd-Shift-T, to open again one by one (#167). Quitting closes the windows without calling this, so the tabs open
-    /// at quit are not kept: their Claude Code sessions come back from the toolbar (#147).
+    /// Cmd-Shift-T, to open again one by one (#167). Quitting closes the windows without calling this
+    /// (AppDelegate.applicationWillTerminate).
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard running.isEmpty else {
             ask(String(localized: "Close this window?"), about: tabs.flatMap(\.panes)) { [weak self] in
@@ -429,9 +436,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Keeps every tab for Cmd-Shift-T, the last tab newest. The window is gone, so their places in it mean nothing in
     /// another: each is kept at the first place, so that opened one by one, the newest first, they come back side by
     /// side at the start of the window, in the order they had (#224).
-    private func keepTabs() {
+    func keepTabs() {
+        guard !isBlank else { return }
         for tab in tabs { keep(tab, at: 0) }
     }
+
+    /// Whether it has only the empty tab it opened with, in which nothing was done yet.
+    var isBlank: Bool { tabs.count == 1 && tabs[0].panes.allSatisfy(\.session.isBlank) }
 
     /// The programs running in the panes, other than their shells, in the foreground or not.
     var running: [String] { tabs.flatMap(\.panes).flatMap(\.session.programs) }
@@ -563,7 +574,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private static let panelButton = NSToolbarItem.Identifier("panel")
     private static let panelSwitch = NSToolbarItem.Identifier("panelSwitch")
     private static let updateButton = NSToolbarItem.Identifier("update")
-    private static let lastClaudeButton = NSToolbarItem.Identifier("lastClaude")
+    private static let lastTabsButton = NSToolbarItem.Identifier("lastTabs")
     private static let usageButton = NSToolbarItem.Identifier("usage")
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -571,7 +582,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [Self.tabsItem, Self.newTabButton, Self.updateButton, Self.lastClaudeButton,
+        toolbarDefaultItemIdentifiers(toolbar) + [Self.tabsItem, Self.newTabButton, Self.updateButton, Self.lastTabsButton,
                                                   Self.usageButton]
     }
 
@@ -600,11 +611,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             return item
         case Self.updateButton:
             return button(identifier, "arrow.down.circle", String(localized: "Update Available"), #selector(showUpdate(_:)))
-        case Self.lastClaudeButton:
-            // Its action goes to the app, which keeps the sessions; the window pressed is the key one.
-            let item = button(identifier, "arrow.counterclockwise.circle",
-                              String(localized: "Reopen Claude Sessions from Last Time (\(lastClaudeSessions))"),
-                              #selector(AppDelegate.reopenLastClaudeSessions(_:)))
+        case Self.lastTabsButton:
+            // Its action goes to the app, which keeps the tabs; the window pressed is the key one.
+            let item = button(identifier, "arrow.counterclockwise.circle", lastTabsName, #selector(AppDelegate.reopenLastTabs(_:)))
             item.target = nil
             return item
         case Self.newTabButton: return button(identifier, "plus", String(localized: "New Tab (⌘T)"), #selector(newTab(_:)))
@@ -765,21 +774,25 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         terminal.session.write(ClaudeCode.command(resuming: session) + Self.enter)
     }
 
-    /// Opens the tabs with Claude Code sessions from last time, in order after the selected tab, each pane in its folder
-    /// and each tab with its colors and splits (#383), and selects the first. A pane without a session gets a new shell,
-    /// in which nothing is run. The tabs all show at once, but their Claude Codes start one at a time (resume), the
-    /// first as it is selected; tabs with none started yet show faded (#382).
-    func reopenClaudeTabs(_ kept: [[LastPane]]) {
-        let first = selected + 1
+    /// Opens the tabs from last time, in order after the selected tab, or in place of the only one while nothing was done
+    /// in it (#422), each pane in its folder and each tab with its colors and splits (#383), and selects the first. A
+    /// pane without a session gets a new shell below the screen it had, in which nothing is run. The tabs all show at
+    /// once, but their Claude Codes start one at a time (resume), the selected tab's first; tabs with none started yet
+    /// show faded (#382). With claude = false, their panes are shells too.
+    func reopenTabs(_ kept: [[LastPane]]) {
+        let claude = config().claude
+        let replacing = isBlank
+        var first = selected + 1
         var next = first
         for tabPanes in kept {
             let tree = PaneTree(tabPanes)
             var panes: [(terminal: TerminalView, kept: LastPane)] = []
             guard let top = tree.view({ pane in
-                guard let terminal = makeTerminal(pane.cwd, []) else { return nil }
+                let resumes = claude && pane.session != nil
+                guard let terminal = makeTerminal(pane.cwd, resumes ? [] : pane.screen) else { return nil }
                 panes.append((terminal, pane))
                 return terminal
-            }), let focus = panes.first(where: { $0.kept.session != nil })?.terminal else { break }
+            }), let focus = (panes.first { $0.kept.session != nil } ?? panes.first)?.terminal else { break }
             for pane in panes { watch(pane.terminal) }
             let tab = Tab(focus)
             tab.top = top
@@ -788,17 +801,23 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             select(next)
             tree.size(top)
             for (terminal, pane) in panes {
-                if let session = pane.session { tab.resuming[ObjectIdentifier(terminal)] = (session, pane.cwd) }
+                if claude, let session = pane.session { tab.resuming[ObjectIdentifier(terminal)] = (session, pane.cwd) }
             }
             next += 1
         }
         guard next > first else { return NSSound.beep() }
+        if replacing {
+            tabs.removeFirst()
+            first -= 1
+            selected = first
+        }
         select(first)
+        // The tab selected may have no session to start with.
+        if resumeTimer?.isValid != true { resumeNext() }
     }
 
     /// Types the command that resumes the pane's session from last time into its shell, if it still waits for its turn,
-    /// and starts the next pane that waits claudeSessionGap from now, also when this one was picked before its turn: the
-    /// selected tab's before the others'.
+    /// and starts the next pane that waits claudeSessionGap from now, also when this one was picked before its turn.
     private func resume(_ pane: TerminalView) {
         guard let resuming = tab(of: pane)?.resuming.removeValue(forKey: ObjectIdentifier(pane)) else { return }
         pane.session.write(ClaudeCode.command(resuming: resuming.session) + Self.enter)
@@ -806,29 +825,34 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         resumeTimer = nil
         guard tabs.contains(where: { !$0.resuming.isEmpty }) else { return }
         resumeTimer = Timer.scheduledTimer(withTimeInterval: Self.claudeSessionGap, repeats: false) { [weak self] _ in
-            guard let self, let next = ([self.tabs[self.selected]] + self.tabs).lazy.compactMap({ tab in
-                tab.panes.first { tab.resuming[ObjectIdentifier($0)] != nil }
-            }).first else { return }
-            self.resume(next)
-            self.refresh()
+            self?.resumeNext()
         }
     }
 
-    /// The panes to keep for the next launch: those of each tab with a Claude Code session, running, as last read, or
-    /// waiting for its turn to open again. Only those with one that waits when the window closes before they open.
+    /// Resumes the first pane that waits for its turn, the selected tab's before the others'.
+    private func resumeNext() {
+        guard let next = ([tabs[selected]] + tabs).lazy.compactMap({ tab in
+            tab.panes.first { tab.resuming[ObjectIdentifier($0)] != nil }
+        }).first else { return }
+        resume(next)
+        refresh()
+    }
+
+    /// The panes to keep for the next launch, with their Claude Code sessions, running, as last read, or waiting for
+    /// their turn to open again. With waitingOnly, those that wait and the shells beside them.
     func lastPanes(waitingOnly: Bool = false) -> [LastPane] {
-        Array(LastPane.byTab(tabs.flatMap { tab -> [LastPane] in
-            tab.panes.compactMap { pane -> LastPane? in
+        tabs.filter { !waitingOnly || !$0.resuming.isEmpty }.flatMap { tab -> [LastPane] in
+            tab.panes.enumerated().compactMap { index, pane -> LastPane? in
                 let id = ObjectIdentifier(pane)
                 let running = tab.claudes[id].flatMap { $0.pid == pane.session.foreground ? $0.session : nil }
                 if waitingOnly, running != nil { return nil }
                 guard let cwd = tab.resuming[id]?.cwd ?? pane.session.cwd else { return nil }
                 // A zoomed pane's place is among the others.
                 let view: NSView = tab.zoom.flatMap { $0.pane === pane ? $0 : nil } ?? pane
-                return LastPane(session: tab.resuming[id]?.session ?? running, cwd: cwd, colors: tab.colors, tab: tab.id,
-                                places: PanePlace.way(to: view, in: tab.top))
+                return LastPane(session: tab.resuming[id]?.session ?? running, cwd: cwd, colors: tab.colors,
+                                tab: tab.id.uuidString, index: index, places: PanePlace.way(to: view, in: tab.top))
             }
-        }).joined())
+        }
     }
 
     /// The session of the Claude Code running in the pane, once it has one, and the pane's directory.
@@ -853,9 +877,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     private func reopen(_ id: UUID?) {
-        guard let taken = closed.take(id), let terminal = makeTerminal(taken.tab.cwd, taken.screen) else {
-            return NSSound.beep()
-        }
+        guard let taken = closed.take(id) else { return NSSound.beep() }
+        let pane = taken.tab.pane ?? 0
+        let screen = taken.screens.indices.contains(pane) ? taken.screens[pane] : []
+        guard let terminal = makeTerminal(taken.tab.cwd, screen) else { return NSSound.beep() }
         watch(terminal)
         let index = min(taken.tab.index, tabs.count)
         let tab = Tab(terminal)
@@ -1092,7 +1117,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Takes out the views the config turns off (changes-panel, links-panel, usage-panel), with their buttons, and
     /// puts back those it turns on; their menu items are off with them (validateMenuItem). A panel open on a view
     /// turned off closes at once, not sliding, so the other view does not show in it on the way, and opens next with
-    /// the other view, if that is on. The tab list's New Claude Tab button and the last sessions' button follow claude.
+    /// the other view, if that is on. The tab list's New Claude Tab button follows claude.
     /// Called with each refresh, so a change to the file comes in without one of its own.
     private func applyPanels() {
         let config = config()
@@ -1116,9 +1141,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             at = put(identifier, shown, at: at)
         }
         showUsageButton(config.usagePanel && toolbar.items.contains { $0.itemIdentifier == Self.tabsItem })
-        if let space = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
-            put(Self.lastClaudeButton, lastClaudeSessions > 0 && config.claude, at: space)
-        }
         if toolbar.items.count != count { fitToolbar() }
     }
 
@@ -1392,22 +1414,24 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private func closeTab(at index: Int) {
         unzoom(tabs[index])
         keep(tabs[index], at: index)
+        // The last one goes with the window, so that it is there for the next launch if upaa ends with it (#422).
+        guard tabs.count > 1 else { return window.close() }
         tabs[index].top.removeFromSuperview()
         tabs.remove(at: index)
-        guard !tabs.isEmpty else { return window.close() }
         select(index < selected || selected == tabs.count ? selected - 1 : selected)
     }
 
     /// Keeps a closing tab for Cmd-Shift-T. A tab whose shell has exited has no directory to open again in, and is not
-    /// kept. One pane is kept: the first running a Claude Code with a session (the focused pane before the others),
-    /// read while it still runs, so the session resumes in that pane's directory, where it was started; with none, the
-    /// focused pane.
+    /// kept. One pane opens again from there: the first running a Claude Code with a session (the focused pane before the
+    /// others), read while it still runs, so the session resumes in that pane's directory, where it was started; with
+    /// none, the focused pane. The others' screens are kept for the next launch (#422).
     private func keep(_ tab: Tab, at index: Int) {
         let claude = config().claude ? ([tab.focus] + tab.panes).lazy.compactMap { pane in
             Self.claude(in: pane).map { (pane: pane, cwd: $0.cwd, session: $0.session) }
         }.first : nil
         if let (pane, cwd) = claude.map({ ($0.pane, $0.cwd) }) ?? tab.focus.session.cwd.map({ (tab.focus, $0) }) {
-            closed.add(title: name(of: tab), cwd: cwd, index: index, screen: pane.session.history(),
+            closed.add(id: tab.id, title: name(of: tab), cwd: cwd, index: index, screens: tab.panes.map { $0.session.history() },
+                       pane: tab.panes.firstIndex(of: pane) ?? 0,
                        claude: claude?.session ?? tab.resuming[ObjectIdentifier(tab.focus)]?.session, colors: tab.colors)
         }
     }

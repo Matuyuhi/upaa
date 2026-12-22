@@ -1,8 +1,9 @@
 import AppKit
 
-/// Tabs closed in any window, newest first, for File > Reopen Closed Tab and File > Recent Tabs (#137). Each keeps its
-/// name, its focused pane's directory, when it closed, and that pane's screen with the scrollback above it
-/// (TerminalSession.history), which a tab opened again shows above its new shell.
+/// Tabs closed in any window, newest first, for File > Reopen Closed Tab and File > Recent Tabs (#137), and those open when
+/// upaa quit, which File > Reopen Tabs from Last Time opens all at once (#422). Each keeps its name, its focused pane's
+/// directory, when it closed, and its panes' screens with the scrollback above them (TerminalSession.history), which show
+/// above the new shells of a tab opened again.
 ///
 /// With a retention of days, each tab is a file in the user's Caches folder, which only the user can read since a
 /// screen can hold secrets, and is deleted once it is older or past the newest `limit`: at launch, when a tab closes,
@@ -10,6 +11,7 @@ import AppKit
 /// and the tabs are kept in memory until upaa quits.
 final class ClosedTabs: NSObject, NSMenuDelegate {
     struct Tab: Codable {
+        /// The tab's own (LastPane.tab).
         let id: UUID
         /// As the tab list named it.
         let title: String
@@ -22,10 +24,16 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         let claude: String?
         /// Its colors, which it takes again (#302); nil in a file from before them.
         let colors: TabColors?
+        /// How many bytes each pane's screen takes, in the panes' order (LastPane.index), and which pane the menu opens;
+        /// nil in a file from before the others than that one were kept.
+        let lengths: [Int]?
+        let pane: Int?
     }
 
-    /// The most tabs kept.
-    static let limit = 20
+    /// The most tabs kept: those open at a quit, which come with it all at once, leave room for those closed before.
+    private static let limit = 50
+    /// The most tabs in the menu.
+    private static let menuLimit = 20
     /// How often tabs past the retention are deleted while upaa runs, besides when a tab closes or the menu opens.
     private static let pruneInterval: TimeInterval = 60 * 60
     private static let secondsPerDay: TimeInterval = 24 * 60 * 60
@@ -40,7 +48,7 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
     private static let headerLimit = 64 * 1024
 
     /// ~/Library/Caches/com.matuyuhi.upaa/closed-tabs.
-    private static let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+    static let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent(Bundle.main.bundleIdentifier ?? bundleIdentifier)
         .appendingPathComponent("closed-tabs")
 
@@ -49,16 +57,22 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
     private var screens: [UUID: Data] = [:]
     private var timer: Timer?
 
+    /// A tab was taken out to open again.
+    var onTake: ((UUID) -> Void)?
+
+    /// Where the tabs' files are.
+    private let folder: URL
     /// How many days a closed tab's screen is kept on disk; 0 keeps none on disk.
     var days: Int {
         didSet { if days != oldValue { prune() } }
     }
 
-    init(days: Int) {
+    init(days: Int, folder: URL) {
         self.days = days
+        self.folder = folder
         super.init()
         // With no retention, the files of an earlier launch are only deleted (prune).
-        let files = days == 0 ? [] : (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? []
+        let files = days == 0 ? [] : (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         for file in files {
             if let tab = Self.header(of: file) { tabs.append(tab) } else { try? FileManager.default.removeItem(at: file) }
         }
@@ -67,34 +81,42 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         timer = Timer.scheduledTimer(withTimeInterval: Self.pruneInterval, repeats: true) { [weak self] _ in self?.prune() }
     }
 
-    /// Keeps a tab that has just closed.
-    func add(title: String, cwd: String, index: Int, screen: [UInt8], claude: String?, colors: TabColors) {
-        let tab = Tab(id: UUID(), title: title, cwd: cwd, closed: Date(), index: index, claude: claude, colors: colors)
+    /// Keeps a tab that has just closed, with its panes' screens; pane is the one whose directory and session these are.
+    func add(id: UUID, title: String, cwd: String, index: Int, screens panes: [[UInt8]], pane: Int, claude: String?,
+             colors: TabColors) {
+        let tab = Tab(id: id, title: title, cwd: cwd, closed: Date(), index: index, claude: claude, colors: colors,
+                      lengths: panes.map(\.count), pane: pane)
+        let screen = Array(panes.joined())
         tabs.insert(tab, at: 0)
         if days == 0 || !write(tab, screen: screen) { screens[tab.id] = Data(screen) }
         prune()
     }
 
-    /// Takes a tab out of the list, with what to show above its new shell: its screen, then a line saying when it
-    /// closed. The newest without an id. No screen for a tab whose file is gone.
-    func take(_ id: UUID? = nil) -> (tab: Tab, screen: [UInt8])? {
+    /// Takes a tab out of the list, with what to show above each pane's new shell: its screen, then a line saying when it
+    /// closed. The newest without an id. No screens for a tab whose file is gone.
+    func take(_ id: UUID? = nil) -> (tab: Tab, screens: [[UInt8]])? {
         let index = id.map { id in tabs.firstIndex { $0.id == id } } ?? tabs.indices.first
         guard let index else { return nil }
         let tab = tabs.remove(at: index)
-        let file = Self.folder.appendingPathComponent(tab.id.uuidString)
+        let file = folder.appendingPathComponent(tab.id.uuidString)
         let saved = screens.removeValue(forKey: tab.id)
             ?? (try? Data(contentsOf: file)).flatMap { data in data.firstIndex(of: Self.headerEnd).map { data[($0 + 1)...] } }
         try? FileManager.default.removeItem(at: file)
-        guard let saved, !saved.isEmpty else { return (tab, []) }
+        onTake?(tab.id)
+        guard var rest = saved else { return (tab, []) }
         let reset = "\u{1b}[0m", dim = "\u{1b}[2m"
         let when = tab.closed.formatted(date: .abbreviated, time: .shortened)
         let line = "\(reset)\r\n\(dim)" + String(localized: "Restored from \(when)") + "\(reset)\r\n"
-        return (tab, Array(saved) + Array(line.utf8))
+        return (tab, (tab.lengths ?? [rest.count]).map { length in
+            let screen = rest.prefix(max(0, length))
+            rest = rest.dropFirst(screen.count)
+            return screen.isEmpty ? [] : Array(screen) + Array(line.utf8)
+        })
     }
 
     /// File > Recent Tabs > Clear Recent Tabs.
     @objc func clear(_ sender: Any?) {
-        for tab in tabs { try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(tab.id.uuidString)) }
+        for tab in tabs { try? FileManager.default.removeItem(at: folder.appendingPathComponent(tab.id.uuidString)) }
         tabs = []
         screens = [:]
     }
@@ -108,19 +130,19 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         if days == 0 { tabs.removeAll { screens[$0.id] == nil } }
         for (_, tab) in dropped { screens[tab.id] = nil }
         let keep = days == 0 ? [] : Set(tabs.map(\.id.uuidString))
-        let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? []
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         for file in files where !keep.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
     }
 
     /// Writes the tab's file, readable only by the user. false if it could not.
     private func write(_ tab: Tab, screen: [UInt8]) -> Bool {
         let manager = FileManager.default
-        guard (try? manager.createDirectory(at: Self.folder, withIntermediateDirectories: true,
+        guard (try? manager.createDirectory(at: folder, withIntermediateDirectories: true,
                                              attributes: [.posixPermissions: Self.folderMode])) != nil,
-              (try? manager.setAttributes([.posixPermissions: Self.folderMode], ofItemAtPath: Self.folder.path)) != nil,
+              (try? manager.setAttributes([.posixPermissions: Self.folderMode], ofItemAtPath: folder.path)) != nil,
               let header = try? JSONEncoder().encode(tab)
         else { return false }
-        return manager.createFile(atPath: Self.folder.appendingPathComponent(tab.id.uuidString).path,
+        return manager.createFile(atPath: folder.appendingPathComponent(tab.id.uuidString).path,
                                   contents: header + [Self.headerEnd] + screen, attributes: [.posixPermissions: Self.fileMode])
     }
 
@@ -149,7 +171,7 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
             menu.addItem(withTitle: String(localized: "No Closed Tabs"), action: nil, keyEquivalent: "").isEnabled = false
             return
         }
-        for tab in tabs {
+        for tab in tabs.prefix(Self.menuLimit) {
             let item = NSMenuItem(title: tab.title, action: #selector(TabbedWindow.reopenRecentTab(_:)), keyEquivalent: "")
             item.representedObject = tab.id
             let detail = "  \(Chrome.place(tab.cwd)) · \(tab.closed.formatted(.relative(presentation: .named)))"

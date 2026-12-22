@@ -24,7 +24,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 
 ## Features
 
-- Windows (Cmd-N, Cmd-Shift-W to close) and tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab with its screen (or one from File > Recent Tabs), Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9; a color for a tab's name and background from its right-click menu
+- Windows (Cmd-N, Cmd-Shift-W to close) and tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab with its screen (or one from File > Recent Tabs); after a launch, a button in the toolbar opens again every tab that was open when upaa ended; Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9; a color for a tab's name and background from its right-click menu
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
 - A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J)
 - A links panel with the web addresses the current tab printed, under a heading for each host, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal. Cmd-click on a file link (`file://`, as `ls --hyperlink` prints) opens a folder in Finder and a file in the editor chosen in Settings. The first link to a domain asks whether to trust it, and an address that may not go where it seems to (text before `@`, an international domain name, a name like a trusted domain's) is marked and warned about
@@ -130,7 +130,7 @@ claude = false
 claude-keep-awake = true
 # whether Claude Code started in a pane gets upaa's skill for the upaa command (default true); for panes opened after the change
 claude-plugin = false
-# how long closed tabs and their screens are kept for File > Recent Tabs: none (until upaa quits) or 1d to 365d (default 1d)
+# how long closed tabs, and those open when upaa quits, are kept with their screens for File > Recent Tabs: none (until upaa quits) or 1d to 365d (default 1d)
 closed-tab-retention = 7d
 # the app the changes panel opens files in, by bundle ID (default: the Mac's default app for the file);
 # Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs open at the clicked line of the diff

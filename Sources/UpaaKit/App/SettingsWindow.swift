@@ -556,7 +556,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             Self.group(String(localized: "Closed Tabs"), [
                 Self.row(String(localized: "Keep closed tabs for"), [retentionButton]),
             ], note: String(localized: """
-                File > Recent Tabs lists them, and opening one again shows its screen and scrollback above a new shell. \
+                File > Recent Tabs lists them, with those open when upaa quit, and opening one again shows its screen and \
+                scrollback above a new shell. \
                 The screens are saved in your Caches folder, readable only by you; Until upaa Quits saves nothing.
                 """)),
             Self.group(String(localized: "Changes"), [
