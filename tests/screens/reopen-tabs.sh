@@ -62,7 +62,7 @@ wrong() { echo "wrong: $way: $1"; failed=1; }
 stop() { echo "$way: $1"; exit 1; }
 
 start() {
-  "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' "$@" &
+  "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' &
   pid=$!
   process="(first process whose unix id is $pid)"
   reached has_window || stop 'upaa showed no window'
@@ -72,9 +72,14 @@ for way in close quit kill; do
   skipped=
   defaults delete "$domain" 2>/dev/null || true
   rm -rf "$closed"
+  # A quit first, so that the system has no windows of an earlier launch to bring back.
+  defaults write "$domain" NSQuitAlwaysKeepsWindows -bool false
+  start
+  press 'keystroke "q" using command down'
+  reached ended || stop 'an empty upaa did not quit'
+  wait "$pid" || true
   defaults write "$domain" NSQuitAlwaysKeepsWindows -bool "$([ "$way" = quit ] && echo true || echo false)"
-  # Without the windows of an earlier launch, which the system may still have.
-  start -ApplePersistenceIgnoreState YES
+  start
   type_line ". $work/open"
   expected="$(printf '%s\n' "1 $work idle" '1 /usr/share -' '2 /usr/lib -' '2 /usr/lib -' '3 /usr/bin -')"
   reached tabs_are "$expected" || { tabs; stop 'the tabs did not open'; }
