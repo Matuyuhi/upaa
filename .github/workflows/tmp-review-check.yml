@@ -1,0 +1,33 @@
+name: tmp-review-check
+on:
+  push:
+    branches: [claude/project-thread-7skla9]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh --version | head -1
+          try() { echo "### $*"; "$@" > out.txt 2> err.txt; echo "exit $?, $(wc -c < out.txt) bytes"; head -c 400 err.txt; }
+          try gh pr view 404 --comments
+          try gh pr view 404
+          try gh pr view 404 --json reviews,comments
+          try gh pr diff 404 --name-only
+          try gh issue view 22
+          try gh issue view 22 --comments
+          for c in "404 dfa1db2eaa3cdb02982586db0003b8ba0c466b63" "213 4cca07d"; do
+            set -- $c
+            echo "### verdict of $1"
+            gh api "repos/$GH_REPO/pulls/$1/reviews?per_page=100" --paginate \
+              --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.commit_id | startswith(\"$2\"))) | .body" \
+              | sed -e 's/\*//g' -e 's/[[:space:]]*$//' | grep '^判定:' | tail -n 1
+          done
