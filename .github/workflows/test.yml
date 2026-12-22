@@ -614,7 +614,7 @@ jobs:
                 IFS=, read -r x y w h <<< "$bounds"
                 bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x -R "0,$bar,$((x + w)),$((y + h - bar))"
               else
-                screencapture -x "$dir/$name.png"
+                bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x
               fi
             else
               bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x -o -l "$id"
