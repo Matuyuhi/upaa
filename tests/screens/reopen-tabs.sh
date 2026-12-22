@@ -133,7 +133,8 @@ for way in close quit kill; do
     diff <(echo "$expected") <(tabs) || true
   fi
   # A tab opened again is not offered a second time.
-  recent="$(find "$closed" -type f 2>/dev/null | wc -l | tr -d ' ')"
+  mkdir -p "$closed"
+  recent="$(find "$closed" -type f | wc -l | tr -d ' ')"
   [ "$recent" = "$by_hand" ] || wrong "File > Recent Tabs has $recent tabs, not $by_hand"
   if [ "$way" = close ]; then
     screencapture -x -o -l "$id" "$pictures/last-tabs-reopened.png"
