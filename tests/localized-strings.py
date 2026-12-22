@@ -15,7 +15,8 @@ localized_for_intents = re.compile(
     r'(?:LocalizedStringResource|TypeDisplayRepresentation)\s*=\s*(?=")|IntentDescription\((?=")'
     r'|@(?:Parameter|Property)\(title:\s*(?=")|^\s*(?:case )?\.\w+:\s*(?="[^"\n]*",?$)', re.M)
 escapes = {"n": "\n", "t": "\t", '"': '"', "\\": "\\", "'": "'", "0": "\0"}
-# %@, %lld, %1$@: what goes there is the compiler's to check, not its type here.
+# %@, %lld, %1$@. Which of them a text has depends on the type of what it inserts, which the source does not say here, so
+# a key with %@ for an Int is not found: the review looks at that (.github/review.md).
 placeholder = re.compile(r"%(?:\d+\$)?(?:@|l*[dux]|l*f)")
 
 

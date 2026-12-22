@@ -16,7 +16,7 @@ Be strict. Most pull requests here are written by Claude and merged by Claude wi
   - A libghostty-vt function that is not in the `vt-1.1.0` headers.
   - The version number written anywhere other than `build.zig.zon`.
   - References in `tests/snapshots/` replaced without a drawing change that explains them.
-  - UI text not written through `String(localized:)` (`tests/localized-strings.py` finds what has no Japanese). Text shown in the UI that comes from Zig counts too.
+  - UI text not written through `String(localized:)` (`tests/localized-strings.py` finds what has no Japanese), or whose Japanese entry has another placeholder than the type it inserts gives (`%lld` for an Int, `%@` for a String), which that script cannot see. Text shown in the UI that comes from Zig counts too.
   - A new type in a file that is not named after it, a new test beside the code it tests, or a file split together with a change of behavior (see "Implementation approach" in `CLAUDE.md`). Existing files not split yet are not a finding; #412 lists them.
   - Remaining work written as a TODO in code or in a file instead of a GitHub Issue.
   - A bare number outside tests where the "Implementation approach" rule in `CLAUDE.md` asks for a name, or a value written again where a named constant for it exists. Lines added to name numbers are not a finding.
