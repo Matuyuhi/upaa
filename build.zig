@@ -81,6 +81,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "core", .module = test_mod },
             .{ .name = "ghostty", .module = opts.ghostty },
             .{ .name = "upaa_core", .module = header.createModule() },
+            .{ .name = "posix", .module = opts.posix },
         },
     });
     const test_step = b.step("test", "Run the Zig-side tests");

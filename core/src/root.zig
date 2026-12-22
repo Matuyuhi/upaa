@@ -12,6 +12,7 @@ pub const Cell = @import("render/Cell.zig").Cell;
 pub const Frame = @import("render/Frame.zig");
 pub const Face = @import("font/Face.zig");
 pub const Check = @import("link/Check.zig");
+pub const Outbox = @import("term/Outbox.zig");
 pub const keymap = @import("term/keymap.zig");
 
 comptime {

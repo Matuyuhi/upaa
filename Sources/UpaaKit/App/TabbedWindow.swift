@@ -865,8 +865,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if config().claude, let claude = taken.tab.claude { terminal.session.write(ClaudeCode.command(resuming: claude) + Self.enter) }
     }
 
-    /// Closes the focused pane, and the tab with its last pane, asking first while it runs a program.
+    /// The window with a close button in front of this one, when it is a panel, such as About upaa or the color picker. A
+    /// panel is not a main window, so the menus' commands go on from it to this window.
+    private var panelInFront: NSWindow? {
+        guard let key = NSApp.keyWindow, key !== window, key.styleMask.contains(.closable) else { return nil }
+        return key
+    }
+
+    /// Closes the focused pane, and the tab with its last pane, asking first while it runs a program. With a panel in
+    /// front, closes that instead.
     @objc func closePane(_ sender: Any?) {
+        if let panelInFront { return panelInFront.performClose(sender) }
         let tab = tabs[selected]
         let pane = tab.focus
         ask(closing(tab: pane === tab.top), about: [pane]) { [weak self] in self?.close(pane) }
@@ -1124,8 +1133,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// View > Changes Panel and Links Panel have a checkmark while their view shows, and Usage while it shows under the
     /// tabs, and Zoom Pane while a pane is zoomed; the three are off while the config turns their view off. Reopen Closed Tab is off with none, the items that show another pane
-    /// with none there (#274), and those that size or zoom panes without a divider to move.
+    /// with none there (#274), and those that size or zoom panes without a divider to move. Close Tab
+    /// is off with a panel in front.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(closeTab(_:)) { return panelInFront == nil }
         if item.action == #selector(reopenClosedTab(_:)) { return !closed.tabs.isEmpty }
         if item.action == #selector(clearColors(_:)) { return (item.representedObject as? Tab)?.colors != TabColors() }
         if item.action == #selector(showNextPane(_:)) || item.action == #selector(showPreviousPane(_:)) {
