@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run the same tests locally and in CI.
 #   0. THIRD_PARTY_LICENSES.md lists the libghostty-vt that is fetched
-#   1. Zig tests
+#   1. Zig tests (tests/zig, and those still in core/src)
 #   2. App build, and the Swift tests (tests/swift)
 #   3. The upaa command against a stand-in for the app's socket (tests/remote-answer.py), and its update (tests/update.sh)
 #      Where macOS and other apps find the app as a terminal (tests/launch-services.sh)
@@ -17,6 +17,11 @@ ghostty="$(sed -n 's/^VERSION=//p' scripts/fetch-ghostty-vt.sh)"
 grep -q "^| libghostty-vt | $ghostty |" THIRD_PARTY_LICENSES.md ||
   { echo "THIRD_PARTY_LICENSES.md does not list libghostty-vt $ghostty (scripts/fetch-ghostty-vt.sh)" >&2; exit 1; }
 
+# zig build test runs the files that tests/zig/all.zig lists, so one left out would never run and nothing would say so.
+for file in tests/zig/*Tests.zig; do
+  grep -qF "@import(\"$(basename "$file")\")" tests/zig/all.zig ||
+    { echo "$file is not in tests/zig/all.zig" >&2; exit 1; }
+done
 zig build test --summary all
 
 CONFIG=release sh scripts/build-app.sh

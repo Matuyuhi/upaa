@@ -11,10 +11,11 @@ const Frame = @import("render/Frame.zig");
 const Face = @import("font/Face.zig");
 const Atlas = @import("font/Atlas.zig");
 const Check = @import("link/Check.zig");
+// pub is what the tests in tests/zig see.
+pub const keymap = @import("term/keymap.zig");
 
 comptime {
     _ = @import("term/Pty.zig");
-    _ = @import("term/keymap.zig");
     _ = @import("font/Face.zig");
     _ = @import("font/Atlas.zig");
     _ = @import("render/Frame.zig");

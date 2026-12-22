@@ -17,13 +17,17 @@ Be strict. Most pull requests here are written by Claude and merged by Claude wi
   - The version number written anywhere other than `build.zig.zon`.
   - References in `tests/snapshots/` replaced without a drawing change that explains them.
   - UI text not written through `String(localized:)`, or an English string without its Japanese entry in `Resources/ja.lproj/Localizable.strings` in the same change. Text shown in the UI that comes from Zig counts too.
+  - A new type in a file that is not named after it, a new test beside the code it tests, or a file split together with a change of behavior (see "Implementation approach" in `CLAUDE.md`). Existing files not split yet are not a finding; #412 lists them.
   - Remaining work written as a TODO in code or in a file instead of a GitHub Issue.
   - A bare number outside tests where the "Implementation approach" rule in `CLAUDE.md` asks for a name, or a value written again where a named constant for it exists. Lines added to name numbers are not a finding.
 - Design. The approved screen design is issue #22 (`gh issue view 22`); where the M5 design was chosen over it, the pull request or its issue says so. Report a size, color, radius, spacing, font, or wording that differs from it without a reason in the description. Liquid Glass goes on the control layer only (buttons, tab panel, toolbars, bars floating over the terminal); glass inside glass is a finding.
 - macOS behavior. Compare with what Terminal.app, Xcode, and other standard Mac apps do: keyboard shortcuts, menu items (and whether they are disabled when they do nothing), close and quit confirmations, drag and drop, focus, Escape and Return. Report a difference the description does not explain.
 - Animation. Something that appears, disappears, moves, or is reordered on screen (tabs, panels, bars, sheets) should animate the way macOS does. A missing animation is a finding.
-- Tests and CI pictures:
-  - A change in the Zig core's behavior without a test in `zig build test` or a `tests/fixtures/*.vt` screen.
+- Tests (`docs/testing.md`) and CI pictures:
+  - A change without the tests that "What a change needs" in `docs/testing.md` asks for, tagged 要修正. Say which behavior is not covered and in which layer it belongs.
+  - A bug fix with neither a link to a CI run where its test failed first nor a reason why there is no such test, tagged 要修正.
+  - A test that breaks "Keeping tests stable" there: a fixed sleep, the user's own data, a key press whose failure is ignored. Also one that would still pass if the behavior it names broke.
+  - Asking for a check on the Mac without saying why the other ways there cannot do it.
   - A change people can see without a picture of it: either a launch screenshot in `.github/workflows/test.yml` that shows it, or a line in the description saying what CI cannot photograph (menus, sheets, hover, drag, animation).
 - The pull request itself:
   - The title is Japanese, and the description is short, plain English.
