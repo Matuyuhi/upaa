@@ -98,6 +98,8 @@ typedef struct {
     // Whether a program's notification that arrives while upaa is behind other apps goes to macOS's notifications
     // (notifications = true).
     bool notifications;
+    // Whether the Mac is kept from sleeping by itself while Claude Code works in a pane (claude-keep-awake = false).
+    bool claude_keep_awake;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.

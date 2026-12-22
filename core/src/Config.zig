@@ -45,6 +45,8 @@ usage_panel: bool = true,
 /// Whether upaa works with Claude Code (claude = false turns it off, #287): reads what it does in the panes, has the
 /// Claude tabs and sessions in its menus, and passes it the claude-plugin.
 claude: bool = true,
+/// Whether the Mac is kept from sleeping by itself while Claude Code works in a pane (#373); only while claude is on.
+claude_keep_awake: bool = false,
 /// Whether the app checks every hour for a newer release (auto-update = check), or not (off). Ghostty's key; upaa only
 /// checks and tells, so Ghostty's download is not taken.
 auto_update: bool = true,
@@ -207,6 +209,7 @@ pub const Values = extern struct {
     keybind_count: usize,
     mascot_chime: bool,
     notifications: bool,
+    claude_keep_awake: bool,
 };
 
 /// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
@@ -268,6 +271,7 @@ pub fn values(config: *const Config) Values {
         .keybind_count = config.keybind_count,
         .mascot_chime = config.mascot_chime,
         .notifications = config.notifications,
+        .claude_keep_awake = config.claude_keep_awake,
     };
 }
 
@@ -386,6 +390,8 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.usage_panel = try boolean(value);
     } else if (std.mem.eql(u8, key, "claude")) {
         config.claude = try boolean(value);
+    } else if (std.mem.eql(u8, key, "claude-keep-awake")) {
+        config.claude_keep_awake = try boolean(value);
     } else if (std.mem.eql(u8, key, "auto-update")) {
         if (std.mem.eql(u8, value, "check")) config.auto_update = true else if (std.mem.eql(u8, value, "off")) config.auto_update = false else return error.InvalidValue;
     } else if (std.mem.eql(u8, key, "closed-tab-retention")) {
@@ -813,6 +819,11 @@ test "the panels are on unless the file turns them off" {
 test "upaa works with Claude Code unless the file turns it off" {
     try std.testing.expect(parse("").values().claude);
     try std.testing.expect(!parse("claude = false").values().claude);
+}
+
+test "the Mac sleeps while Claude Code works unless the file keeps it awake" {
+    try std.testing.expect(!parse("").values().claude_keep_awake);
+    try std.testing.expect(parse("claude-keep-awake = true").values().claude_keep_awake);
 }
 
 test "each font-family line after the first adds a fallback, and an empty one starts again" {
