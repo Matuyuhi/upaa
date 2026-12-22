@@ -707,10 +707,11 @@ jobs:
           sleep 2
           switches="$(osascript -e "tell application \"System Events\" to tell $process" -e 'set found to ""' \
             -e 'repeat with candidate in (get entire contents of window "Settings")' \
-            -e 'set theRole to (role of candidate as text) & " " & (subrole of candidate as text)' \
-            -e 'set theValue to (value of candidate as text)' -e 'log theRole & ": " & theValue' \
-            -e 'if theRole contains "Switch" or theRole contains "CheckBox" then set found to found & theValue & " "' \
-            -e 'end repeat' -e 'return found' -e 'end tell')" || failed=1
+            -e 'set theRole to (role of candidate as text) & " " & (subrole of candidate as text)' -e 'set theValue to "?"' \
+            -e 'try' -e 'set theValue to (value of candidate as text)' -e 'end try' -e 'log theRole & ": " & theValue' \
+            -e 'if theRole contains "Switch" or theRole contains "CheckBox" or theRole contains "Toggle" then' \
+            -e 'set found to found & theValue & " "' -e 'end if' \
+            -e 'end repeat' -e 'return found' -e 'end tell' | sed 's/true/1/g; s/false/0/g')"
           if [ "$switches" = "1 1 1 1 1 1 1 1 0 1 " ]; then
             echo "ok: the switches in Settings"
           else
