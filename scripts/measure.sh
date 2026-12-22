@@ -59,12 +59,11 @@ without_old() {
   mv "$out/new.tsv" "$results"
 }
 if [ -n "${1:-}" ]; then
-  if sh scripts/measure/build-old.sh "$1" "$out/old"; then
-    which=old
-    keep "$out/old"
+  # In a subshell, since a missing file (one that has moved since, say) ends the script it is recorded in.
+  if sh scripts/measure/build-old.sh "$1" "$out/old" && (which=old; keep "$out/old"); then
     apps="old new"
   else
-    without_old "$1 does not build"
+    without_old "$1 does not build as this one does"
   fi
 fi
 # One turn of each app, with the script and what it takes after the results.

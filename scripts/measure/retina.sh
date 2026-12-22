@@ -8,12 +8,14 @@ which=$1 app=$2 out=$3 results=$4 width=$5 height=$6
 
 # Until the pane has rested and let go of what it does not need.
 rest_s=15
+# Until the new window can be moved: it is on the screen a moment before System Events can.
+settle_s=2
 
 mkdir -p "$out/config/upaa"
 echo 'mascot = false' > "$out/config/upaa/config"
 launch
 wait_window
-sleep 2
+sleep "$settle_s"
 keys -e "tell application \"System Events\" to tell (first process whose unix id is $pid)" \
   -e "set position of window 1 to {0, 0}" -e "set size of window 1 to {$width, $height}" -e 'end tell'
 type_line ls
