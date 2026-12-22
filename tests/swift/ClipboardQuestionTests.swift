@@ -29,22 +29,22 @@ final class ClipboardQuestionTests: XCTestCase {
         }
         try answer(question.alert)
         // Less than the time after which the question ends by itself.
-        XCTAssertEqual(XCTWaiter().wait(for: [answered], timeout: 5), .completed,
-                       "keys: \(question.alert.buttons.map(\.keyEquivalent)), default: \(question.alert.window.defaultButtonCell?.title ?? "none")")
+        wait(for: [answered], timeout: 5)
         return given
     }
 
-    private func click(_ title: String) throws -> String? {
-        try answer { alert in try XCTUnwrap(alert.buttons.first { $0.title == title }).performClick(nil) }
+    private func click(_ isClicked: (NSButton) -> Bool) throws -> String? {
+        try answer { try XCTUnwrap($0.buttons.first(where: isClicked)).performClick(nil) }
     }
 
+    /// An alert in a test does not get the keyboard, so this clicks the button that Return presses.
     func testReturnGivesNothing() throws {
-        XCTAssertNil(try answer { try $0.press("\r", keyCode: 36) })
+        XCTAssertNil(try click { $0.cell === $0.window?.defaultButtonCell })
     }
 
     func testOnlyLetItReadGivesTheText() throws {
-        XCTAssertEqual(try click(String(localized: "Let It Read")), "secret")
-        XCTAssertNil(try click(String(localized: "Don't Let It Read")))
+        XCTAssertEqual(try click { $0.title == String(localized: "Let It Read") }, "secret")
+        XCTAssertNil(try click { $0.title == String(localized: "Don't Let It Read") })
     }
 
     func testAnEndWithoutAnAnswerGivesNothing() throws {

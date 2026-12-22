@@ -23,7 +23,10 @@ final class NSAlertEscapeTests: XCTestCase {
             answer = $0
             answered.fulfill()
         }
-        try alert.press(NSButton.escapeKey, keyCode: 53)
+        let escape = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: alert.window.windowNumber, context: nil,
+            characters: NSButton.escapeKey, charactersIgnoringModifiers: NSButton.escapeKey, isARepeat: false, keyCode: 53))
+        NSApp.sendEvent(escape)
         wait(for: [answered], timeout: 10)
         XCTAssertEqual(answer, .alertFirstButtonReturn)
     }
