@@ -9,25 +9,27 @@ final class SettingsWindowTests: XCTestCase {
     }
 
     /// The frame is kept in the defaults as the system writes it: the window's place and size, then its screen's.
-    func testItOpensAtTheSizeItWasLeftAtWithinTheScreen() throws {
+    func testItOpensAtTheSizeItWasGivenLastWithinTheScreen() throws {
+        // In the defaults of the test runner, not upaa's.
         let key = "NSWindow Frame \(SettingsWindow.frameName)"
         let before = UserDefaults.standard.string(forKey: key)
         defer { UserDefaults.standard.set(before, forKey: key) }
+        func kept() throws -> [Substring] {
+            Array(try XCTUnwrap(UserDefaults.standard.string(forKey: key)).split(separator: " ")[2..<4])
+        }
         let screen = try XCTUnwrap(NSScreen.main)
-        for (left, opened) in [(NSSize(width: 800, height: 600), NSSize(width: 800, height: 600)),
-                               (NSSize(width: 9000, height: 9000), screen.visibleFrame.size)] {
-            let numbers = [0, 0, left.width, left.height, screen.frame.minX, screen.frame.minY, screen.frame.width, screen.frame.height]
+        for (given, opened) in [(NSSize(width: 800, height: 600), NSSize(width: 800, height: 600)),
+                                (NSSize(width: 9000, height: 9000), screen.visibleFrame.size)] {
+            let numbers = [0, 0, given.width, given.height, screen.frame.minX, screen.frame.minY, screen.frame.width, screen.frame.height]
             UserDefaults.standard.set(numbers.map { "\(Int($0)) " }.joined(), forKey: key)
             let settings = SettingsWindow(config: Config(), problems: []) { _, _, _ in }
             let window = try XCTUnwrap(settings.window)
-            // The name is one window's at a time.
-            defer { window.setFrameAutosaveName("") }
             XCTAssertEqual(window.frame.size, opened)
             XCTAssertTrue(screen.visibleFrame.contains(window.frame), "\(window.frame) is off \(screen.visibleFrame)")
+            XCTAssertEqual(try kept(), ["\(Int(given.width))", "\(Int(given.height))"], "opening it does not change what is kept")
 
             window.setContentSize(NSSize(width: 760, height: 500))
-            let kept = try XCTUnwrap(UserDefaults.standard.string(forKey: key)).split(separator: " ")
-            XCTAssertEqual(kept[2..<4], ["760", "500"])
+            XCTAssertEqual(try kept(), ["760", "500"])
         }
     }
 
