@@ -1,6 +1,7 @@
 #!/bin/sh
 # The release app takes no code from outside: a library that DYLD_INSERT_LIBRARIES names is not loaded into it, while the
-# same executable signed without the hardened runtime loads it.
+# same executable signed without the hardened runtime loads it. And a program in a pane, such as osascript, may still ask
+# the user to control another app, which macOS refuses without the entitlement.
 # Run by scripts/test.sh from the repository's root, after the build.
 set -eu
 
@@ -23,3 +24,6 @@ loads() {
 loads "$dir/upaa" || { echo "The library does not load without the hardened runtime either, so this tests nothing" >&2; exit 1; }
 if loads "$app"; then echo "The app loads a library from outside" >&2; exit 1; fi
 echo "The app takes no library from outside"
+
+codesign -d --entitlements - --xml build/upaa.app 2> /dev/null | grep -qF com.apple.security.automation.apple-events ||
+  { echo "The app has no entitlement to control other apps, so macOS refuses that to the programs in its panes" >&2; exit 1; }
