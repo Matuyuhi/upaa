@@ -14,8 +14,14 @@ struct ClaudeReport {
     /// Its line, such as the command it asks to run; "" without one, and while it does not ask.
     let message: String
     /// Its status, or nil once it has been silent at work for too long (follow).
-    var current: ClaudeStatus? { status }
+    var current: ClaudeStatus? { isLost ? nil : status }
+    private var isLost = false
+    /// How many bytes its pane had received when last followed with more than before, and when that was.
+    private var heard: (bytes: UInt64, at: TimeInterval)?
 
+    /// How long one at work may send nothing before it counts as gone. At work it draws again and again, with at most 10
+    /// seconds in between as measured for #410; only its transcript (Ctrl-O) and screen reader mode are silent for longer.
+    private static let longestSilence: TimeInterval = 5 * 60
     /// The name Claude Code gives itself when it says what it is doing.
     private static let app = "claude-code"
 
@@ -46,5 +52,15 @@ struct ClaudeReport {
         }))
     }
 
-    mutating func follow(received: UInt64, now: TimeInterval) {}
+    /// Follows how many bytes its pane has received by now, a time in seconds that only goes on while the Mac is awake.
+    /// On the far side of ssh, one that was killed or cut off does not say that it ended, so its silence stands for that
+    /// (#410). One that waits for the user or whose turn is over is silent anyway. Its next report is a new ClaudeReport.
+    mutating func follow(received: UInt64, now: TimeInterval) {
+        guard status == .working, !isLost else { return }
+        if let heard, heard.bytes == received {
+            isLost = now - heard.at >= Self.longestSilence
+        } else {
+            heard = (received, now)
+        }
+    }
 }
