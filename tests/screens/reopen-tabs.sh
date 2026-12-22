@@ -1,8 +1,8 @@
 #!/bin/bash
 # The tabs open when upaa ends come back with File > Reopen Tabs from Last Time (#422), however it ends: its last window
-# is closed, it quits, or it is killed. Tabs with shells only, splits, a Claude Code (a stand-in) and a second window are
-# open. Fails if a pane is missing, is there twice, has moved or is in another folder, if a shell comes back without the
-# screen it had, or if the new launch's empty tab stays among them.
+# is closed, it quits, or it is killed. Tabs with shells only, splits, a Claude Code (a stand-in) and a second window
+# with a split inside a split (#466) are open. Fails if a pane is missing, is there twice, has moved or is in another
+# folder, if a shell comes back without the screen it had, or if the new launch's empty tab stays among them.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures (which has window.swift, from the job's first step).
 set -euo pipefail
@@ -56,7 +56,9 @@ tabs() {
     '$5 == skipped { next } { tab = $2 "/" $3; if (tab != last) count++; last = tab; print count, $5, $9 }'
 }
 tabs_are() { [ "$(tabs)" = "$1" ]; }
+panes_in() { [ "$(upaa list | cut -f 5 | grep -cxF "$1")" = "$2" ]; }
 has_tab_in() { upaa list | cut -f 5 | grep -qxF "$1"; }
+panes_kept() { [ "$(defaults export "$domain" - | grep -cF "<string>$1</string>")" = "$2" ]; }
 kept_for_next_launch() { defaults export "$domain" - | grep -q "$1"; }
 wrong() { echo "wrong: $way: $1"; failed=1; }
 stop() { echo "$way: $1"; exit 1; }
@@ -94,6 +96,15 @@ for way in close quit kill; do
   reached has_tab_in "$HOME" || stop 'no second window'
   type_line 'cd /usr/libexec'
   reached has_tab_in /usr/libexec || stop 'could not type cd'
+  press 'keystroke "d" using command down'
+  reached panes_in /usr/libexec 2 || stop 'the pane did not split'
+  press 'keystroke "d" using {command down, shift down}'
+  reached panes_in /usr/libexec 3 || stop 'the pane in a split did not split'
+  rm -f "$work/size"
+  type_line "stty size > $work/size"
+  reached test -s "$work/size" || stop 'could not type into the last pane'
+  # Its share of the window, which is 100 by 30 or so, not the one row or column of a pane with no room.
+  awk '{ exit !($1 >= 5 && $2 >= 20) }' "$work/size" || wrong "the last pane has $(cat "$work/size") rows and columns"
   by_hand=0
   if [ "$way" = close ]; then
     # Closed by hand while another window is open: it stays in File > Recent Tabs only.
@@ -101,7 +112,7 @@ for way in close quit kill; do
     reached tabs_are "$expected" || stop 'the second window did not close'
     by_hand=1
   else
-    expected="$expected"$'\n''4 /usr/libexec -'
+    expected="$expected$(printf '\n4 /usr/libexec -%.0s' 1 2 3)"
   fi
 
   case "$way" in
@@ -111,7 +122,7 @@ for way in close quit kill; do
       events 'key code 36' ;;
     quit) quit ;;
     kill)
-      reached kept_for_next_launch /usr/libexec || wrong 'the second window was not kept while upaa ran'
+      reached panes_kept /usr/libexec 3 || wrong 'the second window was not kept while upaa ran'
       kill -9 "$pid" ;;
   esac
   reached ended || stop 'upaa did not end'
