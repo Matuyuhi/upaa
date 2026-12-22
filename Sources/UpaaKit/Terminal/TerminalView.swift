@@ -62,8 +62,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// The screen changed (the program wrote something), whether or not the view is in the window.
     var onOutput: (() -> Void)?
 
-    /// Drawable pixels per view point (2 on Retina). Not from the sizes of the two: a pane just put in a split view inside
-    /// another has no width until the next layout, and may be drawn before it (#466).
+    /// Drawable pixels per view point (2 on Retina). Not from the sizes of the two: a pane squeezed to no width between
+    /// others is drawn too (#466).
     private var scale: CGFloat { window?.backingScaleFactor ?? CGFloat(renderer.cache.scale) }
 
     /// Text being composed with IME. Passed to Zig when drawing and overlaid with an underline at the cursor position.

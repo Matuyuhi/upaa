@@ -955,7 +955,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             unzoom(tab)
         } else if tab.focus.superview is NSSplitView {
             let slot = ZoomSlot(tab.focus)
-            swap(tab.focus, for: slot, in: tab)
+            replace(tab.focus, with: slot, in: tab)
             tab.zoom = slot
             show(tab)
         } else {
@@ -969,17 +969,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private func unzoom(_ tab: Tab) {
         guard let slot = tab.zoom else { return }
         tab.zoom = nil
-        swap(slot, for: slot.pane, in: tab)
+        replace(slot, with: slot.pane, in: tab)
         tab.top.isHidden = false
-    }
-
-    /// Puts view in place of old in old's split view, at old's size, with the split view's dividers where they were.
-    private func swap(_ old: NSView, for view: NSView, in tab: Tab) {
-        guard let split = old.superview as? NSSplitView else { return }
-        let ends = split.arrangedSubviews.dropLast().map { split.isVertical ? $0.frame.maxX : $0.frame.maxY }
-        view.frame = old.frame
-        replace(old, with: view, in: tab)
-        for (index, end) in ends.enumerated() { split.setPosition(end, ofDividerAt: index) }
     }
 
     /// Window > Resize Pane > Move Divider (Control-Cmd-arrows, as in Ghostty): moves the divider beside the focused pane
@@ -1342,12 +1333,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         split.setShares(split.arrangedSubviews.map { _ in 1 })
     }
 
-    /// Puts view where old was: in old's split view, or as the tab's top view.
+    /// Puts view where old was: in old's split view, at old's size and with the dividers where they were, or as the tab's
+    /// top view. A new split view has no size of its own yet, and AppKit would leave it without one (#466).
     private func replace(_ old: NSView, with view: NSView, in tab: Tab) {
         if let split = old.superview as? NSSplitView {
             let index = split.arrangedSubviews.firstIndex(of: old)!
+            let ends = split.arrangedSubviews.dropLast().map { split.isVertical ? $0.frame.maxX : $0.frame.maxY }
+            view.frame = old.frame
             old.removeFromSuperview()
             split.insertArrangedSubview(view, at: index)
+            for (index, end) in ends.enumerated() { split.setPosition(end, ofDividerAt: index) }
         } else {
             let shown = old.superview != nil
             old.removeFromSuperview()
