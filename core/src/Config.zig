@@ -946,3 +946,60 @@ test "the colors read back are the ones the terminal gets" {
     try std.testing.expectEqual(@as(u32, 0xabcdef), dark.palette[4]);
     try std.testing.expectEqual(rgbHex(Theme.light.palette[0]), config.colors(false).?.palette[2]);
 }
+
+// Throwaway probe for #351, run once in CI on a draft pull request. Not for merging.
+test "probe kitty graphics (#351)" {
+    const Reply = struct {
+        var buf: [512]u8 = undefined;
+        var len: usize = 0;
+        fn write(_: vt.GhosttyTerminal, _: ?*anyopaque, data: [*c]const u8, n: usize) callconv(.c) void {
+            const take = @min(n, buf.len - len);
+            @memcpy(buf[len..][0..take], data[0..take]);
+            len += take;
+        }
+    };
+    var terminal: vt.GhosttyTerminal = null;
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_terminal_new(null, &terminal, 80, 24));
+    defer vt.ghostty_terminal_free(terminal);
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_WRITE_PTY, @ptrCast(&Reply.write));
+
+    var limit: u64 = 0;
+    const limit_result = vt.ghostty_terminal_get(terminal, vt.GHOSTTY_TERMINAL_DATA_KITTY_IMAGE_STORAGE_LIMIT, &limit);
+    std.debug.print("PROBE storage limit: result={d} limit={d}\n", .{ limit_result, limit });
+
+    const query = "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\";
+    vt.ghostty_terminal_vt_write(terminal, query.ptr, query.len);
+    std.debug.print("PROBE query reply: {any}\n", .{Reply.buf[0..Reply.len]});
+    std.debug.print("PROBE query reply text: {s}\n", .{Reply.buf[0..Reply.len]});
+    Reply.len = 0;
+
+    // A 256x256 RGBA image, transmitted only (a=t), in chunks of 4096 base64 characters.
+    const side = 256;
+    const pixels = try std.testing.allocator.alloc(u8, side * side * 4);
+    defer std.testing.allocator.free(pixels);
+    @memset(pixels, 0x7f);
+    const encoder = std.base64.standard.Encoder;
+    const encoded = try std.testing.allocator.alloc(u8, encoder.calcSize(pixels.len));
+    defer std.testing.allocator.free(encoded);
+    _ = encoder.encode(encoded, pixels);
+    const chunk = 4096;
+    var offset: usize = 0;
+    var header_buf: [128]u8 = undefined;
+    while (offset < encoded.len) : (offset += chunk) {
+        const end = @min(offset + chunk, encoded.len);
+        const more: u8 = if (end < encoded.len) 1 else 0;
+        const header = if (offset == 0)
+            try std.fmt.bufPrint(&header_buf, "\x1b_Ga=t,i=7,f=32,s={d},v={d},m={d};", .{ side, side, more })
+        else
+            try std.fmt.bufPrint(&header_buf, "\x1b_Gm={d};", .{more});
+        vt.ghostty_terminal_vt_write(terminal, header.ptr, header.len);
+        vt.ghostty_terminal_vt_write(terminal, encoded[offset..end].ptr, end - offset);
+        vt.ghostty_terminal_vt_write(terminal, "\x1b\\", 2);
+    }
+    std.debug.print("PROBE transmit reply text: {s}\n", .{Reply.buf[0..Reply.len]});
+
+    var usage = std.mem.zeroes(vt.GhosttyTerminalMemoryUsage);
+    usage.size = @sizeOf(vt.GhosttyTerminalMemoryUsage);
+    const usage_result = vt.ghostty_terminal_get(terminal, vt.GHOSTTY_TERMINAL_DATA_MEMORY_USAGE, &usage);
+    std.debug.print("PROBE memory: result={d} primary_image_bytes={d} primary_resident_bytes={d}\n", .{ usage_result, usage.primary_image_bytes, usage.primary_resident_bytes });
+}
