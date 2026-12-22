@@ -6,6 +6,11 @@ let request = VNRecognizeTextRequest()
 request.recognitionLevel = .accurate
 request.recognitionLanguages = ["ja-JP", "en-US"]
 request.usesLanguageCorrection = false
+if let stages = try? request.supportedComputeStageDevices {
+    for (stage, devices) in stages {
+        if let cpu = devices.first(where: { if case .cpu = $0 { return true } else { return false } }) { request.setComputeDevice(cpu, for: stage) }
+    }
+}
 do { try VNImageRequestHandler(cgImage: image).perform([request]) } catch { print("ocr failed: \(error)") }
 print("picture \(image.width)x\(image.height)")
 for r in (request.results ?? []).sorted(by: { $0.boundingBox.maxY > $1.boundingBox.maxY }) {

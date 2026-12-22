@@ -1,4 +1,4 @@
-TOOLS="ax ocr tap tis"; . .github/tmp-mac/lib.sh
+TOOLS="ax ocr art tap tis"; . .github/tmp-mac/lib.sh
 login /bin/bash
 "$W/bin/tis" list
 defaults delete com.matuyuhi.upaa 2>/dev/null
@@ -6,7 +6,7 @@ defaults delete com.matuyuhi.upaa 2>/dev/null
 start; cat "$W/keys"
 keys() { echo "keys read by the other app: $(grep -c 'tap key' "$W/keys") by the tap, $(grep -c 'monitor key' "$W/keys") by the monitor"; : > "$W/keys"; }
 holder() { ioreg -d 1 -k IOConsoleUsers -w 0 | sed -n 's/.*"kCGSSessionSecureInputPID"=\([0-9]*\).*/\1/p'; }
-shot() { screencapture -x -o -l "$id" "$W/$1.png"; echo "-- picture: $1 (secure input: $(holder), source: $("$W/bin/tis" now))"; "$W/bin/ocr" "$W/$1.png"; }
+shot() { screencapture -x -o -l "$id" "$W/$1.png"; echo "-- picture: $1 (secure input: $(holder), source: $("$W/bin/tis" now))"; "$W/bin/ocr" "$W/$1.png"; "$W/bin/art" "$W/$1.png" 230 54 170 40; }
 kana() { for k in 40 0 45 0; do ev "key code $k"; done; sleep 1; }   # k a n a
 type_ "clear"; enter; sleep 1; keys
 echo "=== plain, at the prompt"; type_ "abc"; sleep 1; keys; shot plain
