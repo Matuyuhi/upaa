@@ -707,9 +707,9 @@ jobs:
           sleep 2
           switches="$(osascript -e "tell application \"System Events\" to tell $process" -e 'set found to ""' \
             -e 'repeat with candidate in (get entire contents of window "Settings")' \
-            -e 'set kind to (role of candidate as text) & " " & (subrole of candidate as text)' \
-            -e 'log kind & ": " & (value of candidate as text)' \
-            -e 'if kind contains "AXSwitch" then set found to found & (value of candidate as text) & " "' \
+            -e 'set theRole to (role of candidate as text) & " " & (subrole of candidate as text)' \
+            -e 'set theValue to (value of candidate as text)' -e 'log theRole & ": " & theValue' \
+            -e 'if theRole contains "Switch" or theRole contains "CheckBox" then set found to found & theValue & " "' \
             -e 'end repeat' -e 'return found' -e 'end tell')" || failed=1
           if [ "$switches" = "1 1 1 1 1 1 1 1 0 1 " ]; then
             echo "ok: the switches in Settings"
