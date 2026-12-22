@@ -43,7 +43,7 @@ keep() {
 # Only for the app here, so nothing calls them worse: the commit's own build starts with what this one left in Zig's cache,
 # and one cold build took 99 to 212 seconds on the same day.
 start=$(now)
-zig build -Doptimize=ReleaseFast --summary all
+zig build -Doptimize=ReleaseSafe --summary all
 zig_done=$(now)
 CONFIG=release sh scripts/build-app.sh > /dev/null
 app_done=$(now)

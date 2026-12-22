@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 CONFIG="${CONFIG:-debug}"
 case "$CONFIG" in
   debug) ZIG_OPT=Debug ;;
-  release) ZIG_OPT=ReleaseFast ;;
+  # Safe: a mistake with memory or a number stops upaa, instead of leaving it to go on with broken data.
+  release) ZIG_OPT=ReleaseSafe ;;
   *) echo "CONFIG must be debug or release: $CONFIG" >&2; exit 1 ;;
 esac
 
