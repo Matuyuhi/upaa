@@ -71,7 +71,6 @@ jobs:
             [ -z "$needed" ] || parts='["unit"]'
             [ -z "$(printf '%s\n' "$needed" | grep -vE "$unit_only")" ] || parts='["unit","screens"]'
           fi
-          parts='["unit"]' # TEMP
           echo "jobs: $parts"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
 
@@ -163,16 +162,6 @@ jobs:
       - name: Test
         if: matrix.part == 'unit'
         run: sh scripts/test.sh
-
-      - name: TEMP the app build again, after tests in a folder of their own and in the app's
-        if: matrix.part == 'unit'
-        run: |
-          for way in own shared; do
-            [ "$way" = own ] || swift test > /dev/null 2>&1
-            SECONDS=0
-            CONFIG=release sh scripts/build-app.sh 2>&1 | grep 'Build complete'
-            echo "tests in $way: app built again in $SECONDS s"
-          done
 
       # The same build that scripts/test.sh makes.
       - name: Build
