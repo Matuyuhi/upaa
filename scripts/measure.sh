@@ -22,30 +22,59 @@ record() {
 }
 kib() { echo $(( $(stat -f%z "$1") / 1024 )); }
 
+# Throwaway: switches read from UPAA_X, put into the checkout only here (#371).
+/usr/bin/python3 - <<'PY'
+p = "Sources/UpaaKit/Terminal/TerminalView.swift"
+s = open(p).read()
+def sub(old, new):
+    global s
+    assert s.count(old) == 1, old
+    s = s.replace(old, new)
+sub("""        // A renderer starts with the keyboard, for""", """        if Self.x.contains("two") { (layer as? CAMetalLayer)?.maximumDrawableCount = 2 }
+        // A renderer starts with the keyboard, for""")
+sub("""                if drawableSize != size { metal.drawableSize = size }
+            } else if""", """                if drawableSize != size { metal.drawableSize = size }
+                if Self.x.contains("drop") { releaseDrawables(); metal.contents = nil }
+            } else if""")
+sub("""        guard let pass = currentRenderPassDescriptor,""", """        var trimmed = false
+        if let metal = layer as? CAMetalLayer, metal.drawableSize == Self.hiddenDrawableSize {
+            trimmed = true
+            metal.drawableSize = drawableSize
+        }
+        let asked = DispatchTime.now().uptimeNanoseconds
+        defer {
+            if Self.x.contains("time") {
+                let ms = Double(DispatchTime.now().uptimeNanoseconds - asked) / 1e6
+                FileHandle.standardError.write(Data("draw \\(trimmed ? "after-trim" : "normal") \\(ms) ms\\n".utf8))
+            }
+            if Self.x.contains("idle") {
+                idleTrim?.invalidate()
+                idleTrim = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
+                    guard let self, self.window != nil, let metal = self.layer as? CAMetalLayer else { return }
+                    let size = self.drawableSize
+                    self.releaseDrawables()
+                    metal.drawableSize = Self.hiddenDrawableSize
+                    if self.drawableSize != size { metal.drawableSize = size }
+                }
+            }
+        }
+        guard let pass = currentRenderPassDescriptor,""")
+sub("""    let session: TerminalSession
+""", """    let session: TerminalSession
+    static let x = ProcessInfo.processInfo.environment["UPAA_X"] ?? ""
+    private var idleTrim: Timer?
+""")
+open(p, "w").write(s)
+PY
+
 # Build
 start=$(now)
 zig build -Doptimize=ReleaseFast --summary all
 zig_done=$(now)
 CONFIG=release sh scripts/build-app.sh > /dev/null
 app_done=$(now)
-record build_zig_s "$(calc 1 "$zig_done - $start")"
-record build_swift_and_bundle_s "$(calc 1 "$app_done - $zig_done")"
-
-# Size
 app=build/upaa.app
 bin="$app/Contents/MacOS/upaa"
-record app_kib "$(du -sk "$app" | cut -f1)"
-ditto -c -k --keepParent "$app" "$out/upaa.zip"
-record zip_kib "$(kib "$out/upaa.zip")"
-record binary_kib "$(kib "$bin")"
-record core_lib_kib "$(kib zig-out/lib/libupaacore.a)"
-record metallib_kib "$(kib "$app/Contents/Resources/default.metallib")"
-
-# Without a window: how fast cat goes through a session, and one frame's build (as in test.sh).
-[ -f build/bench.txt ] || head -c 15000000 /dev/urandom | base64 -b 100 > build/bench.txt
-bench="$("$bin" --bench-headless "$PWD/build/bench.txt")"
-record headless_cat_mb_per_s "$(echo "$bench" | sed -n 's/^cat (no rendering): \([0-9.]*\) MB\/s.*/\1/p')"
-record headless_frame_ms "$(echo "$bench" | sed -n 's/^1 frame build: \([0-9.]*\) ms.*/\1/p')"
 
 # With a window. Prints the id of the window owned by the given process, or nothing yet.
 cat > "$out/window.swift" <<'SWIFT'
@@ -59,6 +88,7 @@ SWIFT
 swiftc -O "$out/window.swift" -o "$out/window"
 
 pid=
+vpid=
 # Each launch starts at the default size, so upaa's saved windows are deleted, and put back at the end, for a Mac in use.
 # The defaults of the bundle ID before com.matuyuhi.upaa too, since the first launch copies them and marks them copied
 # (OldIdentifier.swift).
@@ -68,6 +98,7 @@ for domain in $domains; do
 done
 # Also on a failure on the way, which leaves no app running.
 finish() {
+  [ -z "$vpid" ] || kill "$vpid" 2> /dev/null || true
   [ -z "$pid" ] || kill "$pid" 2> /dev/null || true
   for domain in $domains; do
     if [ -f "$out/$domain.plist" ]; then defaults import "$domain" "$out/$domain.plist"; else defaults delete "$domain" 2> /dev/null || true; fi
@@ -77,7 +108,7 @@ trap finish EXIT
 launch() {
   # Each launch starts with no config file, and without the daily update check.
   defaults delete com.matuyuhi.upaa 2>/dev/null || true
-  XDG_CONFIG_HOME="$out/config" UPAA_NO_UPDATE_CHECK=1 "$bin" -AppleLanguages '(en)' > /dev/null &
+  UPAA_X="${x:-}" XDG_CONFIG_HOME="$out/config" UPAA_NO_UPDATE_CHECK=1 "$bin" -AppleLanguages '(en)' > /dev/null 2> "$out/err.txt" &
   pid=$!
 }
 calculator() {
@@ -131,101 +162,164 @@ timed() {
   record "$1_app_cpu_s" "$(calc 2 "$(cpu) - $before")"
 }
 
-# From starting the process to its window on screen, the middle of three. Calculator's, for how fast the runner opens
-# any app's window, and upaa --version's, for the part before AppKit starts.
-launch_time() {
-  : > "$out/launch.txt"
-  for i in 1 2 3; do
-    start=$(now)
-    "$1"
-    wait_window
-    echo "$(calc 3 "$(now) - $start")" >> "$out/launch.txt"
-    quit
-  done
-}
-launch_time launch
-record launch_to_window_s "$(sort -n "$out/launch.txt" | sed -n 2p)"
-launch_time calculator
-record calculator_launch_to_window_s "$(sort -n "$out/launch.txt" | sed -n 2p)"
-: > "$out/version.txt"
-for i in 1 2 3; do
-  start=$(now)
-  "$bin" --version > /dev/null
-  echo "$(calc 3 "$(now) - $start")" >> "$out/version.txt"
-done
-record version_exit_s "$(sort -n "$out/version.txt" | sed -n 2p)"
 
-launch
-wait_window
-# The mascot greets for about 2 seconds, then idles.
-sleep 8
-record idle_cpu_percent "$(cpu_over 20)"
-record idle_footprint_mib "$(footprint)"
-
-# Hidden (Cmd-H): nothing on screen needs drawing.
-osascript -e "tell application \"System Events\" to set visible of (first process whose unix id is $pid) to false"
-sleep 3
-record hidden_cpu_percent "$(cpu_over 20)"
-osascript -e "tell application \"System Events\" to set visible of (first process whose unix id is $pid) to true"
-sleep 2
-
-# In a git repository, where the tab list's subtitle and the changes panel read git every 3 seconds.
-keys -e "tell application \"System Events\" to keystroke \"cd $PWD; clear\"" -e 'tell application "System Events" to key code 36'
-sleep 5
-record idle_in_repo_cpu_percent "$(cpu_over 20)"
-
-# Output through the window, drawn as it comes.
-timed cat_15mb "cat $PWD/build/bench.txt"
-timed yes_2m_lines "sh -c 'yes | head -n 2000000'"
-
-# As Claude Code draws while it works: a spinner in the window's title, a block of lines drawn again in place under it,
-# or both, each tick. Each runs for claude_s and is measured over its middle claude_measure_s.
-claude_s=16
-claude_measure_s=10
-claude_settle_s=3
-# After each, for its last frame and the clear.
-claude_gap_s=1
-cat > "$out/claude.pl" <<'PERL'
-use strict;
-use Time::HiRes qw(sleep time);
-my ($what, $seconds) = @ARGV;
-my $tick_s = 0.1;
-my $block_lines = 6;
-my $orange = 208;
-my $tokens_per_tick = 37;
-my @spinner = map { chr } (0x2802, 0x2804, 0x2810, 0x2820, 0x2840, 0x2880);
-binmode STDOUT, ':utf8';
-$| = 1;
-my $end = time + $seconds;
-for (my $i = 0; time < $end; $i++) {
-  my $spin = $spinner[$i % @spinner];
-  print "\e]0;$spin Fixing the build\a" if $what ne 'screen';
-  if ($what ne 'title') {
-    print "\e[${block_lines}A" if $i;
-    printf "\e[38;5;%dm%s Working\x{2026} (%ds, %d tokens)\e[0m\e[K\n", $orange, $spin, $i * $tick_s, $i * $tokens_per_tick;
-    print "\e[2m  line $_ of the block\e[0m\e[K\n" for 2 .. $block_lines;
+# The breakdown.
+[ -f build/bench.txt ] || head -c 15000000 /dev/urandom | base64 -b 100 > build/bench.txt
+cat > "$out/vdisplay.m" <<'OBJC'
+#import <Cocoa/Cocoa.h>
+@interface CGVirtualDisplayMode : NSObject
+- (instancetype)initWithWidth:(unsigned)w height:(unsigned)h refreshRate:(double)r;
+@end
+@interface CGVirtualDisplaySettings : NSObject
+@property(retain) NSArray *modes;
+@property unsigned hiDPI;
+@end
+@interface CGVirtualDisplayDescriptor : NSObject
+@property(retain) dispatch_queue_t queue;
+@property(retain) NSString *name;
+@property unsigned maxPixelsWide, maxPixelsHigh, productID, vendorID, serialNum;
+@property CGSize sizeInMillimeters;
+@end
+@interface CGVirtualDisplay : NSObject
+- (instancetype)initWithDescriptor:(CGVirtualDisplayDescriptor *)d;
+- (BOOL)applySettings:(CGVirtualDisplaySettings *)s;
+@property(readonly) unsigned displayID;
+@end
+int main(int argc, char **argv) {
+  @autoreleasepool {
+    unsigned w = atoi(argv[1]), h = atoi(argv[2]);  // points; the display has twice as many pixels each way
+    CGDirectDisplayID old = CGMainDisplayID();
+    CGVirtualDisplayDescriptor *d = [NSClassFromString(@"CGVirtualDisplayDescriptor") new];
+    d.queue = dispatch_get_main_queue();
+    d.name = @"measure";
+    d.maxPixelsWide = w * 2; d.maxPixelsHigh = h * 2;
+    d.sizeInMillimeters = CGSizeMake(w * 0.2, h * 0.2);
+    d.productID = 0x1234; d.vendorID = 0x3456; d.serialNum = w;
+    CGVirtualDisplay *v = [[NSClassFromString(@"CGVirtualDisplay") alloc] initWithDescriptor:d];
+    CGVirtualDisplaySettings *s = [NSClassFromString(@"CGVirtualDisplaySettings") new];
+    s.hiDPI = 1;
+    s.modes = @[[[NSClassFromString(@"CGVirtualDisplayMode") alloc] initWithWidth:w height:h refreshRate:60]];
+    BOOL ok = v && [v applySettings:s];
+    printf("virtual display %u applied %d\n", v.displayID, ok);
+    [NSThread sleepForTimeInterval:2];
+    NSArray *modes = CFBridgingRelease(CGDisplayCopyAllDisplayModes(v.displayID, (__bridge CFDictionaryRef)@{(__bridge id)kCGDisplayShowDuplicateLowResolutionModes: @YES}));
+    CGDisplayModeRef pick = NULL;
+    for (id m in modes) {
+      CGDisplayModeRef mode = (__bridge CGDisplayModeRef)m;
+      printf("mode %zux%zu pixels %zux%zu\n", CGDisplayModeGetWidth(mode), CGDisplayModeGetHeight(mode), CGDisplayModeGetPixelWidth(mode), CGDisplayModeGetPixelHeight(mode));
+      if (CGDisplayModeGetWidth(mode) == w && CGDisplayModeGetPixelWidth(mode) == w * 2) pick = mode;
+    }
+    CGDisplayConfigRef c;
+    CGBeginDisplayConfiguration(&c);
+    if (pick) CGConfigureDisplayWithDisplayMode(c, v.displayID, pick, NULL);
+    CGConfigureDisplayOrigin(c, v.displayID, 0, 0);
+    CGConfigureDisplayOrigin(c, old, w, 0);
+    printf("configured %d\n", CGCompleteDisplayConfiguration(c, kCGConfigureForSession));
+    [NSThread sleepForTimeInterval:2];
+    [NSApplication sharedApplication];
+    for (NSScreen *screen in NSScreen.screens) printf("screen %s scale %.0f\n", NSStringFromRect(screen.frame).UTF8String, screen.backingScaleFactor);
+    printf("ready\n"); fflush(stdout);
+    [[NSRunLoop mainRunLoop] run];
   }
-  sleep $tick_s;
 }
-PERL
-for what in title screen both; do
-  keys -e "tell application \"System Events\" to keystroke \"perl $out/claude.pl $what $claude_s; clear\"" \
-    -e 'tell application "System Events" to key code 36'
-  sleep "$claude_settle_s"
-  record "claude_${what}_cpu_percent" "$(cpu_over "$claude_measure_s")"
-  sleep "$(( claude_s - claude_settle_s - claude_measure_s + claude_gap_s ))"
+OBJC
+clang -fobjc-arc -framework Cocoa "$out/vdisplay.m" -o "$out/vdisplay" || echo "no vdisplay"
+sw_vers; sysctl -n hw.model hw.memsize machdep.cpu.brand_string
+system_profiler SPDisplaysDataType
+
+use_display() {
+  [ -z "$vpid" ] || { kill "$vpid" || true; wait "$vpid" || true; vpid=; sleep 3; }
+  [ -n "${1:-}" ] || return 0
+  "$out/vdisplay" "$1" "$2" > "$out/vdisplay.txt" 2>&1 &
+  vpid=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do grep -q ready "$out/vdisplay.txt" && break; sleep 1; done
+  cat "$out/vdisplay.txt"
+}
+trap 'e=$?; finish; exit $e' EXIT
+# Fills the main screen with the window.
+fill() {
+  keys -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to set position of window 1 to {0, 25}" \
+    -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to set size of window 1 to {$1, $2}" || true
+  sleep 1
+}
+# One line to compare, then the tables.
+show() {
+  name=$1
+  size=$(osascript -e "tell application \"System Events\" to get size of window 1 of (first process whose unix id is $pid)" || echo '?')
+  command footprint -p "$pid" > "$out/fp.txt" 2>&1 || true
+  vmmap "$pid" > "$out/vm.txt" 2>/dev/null || true
+  echo "RESULT | $name | window $size | $(footprint_mib) MiB | IOSurface $(awk '/^IOSurface/ && /\[/ {n++} END {print n+0}' "$out/vm.txt") regions"
+  echo "::group::$name details"
+  cat "$out/fp.txt"
+  grep '^IOSurface' "$out/vm.txt" || true
+  vmmap --summary "$pid" 2>/dev/null | sed -n '/^Physical/p;/REGION TYPE/,/TOTAL/p;/MALLOC ZONE/,$p'
+  echo "::endgroup::"
+}
+footprint_mib() {
+  vmmap --summary "$pid" 2>/dev/null | awk '/^Physical footprint:/ {
+    v = $3; u = substr(v, length(v)); v = substr(v, 1, length(v) - 1)
+    if (u == "K") v /= 1024; else if (u == "G") v *= 1024
+    printf "%.1f", v }'
+}
+series() {
+  printf 'SERIES | %s |' "$1"
+  for _ in 1 2 3 4 5 6 7 8; do printf ' %s' "$(footprint_mib)"; sleep 1; done
+  echo
+}
+press() { osascript -e "tell application \"System Events\" to keystroke \"$1\" using command down"; sleep "${2:-1}"; }
+newtabs() { n=0; while [ $n -lt "$1" ]; do press t 1; n=$((n + 1)); done; sleep 8; }
+start() { launch; wait_window; }
+panes4() { keys; press d; press d; press d; sleep 8; }
+
+# default size, then filled, then split in four, on this screen
+round() {
+  label=$1 w=$2 h=$3
+  x= ; start; series "$label launch"; show "$label default"
+  fill "$w" "$h"; sleep 10; show "$label filled"
+  panes4; show "$label filled 4 panes"
+  quit; pid=
+}
+# 16 tabs in a filled window, empty and then with full scrollbacks; $4 = switches
+tabs16() {
+  label=$1 w=$2 h=$3; x=${4:-}
+  start; sleep 2; fill "$w" "$h"; sleep 8; show "$label [$x] 1 tab"
+  keys; newtabs 15; show "$label [$x] 16 tabs"
+  if [ "${5:-}" = scroll ]; then
+    n=0
+    while [ $n -lt 16 ]; do
+      osascript -e "tell application \"System Events\" to keystroke \"cat $PWD/build/bench.txt\"" -e 'tell application "System Events" to key code 36'
+      sleep 4
+      # the next tab
+      osascript -e 'tell application "System Events" to key code 48 using control down'
+      sleep 1
+      n=$((n + 1))
+    done
+    sleep 8; show "$label [$x] 16 tabs, scrollback"
+    heap "$pid" 2>/dev/null | sed -n 1,40p || true
+  fi
+  quit; pid=
+}
+
+round native 1900 1000
+use_display 1512 982
+round retina14 1512 950
+screencapture -x "$out/retina.png" || true
+tabs16 retina14 1512 950 "" scroll
+tabs16 retina14 1512 950 drop
+tabs16 retina14 1512 950 two
+tabs16 retina14 1512 950 idle
+tabs16 retina14 1512 950 "drop idle"
+use_display 2560 1440
+round retina5k 2560 1400
+tabs16 retina5k 2560 1400 "" scroll
+tabs16 retina5k 2560 1400 "drop idle" scroll
+
+# What it costs to draw after giving the drawables up, against drawing with them kept.
+for sw in time "time idle"; do
+  x=$sw; start; sleep 3; fill 2560 1400; keys
+  n=0; while [ $n -lt 15 ]; do osascript -e 'tell application "System Events" to keystroke "a"'; sleep 2; n=$((n + 1)); done
+  echo "TIMES | $sw"; sort "$out/err.txt" | awk '/^draw/ {k=$2; v[k]=v[k] " " sprintf("%.1f",$3)} END {for (k in v) print k ":" v[k]}'
+  quit; pid=
 done
-
-# Four tabs, the last split in two: five shells.
-keys -e 'tell application "System Events" to keystroke "t" using command down' -e 'delay 1' \
-  -e 'tell application "System Events" to keystroke "t" using command down' -e 'delay 1' \
-  -e 'tell application "System Events" to keystroke "t" using command down' -e 'delay 1' \
-  -e 'tell application "System Events" to keystroke "d" using command down'
-sleep 8
-record five_panes_idle_cpu_percent "$(cpu_over 20)"
-record five_panes_footprint_mib "$(footprint)"
-quit
-pid=
-
-awk -F '\t' 'BEGIN { printf "{" } { printf "%s\"%s\": %s", (NR > 1 ? ", " : ""), $1, $2 } END { print "}" }' "$results" > "$out/results.json"
-cat "$out/results.json"
+use_display
+echo '{}' > "$out/results.json"
