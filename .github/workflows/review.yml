@@ -35,6 +35,7 @@ jobs:
       # The verdict of an older commit does not hold for this one.
       - name: Take off the last verdict
         run: |
+          echo "STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
           gh label create ready-to-merge --color 0e8a16 --description "Claude review found nothing that needs a person" --force
           gh label create needs-human --color d93f0b --description "Claude review says a person should look" --force
           for label in ready-to-merge needs-human; do
@@ -70,9 +71,10 @@ jobs:
             Review this pull request as .github/review.md says.
             Post the summary with `gh pr review --comment --body "<summary>" ${{ github.event.pull_request.number }}`.
 
-      # Reads the last verdict line in the reviews on this commit. GitHub lists each inline comment as a review of its own
-      # with an empty body, which may come after the summary. The label is needs-human when the review did not finish, a
-      # request fails, the line is anything else, or the pull request touches the paths below or moves a file from them.
+      # Reads the last verdict line in the reviews this run posted on this commit. GitHub lists each inline comment as a
+      # review of its own with an empty body, which may come after the summary. The label is needs-human when the review did
+      # not finish, a request fails, the line is anything else, or the pull request touches the paths below or moves a file
+      # from them.
       - name: Label the verdict
         if: ${{ !cancelled() && !github.event.pull_request.draft }}
         env:
@@ -82,7 +84,7 @@ jobs:
           if [ "$REVIEWED" = success ] &&
             files="$(gh api "repos/$GH_REPO/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')" &&
             bodies="$(gh api "repos/$GH_REPO/pulls/$PR/reviews?per_page=100" --paginate \
-              --jq ".[] | select(.user.login == \"github-actions[bot]\" and .commit_id == \"$SHA\") | .body")"; then
+              --jq ".[] | select(.user.login == \"github-actions[bot]\" and .commit_id == \"$SHA\" and .submitted_at >= \"$STARTED\") | .body")"; then
             verdict="$(printf '%s\n' "$bodies" | sed -e 's/\*//g' -e 's/[[:space:]]*$//' | grep '^判定:' | tail -n 1)"
             echo "verdict: ${verdict:-none}"
             # Changes to how pull requests are checked, built, installed or released, and reference images, are for a person to look at.
