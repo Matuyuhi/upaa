@@ -123,6 +123,9 @@ auto-update = off
 # whether upaa works with Claude Code (default true): its state in the tab list and the header, tabs that follow its
 # folder and resume its session, File's Claude items, and the skill below
 claude = false
+# whether the Mac is kept from sleeping by itself while Claude Code works in a pane (default false); the display still
+# turns off, and once Claude Code waits for you or is done, the Mac sleeps as usual
+claude-keep-awake = true
 # whether Claude Code started in a pane gets upaa's skill for the upaa command (default true); for panes opened after the change
 claude-plugin = false
 # how long closed tabs and their screens are kept for File > Recent Tabs: none (until upaa quits) or 1d to 365d (default 1d)

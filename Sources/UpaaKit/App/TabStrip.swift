@@ -8,7 +8,8 @@ import AppKit
 /// sideways, with two fingers or the wheel, fading at the ends they go past; the selected tab is brought into view
 /// (#293) and kept there when the room changes, unless the tabs were scrolled away from it by hand (#330), and a tab
 /// dragged to an end brings the tabs past that end to it (#329). VoiceOver reads each tab as a tab with its name,
-/// whether it is selected and what its dot means, in the order they are shown, and selects it with a press (#175).
+/// whether it is selected, what its dot means and whether it opens soon, in the order they are shown, and selects it
+/// with a press (#175).
 final class TabStrip: NSView {
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
@@ -513,8 +514,10 @@ private final class Tab: NSView {
 
     override func accessibilitySubrole() -> NSAccessibility.Subrole? { Self.tabSubrole }
 
-    /// The name, then what the dot means, as the tab list's row reads them.
-    override func accessibilityLabel() -> String? { [title, dot].compactMap { $0 }.joined(separator: ", ") }
+    /// The name, then what the dot means, and that the tab opens soon while it is faded, as the tab list's row reads them.
+    override func accessibilityLabel() -> String? {
+        [title, dot, opening ? String(localized: "Opens soon") : nil].compactMap { $0 }.joined(separator: ", ")
+    }
 
     override func accessibilityValue() -> Any? { isSelected }
 

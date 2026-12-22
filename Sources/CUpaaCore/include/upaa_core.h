@@ -98,6 +98,8 @@ typedef struct {
     // Whether a program's notification that arrives while upaa is behind other apps goes to macOS's notifications
     // (notifications = true).
     bool notifications;
+    // Whether the Mac is kept from sleeping by itself while Claude Code works in a pane (claude-keep-awake = false).
+    bool claude_keep_awake;
     // Whether Secure Keyboard Entry turns on by itself while a program asks for a password (macos-auto-secure-input = true).
     bool auto_secure_input;
 } UpaaConfigValues;

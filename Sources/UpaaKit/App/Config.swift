@@ -42,6 +42,9 @@ final class Config {
     /// Whether upaa works with Claude Code: reads what it does in the panes (TabbedWindow.readClaude), has the Claude
     /// tabs and sessions in its menus (UpaaApp.bindKeys) and passes it the plugin (AppDelegate.shareClaudePlugin).
     let claude: Bool
+    /// Whether the Mac is kept from sleeping by itself while Claude Code works in a pane (KeepAwake); only while claude
+    /// is on.
+    let claudeKeepAwake: Bool
     /// Whether the app checks every hour for a newer release (UpdateCheck).
     let autoUpdate: Bool
     /// Whether the file names a foreground or a background, instead of following light and dark mode.
@@ -87,6 +90,7 @@ final class Config {
         linksPanel = values.links_panel
         usagePanel = values.usage_panel
         claude = values.claude
+        claudeKeepAwake = values.claude_keep_awake
         autoUpdate = values.auto_update
         customColors = values.custom_colors
         closedTabDays = Int(values.closed_tab_days)
