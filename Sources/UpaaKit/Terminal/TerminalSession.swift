@@ -370,6 +370,9 @@ final class TerminalSession {
         return n > 0 ? String(decoding: out.prefix(n), as: UTF8.self) : nil
     }
 
+    /// How many bytes the program has sent. While it stays the same, the program is silent.
+    var received: UInt64 { upaa_session_received(handle) }
+
     /// The shell's process ID, which the upaa command names the pane by.
     var pid: Int32 { upaa_session_pid(handle) }
 

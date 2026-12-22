@@ -4,4 +4,5 @@ comptime {
     _ = @import("CheckTests.zig");
     _ = @import("KeymapTests.zig");
     _ = @import("OutboxTests.zig");
+    _ = @import("SessionTests.zig");
 }
