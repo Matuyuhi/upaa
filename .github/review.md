@@ -25,7 +25,7 @@ Be strict. Most pull requests here are written by Claude and merged by Claude wi
 - Animation. Something that appears, disappears, moves, or is reordered on screen (tabs, panels, bars, sheets) should animate the way macOS does. A missing animation is a finding.
 - Tests (`docs/testing.md`) and CI pictures:
   - A change without the tests that "What a change needs" in `docs/testing.md` asks for, tagged 要修正. Say which behavior is not covered and in which layer it belongs.
-  - A bug fix with neither a link to a CI run where its test failed first nor a reason why there is no such test, tagged 要修正.
+  - A bug fix with neither a link to a CI run where its test failed first nor a reason why there is no such test, tagged 要修正. A fix of a weakness has the two in one push instead; do not write how to reproduce it in the review either.
   - A test that breaks "Keeping tests stable" there: a fixed sleep, the user's own data, a key press whose failure is ignored. Also one that would still pass if the behavior it names broke.
   - Asking for a check on the Mac without saying why the other ways there cannot do it.
   - A change people can see without a picture of it: either a launch screenshot in `.github/workflows/test.yml` that shows it, or a line in the description saying what CI cannot photograph (menus, sheets, hover, drag, animation).
