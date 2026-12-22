@@ -1602,8 +1602,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     // MARK: Layout
 
     /// Brings the tab list, the panes and the window's title up to date. A new title from a program leaves the window's
-    /// (naming) to the next one, readInterval later at most: setting it took about half of what a title cost, and Claude
-    /// Code changes its title several times a second as it works (#377).
+    /// (naming) to the next one, readInterval later at most: setting it took over a third of the CPU a title cost, and
+    /// Claude Code changes its title several times a second as it works (#377).
     func refresh(naming: Bool = true) {
         let tab = tabs[selected]
         let titles = tabs.map(name(of:))
