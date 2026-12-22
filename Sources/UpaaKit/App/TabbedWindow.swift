@@ -1283,12 +1283,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// A program asks for the clipboard (OSC 52, as Neovim's "+p does on the far side of ssh, #318): asks each time, on
-    /// this window and naming the program's tab, which may not be the one shown, with how the text begins. Return
-    /// lets the program read that text; Escape, or a clipboard without text, gives it an empty one. So does a window
-    /// that already shows a sheet, and the question once its time is up (#356): the program stops waiting, and an
-    /// answer after that would be typed into whatever reads the pane by then. A queued sheet could not be taken down
-    /// (see allow). While the question shows, the tab has the bell's mark and counts in the Dock, whose icon bounces
-    /// with upaa behind other apps.
+    /// this window and naming the program's tab, which may not be the one shown, with how the text begins. Return and
+    /// Escape give the program an empty one, since the question may come up while the user types, and so does a clipboard
+    /// without text. So do a window that already shows a sheet, and the question once its time is up (#356): the program
+    /// stops waiting, and an answer after that would be typed into whatever reads the pane by then. A queued sheet could
+    /// not be taken down (see allow). While the question shows, the tab has the bell's mark and counts in the Dock, whose
+    /// icon bounces with upaa behind other apps.
     private func askClipboardRead(_ terminal: TerminalView) {
         guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty, let tab = tab(of: terminal),
               window.attachedSheet == nil else {
@@ -1299,13 +1299,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         alert.messageText = String(localized: "Let the program read the clipboard?")
         alert.informativeText = String(localized: "The program in “\(name(of: tab))” asks for what the clipboard holds now.")
             + "\n\n" + start + (start.count < text.count ? "…" : "")
+        alert.addButton(withTitle: String(localized: "Don't Let It Read"))
         alert.addButton(withTitle: String(localized: "Let It Read"))
-        alert.addButton(withTitle: String(localized: "Don't Let It Read")).keyEquivalent = NSButton.escapeKey
+        let releaseEscape = alert.pressFirstButtonOnEscape()
         tab.asksClipboard = true
         refresh()
         onBells?(true)
         alert.beginSheetModal(for: window) { [weak self, session = terminal.session] response in
-            session.answerClipboardRead(response == .alertFirstButtonReturn ? text : nil)
+            releaseEscape()
+            session.answerClipboardRead(response == .alertSecondButtonReturn ? text : nil)
             tab.asksClipboard = false
             // The tab may have closed under the question, and the window with it.
             if let self, self.tabs.contains(where: { $0 === tab }) { self.refresh() }
