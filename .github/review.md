@@ -48,7 +48,7 @@ Tag each finding with one of these:
 
 ## Reviews after a push
 
-When the pull request has earlier reviews from this workflow (`gh pr view --comments` shows them), review the whole pull request at its latest commit, but do not post a finding again that is already posted and not fixed. Say in the summary which earlier findings are fixed and which are still open. `git log` and `git diff` show what changed since the commit of the last review.
+When the pull request has earlier reviews from this workflow (`gh pr view --comments` shows them), review the whole pull request at its latest commit, but do not post a finding again that is already posted and not fixed. Say in the summary which earlier findings are fixed and which are still open. When a 要修正 finding was answered with evidence that it is wrong, check that evidence yourself: if it holds, the finding is closed; if not, say why and leave it open. `git log` and `git diff` show what changed since the commit of the last review.
 
 ## The verdict
 
@@ -63,7 +63,7 @@ End the summary with exactly one line that starts with `判定:`, as the last li
   - A finding tagged 重大, or a 要修正 finding still open.
   - Anything this review could not check.
 
-The workflow reads this line and puts the label `ready-to-merge` or `needs-human` on the pull request. It adds `needs-human` by itself for some paths, whatever the line says. The label tells the owner what needs a person; Claude may still merge a `needs-human` pull request it judges safe (see `CLAUDE.md`), so tag anything that must stop the merge 要修正 or 重大.
+The workflow reads this line and puts the label `ready-to-merge` or `needs-human` on the pull request. It adds `needs-human` by itself for some paths, whatever the line says. The label tells the owner what needs a person; Claude may still merge a `needs-human` pull request it judges safe (see `CLAUDE.md`), so tag anything that must stop the merge 要修正 or 重大. Only 重大 always stops it, since a 要修正 can be answered with evidence that it is wrong.
 
 ## How to post
 
