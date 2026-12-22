@@ -306,23 +306,39 @@ jobs:
               print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
           }
           SWIFT
-          # Takes a picture of a window with the mascot: the picture's file, then screencapture's arguments. The mascot's
-          # gills sway and it blinks, so one capture keeps whichever pose shows at that moment. This captures again and
-          # again for a few seconds and keeps the picture taken most often: the pose with the mouth closed, which the
-          # idle loop (core/src/render/Mascot.zig) holds for over half of its time, between the others.
+          # Every launch and shot runs these two, and swift compiles a script anew each time.
+          for tool in window bounds; do swiftc "$dir/$tool.swift" -o "$dir/$tool"; done
+          # Takes a picture of a window with the mascot: the picture's file, how many seconds from now the screen may still
+          # change, then screencapture's arguments. The mascot's gills sway and it blinks, so one capture keeps whichever
+          # pose shows at that moment. This captures all along, and once those seconds are over keeps the first picture that
+          # has come back twice, each time after just one other: the pose with the mouth closed, which the idle loop
+          # (core/src/render/Mascot.zig) shows between any two others, on a screen where nothing else changed meanwhile.
+          # Or the first one taken so many times in a row that no pose lasts as long (0.6 seconds at most): no mascot
+          # moves. When neither comes within a few seconds more, as with slow captures, the one taken most often in them.
           cat > "$dir/shoot.sh" <<'SH'
-          out="$1"
-          shift
+          out="$1" settle="$2"
+          shift 2
           takes="$(mktemp -d)"
-          seconds=4
-          count=0
+          longest=4 still=10
+          count=0 row=0 last= shown=(- - - -)
+          sleep "$settle" &
+          settling=$!
           SECONDS=0
-          while [ "$SECONDS" -lt "$seconds" ]; do
+          while [ "$SECONDS" -lt $((settle + longest)) ]; do
             count=$((count + 1))
             screencapture "$@" "$takes/$count.png" || exit
+            sum="$(md5 -q "$takes/$count.png")"
+            if [ "$sum" = "$last" ]; then row=$((row + 1)); else row=1 last="$sum" shown+=("$sum"); fi
+            if kill -0 "$settling" 2>/dev/null; then rm "$takes/$count.png"; continue; fi
+            changes=${#shown[@]}
+            if [ "${shown[changes - 3]} ${shown[changes - 5]}" = "$sum $sum" ] || [ "$row" -ge "$still" ]; then
+              echo "$out: take $count, after $((changes - 4)) changes, $row in a row"
+              mv "$takes/$count.png" "$out"
+              exit
+            fi
           done
-          read -r most kept <<< "$(shasum "$takes"/*.png | awk '{ seen[$1]++; file[$1] = $2 } END { for (sum in seen) if (seen[sum] > most) { most = seen[sum]; kept = file[sum] } print most, kept }')"
-          echo "$out: the picture taken $most times of $count"
+          read -r most kept <<< "$(md5 -r "$takes"/*.png | awk '{ seen[$1]++; file[$1] = $2 } END { for (sum in seen) if (seen[sum] > most) { most = seen[sum]; kept = file[sum] } print most, kept }')"
+          echo "$out: the picture taken $most times of the last $(ls "$takes" | wc -l)"
           mv "$kept" "$out"
           SH
           # Waits up to 10 seconds for the given command to succeed, for a shot to go on once the screen is as it should be.
@@ -404,10 +420,13 @@ jobs:
             sudo dscl . -create "/Users/$USER" UserShell "$shell"
             env $check SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" "$app/Contents/MacOS/upaa" -AppleLanguages "($lang)" &
             pid=$!
-            swift "$dir/window.swift" "$pid" wait > /dev/null
+            "$dir/window" "$pid" wait > /dev/null
             sleep 1
             sudo dscl . -create "/Users/$USER" UserShell "$login"
             kill -0 "$pid" || { echo "upaa exited during launch ($name)"; exit 1; }
+            # How many seconds the screen may still change once a shot's keys are pressed, for shoot.sh to wait out: the
+            # tab list, the panels and Claude Code are read every 3 seconds.
+            settle=3
             if [ "$name" = top ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "(sleep 2; printf \\\\a; echo done) &"' \
@@ -415,7 +434,7 @@ jobs:
                 -e 'tell application "System Events" to keystroke "b" using command down' \
                 -e 'delay 1' \
                 -e 'tell application "System Events" to keystroke "t" using command down' || echo "could not press Cmd-B, Cmd-T"
-              sleep 4
+              settle=4
             fi
             if [ "$name" = top-many ] || [ "$name" = top-panel ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -427,7 +446,7 @@ jobs:
                 -e 'end repeat' || echo "could not press Cmd-B, Cmd-T"
               [ "$name" = top-many ] || osascript -e 'tell application "System Events" to keystroke "j" using command down' ||
                 echo "could not press Cmd-J"
-              sleep 2
+              settle=4
             fi
             if [ "$name" = tabs ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -438,15 +457,14 @@ jobs:
                 -e 'delay 1' \
                 -e 'tell application "System Events" to keystroke "less /etc/shells"' \
                 -e 'tell application "System Events" to key code 36' || echo "could not press Cmd-T, run less"
-              # The tab list reads the programs every 3 seconds.
-              sleep 5
+              settle=5
             fi
             if [ "$name" = split ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "t" using command down' \
                 -e 'delay 1' \
                 -e 'tell application "System Events" to keystroke "d" using command down' || echo "could not press Cmd-T, Cmd-D"
-              sleep 3
+              settle=4
             fi
             if [ "$name" = reopen ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -458,7 +476,7 @@ jobs:
                 -e 'tell application "System Events" to keystroke "w" using command down' \
                 -e 'delay 1' \
                 -e 'tell application "System Events" to keystroke "t" using {command down, shift down}' || echo "could not press Cmd-T, Cmd-W, Cmd-Shift-T"
-              sleep 4
+              settle=4
             fi
             if [ "$name" = recent ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -481,14 +499,11 @@ jobs:
                 -e 'delay 1' \
                 -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu item \"Recent Tabs\" of menu 1 of menu bar item \"File\" of menu bar 1" \
                 || echo "could not close two tabs and open File > Recent Tabs"
-              sleep 2
             fi
             if [ "$name" = past ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu item \"Open Past Claude Session…\" of menu 1 of menu bar item \"File\" of menu bar 1" \
                 || echo "could not open File > Open Past Claude Session"
-              # The sessions are read in the background when the sheet shows.
-              sleep 2
             fi
             if [ "$name" = find ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -498,7 +513,6 @@ jobs:
                 -e 'tell application "System Events" to keystroke "f" using command down' \
                 -e 'delay 0.5' \
                 -e 'tell application "System Events" to keystroke "upaa"' || echo "could not press Cmd-F"
-              sleep 2
             fi
             if [ "$name" = changes ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -506,7 +520,7 @@ jobs:
                 -e 'tell application "System Events" to key code 36' \
                 -e 'delay 1' \
                 -e 'tell application "System Events" to keystroke "j" using command down' || echo "could not type cd, Cmd-J"
-              sleep 3
+              settle=4
             fi
             if [ "$name" = links ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -514,8 +528,7 @@ jobs:
                 -e 'tell application "System Events" to key code 36' \
                 -e 'delay 1' \
                 -e 'tell application "System Events" to keystroke "j" using {command down, shift down}' || echo "could not type sh, Shift-Cmd-J"
-              # The panel reads the panes every 3 seconds.
-              sleep 5
+              settle=5
             fi
             case "$name" in usage*)
               if [ "$name" = usage-top ]; then
@@ -526,35 +539,31 @@ jobs:
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "j" using {command down, option down}' || echo "could not press Option-Cmd-J"
               # The usage is read in the background when it shows.
-              sleep 4 ;;
+              settle=4 ;;
             esac
             case "$name" in colors*)
               rm -f "$dir/colored"
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/colors.sh\"" \
                 -e 'tell application "System Events" to key code 36' || echo "could not type sh"
-              # The tab list reads the tabs' names every 3 seconds, so once more after the script is done.
               reached test -e "$dir/colored" || { echo "the colors script did not end, so an upaa command in it did not return"; exit 1; }
-              sleep 4
               if [ "$name" = colors-top ]; then
                 osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                   -e 'tell application "System Events" to keystroke "b" using command down' || echo "could not press Cmd-B"
-                sleep 1
-              fi ;;
+              fi
+              settle=4 ;;
             esac
             if [ "$name" = copied ]; then
               # The mouth moves for about a second after the copy, and the bubble stays for 8 (bubble_ms in
-              # core/src/render/Mascot.zig), so shoot.sh's pictures are all taken in between.
+              # core/src/render/Mascot.zig), so shoot.sh is done in between.
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "printf \\\\033]52\\;c\\;dXBhYQ==\\\\a"' \
                 -e 'tell application "System Events" to key code 36' || echo "could not type printf"
-              sleep 1
             fi
             if [ "$name" = notice-here ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "printf \\\\033]9\\;Tests\\ passed\\\\a"' \
                 -e 'tell application "System Events" to key code 36' || echo "could not type printf"
-              sleep 1
             fi
             case "$name" in notice | notice-top)
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -568,15 +577,13 @@ jobs:
               if [ "$name" = notice-top ]; then
                 osascript -e 'tell application "System Events" to keystroke "b" using command down' || echo "could not press Cmd-B"
               fi
-              # The tab list reads the programs every 3 seconds.
-              sleep 6 ;;
+              settle=6 ;;
             esac
             if [ "$name" = waiting ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e "tell application \"System Events\" to keystroke \"cd $repo && sh $PWD/$dir/waiting.sh\"" \
                 -e 'tell application "System Events" to key code 36' || echo "could not type cd, sh"
-              # Claude Code is read every 3 seconds.
-              sleep 5
+              settle=5
             fi
             case "$name" in close*)
               pkill -fx 'sleep 600' || true
@@ -589,35 +596,35 @@ jobs:
               # (#323). Without the sheet there is no picture, rather than one of another screen, and a line for the cause.
               sheet() { [ "$(osascript -e "tell application \"System Events\" to exists sheet 1 of window 1 of (first process whose unix id is $pid)")" = true ]; }
               if ! reached sheet; then
-                echo "no sheet showed after Cmd-W ($name), so it has no picture; upaa's window, if it still has one: $(swift "$dir/window.swift" "$pid" || true)"
+                echo "no sheet showed after Cmd-W ($name), so it has no picture; upaa's window, if it still has one: $("$dir/window" "$pid" || true)"
                 kill "$pid" 2>/dev/null || true
                 wait "$pid" || true
                 continue
               fi ;;
             esac
-            id="$(swift "$dir/window.swift" "$pid")"
+            id="$("$dir/window" "$pid")"
             [ -n "$id" ] || { echo "upaa opened no window ($name)"; exit 1; }
             if [ "$name" = update ] || [ "$name" = clear ] || [ "$name" = usage-top ] || [ "$name" = past ]; then
-              bash "$dir/shoot.sh" "$dir/$name.png" -x -R "$(swift "$dir/bounds.swift" "$pid")"
+              bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x -R "$("$dir/bounds" "$pid")"
             elif [ "$name" = recent ]; then
               # The whole screen if the menu bar or the window is not found.
               bar="$(osascript -e "tell application \"System Events\" to get item 2 of (get size of menu bar 1 of (first process whose unix id is $pid))")" || bar=
-              bounds="$(swift "$dir/bounds.swift" "$pid")" || bounds=
+              bounds="$("$dir/bounds" "$pid")" || bounds=
               if [ -n "$bar" ] && [ -n "$bounds" ]; then
                 IFS=, read -r x y w h <<< "$bounds"
-                bash "$dir/shoot.sh" "$dir/$name.png" -x -R "0,$bar,$((x + w)),$((y + h - bar))"
+                bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x -R "0,$bar,$((x + w)),$((y + h - bar))"
               else
                 screencapture -x "$dir/$name.png"
               fi
             else
-              bash "$dir/shoot.sh" "$dir/$name.png" -x -o -l "$id"
+              bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x -o -l "$id"
             fi
             sips -g pixelWidth -g pixelHeight "$dir/$name.png"; wc -c "$dir/$name.png"
             if [ "$name" = ja ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "," using command down' || echo "could not press Cmd-,"
               sleep 2
-              id="$(swift "$dir/window.swift" "$pid")"
+              id="$("$dir/window" "$pid")"
               [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-ja.png"
             fi
             kill "$pid"
@@ -643,7 +650,7 @@ jobs:
             sudo dscl . -create "/Users/$USER" UserShell "/bin/$shell"
             SHELL="/bin/$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
             pid=$!
-            swift "$dir/window.swift" "$pid" wait > /dev/null
+            "$dir/window" "$pid" wait > /dev/null
             sleep 1
             sudo dscl . -create "/Users/$USER" UserShell "$login"
             osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -652,7 +659,7 @@ jobs:
               -e 'delay 1' \
               -e 'tell application "System Events" to keystroke "w" using command down' || echo "could not press Cmd-W"
             sleep 2
-            id="$(swift "$dir/window.swift" "$pid")"
+            id="$("$dir/window" "$pid")"
             if [ -n "$id" ]; then
               echo "the window stayed open after Cmd-W ($shell)"
               screencapture -x -o -l "$id" "$dir/close-$shell.png"
@@ -705,7 +712,7 @@ jobs:
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
           XDG_CONFIG_HOME="$PWD/$dir/remote" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
-          swift "$dir/window.swift" "$pid" wait > /dev/null
+          "$dir/window" "$pid" wait > /dev/null
           sleep 1
           osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
             -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/commands.sh $PWD/build/upaa.app/Contents/Resources/bin/upaa $found\"" \
@@ -731,7 +738,7 @@ jobs:
           : > "$dir/secure/upaa/config"
           XDG_CONFIG_HOME="$PWD/$dir/secure" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
-          swift "$dir/window.swift" "$pid" wait > /dev/null
+          "$dir/window" "$pid" wait > /dev/null
           sleep 1
           failed=
           events() { osascript -e "tell application \"System Events\" to $1" > /dev/null || { echo "could not: $1"; failed=1; }; }
@@ -815,15 +822,15 @@ jobs:
           dir=build/screenshots
           XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
-          swift "$dir/window.swift" "$pid" wait > /dev/null
+          "$dir/window" "$pid" wait > /dev/null
           sleep 1
           open -a "$PWD/build/upaa.app" /usr/share
           sleep 3
           pgrep -x upaa
           [ "$(pgrep -x upaa | wc -l)" -eq 1 ] || { echo "open -a started another upaa"; pkill -x upaa; exit 1; }
-          id="$(swift "$dir/window.swift" "$pid")"
+          id="$("$dir/window" "$pid")"
           [ -n "$id" ] || { echo "upaa has no window after open -a"; kill "$pid"; exit 1; }
-          bash "$dir/shoot.sh" "$dir/open-folder.png" -x -o -l "$id"
+          bash "$dir/shoot.sh" "$dir/open-folder.png" 1 -x -o -l "$id"
           kill "$pid"
           wait "$pid" || true
 
@@ -837,12 +844,12 @@ jobs:
           dir=build/screenshots
           XDG_CONFIG_HOME="$PWD/$dir/config" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
-          swift "$dir/window.swift" "$pid" wait > /dev/null
+          "$dir/window" "$pid" wait > /dev/null
           sleep 1
           osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
             -e 'tell application "System Events" to keystroke "," using command down' || echo "could not press Cmd-,"
           sleep 2
-          id="$(swift "$dir/window.swift" "$pid")"
+          id="$("$dir/window" "$pid")"
           [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings.png"
           # The file changed by hand reaches the open window: the size shows 20, and the lines it could not read are gone.
           sed -i '' -e '/^cursor-style/d' -e '/^window-height/d' "$dir/config/upaa/config"
@@ -934,7 +941,7 @@ jobs:
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
           XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
-          swift "$dir/window.swift" "$pid" wait > /dev/null
+          "$dir/window" "$pid" wait > /dev/null
           sleep 1
           menu="menu bar item 2 of menu bar 1 of (first process whose unix id is $pid)"
           osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -951,7 +958,7 @@ jobs:
           wait "$opener" || echo "could not open the app menu"
           osascript -e "tell application \"System Events\" to click menu item \"Licenses\" of menu 1 of $menu" || echo "could not click Licenses"
           sleep 2
-          id="$(swift "$dir/window.swift" "$pid")"
+          id="$("$dir/window" "$pid")"
           [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/licenses.png"
           kill "$pid"
           wait "$pid" || true
@@ -981,7 +988,7 @@ jobs:
             defaults write com.matuyuhi.upaa NSQuitAlwaysKeepsWindows -bool "$keep"
             build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
             pid=$!
-            swift "$dir/window.swift" "$pid" wait > /dev/null
+            "$dir/window" "$pid" wait > /dev/null
             sleep 1
             app="first process whose unix id is $pid"
             osascript -e "tell application \"System Events\" to set frontmost of ($app) to true" \
@@ -1025,7 +1032,7 @@ jobs:
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
           XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
-          swift "$dir/window.swift" "$pid" wait > /dev/null && sleep 1 && read -r x y w h < <(swift "$dir/frames.swift" "$pid" | head -n 1) ||
+          "$dir/window" "$pid" wait > /dev/null && sleep 1 && read -r x y w h < <(swift "$dir/frames.swift" "$pid" | head -n 1) ||
             { echo "no window to record"; kill "$pid"; exit 0; }
           # Records the given seconds while the given AppleScript lines run, starting a second in, as screencapture
           # takes about that long to start.
