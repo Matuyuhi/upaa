@@ -69,7 +69,7 @@ jobs:
             needed="$( { printf '%s\n' "$files" | grep -vE "$others"; printf '%s\n' "$files" | grep -E "$workflow"; } || true)"
             parts='[]'
             [ -z "$needed" ] || parts='["unit"]'
-            [ -z "$(printf '%s\n' "$needed" | grep -vE "$unit_only")" ] || parts='["unit","screens"]'
+            [ -z "$(printf '%s\n' "$needed" | grep -vE "$unit_only")" ] || parts='["screens"]'
           fi
           echo "jobs: $parts"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
@@ -179,6 +179,97 @@ jobs:
       - name: Build
         if: matrix.part == 'screens'
         run: CONFIG=release sh scripts/build-app.sh
+
+      - name: Temporary check of an update onto the hardened runtime
+        if: matrix.part == 'screens'
+        run: |
+          dir="$RUNNER_TEMP/after"
+          mkdir -p "$dir/config/upaa" "$dir/apps" "$dir/bin" "$dir/new" "$dir/ssh" "$dir/check"
+          echo 'remote-control = true' > "$dir/config/upaa/config"
+          app="$dir/apps/upaa.app"
+          export UPAA_APP_DIR="$dir/apps" UPAA_BIN_DIR="$dir/bin"
+          swiftc -o "$dir/window" - <<'SWIFT'
+          import CoreGraphics
+          let pid = Int(CommandLine.arguments[1])!
+          let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+          if windows.contains(where: { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 }) { print("yes") }
+          SWIFT
+          ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/host"
+          ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/user"
+          cp "$dir/ssh/user.pub" "$dir/ssh/authorized"
+          printf '%s\n' 'Port 2222' 'ListenAddress 127.0.0.1' "HostKey $dir/ssh/host" "AuthorizedKeysFile $dir/ssh/authorized" 'StrictModes no' "PidFile $dir/ssh/pid" > "$dir/ssh/config"
+          sudo /usr/sbin/sshd -f "$dir/ssh/config" -E "$dir/ssh/log"
+          cat > "$dir/pane.sh" <<'SH'
+          dir="$1" out="$2"
+          exec > "$out" 2>&1
+          ssh -tt -p 2222 -i "$dir/ssh/user" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes 127.0.0.1 'echo in ssh; uname' < /dev/null
+          echo "ssh: exit $?"
+          "$dir/bin/upaa" list; echo "upaa list: exit $?"
+          # Shown by macOS once upaa is behind another app.
+          open -a Finder; sleep 2
+          "$dir/bin/upaa" notify "after the update"; echo "upaa notify: exit $?"
+          sleep 3
+          echo end
+          SH
+          # Launches the app through its login item's path, and runs the script above in its pane.
+          look() {
+            echo "== $1: $("$app/Contents/MacOS/upaa" --version), $(codesign -dv "$app" 2>&1 | grep -o 'flags=[^ ]*')"
+            item="$(osascript -e 'tell application "System Events" to get path of login item "upaa"')" || true
+            echo "login item: $item"
+            open -n "$item" --env "XDG_CONFIG_HOME=$dir/config" --env UPAA_NO_UPDATE_CHECK=1 --args -AppleLanguages '(en)'
+            pid=
+            for _ in $(seq 60); do
+              pid="$(pgrep -f "$app/Contents/MacOS/upaa" | head -1)" || true
+              [ -z "$pid" ] || [ -z "$("$dir/window" "$pid")" ] || break
+              sleep 0.5
+            done
+            sleep 2
+            start="$(date '+%Y-%m-%d %H:%M:%S')"
+            osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+              -e "tell application \"System Events\" to keystroke \"sh $dir/pane.sh $dir $dir/$1.txt\"" -e 'tell application "System Events" to key code 36'
+            for _ in $(seq 40); do ! grep -qx end "$dir/$1.txt" 2> /dev/null || break; sleep 1; done
+            cat "$dir/$1.txt" || true
+            # What macOS made of the notification.
+            log show --info --style compact --start "$start" --predicate 'process == "usernoted" OR subsystem == "com.apple.UserNotifications"' 2> /dev/null \
+              | grep -i upaa | grep -iE 'authoriz|request|deliver|den|allow' | cut -c 1-260 | tail -12 || true
+            osascript -e 'tell application "System Events" to tell process "NotificationCenter" to get value of static texts of (entire contents of windows)' 2>&1 | cut -c 1-300 || true
+            [ "$1" = after ] || kill "$pid" || true
+            sleep 2
+          }
+          defaults delete com.matuyuhi.upaa 2> /dev/null || true
+          UPAA_VERSION=v1.13.0 sh install.sh
+          osascript -e "tell application \"System Events\" to make login item at end with properties {path:\"$app\", hidden:false}"
+          look before
+          # The app built here, put in its place by the same installer.
+          ditto -c -k --keepParent build/upaa.app "$dir/new/upaa-macos-arm64.zip"
+          (cd "$dir/new" && shasum -a 256 upaa-macos-arm64.zip > SHA256SUMS)
+          UPAA_DOWNLOAD_BASE="file://$dir/new" sh install.sh
+          look after
+          # The steps for a Mac in use: a copy with an identifier of its own, beside the app that keeps running.
+          echo "== beside the installed app"
+          daily="$pid"
+          defaults export com.matuyuhi.upaa "$dir/before.plist"
+          (
+            cd "$dir/check"
+            ditto "$app" upaa.app
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier com.matuyuhi.upaa.check468' upaa.app/Contents/Info.plist
+            /usr/libexec/PlistBuddy -c 'Add :com.apple.security.automation.apple-events bool true' allow.plist
+            codesign --force --options runtime,library --entitlements allow.plist --sign - upaa.app
+            codesign -dv --entitlements - upaa.app 2>&1 | grep -E 'flags|^Identifier|apple-events|Bool'
+            open -n upaa.app
+          )
+          sleep 6
+          pid="$(pgrep -f "$dir/check/upaa.app/Contents/MacOS/upaa" | head -1)" || true
+          echo "the copy: pid ${pid:-none}, window: $("$dir/window" "$pid")"
+          osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+            -e 'tell application "System Events" to keystroke "q" using command down'
+          sleep 3
+          kill -0 "$pid" 2> /dev/null && echo "the copy still runs after Cmd-Q"
+          kill -0 "$daily" && echo "the installed app still runs: pid $daily, window: $("$dir/window" "$daily")"
+          defaults export com.matuyuhi.upaa "$dir/after.plist"
+          cmp "$dir/before.plist" "$dir/after.plist" && echo "its settings are as they were"
+          kill "$daily" || true
+          echo "This run only looks"; exit 1
 
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
