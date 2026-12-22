@@ -402,11 +402,14 @@ final class TerminalSession {
             .dropLast().map(String.init)
     }
 
-    /// The title the program set (OSC 0 or 2), or nil if it set none.
+    /// The title the program set (OSC 0 or 2), or nil if it set none. It is shown among upaa's own words, so what would
+    /// change the direction of those is taken out.
     var title: String? {
         var out = [UInt8](repeating: 0, count: Room.text)
         let n = upaa_session_title(handle, &out, out.count)
-        return n > 0 ? String(decoding: out.prefix(n), as: UTF8.self) : nil
+        var title = String(decoding: out.prefix(n), as: UTF8.self)
+        title.unicodeScalars.removeAll(where: \.properties.isBidiControl)
+        return title.isEmpty ? nil : title
     }
 
     /// Plain text of the screen.
