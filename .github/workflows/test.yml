@@ -938,6 +938,23 @@ jobs:
           fi
           kill "$pid" || true
           wait "$pid" || true
+          # Launched again, Settings opens at the size it was given last.
+          XDG_CONFIG_HOME="$PWD/$dir/config" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
+          pid=$!
+          process="first process whose unix id is $pid"
+          swift "$dir/window.swift" "$pid" wait > /dev/null
+          size() { osascript -e "tell application \"System Events\" to get size of window \"Settings\" of ($process)"; }
+          front() { [ "$(osascript -e "tell application \"System Events\" to get frontmost of ($process)")" = true ]; }
+          if osascript -e "tell application \"System Events\" to set frontmost of ($process) to true" && reached front &&
+            osascript -e 'tell application "System Events" to keystroke "," using command down' &&
+            reached shows 'Settings, upaa' && [ "$(size)" = '720, 320' ]; then
+            echo "ok: Settings opened at the size it was given last"
+          else
+            echo "wrong: opened again, the windows are: $(names), and Settings is $(size || echo 'not open')"
+            failed=1
+          fi
+          kill "$pid" || true
+          wait "$pid" || true
           [ -z "$failed" ]
 
       # The app menu with Licenses in it, and the Licenses window it opens. Clicking the menu needs the runner to allow
