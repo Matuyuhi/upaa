@@ -12,8 +12,9 @@ import threading
 binary = sys.argv[1]
 
 
-def run(answer):
-    """Runs `upaa read --pane 1` against a socket that answers with these bytes. Returns the request and the result."""
+def run(answer, *arguments):
+    """Runs upaa (read --pane 1 without arguments) against a socket that answers with these bytes. Returns the request and
+    the result."""
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "s")
         server = socket.socket(socket.AF_UNIX)
@@ -35,7 +36,7 @@ def run(answer):
 
         thread = threading.Thread(target=serve)
         thread.start()
-        result = subprocess.run([binary, "read", "--pane", "1"], env={**os.environ, "UPAA_SOCKET": path},
+        result = subprocess.run([binary, *(arguments or ["read", "--pane", "1"])], env={**os.environ, "UPAA_SOCKET": path},
                                 capture_output=True, timeout=10)
         thread.join(5)
         server.close()
@@ -49,6 +50,16 @@ def answer(code, text):
 request, whole = run(answer(0, b"hello\n"))
 assert request == b"read\0--pane\0" + b"1\0", request
 assert (whole.returncode, whole.stdout, whole.stderr) == (0, b"hello\n", b""), whole
+
+# A folder goes as an absolute path, since the app does not know where the command runs. Text to type stays as it is.
+for arguments, sent in [
+    (["new-tab", "--in", "src"], b"new-tab\0--in\0" + os.path.join(os.getcwd(), "src").encode() + b"\0"),
+    (["split", "--in", "/usr", "--in", "src"], b"split\0--in\0/usr\0--in\0" + os.path.join(os.getcwd(), "src").encode() + b"\0"),
+    (["split", "--in", ""], b"split\0--in\0\0"),
+    (["send", "--in", "src"], b"send\0--in\0src\0"),
+]:
+    request, _ = run(answer(0, b""), *arguments)
+    assert request == sent, (arguments, request)
 
 _, refused = run(answer(1, b"upaa: no\n"))
 assert (refused.returncode, refused.stdout, refused.stderr) == (1, b"", b"upaa: no\n"), refused

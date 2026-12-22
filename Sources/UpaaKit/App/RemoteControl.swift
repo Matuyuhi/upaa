@@ -1,6 +1,7 @@
 import AppKit
 
-/// Whether the upaa command may read, type into and close a tab's panes (#65). Kept in memory only.
+/// Whether the upaa command may read, type into and close a tab's panes (#65), and run a command in a new pane when it is
+/// called from one of them (#405). Kept in memory only.
 enum RemoteAccess: Int {
     case allow, ask, deny
 }
@@ -9,7 +10,8 @@ enum RemoteAccess: Int {
 /// a Unix socket of its own (UPAA_SOCKET, which every pane's shell gets); `upaa list`, `focus`, `new-tab`, `split`,
 /// `color`, `notify`, `read`, `close` and `send` send their arguments there and print what comes back. The arguments are
 /// read here, on the app's side, only. A pane is named by its shell's process ID. Reading, typing into and closing a pane
-/// follow what its tab is set to in the tab's menu, which asks in a sheet until it is set otherwise.
+/// follow what its tab is set to in the tab's menu, which asks in a sheet until it is set otherwise. So does running a
+/// command in a new pane, by the tab that it is asked from.
 final class RemoteControl {
     /// One per app, from its process ID, in the user's own temporary folder.
     static let path = FileManager.default.temporaryDirectory.appendingPathComponent("upaa-\(getpid()).sock").path
@@ -106,7 +108,8 @@ final class RemoteControl {
     }
 
     /// The pane whose shell the command runs under: the socket's other end, or the nearest of its parents that is a
-    /// pane's shell. Only the default for --pane and the sheet's words come from it, never whether a step is allowed.
+    /// pane's shell. The default for --pane, the sheet's words and the tab whose setting --run follows come from it.
+    /// Whether a pane may be read, typed into or closed does not.
     private static func caller(of fd: Int32, among panes: [Int32: TerminalView]) -> TerminalView? {
         var pid: pid_t = 0
         var size = socklen_t(MemoryLayout<pid_t>.size)
@@ -125,8 +128,9 @@ final class RemoteControl {
 
     /// The commands that go to the app.
     private static let commands = ["list", "focus", "new-tab", "split", "color", "notify", "read", "close", "send"]
-    /// Those that take a text.
+    /// Those that take a text, and those that open a pane.
     private static let withText = ["notify", "send"]
+    private static let opening = ["new-tab", "split"]
     /// color's options, for the name's color and the background's (#302).
     private static let colorOptions: [String: WritableKeyPath<TabColors, TabColor?>] = [
         "--text": \.text, "--background": \.background,
@@ -138,8 +142,8 @@ final class RemoteControl {
                upaa update [--force] [TAG]
                upaa list
                upaa focus [--pane ID | --waiting]
-               upaa new-tab [--pane ID]
-               upaa split [--down] [--pane ID]
+               upaa new-tab [--in DIR] [--run COMMAND | --claude] [--pane ID]
+               upaa split [--down] [--in DIR] [--run COMMAND | --claude] [--pane ID]
                upaa color [--pane ID] [--text COLOR] [--background COLOR]
                upaa notify TEXT
                upaa read [--pane ID]
@@ -153,6 +157,7 @@ final class RemoteControl {
     static var help: String {
         let colors = (TabColor.allCases.map(\.rawValue) + [noColor]).joined(separator: ", ")
         return usage + String(localized: "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in.") + "\n"
+            + String(localized: "new-tab and split start a shell in DIR, or else in the pane's directory, and run COMMAND or Claude Code in it.") + "\n"
             + String(localized: "color colors the pane's tab: its name with --text and its background with --background. COLOR is one of \(colors).")
             + "\n"
     }
@@ -163,6 +168,7 @@ final class RemoteControl {
         var id: String?
         var waiting = false
         var down = false
+        var new = PaneStart()
         var enter = false
         var colors: [(part: WritableKeyPath<TabColors, TabColor?>, color: TabColor?)] = []
         var words: [String] = []
@@ -177,6 +183,11 @@ final class RemoteControl {
                 waiting = true
             } else if word == "--down" {
                 down = true
+            } else if Self.opening.contains(command), word == "--in" || word == "--run" {
+                guard let value = rest.popFirst(), !value.isEmpty else { return usage() }
+                if word == "--in" { new.folder = value } else { new.run = value }
+            } else if Self.opening.contains(command), word == "--claude" {
+                new.claude = true
             } else if command == "send", word == "--enter" {
                 enter = true
             } else if command == "color", let part = Self.colorOptions[word] {
@@ -189,7 +200,7 @@ final class RemoteControl {
             }
         }
         guard Self.commands.contains(command), words.count == (Self.withText.contains(command) ? 1 : 0), !down || command == "split",
-              colors.isEmpty == (command != "color"), !waiting && command != "notify" || id == nil
+              colors.isEmpty == (command != "color"), !waiting && command != "notify" || id == nil, new.run == nil || !new.claude
         else {
             return usage()
         }
@@ -219,14 +230,27 @@ final class RemoteControl {
             return gone()
         }
 
+        // Named before the question about the command, which shows it.
+        if new.run != nil, new.folder == nil {
+            new.folder = window.panes.first { $0.pane === pane }?.directory ?? NSHomeDirectory()
+        }
+        if let problem = new.problem { return connection.answer(1, "upaa: \(problem)\n") }
+        let start: () -> Void = {
+            // The folder may have gone while the sheet asked.
+            if let problem = new.problem { return connection.answer(1, "upaa: \(problem)\n") }
+            let opened = command == "new-tab" ? window.openTab(after: pane, in: new.folder)
+                : window.split(pane, vertical: !down, in: new.folder)
+            guard let opened else { return connection.answer(1, "upaa: " + String(localized: "Could not start a shell.") + "\n") }
+            if let line = new.line { opened.session.write(line + TabbedWindow.enter) }
+            connection.answer(0, "\(opened.session.pid)\n")
+        }
+
         switch command {
         case "focus":
             window.focus(pane)
             connection.answer(0, "")
-        case "new-tab", "split":
-            let new = command == "new-tab" ? window.openTab(after: pane) : window.split(pane, vertical: !down)
-            guard let new else { return connection.answer(1, "upaa: " + String(localized: "Could not start a shell.") + "\n") }
-            connection.answer(0, "\(new.session.pid)\n")
+        case "new-tab" where new.run == nil, "split" where new.run == nil:
+            start()
         case "color":
             window.paint(pane) { tab in
                 for (part, color) in colors { tab[keyPath: part] = color }
@@ -241,14 +265,19 @@ final class RemoteControl {
         default:
             let question = command == "read" ? String(localized: "Allow reading this pane’s screen?")
                 : command == "close" ? String(localized: "Allow closing this pane?")
-                : String(localized: "Allow typing into this pane?")
-            var detail = String(localized: "Pane \(String(pane.session.pid)) in “\(pane.session.title ?? "upaa")”.") + "\n"
+                : command == "send" ? String(localized: "Allow typing into this pane?")
+                : String(localized: "Allow running this command in a new pane?")
+            var detail = (new.run == nil ? String(localized: "Pane \(String(pane.session.pid)) in “\(pane.session.title ?? "upaa")”.")
+                : String(localized: "It runs in the folder \(TypedText.visible(new.folder ?? "")).")) + "\n"
             detail += caller.map {
                 String(localized: "Asked by pane \(String($0.session.pid)) in “\($0.session.title ?? "upaa")”.")
             } ?? String(localized: "Asked by an unknown process.")
             if command == "send" { detail += "\n\n" + TypedText.start(of: enter ? words[0] + TabbedWindow.enter : words[0]) }
+            // Whole, since it runs once allowed.
+            if let run = new.run { detail += "\n\n" + TypedText.visible(run) }
             if command == "close", !pane.session.programs.isEmpty { detail += "\n\n" + TabbedWindow.ending(pane.session.programs) }
-            let withdraw = window.allow(pane, question, detail: detail) { allowed in
+            let asked = new.run == nil ? pane : PaneStart.asked(from: caller, opening: pane)
+            let withdraw = (windows.first { $0.contains(asked) } ?? window).allow(asked, question, detail: detail) { allowed in
                 connection.withdraw = nil
                 guard connection.isOpen else { return }
                 guard let allowed else {
@@ -261,6 +290,8 @@ final class RemoteControl {
                     return gone()
                 }
                 switch command {
+                case "new-tab", "split":
+                    start()
                 case "read":
                     let text = pane.session.plainText()
                     connection.answer(0, text.hasSuffix("\n") ? text : text + "\n")
@@ -332,6 +363,13 @@ final class RemoteControl {
         guard withAddress(path, { connect(fd, $0, $1) }) == 0 else {
             guard errno == ENOENT || errno == ECONNREFUSED else { return fail(String(cString: strerror(errno))) }
             return fail(String(localized: "Remote control is off. Add “remote-control = true” to \(Config.fileURL.path)."))
+        }
+        // A folder is named from where the command runs, which the app does not know.
+        var arguments = arguments
+        if opening.contains(command) {
+            for index in arguments.indices.dropFirst() where arguments[index - 1] == "--in" && !arguments[index].isEmpty {
+                arguments[index] = URL(fileURLWithPath: arguments[index]).path
+            }
         }
         // The request: its length (lengthSize), then each argument followed by a NUL.
         let payload: [UInt8] = arguments.flatMap { Array($0.utf8) + [0] }
