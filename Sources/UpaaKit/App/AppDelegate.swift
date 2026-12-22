@@ -192,8 +192,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
-    // MARK: Folders and files opened with upaa (#252)
-
     /// Cmd-,.
     @objc func showSettings(_ sender: Any?) {
         let settings = settings ?? SettingsWindow(config: config, problems: problems) { [weak self] key, values, entry in
