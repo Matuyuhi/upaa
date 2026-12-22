@@ -24,13 +24,6 @@ final class RemoteControl {
     private static let answerTimeout = 10
     /// How many parents of the socket's other end are looked at for a pane's shell.
     private static let maxParents = 64
-    /// How much of the text to send the sheet shows.
-    private static let shownScalars = 200
-    /// Control characters are below this, and are shown as ^ and the character this much above them (^J for a newline).
-    private static let firstPrintable: UInt32 = 0x20
-    private static let caretOffset: UInt32 = 0x40
-    /// DEL, shown as ^?.
-    private static let delete: UInt32 = 0x7f
     /// The exit code for a command that is not understood. The same as USAGE_CODE in scripts/upaa-launcher.sh, for
     /// upaa update.
     static let usageCode: UInt8 = 2
@@ -236,7 +229,7 @@ final class RemoteControl {
             detail += caller.map {
                 String(localized: "Asked by pane \(String($0.session.pid)) in “\($0.session.title ?? "upaa")”.")
             } ?? String(localized: "Asked by an unknown process.")
-            if command == "send" { detail += "\n\n" + Self.visible(words[0]) }
+            if command == "send" { detail += "\n\n" + TypedText.visible(words[0]) }
             if command == "close", !pane.session.programs.isEmpty { detail += "\n\n" + TabbedWindow.ending(pane.session.programs) }
             let withdraw = window.allow(pane, question, detail: detail) { allowed in
                 connection.withdraw = nil
@@ -285,19 +278,6 @@ final class RemoteControl {
             }
         }
         return lines
-    }
-
-    /// The start of the text to send, for the sheet, with control characters shown as ^J and the like.
-    static func visible(_ text: String) -> String {
-        var shown = ""
-        for scalar in text.unicodeScalars.prefix(shownScalars) {
-            switch scalar.value {
-            case ..<firstPrintable: shown += "^" + String(Character(UnicodeScalar(UInt8(scalar.value + caretOffset))))
-            case delete: shown += "^?"
-            default: shown.unicodeScalars.append(scalar)
-            }
-        }
-        return text.unicodeScalars.count > shownScalars ? shown + "…" : shown
     }
 
     // MARK: The command's side
