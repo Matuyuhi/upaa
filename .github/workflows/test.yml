@@ -887,8 +887,7 @@ jobs:
             -e 'end repeat' -e 'set selected of item 3 of found to true' -e 'end tell' || echo "could not select Colors"
           sleep 1
           [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-colors.png"
-          # Settings made larger, its groups as wide as the page, and as small as it goes. Then Cmd-W closes it, and not
-          # the tab behind it. Fails if Settings does not take a size, or if Cmd-W leaves it open or closes the tab.
+          # Settings made larger, its groups as wide as the page, and as small as it goes. Fails if it does not take a size.
           resize() {
             osascript -e "tell application \"System Events\" to tell ($process)" -e "set position of window \"Settings\" to {$WINDOW_PLACE}" \
               -e "set size of window \"Settings\" to {$1, $2}" -e 'delay 1' -e 'get size of window "Settings"' -e 'end tell'
@@ -898,14 +897,28 @@ jobs:
           [ "$size" = '900, 640' ] || { echo "Settings did not take the size 900, 640 ($size)"; failed=1; }
           echo "the smallest Settings: $(resize 1 1)"
           [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-small.png"
-          osascript -e 'tell application "System Events" to keystroke "w" using command down' || echo "could not press Cmd-W"
-          sleep 1
-          left="$(osascript -e "tell application \"System Events\" to get name of every window of ($process)")" || left='no upaa'
-          case "$left" in
-            *Settings*) echo "Cmd-W left Settings open ($left)"; failed=1 ;;
-            '' | 'no upaa') echo "Cmd-W closed the window behind Settings ($left)"; failed=1 ;;
-            *) echo "ok: Cmd-W closed Settings and left $left" ;;
-          esac
+          # Cmd-W closes Settings, and not the tab behind it. Then the same for About upaa, a panel and not a main window,
+          # so File's commands go on from it to the terminal (#409): Option-Cmd-W leaves the tab, and Cmd-W closes the
+          # panel. Fails if a key could not be pressed, or if the terminal is not what is left.
+          press() { osascript -e "tell application \"System Events\" to keystroke \"w\" using $1"; }
+          # The windows' names, front to back. About upaa has none.
+          names() { osascript -e "tell application \"System Events\" to get name of every window of ($process)" 2>/dev/null || echo 'no upaa'; }
+          shows() { [ "$(names)" = "$1" ]; }
+          # Waits up to 10 seconds for the given command to succeed.
+          reached() { for _ in $(seq 50); do "$@" && return; sleep 0.2; done; return 1; }
+          if reached shows 'Settings, upaa' && press 'command down' && reached shows upaa; then
+            echo "ok: Cmd-W closed Settings and left the terminal"
+          else
+            echo "wrong: after Cmd-W in Settings, the windows are: $(names)"
+            failed=1
+          fi
+          if osascript -e "tell application \"System Events\" to click menu item 1 of menu 1 of menu bar item 2 of menu bar 1 of ($process)" &&
+            reached shows ', upaa' && press '{command down, option down}' && press 'command down' && reached shows upaa; then
+            echo "ok: Cmd-W closed About upaa and left the terminal"
+          else
+            echo "wrong: after Option-Cmd-W and Cmd-W in About upaa, the windows are: $(names)"
+            failed=1
+          fi
           kill "$pid" || true
           wait "$pid" || true
           [ -z "$failed" ]

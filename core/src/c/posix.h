@@ -1,5 +1,6 @@
 #include <crt_externs.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <libproc.h>
 #include <poll.h>
 #include <pwd.h>

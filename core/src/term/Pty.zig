@@ -5,7 +5,7 @@ const std = @import("std");
 const c = @import("posix");
 const version = @import("../version.zig");
 
-/// Parent-side fd. Reads get the child's output; writes become input to the child.
+/// Parent-side fd. Reads get the child's output; writes become input to the child. Neither waits (O_NONBLOCK).
 master: c_int,
 child: c.pid_t,
 
@@ -69,6 +69,7 @@ pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, int
         _ = c.posix_spawn(null, path, &files, &attr, @ptrCast(&argv), @ptrCast(env.ptr));
         c._exit(127);
     }
+    _ = c.fcntl(master, c.F_SETFL, @as(c_int, c.O_NONBLOCK));
     return .{ .master = master, .child = pid };
 }
 
@@ -163,18 +164,23 @@ pub fn resize(pty: Pty, size: Size) void {
     _ = c.ioctl(pty.master, c.TIOCSWINSZ, &ws);
 }
 
-/// Repeats until everything is written. Returns false if writing fails, e.g. because the child has exited.
-pub fn writeAll(pty: Pty, bytes: []const u8) bool {
-    var rest = bytes;
-    while (rest.len > 0) {
-        const n = c.write(pty.master, rest.ptr, rest.len);
-        if (n < 0) {
-            if (std.c._errno().* == c.EINTR) continue;
-            return false;
+/// Writes as much as there is room for in the child's input, without waiting for more. Returns how many bytes are done
+/// with: all of them once the child has exited, since nothing reads them.
+pub fn write(pty: Pty, bytes: []const u8) usize {
+    var done: usize = 0;
+    while (done < bytes.len) {
+        const n = c.write(pty.master, bytes.ptr + done, bytes.len - done);
+        if (n > 0) {
+            done += @intCast(n);
+        } else if (n == 0) {
+            return done;
+        } else switch (std.c._errno().*) {
+            c.EINTR => {},
+            c.EAGAIN => return done,
+            else => return bytes.len,
         }
-        rest = rest[@intCast(n)..];
     }
-    return true;
+    return done;
 }
 
 /// The child's current directory, read from the kernel, so the shell needs no setup to report it. null if unknown.
@@ -317,7 +323,7 @@ test "a line typed unseen, as a password is, is told from one shown and from key
     defer pty.deinit();
     try std.testing.expect(!pty.hidesInput());
     for ([_]bool{ true, false }) |hides| {
-        try std.testing.expect(pty.writeAll("\n"));
+        try std.testing.expectEqual(@as(usize, 1), pty.write("\n"));
         var tries: usize = 0;
         while (pty.hidesInput() != hides and tries < 50) : (tries += 1) _ = c.usleep(100 * 1000);
         try std.testing.expectEqual(hides, pty.hidesInput());
