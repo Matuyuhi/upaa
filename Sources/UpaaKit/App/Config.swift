@@ -51,7 +51,7 @@ final class Config {
     let customColors: Bool
     /// How many days a closed tab's screen is kept on disk for File > Recent Tabs; 0 keeps none on disk (ClosedTabs).
     let closedTabDays: Int
-    /// The bundle identifier of the app the Changes panel opens files in; empty is the Mac's default app (Editor).
+    /// The bundle identifier of the app the Changes panel opens files in; empty when none is chosen (DefaultOpening).
     let editor: String
     /// The language code the app's text is in (language), or nil to follow the Mac's. Applied when upaa opens
     /// (applyLanguage).

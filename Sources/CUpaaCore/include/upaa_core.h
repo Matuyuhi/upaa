@@ -68,7 +68,7 @@ typedef struct {
     bool custom_colors;
     // How many days a closed tab's screen is kept on disk (closed-tab-retention); 0 keeps none on disk.
     uint16_t closed_tab_days;
-    // The bundle identifier of the app the Changes panel opens files in; empty is the Mac's default app for the file.
+    // The bundle identifier of the app the Changes panel opens files in; empty when none is chosen (DefaultOpening.swift).
     // NUL-terminated. Valid while the config lives.
     const char *editor;
     // UPAA_LANGUAGE_*, applied when the app opens.
