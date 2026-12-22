@@ -6,6 +6,7 @@
 #   2. App build, and the Swift tests (tests/swift)
 #   3. The upaa command against a stand-in for the app's socket (tests/remote-answer.py), and its update (tests/update.sh)
 #      Where macOS and other apps find the app as a terminal (tests/launch-services.sh)
+#      That no other program's code loads into the app (tests/hardened-runtime.sh)
 #   4. Compare exported screens with the baseline images (tests/snapshots/)
 #   5. Whether speed is outside the lower or upper bound
 # With UPDATE_SNAPSHOTS=1, the baseline images are replaced with the current rendering.
@@ -36,6 +37,7 @@ swift test --scratch-path .build/tests
 python3 -I tests/remote-answer.py "$BIN"
 sh tests/update.sh
 sh tests/launch-services.sh
+sh tests/hardened-runtime.sh
 
 mkdir -p build/snapshots tests/snapshots
 for vt in tests/fixtures/*.vt; do
