@@ -214,8 +214,9 @@ final class RemoteControl {
         } else {
             return connection.answer(1, "upaa: " + String(localized: "Name the pane with --pane: this process is not in an upaa pane.") + "\n")
         }
+        let gone = { connection.answer(1, "upaa: " + String(localized: "No pane \(String(pane.session.pid)).") + "\n") }
         guard let window = windows.first(where: { $0.contains(pane) }) else {
-            return connection.answer(1, "upaa: " + String(localized: "No pane \(String(pane.session.pid)).") + "\n")
+            return gone()
         }
 
         switch command {
@@ -251,14 +252,17 @@ final class RemoteControl {
                     return connection.answer(1, "upaa: " + String(localized: "The tab did not allow this.") + "\n")
                 }
                 guard window.contains(pane) else {
-                    return connection.answer(1, "upaa: " + String(localized: "No pane \(String(pane.session.pid)).") + "\n")
+                    return gone()
                 }
                 switch command {
                 case "read":
                     let text = pane.session.plainText()
                     connection.answer(0, text.hasSuffix("\n") ? text : text + "\n")
                 case "send" where enter:
-                    pane.session.submit(words[0]) { connection.answer(0, "") }
+                    Task { @MainActor in
+                        await pane.session.submit(words[0])
+                        if window.contains(pane) { connection.answer(0, "") } else { gone() }
+                    }
                 case "send":
                     pane.session.write(words[0])
                     connection.answer(0, "")
