@@ -96,7 +96,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The window closed (its last tab closed, or the window itself).
     var onClose: (() -> Void)?
     /// A bell rang (rang), or the tabs were brought up to date, which a bell seen or a tab closed changes: the app
-    /// counts the tabs with a bell in the Dock (bells).
+    /// counts the tabs with a bell in the Dock (bells), and keeps the Mac awake or lets it sleep (claudeStatuses).
     var onBells: ((_ rang: Bool) -> Void)?
     /// How many of its tabs have a bell not seen yet, or a question about the clipboard that shows.
     var bells: Int { tabs.filter(\.rings).count }
@@ -104,6 +104,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     var onNotice: ((_ tab: String, _ words: String, _ pane: TerminalView) -> Void)?
     /// The tabs where Claude Code waits for an answer.
     var waitingTabs: Int { tabs.filter { $0.claude == .asking }.count }
+    /// What the Claude Code in each pane is doing, also those a tab does not show: it shows the one that needs the user
+    /// most.
+    var claudeStatuses: [ClaudeStatus] { tabs.flatMap { tab in tab.panes.compactMap(tab.status(of:)) } }
 
     /// The window's mascot says words in a bubble beside it (#262, #320). Every pane is told, and the one that draws it says them.
     func say(_ words: String) {

@@ -1750,6 +1750,22 @@ test "the shell starts in the given directory, and its current directory can be 
     try std.testing.expectEqualStrings("/bin", buf[0..self.cwd(&buf)]);
 }
 
+test "the child gets its terminal and none of this process's other files (#387)" {
+    // Well above the numbers the shell gives its own files.
+    const extra = 100;
+    try std.testing.expectEqual(extra, c.dup2(c.STDERR_FILENO, extra));
+    defer _ = c.close(extra);
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = std.fmt.comptimePrint("test -t 0 && test -t 1 && test -t 2 && echo terminal; test -e /dev/fd/{d} || echo closed; echo checked; read _", .{extra}),
+    });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try self.waitForText("checked", &out);
+    const n = self.plainText(&out) orelse return error.FormatFailed;
+    try std.testing.expect(std.mem.indexOf(u8, out[0..@min(n, out.len)], "terminal\nclosed\nchecked") != null);
+}
+
 test "resize is visible to the child" {
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "/bin/sh" });
     defer self.destroy();

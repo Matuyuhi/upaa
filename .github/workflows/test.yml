@@ -161,7 +161,8 @@ jobs:
 
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
-      # Only a launch failure, a crash or a missing window fails here; screenshots-comment compares the pictures with main's.
+      # Only a launch failure, a crash, a missing window or an upaa command that does not return (#387) fails here;
+      # screenshots-comment compares the pictures with main's.
       - name: Launch screenshots
         if: matrix.part == 'screens'
         env:
@@ -533,7 +534,7 @@ jobs:
                 -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/colors.sh\"" \
                 -e 'tell application "System Events" to key code 36' || echo "could not type sh"
               # The tab list reads the tabs' names every 3 seconds, so once more after the script is done.
-              reached test -e "$dir/colored" || echo "the colors script did not end"
+              reached test -e "$dir/colored" || { echo "the colors script did not end, so an upaa command in it did not return"; exit 1; }
               sleep 4
               if [ "$name" = colors-top ]; then
                 osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \

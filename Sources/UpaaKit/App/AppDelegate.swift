@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let remote = RemoteControl()
     /// macOS's notifications, for a program's notification that arrives while upaa is behind other apps (#314).
     private let notifications = Notifications()
+    private let keepAwake = KeepAwake()
     /// Tabs closed in any window, for Cmd-Shift-T and File > Recent Tabs, whose menu it fills.
     private(set) lazy var closedTabs = ClosedTabs(days: config.closedTabDays)
     /// Points Cmd-+ and Cmd-− added to the config's size.
@@ -523,8 +524,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self?.keepPanes()
             self?.showBells(rang: false)
+            self?.followClaude()
         }
-        tabs.onBells = { [weak self] in self?.showBells(rang: $0) }
+        tabs.onBells = { [weak self] in
+            self?.showBells(rang: $0)
+            self?.followClaude()
+        }
         tabs.onNotice = { [weak self] tab, words, pane in
             if self?.config.notifications == true { self?.notifications.post(title: tab, body: words, pane: pane.session.pid) }
         }
@@ -533,6 +538,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tabs.lastClaudeSessions = lastClaudeSessions
         windows.append(tabs)
         return window
+    }
+
+    /// Keeps the Mac awake while Claude Code works in a pane of any window, when the config asks for it (#373). Called as
+    /// the tabs are brought up to date, which a change of the config does too, and when a window closes.
+    private func followClaude() {
+        keepAwake.follow(config.claude && config.claudeKeepAwake ? windows.flatMap(\.claudeStatuses) : [])
     }
 
     /// The panes the last quit kept. Each session is typed into a shell when opened, which lets only a session ID's own shape
