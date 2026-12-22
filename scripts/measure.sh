@@ -1,121 +1,39 @@
-#!/bin/sh
-# Measures how big and how fast upaa is, for the weekly measurements (.github/workflows/measure.yml):
-#   measure.sh [<commit>]
-# Builds the release app, then launches it and presses keys with System Events, as the launch screenshots in test.yml do,
-# so it needs a Mac with a desktop session that allows that. With a commit, it also builds the app of that commit, and
-# the two take turns: the runner's own speed changes by more within a day than upaa does in a week, but both see the
-# same. Prints each number and writes build/measure/results.json: for each name the middle number of the app here (new)
-# and of the commit's (old), and all of them. Names ending in _per_s are better higher; all others are better lower.
-# The workflow runs it without the build cache, so the build times are of a cold build.
-set -eu
+#!/bin/bash
+# Throwaway: where upaa ends when a split pane is split the other way (4 tabs, Cmd-D, Shift-Cmd-D).
+set -u
 cd "$(dirname "$0")/.."
-
-# How many turns each app takes.
-turns=3
-# The Retina screen the memory is measured on, in points: a 5K display's.
-retina_width=2560
-retina_height=1440
-
-out="$PWD/build/measure"
-rm -rf "$out"
-git worktree prune
-mkdir -p "$out/config"
-results="$out/results.tsv"
-: > "$results"
-which=new app="$out/new.app"
-. scripts/measure/app.sh
-
-kib() { echo $(( $(stat -f%z "$1") / 1024 )); }
-# The size of the app built in the given folder, and the app kept where the turns find it.
-keep() {
-  app="$out/$which.app"
-  ditto "$1/build/upaa.app" "$app"
-  record app_kib "$(du -sk "$app" | cut -f1)"
-  ditto -c -k --keepParent "$app" "$out/upaa.zip"
-  record zip_kib "$(kib "$out/upaa.zip")"
-  record binary_kib "$(kib "$app/Contents/MacOS/upaa")"
-  record core_lib_kib "$(kib "$1/zig-out/lib/libupaacore.a")"
-  record metallib_kib "$(kib "$app/Contents/Resources/default.metallib")"
-}
-
-# Only for the app here, so nothing calls them worse: the commit's own build starts with what this one left in Zig's cache,
-# and one cold build took 99 to 212 seconds on the same day.
-start=$(now)
-zig build -Doptimize=ReleaseFast --summary all
-zig_done=$(now)
-CONFIG=release sh scripts/build-app.sh > /dev/null
-app_done=$(now)
-record build_zig_s "$(calc 1 "$zig_done - $start")"
-record build_swift_and_bundle_s "$(calc 1 "$app_done - $zig_done")"
-keep .
-
-apps=new
-# Goes on without the old app. A commit that does not build or run here (after a change of Xcode, say) would otherwise
-# stop every run from now on, since a run that fails does not move on to a newer commit.
-without_old() {
-  echo "$1, so only the app here is measured" >&2
-  apps=new
-  grep -v '^old' "$results" > "$out/new.tsv"
-  mv "$out/new.tsv" "$results"
-}
-if [ -n "${1:-}" ]; then
-  # In a subshell, since a missing file (one that has moved since, say) ends the script it is recorded in.
-  if sh scripts/measure/build-old.sh "$1" "$out/old" && (which=old; keep "$out/old"); then
-    apps="old new"
-  else
-    without_old "$1 does not build as this one does"
-  fi
-fi
-# One turn of each app, with the script and what it takes after the results.
-take_turns() {
-  script=$1
-  shift
-  for which in $apps; do
-    sh "scripts/measure/$script" "$which" "$out/$which.app" "$out" "$results" "$@" ||
-      { [ "$which" = old ] || exit 1; without_old "The old app failed in $script"; }
-  done
-  # The one that went first goes last next, so that neither always runs on the warmer Mac.
-  case "$apps" in "old new") apps="new old" ;; "new old") apps="old new" ;; esac
-}
-
-[ -f build/bench.txt ] || head -c 15000000 /dev/urandom | base64 -b 100 > build/bench.txt
+out="$PWD/build/measure"; rm -rf "$out"; mkdir -p "$out/config/upaa"
 swiftc -O scripts/measure/WindowID.swift -o "$out/window"
-
-# Calculator's launch, for how fast the runner opens any app's window.
-launch_calculator() {
-  start=$(now)
-  /System/Applications/Calculator.app/Contents/MacOS/Calculator > /dev/null 2>&1 &
+sys() { osascript -e "tell application \"System Events\" to $1" || echo "failed: $1"; }
+try() { # name app tabs lldb
+  defaults delete com.matuyuhi.upaa 2> /dev/null
+  XDG_CONFIG_HOME="$out/config" UPAA_NO_UPDATE_CHECK=1 "$2/Contents/MacOS/upaa" -AppleLanguages '(en)' > /dev/null 2> "$out/err.txt" &
   pid=$!
-  wait_window
-  which=new
-  record calculator_launch_to_window_s "$(calc 3 "$(now) - $start")"
-  quit
-}
-
-for _ in $(seq "$turns"); do
-  launch_calculator
-  take_turns window.sh
-done
-
-# Only on CI, since the Retina screen takes the place of the Mac's own while it is there. Without it, the other numbers
-# still count.
-if [ -n "${CI:-}" ]; then
-  clang -fobjc-arc -framework Cocoa scripts/measure/VirtualDisplay.m -o "$out/display"
-  "$out/display" "$retina_width" "$retina_height" > "$out/display.txt" &
-  display=$!
-  until grep -q ready "$out/display.txt" || ! kill -0 "$display" 2> /dev/null; do sleep 1; done
-  if grep -q ready "$out/display.txt"; then
-    for _ in $(seq "$turns"); do take_turns retina.sh "$retina_width" "$retina_height"; done
-    kill "$display"
-  else
-    echo "no Retina screen could be added, so its memory is not measured" >&2
+  for _ in $(seq 60); do [ -z "$("$out/window" "$pid")" ] || break; sleep 0.25; done
+  sleep 2
+  if [ "$4" = lldb ]; then
+    lldb -p "$pid" --batch -o continue -k "thread info" -k "bt 45" -k "frame variable" -k quit > "$out/lldb.txt" 2>&1 & debugger=$!
+    sleep 12
   fi
-fi
-
-jq -Rn '
-  def middle: sort | .[length / 2 | floor];
-  [inputs | split("\t") | {which: .[0], name: .[1], value: (.[2] | tonumber)}]
-  | reduce .[] as $r ({}; .[$r.name][$r.which + "_all"] += [$r.value])
-  | map_values((if .new_all then .new = (.new_all | middle) else . end) | (if .old_all then .old = (.old_all | middle) else . end))
-' "$results" > "$out/results.json"
-cat "$out/results.json"
+  sys "set frontmost of (first process whose unix id is $pid) to true"; sleep 0.5
+  for _ in $(seq 2 "$3"); do sys 'keystroke "t" using command down'; sleep 1; done
+  sys 'keystroke "d" using command down'; sleep 2
+  kill -0 "$pid" 2> /dev/null && ! grep -q "stop reason" "$out/lldb.txt" 2> /dev/null && first=alive || first=gone
+  sys 'keystroke "d" using {command down, shift down}'; sleep 6
+  if kill -0 "$pid" 2> /dev/null && ! grep -q "stop reason = [^S]" "$out/lldb.txt" 2> /dev/null; then second=alive; else second=gone; fi
+  echo "CRASH | $1 | tabs $3 | after Cmd-D: $first | after Shift-Cmd-D: $second"
+  grep -v "ambiguous" "$out/err.txt" | cut -c1-500 | head -20 | sed 's/^/ERR /'
+  if [ "$4" = lldb ]; then sleep 10; sed 's/^/LLDB /' "$out/lldb.txt" | cut -c1-300 | head -90; kill "$debugger" 2> /dev/null; rm -f "$out/lldb.txt"; fi
+  kill -9 "$pid" 2> /dev/null; wait "$pid" 2> /dev/null
+}
+mkdir -p "$out/release"
+curl -fsSL -o "$out/release/upaa.zip" https://github.com/Matuyuhi/upaa/releases/download/v1.12.0/upaa-macos-arm64.zip &&
+  ditto -x -k "$out/release/upaa.zip" "$out/release" && ls "$out/release"
+app=$(find "$out/release" -maxdepth 2 -name upaa.app | head -1)
+if [ -n "$app" ]; then try v1.12.0 "$app" 1 no; try v1.12.0 "$app" 4 no; fi
+zig build && CONFIG=debug sh scripts/build-app.sh > "$out/build.txt" 2>&1 || { tail -30 "$out/build.txt"; exit 1; }
+echo "built $(git log --oneline -1)"
+try main build/upaa.app 1 no
+try main build/upaa.app 4 no
+try main build/upaa.app 4 lldb
+echo '{}' > "$out/results.json"
