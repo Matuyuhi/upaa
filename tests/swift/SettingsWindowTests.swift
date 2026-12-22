@@ -8,6 +8,31 @@ final class SettingsWindowTests: XCTestCase {
         view.isHidden ? [] : ((view as? View).map { [$0] } ?? []) + view.subviews.flatMap { views(type, in: $0) }
     }
 
+    /// The frame is kept in the defaults as the system writes it: the window's place and size, then its screen's.
+    func testItOpensAtTheSizeItWasGivenLastWithinTheScreen() throws {
+        // In the defaults of the test runner, not upaa's.
+        let key = "NSWindow Frame \(SettingsWindow.frameName)"
+        let before = UserDefaults.standard.string(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        func kept() throws -> [Substring] {
+            Array(try XCTUnwrap(UserDefaults.standard.string(forKey: key)).split(separator: " ")[2..<4])
+        }
+        let screen = try XCTUnwrap(NSScreen.main)
+        for (given, opened) in [(NSSize(width: 800, height: 600), NSSize(width: 800, height: 600)),
+                                (NSSize(width: 9000, height: 9000), screen.visibleFrame.size)] {
+            let numbers = [0, 0, given.width, given.height, screen.frame.minX, screen.frame.minY, screen.frame.width, screen.frame.height]
+            UserDefaults.standard.set(numbers.map { "\(Int($0)) " }.joined(), forKey: key)
+            let settings = SettingsWindow(config: Config(), problems: []) { _, _, _ in }
+            let window = try XCTUnwrap(settings.window)
+            XCTAssertEqual(window.frame.size, opened)
+            XCTAssertTrue(screen.visibleFrame.contains(window.frame), "\(window.frame) is off \(screen.visibleFrame)")
+            XCTAssertEqual(try kept(), ["\(Int(given.width))", "\(Int(given.height))"], "opening it does not change what is kept")
+
+            window.setContentSize(NSSize(width: 760, height: 500))
+            XCTAssertEqual(try kept(), ["760", "500"])
+        }
+    }
+
     // Which scroll bars a Mac shows depends on its mouse and on System Settings.
     func testEveryPageFitsAtAnySizeWithScrollBarsOverIt() throws { try checkPages(bars: .overlay) }
     func testEveryPageFitsAtAnySizeWithScrollBarsBesideIt() throws { try checkPages(bars: .legacy) }

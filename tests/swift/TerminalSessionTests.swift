@@ -43,4 +43,14 @@ final class TerminalSessionTests: XCTestCase {
         let reads = try await content(of: typed, expecting: expected)
         XCTAssertEqual(reads, expected)
     }
+
+    /// upaa shows a title among its own words.
+    func testATitleDoesNotChangeTheDirectionOfTheTextAroundIt() throws {
+        // "a", U+202E (right to left from here on), "b".
+        let session = try XCTUnwrap(TerminalSession(
+            cols: 80, rows: 24, command: #"printf '\033]2;a\342\200\256b\007'; exec sleep 600"#))
+        let titled = expectation(for: NSPredicate { _, _ in session.title != nil }, evaluatedWith: nil)
+        wait(for: [titled], timeout: Self.limit)
+        XCTAssertEqual(session.title, "ab")
+    }
 }

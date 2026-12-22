@@ -20,7 +20,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     private var items: [Item] = []
     /// What the owner showed while a row was being dragged, shown once the drag ends.
     private var pending: (items: [Item], selected: Int)?
-    private let table = Table()
+    private let table = TabListTable()
     /// Set while the rows are being replaced, so that the new selection is not taken as the user's.
     private var reloading = false
     private let ground: Backdrop
@@ -64,7 +64,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     private static let card = (margin: CGFloat(8), radius: CGFloat(16))
     private static let cardShadow = (y: CGFloat(-6), blur: CGFloat(20), alpha: CGFloat(0.1))
     private static let rowHeight: CGFloat = 44
-    fileprivate static let rowGap: CGFloat = 2
+    static let rowGap: CGFloat = 2
     private static let rowsInset: CGFloat = 8
     private static let rowPadding: CGFloat = 10
     private static let heading = (height: CGFloat(22), above: CGFloat(6), below: CGFloat(4), inset: CGFloat(14),
@@ -357,12 +357,12 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             var renamed = shown[row]
             renamed.title = items[row].title
             renamed.progress = items[row].progress
-            if renamed == items[row], let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? Row {
+            if renamed == items[row], let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? TabListRow {
                 cell.textField?.stringValue = items[row].title
                 cell.progress.progress = items[row].progress
             } else {
                 table.reloadData(forRowIndexes: [row], columnIndexes: [0])
-                (table.rowView(atRow: row, makeIfNecessary: false) as? PillRow)?.tint = items[row].colors.background
+                (table.rowView(atRow: row, makeIfNecessary: false) as? TabListPillRow)?.tint = items[row].colors.background
             }
         }
         table.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false)
@@ -375,12 +375,12 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         guard let window = view.window else { return }
         let under = table.row(at: table.convert(window.mouseLocationOutsideOfEventStream, from: nil))
         table.enumerateAvailableRowViews { rowView, row in
-            (rowView.view(atColumn: 0) as? Row)?.close.isHidden = row != under
+            (rowView.view(atColumn: 0) as? TabListRow)?.close.isHidden = row != under
         }
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let rowView = PillRow()
+        let rowView = TabListPillRow()
         rowView.tint = items[row].colors.background
         return rowView
     }
@@ -425,7 +425,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         stack.alignment = .leading
         stack.spacing = Self.lineSpacing
         if item.opening { stack.alphaValue = Chrome.openingTabAlpha }
-        let cell = Row()
+        let cell = TabListRow()
         cell.textField = title
         cell.onClose = { [weak self, weak cell] in
             guard let self, let cell else { return }
@@ -457,206 +457,5 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard !reloading, table.selectedRow >= 0 else { return }
         onSelect?(table.selectedRow)
-    }
-}
-
-/// The tab list's table, which moves a row held down and dragged among the others as the pointer goes: the held row
-/// lifts and follows the pointer up and down, inside the list, the table animates the others out of its way where its
-/// middle is, and it settles into the place left for it, as a tab along the top does (#46). A click selects the row at
-/// once, as the table's own does. AppKit's own row dragging is not used: its picture of the row jumped away from the
-/// pointer as the drag started.
-private final class Table: NSTableView {
-    /// The held row has moved to another place; the table and its rows are to follow.
-    var onMove: ((_ from: Int, _ to: Int) -> Void)?
-    /// A row that was dragged has settled, in the same place or another.
-    var onMoved: ((_ from: Int, _ to: Int) -> Void)?
-    /// The row held down: where it was and is, and the pointer's height in the window when it was pressed.
-    private var held: (from: Int, row: Int, start: CGFloat)?
-    /// The held row's picture over the list, from the drag's start until it has settled: the row it stands for, hidden
-    /// meanwhile, and how far above the picture's bottom the pointer holds it.
-    private var lifted: (view: NSView, row: NSTableRowView, grab: CGFloat)?
-    var dragging: Bool { lifted != nil }
-
-    /// The lifted row's pill, opaque so that the rows it passes over do not show through it, and its shadow.
-    private static let liftedColor = NSColor(name: nil) {
-        $0.isDark ? NSColor(srgbRed: 66 / 255, green: 66 / 255, blue: 74 / 255, alpha: 1)
-            : NSColor(srgbRed: 250 / 255, green: 250 / 255, blue: 252 / 255, alpha: 1)
-    }
-    private static let liftedShadow = (y: CGFloat(-3), blur: CGFloat(8), alpha: CGFloat(0.25))
-
-    override func mouseDown(with event: NSEvent) {
-        // A press while the last row dragged still settles is not taken.
-        guard lifted == nil else { return }
-        let row = row(at: convert(event.locationInWindow, from: nil))
-        guard row >= 0 else { return super.mouseDown(with: event) }
-        selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-        held = (row, row, event.locationInWindow.y)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard let hold = held, lifted != nil || abs(event.locationInWindow.y - hold.start) > Chrome.dragDistance else { return }
-        if lifted == nil { lift(hold.row, at: event.locationInWindow) }
-        follow(event.locationInWindow)
-    }
-
-    /// The list scrolled under the picture, so the picture's place among the rows is found again (#331).
-    @objc private func scrolled() {
-        if let window { follow(window.mouseLocationOutsideOfEventStream) }
-    }
-
-    /// The picture goes to the pointer, a point in the window, and the other rows make room for it there.
-    private func follow(_ point: NSPoint) {
-        guard let hold = held, let lifted, let host = lifted.view.superview, let scroll = enclosingScrollView else { return }
-        // The picture stays in the list: among the rows, and in what of them shows.
-        let list = host.convert(bounds, from: self).intersection(scroll.frame).insetBy(dx: 0, dy: TabList.rowGap / 2)
-        let y = host.convert(point, from: nil).y - lifted.grab
-        lifted.view.frame.origin.y = min(max(list.minY, y), list.maxY - lifted.view.frame.height)
-        // The others make room where the picture's middle is, as the tabs along the top do.
-        let middle = convert(lifted.view.frame, from: host).midY
-        let place = (0..<numberOfRows).filter { $0 != hold.row && rect(ofRow: $0).midY < middle }.count
-        guard place != hold.row else { return }
-        held?.row = place
-        // The table's own row animation is longer, and lagged behind the pointer; this is the one the tabs along the
-        // top slide with.
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = Chrome.animation
-            onMove?(hold.row, place)
-        }
-    }
-
-    /// Lifts the row over the list: its picture on an opaque pill with a shadow, and the row itself hidden. The
-    /// picture goes in the view around the list, where the list's clipping does not cut its shadow.
-    private func lift(_ row: Int, at point: NSPoint) {
-        guard let rowView = rowView(atRow: row, makeIfNecessary: false), let host = enclosingScrollView?.superview,
-              let picture = rowView.bitmapImageRepForCachingDisplay(in: rowView.bounds) else { return }
-        rowView.cacheDisplay(in: rowView.bounds, to: picture)
-        let image = NSImage(size: rowView.bounds.size)
-        image.addRepresentation(picture)
-        let pill = Fill(Self.liftedColor, cornerRadius: PillRow.radius)
-        pill.edge = Chrome.line
-        let shadow = NSShadow()
-        shadow.shadowOffset = NSSize(width: 0, height: Self.liftedShadow.y)
-        shadow.shadowBlurRadius = Self.liftedShadow.blur
-        shadow.shadowColor = NSColor(white: 0, alpha: Self.liftedShadow.alpha)
-        pill.shadow = shadow
-        // The row's view takes the space between rows too; the pill does not.
-        pill.frame = host.convert(rowView.frame.insetBy(dx: 0, dy: TabList.rowGap / 2), from: self)
-        let name = NSImageView(image: image)
-        name.frame = pill.bounds.insetBy(dx: 0, dy: -TabList.rowGap / 2)
-        pill.addSubview(name)
-        host.addSubview(pill)
-        rowView.alphaValue = 0
-        lifted = (pill, rowView, host.convert(point, from: nil).y - pill.frame.minY)
-        // Two fingers scroll the list while the row is held too.
-        if let clip = enclosingScrollView?.contentView {
-            clip.postsBoundsChangedNotifications = true
-            NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
-                                                   object: clip)
-        }
-    }
-
-    /// The picture slides into the place the rows left for it, and the row shows again in its stead.
-    override func mouseUp(with event: NSEvent) {
-        guard let hold = held else { return super.mouseUp(with: event) }
-        held = nil
-        guard let lifted, let host = lifted.view.superview else { return }
-        NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
-        let place = host.convert(rect(ofRow: hold.row).insetBy(dx: 0, dy: TabList.rowGap / 2), from: self)
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = Chrome.animation
-            lifted.view.animator().frame = place
-        }) { [weak self] in
-            lifted.view.removeFromSuperview()
-            lifted.row.alphaValue = 1
-            self?.lifted = nil
-            self?.onMoved?(hold.from, hold.row)
-        }
-    }
-}
-
-/// A tab's row, with a close button at its right while the pointer is on it, and a program's progress along its bottom.
-private final class Row: NSTableCellView {
-    let close = NSButton()
-    let progress = ProgressLine()
-    var onClose: (() -> Void)?
-    private static let closeInset: CGFloat = 4
-
-    init() {
-        super.init(frame: .zero)
-        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Close"))?
-            .withSymbolConfiguration(.init(pointSize: Chrome.closeSymbolSize, weight: .semibold))
-        close.isBordered = false
-        close.isHidden = true
-        close.contentTintColor = .secondaryLabelColor
-        close.toolTip = String(localized: "Close Tab")
-        close.target = self
-        close.action = #selector(closeTab)
-        close.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(close)
-        progress.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(progress)
-        NSLayoutConstraint.activate([
-            close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.closeInset),
-            close.centerYAnchor.constraint(equalTo: centerYAnchor),
-            close.widthAnchor.constraint(equalToConstant: Chrome.closeSize),
-            close.heightAnchor.constraint(equalToConstant: Chrome.closeSize),
-        ])
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
-                                       owner: self, userInfo: nil))
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) is not used")
-    }
-
-    override func mouseEntered(with event: NSEvent) { close.isHidden = false }
-
-    override func mouseExited(with event: NSEvent) { close.isHidden = true }
-
-    override func otherMouseUp(with event: NSEvent) { onClose?() }
-
-    @objc private func closeTab() { onClose?() }
-}
-
-/// A tab's row as the design draws it: the selected one in a gray pill with its name in semibold, its text in the
-/// label's colors, as in a list that does not have the keyboard. A row with a background color (#302) is a pill of
-/// its tint, a little stronger in the gray pill's place.
-private final class PillRow: GrayRow {
-    /// The pill's corner (M5).
-    static let radius: CGFloat = 10
-
-    var tint: TabColor? {
-        didSet { needsDisplay = true }
-    }
-
-    override var isSelected: Bool {
-        didSet { weigh() }
-    }
-
-    override func didAddSubview(_ subview: NSView) {
-        super.didAddSubview(subview)
-        weigh()
-    }
-
-    override func drawBackground(in dirtyRect: NSRect) {
-        super.drawBackground(in: dirtyRect)
-        if let tint, !isSelected { fillPill(tint.tint(selected: false)) }
-    }
-
-    override func drawSelection(in dirtyRect: NSRect) {
-        fillPill(tint?.tint(selected: true) ?? Chrome.pill)
-    }
-
-    private func fillPill(_ color: NSColor) {
-        color.setFill()
-        // The row's view takes the space between rows too, which stays clear.
-        let pill = bounds.insetBy(dx: 0, dy: TabList.rowGap / 2)
-        NSBezierPath(roundedRect: pill, xRadius: Self.radius, yRadius: Self.radius).fill()
-    }
-
-    private func weigh() {
-        guard let title = (subviews.first as? NSTableCellView)?.textField else { return }
-        title.font = .systemFont(ofSize: Chrome.largeText, weight: isSelected ? .semibold : .regular)
     }
 }

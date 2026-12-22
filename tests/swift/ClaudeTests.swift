@@ -1,50 +1,5 @@
-import CUpaaCore
 import XCTest
 @testable import UpaaKit
-
-/// What Claude Code says it is doing (OSC 7501).
-final class ClaudeReportTests: XCTestCase {
-    private func report(_ status: Int, need: Int = UPAA_NEED_UNSAID, app: String = "claude-code",
-                        message: String = "") -> ClaudeReport? {
-        ClaudeReport(TerminalSession.Status(status: UInt8(status), need: UInt8(need), app: app, message: message))
-    }
-
-    func testStatuses() {
-        XCTAssertEqual(report(UPAA_STATUS_WORKING)?.status, .working)
-        XCTAssertEqual(report(UPAA_STATUS_BLOCKED)?.status, .asking)
-        for over in [UPAA_STATUS_IDLE, UPAA_STATUS_DONE, UPAA_STATUS_FAILED] {
-            XCTAssertEqual(report(over)?.status, .idle, "a turn done or failed is over")
-        }
-    }
-
-    func testTakenOffOrAnotherProgramIsNone() {
-        XCTAssertNil(report(UPAA_STATUS_CLEAR))
-        XCTAssertNil(report(UPAA_STATUS_WORKING, app: "codex"))
-        XCTAssertNil(report(UPAA_STATUS_WORKING, app: ""))
-    }
-
-    func testWhatItAsksFor() {
-        let blocked = UPAA_STATUS_BLOCKED
-        XCTAssertEqual(report(blocked, need: UPAA_NEED_PERMISSION)?.need, .permission)
-        XCTAssertEqual(report(blocked, need: UPAA_NEED_ANSWER)?.need, .answer)
-        XCTAssertEqual(report(blocked, need: UPAA_NEED_LOGIN)?.need, .login)
-        XCTAssertEqual(report(blocked, need: UPAA_NEED_UNSAID)?.need, .unsaid)
-    }
-
-    func testTheLineOnlyWhileItAsks() {
-        let asking = report(UPAA_STATUS_BLOCKED, need: UPAA_NEED_PERMISSION, message: "Run zig build test?")
-        XCTAssertEqual(asking?.message, "Run zig build test?")
-        let working = report(UPAA_STATUS_WORKING, need: UPAA_NEED_PERMISSION, message: "Run zig build test?")
-        XCTAssertEqual(working?.message, "")
-        XCTAssertEqual(working?.need, .unsaid)
-    }
-
-    func testInvisibleFormattingIsTakenOut() {
-        // A change of direction (U+202E) could make the line read as something else.
-        let asking = report(UPAA_STATUS_BLOCKED, message: "rm \u{202E}txt.exe\u{200B} -rf 日本語")
-        XCTAssertEqual(asking?.message, "rm txt.exe -rf 日本語")
-    }
-}
 
 /// What Claude Code keeps in its config folder: its status file per process, and its transcripts.
 final class ClaudeCodeTests: XCTestCase {

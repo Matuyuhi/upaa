@@ -4,7 +4,7 @@ import AppKit
 /// page, and along the bottom where the settings are saved and buttons that restore the defaults and open the file. As
 /// in other Mac apps' settings, a change takes effect as soon as it is made: it is written to the config file, whose
 /// change reaches the windows and comes back here (show).
-final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
+final class SettingsWindow: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
     /// A page: its name and symbol in the sidebar, and the config keys it sets, whose unreadable lines show at its top.
     private enum Page: Int, CaseIterable {
         case general, font, colors, window, links
@@ -120,6 +120,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     /// Settings can be made larger, and as low as this, with a few rows of the page still in view. The width is the least
     /// too: a row's name and control are laid out for it.
     private static let minHeight: CGFloat = 320
+    /// The name the window's frame is kept under, for its size.
+    static let frameName = "settings"
     static let sidebarWidth: CGFloat = 196
     static let sidebarRowHeight: CGFloat = 30
     private static let sidebarSymbolSize: CGFloat = 14
@@ -199,7 +201,12 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         show(config: config, problems: problems)
         // Opens on the page of the first setting that could not be used, as the footer's warning opens Settings.
         select(problems.first.map { Page.of($0.key) } ?? .general)
+        // At the size it was given last, also in an earlier launch, or smaller where the screen has no room for that.
+        window.setFrameUsingName(Self.frameName)
+        TabbedWindow.keepOnScreen(window)
         window.center()
+        // From here on, so that a size made to fit a small screen does not take the place of the one it was given.
+        window.delegate = self
         appearance = window.observe(\.effectiveAppearance) { [weak self] _, _ in
             self?.showColors()
         }
@@ -208,6 +215,10 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not used")
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        window?.saveFrame(usingName: Self.frameName)
     }
 
     static func controller(_ view: NSView) -> NSViewController {
@@ -555,7 +566,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             Self.group(String(localized: "Closed Tabs"), [
                 Self.row(String(localized: "Keep closed tabs for"), [retentionButton]),
             ], note: String(localized: """
-                File > Recent Tabs lists them, and opening one again shows its screen and scrollback above a new shell. \
+                File > Recent Tabs lists them, with those open when upaa quit, and opening one again shows its screen and \
+                scrollback above a new shell. \
                 The screens are saved in your Caches folder, readable only by you; Until upaa Quits saves nothing.
                 """)),
             Self.group(String(localized: "Changes"), [

@@ -218,6 +218,11 @@ export fn upaa_session_take_dirty(session: *Session) bool {
     return session.takeDirty();
 }
 
+/// How many bytes the program has sent since the session started (#410).
+export fn upaa_session_received(session: *Session) u64 {
+    return session.received.load(.monotonic);
+}
+
 /// The shell's current directory. Returns its length; 0 if unknown or longer than cap.
 export fn upaa_session_cwd(session: *Session, out: [*]u8, cap: usize) usize {
     return session.cwd(out[0..cap]);
