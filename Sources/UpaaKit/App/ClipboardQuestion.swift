@@ -21,7 +21,8 @@ struct ClipboardQuestion {
         alert.messageText = String(localized: "Let the program read the clipboard?")
         alert.informativeText = String(localized: "The program in “\(tab)” asks for what the clipboard holds now.")
             + "\n\n" + start + (start.count < text.count ? "…" : "")
-        alert.addButton(withTitle: String(localized: "Don't Let It Read"))
+        // NSAlert gives its first button Return, but not yet when the sheet has just begun (seen in a test on macOS 27).
+        alert.addButton(withTitle: String(localized: "Don't Let It Read")).keyEquivalent = "\r"
         alert.addButton(withTitle: String(localized: "Let It Read"))
     }
 

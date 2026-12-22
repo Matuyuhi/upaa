@@ -29,21 +29,22 @@ final class ClipboardQuestionTests: XCTestCase {
         }
         try answer(question.alert)
         // Less than the time after which the question ends by itself.
-        wait(for: [answered], timeout: 5)
+        XCTAssertEqual(XCTWaiter().wait(for: [answered], timeout: 5), .completed,
+                       "keys: \(question.alert.buttons.map(\.keyEquivalent)), default: \(question.alert.window.defaultButtonCell?.title ?? "none")")
         return given
     }
 
-    private func press(_ isPressed: (NSButton) -> Bool) throws -> String? {
-        try answer { try XCTUnwrap($0.buttons.first(where: isPressed)).performClick(nil) }
+    private func click(_ title: String) throws -> String? {
+        try answer { alert in try XCTUnwrap(alert.buttons.first { $0.title == title }).performClick(nil) }
     }
 
     func testReturnGivesNothing() throws {
-        XCTAssertNil(try press { $0.keyEquivalent == "\r" })
+        XCTAssertNil(try answer { try $0.press("\r", keyCode: 36) })
     }
 
     func testOnlyLetItReadGivesTheText() throws {
-        XCTAssertEqual(try press { $0.title == String(localized: "Let It Read") }, "secret")
-        XCTAssertNil(try press { $0.title == String(localized: "Don't Let It Read") })
+        XCTAssertEqual(try click(String(localized: "Let It Read")), "secret")
+        XCTAssertNil(try click(String(localized: "Don't Let It Read")))
     }
 
     func testAnEndWithoutAnAnswerGivesNothing() throws {
