@@ -1,8 +1,8 @@
 diff --git a/core/src/term/Session.zig b/core/src/term/Session.zig
-index cdfce12..e98921e 100644
+index 3550267..632d15b 100644
 --- a/core/src/term/Session.zig
 +++ b/core/src/term/Session.zig
-@@ -1165,18 +1165,39 @@ fn changed(self: *Session) void {
+@@ -1167,18 +1167,39 @@ fn changed(self: *Session) void {
      }
  }
  
@@ -43,9 +43,9 @@ index cdfce12..e98921e 100644
          if (fds[1].revents != 0) {
              const woken = c.read(self.wake_pipe[0], &buf, buf.len);
              if (woken <= 0 or std.mem.indexOfScalar(u8, buf[0..@intCast(woken)], wake_stop) != null) return;
-@@ -1190,6 +1211,7 @@ fn readLoop(self: *Session) void {
-         if (n <= 0) break;
+@@ -1193,6 +1214,7 @@ fn readLoop(self: *Session) void {
  
+         _ = self.received.fetchAdd(@intCast(n), .monotonic);
          self.feed(buf[0..@intCast(n)]);
 +        wait_ms = compress_after_ms;
      }

@@ -3,6 +3,9 @@
 # video, for main (base), the spare drawables given up (spare), and trials for hidden tabs (trial, by UPAA_X).
 set -eu
 cd "$(dirname "$0")/.."
+# The pull request's own commit, without what came to main since, so that the patches apply.
+if git rev-parse -q --verify HEAD^2 > /dev/null; then git checkout -q --detach HEAD^2; fi
+git log --oneline -2
 out="$PWD/build/measure"; rm -rf "$out"; mkdir -p "$out/config/upaa"
 echo 'mascot = false' > "$out/config/upaa/config"
 pid= vpid=
