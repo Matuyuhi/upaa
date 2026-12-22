@@ -9,88 +9,19 @@ import AppKit
 /// The repositories inside the folder's (submodules, and ones git does not track), or in a folder that is not one, are
 /// listed in a menu on the heading, which picks the repository shown (#259).
 final class ChangesPanel: NSView {
-    private struct File: Equatable {
-        var path: String
-        var isNew: Bool
-        /// A repository of its own (a submodule, or one git lists as a folder ending in /), which a click shows.
-        var isRepository = false
-    }
-
-    /// A repository the panel can show.
-    private struct Repository: Equatable {
-        enum Kind {
-            /// The one the folder is in.
-            case folder
-            case submodule
-            /// One inside that git does not track, or one in a folder that is not a repository.
-            case inside
-        }
-
-        var path: String
-        /// As listed: the folder's own repository by its name, the others by their path from it.
-        var name: String
-        var kind: Kind
-    }
-
-    private struct Submodule {
-        /// From the repository's root.
-        var path: String
-        /// Which of its changes git is set to leave out: none, untracked, dirty or all; nil when not set.
-        var ignored: String?
-    }
-
-    private struct Commit: Equatable {
-        /// The short hash, which also picks the commit.
-        var hash: String
-        var subject: String
-        var date: Date
-    }
-
-    private struct DiffLine: Equatable {
-        var text: Substring
-        var file: String
-        /// The line of the file a click opens it at: a removed line's is the line after it. nil for a file's heading
-        /// in the whole diff.
-        var line: Int?
-    }
-
-    private struct State: Equatable {
-        /// The folder's repository, or the folder when it is not in one: what the repositories' names start from.
-        var home: String
-        var repositories: [Repository]
-        /// The repository shown.
-        var root: String
-        var branch: String?
-        /// The branch of the folder's repository, for the window, which names the folder.
-        var folderBranch: String?
-        /// How many files the working tree changes.
-        var changed: Int
-        var commits: [Commit]
-        /// Whether the repository has commits before the ones listed.
-        var more: Bool
-        /// The commit whose files show, or nil for the working tree's.
-        var commit: String?
-        var files: [File]
-        var selected: String?
-        var whole: Bool
-        var diff: [DiffLine]
-        /// Whether the diff has more lines than it shows.
-        var cut: Bool
-    }
-
     /// After each read: the branch (nil outside a git repository or on a detached HEAD).
     var onUpdate: ((_ branch: String?) -> Void)?
     /// The config's editor: the bundle identifier of the app files open in (Editor).
     var editor: () -> String = { "" }
 
-    private var state: State?
+    private var state: GitChanges?
     /// The folder last asked for.
     private var folder: String?
     /// The repository picked from the menu, and the home it was picked in: in another home, the folder's own shows.
     private var chosen: (home: String, path: String)?
     private var selectedPath: String?
     private var selectedCommit: String?
-    private var commitLimit = ChangesPanel.commitStep
+    private var commitLimit = GitChanges.commitStep
     private var whole = false
     private var reading = false
     /// A read asked for while one was running, done once it ends.
@@ -102,10 +33,6 @@ final class ChangesPanel: NSView {
     private let wholeButton = NSButton(title: String(localized: "Whole Diff"), target: nil, action: nil)
     private let buttons = NSStackView()
 
-    /// Shows at most this many lines of a diff, so a huge file does not stall the window.
-    private static let maxDiffLines = 400
-    /// How many commits are listed, and how many more each press of Earlier Commits lists.
-    private static let commitStep = 5
     /// A commit's row (M5's rows, two lines high): its padding and the space between its two lines, and the HEAD
     /// capsule's padding.
     private static let commitRow = (padding: NSEdgeInsets(top: 5, left: 10, bottom: 5, right: 10), gap: CGFloat(2))
@@ -171,9 +98,9 @@ final class ChangesPanel: NSView {
         let selected = selectedPath, commit = selectedCommit, limit = commitLimit, whole = self.whole
         let shown = state?.root, chosen = self.chosen
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let state = full ? Self.read(directory: directory, chosen: chosen, selected: selected, commit: commit,
-                                         limit: limit, shown: shown, whole: whole) : nil
-            let branch = full ? nil : Self.branch(in: directory)
+            let state = full ? GitChanges.read(directory: directory, chosen: chosen, selected: selected, commit: commit,
+                                               limit: limit, shown: shown, whole: whole) : nil
+            let branch = full ? nil : GitChanges.branch(in: directory)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.reading = false
@@ -187,10 +114,10 @@ final class ChangesPanel: NSView {
 
     /// asked is the commit the read was for: when it is still the one picked but no longer listed, the pick goes back
     /// to the working tree, so it does not come back when the branch does. Another repository's list starts short again.
-    private func apply(_ new: State?, asked: String? = nil) {
+    private func apply(_ new: GitChanges?, asked: String? = nil) {
         onUpdate?(new?.folderBranch)
         if selectedCommit == asked { selectedCommit = new?.commit }
-        if new?.root != state?.root { commitLimit = Self.commitStep }
+        if new?.root != state?.root { commitLimit = GitChanges.commitStep }
         guard new != state else { return }
         state = new
         show(new)
@@ -210,7 +137,7 @@ final class ChangesPanel: NSView {
     }
 
     private func listEarlierCommits() {
-        commitLimit += Self.commitStep
+        commitLimit += GitChanges.commitStep
         if let folder { refresh(directory: folder) }
     }
 
@@ -238,7 +165,9 @@ final class ChangesPanel: NSView {
         guard let state else { return counted() }
         let repositories = state.repositories, root = state.root
         DispatchQueue.global(qos: .userInitiated).async {
-            let counts = repositories.map { Self.status(in: $0.path, submodules: Self.submodules(in: $0.path)).files.count }
+            let counts = repositories.map {
+                GitChanges.status(in: $0.path, submodules: GitChanges.submodules(in: $0.path)).files.count
+            }
             DispatchQueue.main.async { [weak self, weak button] in
                 counted()
                 guard let self, let button, self.state?.repositories == repositories else { return }
@@ -299,7 +228,7 @@ final class ChangesPanel: NSView {
 
     // MARK: Drawing the rows
 
-    private func show(_ state: State?) {
+    private func show(_ state: GitChanges?) {
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         diffRows = nil
         buttons.isHidden = state?.selected == nil
@@ -353,7 +282,7 @@ final class ChangesPanel: NSView {
                 inset: Chrome.noteInset, top: Self.chip.above)
         } else if !state.files.isEmpty {
             // The files, as chips that wrap to the next row (M5).
-            let chips = Flow()
+            let chips = FlowView()
             for file in state.files {
                 // In the whole diff no file is picked out.
                 let selected = !state.whole && file.path == state.selected
@@ -386,13 +315,13 @@ final class ChangesPanel: NSView {
         box.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(openLine(_:))))
         add(box, top: Self.diffBox.above)
         if state.cut {
-            add(Chrome.label(String(localized: "Showing the first \(Self.maxDiffLines) lines"), size: Chrome.smallText,
+            add(Chrome.label(String(localized: "Showing the first \(GitChanges.maxDiffLines) lines"), size: Chrome.smallText,
                              color: .secondaryLabelColor), inset: Chrome.noteInset, top: Self.noteGap)
         }
     }
 
     /// The repository shown, by name, with a chevron: a click lists the others.
-    private func repositoryButton(_ state: State) -> NSView {
+    private func repositoryButton(_ state: GitChanges) -> NSView {
         let name = state.repositories.first { $0.path == state.root }?.name ?? ""
         let label = Chrome.label(name, size: Chrome.text, weight: .semibold, mono: true)
         let chevron = NSImageView(image: NSImage(systemSymbolName: "chevron.down",
@@ -503,260 +432,5 @@ final class ChangesPanel: NSView {
             ])
         }
         return fill
-    }
-
-    // MARK: Reading git
-
-    /// The folder's repository and those inside it (or, outside one, those in the folder), and the state of the one
-    /// shown: chosen when it is in this home, or else the first. shown is the repository shown now: limit is for its
-    /// list, so another one lists commitStep.
-    private static func read(directory: String, chosen: (home: String, path: String)?, selected: String?, commit: String?,
-                             limit: Int, shown: String?, whole: Bool) -> State? {
-        let top = Git.run(["rev-parse", "--show-toplevel"], in: directory)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let folderRoot = top?.isEmpty == false ? top : nil
-        let home = folderRoot ?? directory
-        let homeSubmodules = folderRoot.map(Self.submodules(in:)) ?? []
-        let homeStatus = folderRoot.map { Self.status(in: $0, submodules: homeSubmodules) }
-        let homeWorking = homeStatus?.files ?? []
-        var repositories: [Repository]
-        if let folderRoot {
-            let inside = homeSubmodules.map { ($0.path, Repository.Kind.submodule) }
-                + homeWorking.filter { $0.isRepository && $0.isNew }.map { (String($0.path.dropLast()), Repository.Kind.inside) }
-            repositories = [Repository(path: folderRoot, name: (folderRoot as NSString).lastPathComponent, kind: .folder)]
-                + inside.sorted { $0.0 < $1.0 }.map {
-                    Repository(path: (folderRoot as NSString).appendingPathComponent($0.0), name: $0.0, kind: $0.1)
-                }
-        } else {
-            repositories = repositoriesInside(directory)
-        }
-        let picked = chosen.flatMap { chosen -> Repository? in
-            guard chosen.home == home, chosen.path.hasPrefix(home + "/") else { return nil }
-            if let listed = repositories.first(where: { $0.path == chosen.path }) { return listed }
-            // One inside a repository inside, opened from its chip, is listed while it shows.
-            guard FileManager.default.fileExists(atPath: chosen.path + "/.git") else { return nil }
-            let deeper = Repository(path: chosen.path, name: String(chosen.path.dropFirst(home.count + 1)), kind: .inside)
-            repositories.append(deeper)
-            return deeper
-        }
-        guard let root = (picked ?? repositories.first)?.path else { return nil }
-        let limit = root == shown ? limit : commitStep
-        let status = (root == folderRoot ? homeStatus : nil) ?? Self.status(in: root, submodules: submodules(in: root))
-        let (branch, working, settings) = status
-        // One more than listed, to know whether there are earlier ones. Fields: short hash, commit time, subject.
-        var commits = (Git.run(["log", "-n", String(limit + 1), "--format=%h%x09%ct%x09%s"], in: root) ?? "")
-            .split(separator: "\n").compactMap { line -> Commit? in
-                let fields = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
-                guard fields.count == 3, let time = TimeInterval(fields[1]) else { return nil }
-                return Commit(hash: String(fields[0]), subject: String(fields[2]),
-                              date: Date(timeIntervalSince1970: time))
-            }
-        let more = commits.count > limit
-        commits = Array(commits.prefix(limit))
-        // A commit no longer listed (the branch changed) gives way to the working tree.
-        let commit = commits.first { $0.hash == commit }?.hash
-        // A merge's changes are those from its first parent, as on the branch it was merged into.
-        let inCommit = ["show"] + Git.ownDiff + ["--diff-merges=first-parent", "--format="]
-        let files = commit.map { commit in
-            (Git.run(inCommit + ["--name-only", commit], in: root) ?? "").split(separator: "\n").map {
-                // A submodule's change in a commit is the commit it moved to, which its diff shows.
-                File(path: String($0), isNew: false)
-            }
-        } ?? working
-        // A repository inside has no diff of its own here.
-        let diffable = files.filter { !$0.isRepository }
-        let pick = diffable.first { $0.path == selected } ?? diffable.first
-        var diff: [DiffLine] = []
-        var cut = false
-        // The whole diff reads the files one at a time until it has enough lines.
-        let shown = whole ? diffable : pick.map { [$0] } ?? []
-        for file in shown {
-            guard diff.count < maxDiffLines else {
-                cut = true
-                break
-            }
-            let text = if let commit {
-                Git.run(inCommit + [commit, "--", file.path], in: root)
-            } else if file.isNew {
-                Git.run(["diff"] + Git.ownDiff + ["--no-index", "--", "/dev/null", file.path], in: root, settings)
-            } else {
-                Git.run(["diff"] + Git.ownDiff + [Self.submoduleHeads, "HEAD", "--", file.path], in: root, settings)
-            }
-            if whole { diff.append(DiffLine(text: Substring(file.path), file: file.path, line: nil)) }
-            diff += numbered(text ?? "", file: file.path)
-        }
-        let folderBranch = homeStatus?.branch
-        return State(home: home, repositories: repositories, root: root, branch: branch, folderBranch: folderBranch,
-                     changed: working.count, commits: commits, more: more, commit: commit,
-                     files: files, selected: pick?.path, whole: whole,
-                     diff: Array(diff.prefix(maxDiffLines)), cut: cut || diff.count > maxDiffLines)
-    }
-
-    /// A file's diff from its first hunk on (the header lines before it are left out), each line with the line of the
-    /// file it is at. A hunk's @@ line names where it starts in the file, as +start,count.
-    private static func numbered(_ text: String, file: String) -> [DiffLine] {
-        var next = 1
-        // An empty line is a context line where diff.suppressBlankEmpty is set; only the one after the last newline is not.
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        if lines.last?.isEmpty == true { lines.removeLast() }
-        return lines.drop { !$0.hasPrefix("@@") }.map { line in
-            if line.hasPrefix("@@"),
-               let start = line.split(separator: " ").first(where: { $0.hasPrefix("+") })?.dropFirst().prefix(while: \.isNumber) {
-                next = Int(start) ?? next
-            }
-            // A deleted file's hunk starts at 0.
-            let at = max(next, 1)
-            if line.isEmpty || line.hasPrefix(" ") || line.hasPrefix("+") { next += 1 }
-            return DiffLine(text: line, file: file, line: at)
-        }
-    }
-
-    /// The branch of the repository at root (nil on a detached HEAD), and the files its working tree changes from HEAD,
-    /// new ones included, from one git status rather than one git each (#297). Before the first commit every file is
-    /// new. A repository inside, which git lists as a folder ending in / when it does not track it, or by its path when
-    /// it is one of the submodules, is marked. settings are the repository's Git.ownSettings, for its diffs too.
-    private static func status(in root: String, submodules: [Submodule])
-        -> (branch: String?, files: [File], settings: Git.Settings)
-    {
-        // "## <branch>[...<upstream> ...]" first, then "XY <path>" each, with the old path after a rename or a copy
-        // (R or C in either column: staged, or in the working tree after git add -N).
-        let arguments = ["status", "--porcelain=v1", "-z", "-b", "--untracked-files=all", submoduleHeads]
-        let settings = Git.ownSettings(in: root)
-        var entries = (Git.run(arguments, in: root, settings) ?? "").split(separator: "\0")[...]
-        var branch: String?
-        var unborn = false
-        if let first = entries.first, first.hasPrefix("## ") {
-            entries = entries.dropFirst()
-            let head = first.dropFirst(3)
-            let unbornPrefix = "No commits yet on "
-            if head.hasPrefix(unbornPrefix) {
-                unborn = true
-                branch = String(head.dropFirst(unbornPrefix.count))
-            } else if head != "HEAD (no branch)" {
-                branch = String(head.range(of: "...").map { head[..<$0.lowerBound] } ?? head)
-            }
-        }
-        var files: [File] = []
-        while let entry = entries.popFirst() {
-            let code = entry.prefix(2)
-            var path = String(entry.dropFirst(3))
-            let from = code.contains("R") || code.contains("C") ? entries.popFirst().map(String.init) : nil
-            // Added, moved or copied, then deleted from the working tree: what differs from HEAD is only a moved file's
-            // old path, as git diff HEAD has it.
-            if code.last == "D", "ARC".contains(code.first ?? " ") {
-                guard code.first == "R", let from else { continue }
-                path = from
-            }
-            let untracked = code == "??"
-            let submodule = untracked ? nil : submodules.first(where: { $0.path == path })
-            // As git does with ignore = all by itself: another commit is listed only once it is staged.
-            if submodule?.ignored == "all", code.first == " " { continue }
-            files.append(File(path: path, isNew: untracked || unborn,
-                              isRepository: untracked ? path.hasSuffix("/") : submodule != nil))
-        }
-        // The submodules' own files are read with the settings of each, which git would not do.
-        for submodule in submodules where !["dirty", "all"].contains(submodule.ignored)
-            && !files.contains(where: { [submodule.path, submodule.path + "/"].contains($0.path) }) {
-            let inside = status(in: (root as NSString).appendingPathComponent(submodule.path), submodules: []).files
-            if inside.contains(where: { !$0.isNew || submodule.ignored != "untracked" }) {
-                files.append(File(path: submodule.path, isNew: false, isRepository: true))
-            }
-        }
-        return (branch, files, settings)
-    }
-
-    /// Has git tell only which submodules are at another commit, not which have changed files.
-    private static let submoduleHeads = "--ignore-submodules=dirty"
-
-    /// The submodules of the repository at root that are checked out, as .gitmodules names them.
-    private static func submodules(in root: String) -> [Submodule] {
-        let modules = (root as NSString).appendingPathComponent(".gitmodules")
-        guard FileManager.default.fileExists(atPath: modules) else { return [] }
-        // Each "submodule.<name>.path\n<path>", and the same with ignore, ended by a NUL.
-        func values(_ source: [String], _ keys: String) -> [Substring: String] {
-            var values: [Substring: String] = [:]
-            for entry in (Git.run(["config"] + source + ["-z", "--get-regexp", keys], in: root) ?? "").split(separator: "\0") {
-                guard let end = entry.firstIndex(of: "\n") else { continue }
-                values[entry[..<end]] = String(entry[entry.index(after: end)...])
-            }
-            return values
-        }
-        let pathKey = ".path", ignoreKey = ".ignore", everyIgnoreKey: Substring = "diff.ignoresubmodules"
-        let named = values(["--file", modules], #"\.(path|ignore)$"#)
-        // Config goes over .gitmodules, and what it says of every submodule is for those neither names.
-        let config = values([], #"^(submodule\..*\.ignore|diff\.ignoresubmodules)$"#)
-        return named.filter { $0.key.hasSuffix(pathKey) }
-            .map { key, path in
-                let ignore: Substring = key.dropLast(pathKey.count) + ignoreKey
-                return Submodule(path: path, ignored: config[ignore] ?? named[ignore] ?? config[everyIgnoreKey])
-            }
-            .filter { FileManager.default.fileExists(atPath: (root as NSString).appendingPathComponent($0.path + "/.git")) }
-            .sorted { $0.path < $1.path }
-    }
-
-    /// The repositories directly in a folder that is not one, by name.
-    private static func repositoriesInside(_ directory: String) -> [Repository] {
-        let files = FileManager.default
-        return ((try? files.contentsOfDirectory(atPath: directory)) ?? []).sorted()
-            .filter { files.fileExists(atPath: (directory as NSString).appendingPathComponent($0 + "/.git")) }
-            .map { Repository(path: (directory as NSString).appendingPathComponent($0), name: $0, kind: .inside) }
-    }
-
-    /// The branch, or nil outside a git repository or on a detached HEAD (where git prints nothing). A repository with
-    /// no commit yet still has its branch.
-    private static func branch(in directory: String) -> String? {
-        (Git.run(["branch", "--show-current"], in: directory)?.trimmingCharacters(in: .whitespacesAndNewlines))
-            .flatMap { $0.isEmpty ? nil : $0 }
-    }
-}
-
-/// Lays its subviews out left to right in rows, wrapping at its own width, and is as high as its rows.
-private final class Flow: NSView {
-    private let spacing: CGFloat = 4
-
-    override var isFlipped: Bool { true }
-
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: arrange(apply: false))
-    }
-
-    override func setFrameSize(_ size: NSSize) {
-        let widthChanged = size.width != frame.width
-        super.setFrameSize(size)
-        if widthChanged { invalidateIntrinsicContentSize() }
-    }
-
-    override func layout() {
-        super.layout()
-        arrange(apply: true)
-    }
-
-    /// Places the subviews when apply, and returns the height of their rows.
-    @discardableResult private func arrange(apply: Bool) -> CGFloat {
-        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
-        for view in subviews {
-            let size = view.fittingSize
-            if x > 0, x + size.width > bounds.width {
-                x = 0
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-            if apply { view.frame = NSRect(x: x, y: y, width: min(size.width, bounds.width), height: size.height) }
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
-        return y + rowHeight
-    }
-}
-
-/// A label that wraps at the width the layout gives it. A wrapping NSTextField sizes its height for
-/// preferredMaxLayoutWidth, so that follows its width, which changes with the panel's. The value is the width of the
-/// alignment rectangle, which is narrower than the frame, so the frame's width would leave a line that only just
-/// wraps measured as one line and its end cut off.
-private final class WrappingLabel: NSTextField {
-    override func layout() {
-        super.layout()
-        let width = alignmentRect(forFrame: frame).width
-        if preferredMaxLayoutWidth != width { preferredMaxLayoutWidth = width }
     }
 }
