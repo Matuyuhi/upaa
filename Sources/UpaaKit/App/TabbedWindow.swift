@@ -249,11 +249,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The footer (A3, 2): the space between its parts and the problem button's symbol.
     private static let footerSpacing: CGFloat = 14
     private static let problemSymbolSize: CGFloat = 10
-    /// How many characters of the clipboard the question about a program's read shows.
-    private static let clipboardPreviewLength = 80
-    /// How long that question stays up before it closes by itself (#356): less than the 10 seconds Neovim waits for
-    /// the answer, with room for the answer to cross ssh.
-    private static let clipboardQuestionTime: TimeInterval = 8
 
     /// config is the config the window's ground is drawn with, read each time it is drawn.
     init(window: NSWindow, first: TerminalView, config: @escaping () -> Config, closed: ClosedTabs,
@@ -1282,11 +1277,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
     }
 
-    /// A program asks for the clipboard (OSC 52, as Neovim's "+p does on the far side of ssh, #318): asks each time, on
-    /// this window and naming the program's tab, which may not be the one shown, with how the text begins. Return and
-    /// Escape give the program an empty one, since the question may come up while the user types, and so does a clipboard
-    /// without text. So do a window that already shows a sheet, and the question once its time is up (#356): the program
-    /// stops waiting, and an answer after that would be typed into whatever reads the pane by then. A queued sheet could
+    /// A program asks for the clipboard: asks each time, on this window (ClipboardQuestion). A clipboard without text gives
+    /// the program an empty one without asking, and so does a window that already shows a sheet, since a queued sheet could
     /// not be taken down (see allow). While the question shows, the tab has the bell's mark and counts in the Dock, whose
     /// icon bounces with upaa behind other apps.
     private func askClipboardRead(_ terminal: TerminalView) {
@@ -1294,26 +1286,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
               window.attachedSheet == nil else {
             return terminal.session.answerClipboardRead(nil)
         }
-        let start = String(text.prefix(Self.clipboardPreviewLength))
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Let the program read the clipboard?")
-        alert.informativeText = String(localized: "The program in “\(name(of: tab))” asks for what the clipboard holds now.")
-            + "\n\n" + start + (start.count < text.count ? "…" : "")
-        alert.addButton(withTitle: String(localized: "Don't Let It Read"))
-        alert.addButton(withTitle: String(localized: "Let It Read"))
-        let releaseEscape = alert.pressFirstButtonOnEscape()
+        let question = ClipboardQuestion(tab: name(of: tab), text: text)
         tab.asksClipboard = true
         refresh()
         onBells?(true)
-        alert.beginSheetModal(for: window) { [weak self, session = terminal.session] response in
-            releaseEscape()
-            session.answerClipboardRead(response == .alertSecondButtonReturn ? text : nil)
+        question.ask(on: window) { [weak self, session = terminal.session] answer in
+            session.answerClipboardRead(answer)
             tab.asksClipboard = false
             // The tab may have closed under the question, and the window with it.
             if let self, self.tabs.contains(where: { $0 === tab }) { self.refresh() }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.clipboardQuestionTime) { [weak self] in
-            if alert.window.sheetParent != nil { self?.window.endSheet(alert.window, returnCode: .cancel) }
         }
     }
 
