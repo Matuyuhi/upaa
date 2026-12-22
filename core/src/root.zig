@@ -11,8 +11,9 @@ const Face = @import("font/Face.zig");
 const Atlas = @import("font/Atlas.zig");
 const Check = @import("link/Check.zig");
 // pub is what the tests in tests/zig see.
-pub const keymap = @import("term/keymap.zig");
 pub const Session = @import("term/Session.zig");
+pub const Outbox = @import("term/Outbox.zig");
+pub const keymap = @import("term/keymap.zig");
 
 comptime {
     _ = @import("term/Pty.zig");

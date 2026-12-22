@@ -8,6 +8,7 @@ const std = @import("std");
 const c = @import("posix");
 const vt = @import("ghostty");
 const Pty = @import("Pty.zig");
+const Outbox = @import("Outbox.zig");
 const keymap = @import("keymap.zig");
 const Config = @import("../Config.zig");
 const clock = @import("../clock.zig");
@@ -16,6 +17,9 @@ const version = @import("../version.zig");
 const alloc = std.heap.c_allocator;
 
 pty: Pty,
+outbox: Outbox = .{},
+/// Whose what the library writes to the program now is: its own answers, or a paste. Read and written with the mutex held.
+sender: Outbox.Sender = .terminal,
 terminal: vt.GhosttyTerminal,
 key_encoder: vt.GhosttyKeyEncoder,
 key_event: vt.GhosttyKeyEvent,
@@ -26,8 +30,9 @@ mouse_encoder: vt.GhosttyMouseEncoder,
 mouse_event: vt.GhosttyMouseEvent,
 mutex: std.c.pthread_mutex_t = .{},
 thread: std.Thread,
-/// Pipe to stop the read thread. Writing to it wakes poll.
-stop_pipe: [2]c_int,
+/// Pipe to the read thread. A byte written to it wakes poll, to stop the thread (wake_stop) or to have it watch for room
+/// for what waits in outbox (wake_send).
+wake_pipe: [2]c_int,
 /// Calls on_wakeup only when the screen change has not been reported yet. takeDirty resets it.
 dirty: std.atomic.Value(bool) = .init(false),
 /// The program printed since the last call of newText, which has nothing to read otherwise. Set at first, for the
@@ -233,9 +238,9 @@ pub fn create(opts: Options) !*Session {
     if (vt.ghostty_mouse_event_new(null, &mouse_event) != vt.GHOSTTY_SUCCESS) return error.OutOfMemory;
     errdefer vt.ghostty_mouse_event_free(mouse_event);
 
-    var stop_pipe: [2]c_int = undefined;
-    if (c.pipe(&stop_pipe) != 0) return error.PipeFailed;
-    errdefer for (stop_pipe) |fd| {
+    var wake_pipe: [2]c_int = undefined;
+    if (c.pipe(&wake_pipe) != 0) return error.PipeFailed;
+    errdefer for (wake_pipe) |fd| {
         _ = c.close(fd);
     };
 
@@ -251,7 +256,7 @@ pub fn create(opts: Options) !*Session {
         .mouse_encoder = mouse_encoder,
         .mouse_event = mouse_event,
         .thread = undefined,
-        .stop_pipe = stop_pipe,
+        .wake_pipe = wake_pipe,
         .callbacks = opts.callbacks,
     };
     self.thread = try std.Thread.spawn(.{}, readLoop, .{self});
@@ -259,10 +264,11 @@ pub fn create(opts: Options) !*Session {
 }
 
 pub fn destroy(self: *Session) void {
-    _ = c.write(self.stop_pipe[1], "x", 1);
+    self.wake(wake_stop);
     self.thread.join();
     self.pty.deinit();
-    for (self.stop_pipe) |fd| _ = c.close(fd);
+    self.outbox.deinit();
+    for (self.wake_pipe) |fd| _ = c.close(fd);
     vt.ghostty_search_free(self.search);
     vt.ghostty_tracked_grid_ref_free(self.link_mark);
     vt.ghostty_mouse_event_free(self.mouse_event);
@@ -279,7 +285,19 @@ pub fn destroy(self: *Session) void {
 pub fn write(self: *Session, bytes: []const u8) void {
     // Typing brings the view back to the live screen if it was scrolled into the scrollback.
     self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM, .value = .{ .delta = 0 } });
-    _ = self.pty.writeAll(bytes);
+    self.send(.user, bytes);
+}
+
+/// Sends bytes to the program without waiting for it to read them.
+fn send(self: *Session, sender: Outbox.Sender, bytes: []const u8) void {
+    if (self.outbox.send(self.pty, sender, bytes)) self.wake(wake_send);
+}
+
+const wake_stop = 's';
+const wake_send = 'w';
+
+fn wake(self: *Session, why: u8) void {
+    _ = c.write(self.wake_pipe[1], &why, 1);
 }
 
 /// Moves the view through the scrollback. Up is a negative delta.
@@ -300,7 +318,7 @@ const down_keys = [_][]const u8{ "\x1b[B", "\x1bOB" };
 pub fn wheel(self: *Session, rows: isize) void {
     const keys = self.wheelKeys(if (rows < 0) &up_keys else &down_keys) orelse
         return self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA, .value = .{ .delta = rows } });
-    for (0..@abs(rows)) |_| _ = self.pty.writeAll(keys);
+    for (0..@abs(rows)) |_| self.send(.user, keys);
 }
 
 /// The one of keys (normal, application) to send for a row of the wheel, or null when the wheel scrolls the view.
@@ -366,7 +384,7 @@ pub fn clear(self: *Session, erase: bool) bool {
         }
     }
     self.changed();
-    if (at_prompt) _ = self.pty.writeAll(&.{form_feed});
+    if (at_prompt) self.send(.user, &.{form_feed});
     return true;
 }
 
@@ -423,8 +441,7 @@ pub fn setColors(self: *Session, config: *const Config, dark: bool) void {
         self.dark = dark;
         break :tell self.mode(vt.GHOSTTY_MODE_REPORT_COLOR_SCHEME);
     };
-    // Without the lock, as write: a program that does not read its input would hold the read thread up with it.
-    if (tell) _ = self.pty.writeAll(if (dark) color_scheme_report.dark else color_scheme_report.light);
+    if (tell) self.send(.terminal, if (dark) color_scheme_report.dark else color_scheme_report.light);
 }
 
 /// True if the screen changed since the previous call. Resets so that the next on_wakeup is received.
@@ -678,7 +695,7 @@ pub fn reportMouse(self: *Session, p: Pointer) void {
         _ = vt.ghostty_mouse_encoder_set(self.mouse_encoder, vt.GHOSTTY_MOUSE_ENCODER_OPT_ANY_BUTTON_PRESSED, &pressed);
         if (vt.ghostty_mouse_encoder_encode(self.mouse_encoder, ev, &buf, buf.len, &len) != vt.GHOSTTY_SUCCESS) return;
     }
-    if (len > 0) _ = self.pty.writeAll(buf[0..len]);
+    if (len > 0) self.send(.user, buf[0..len]);
 }
 
 /// Tells the program that the pane took the keyboard or gave it up (CSI I, CSI O), if it asked to be told (DEC mode
@@ -693,7 +710,7 @@ pub fn reportFocus(self: *Session, gained: bool) void {
     var len: usize = 0;
     const event: vt.GhosttyFocusEvent = if (gained) vt.GHOSTTY_FOCUS_GAINED else vt.GHOSTTY_FOCUS_LOST;
     if (vt.ghostty_focus_encode(event, &buf, buf.len, &len) != vt.GHOSTTY_SUCCESS) return;
-    _ = self.pty.writeAll(buf[0..len]);
+    self.send(.user, buf[0..len]);
 }
 
 pub const PasteResult = enum(u8) { pasted = 0, rejected = 1, failed = 2 };
@@ -711,6 +728,8 @@ pub fn paste(self: *Session, text: []const u8, allow_unsafe: bool) PasteResult {
         if (self.pasted) |old| alloc.free(old);
         self.pasted = alloc.dupe(u8, text) catch null;
     }
+    self.sender = .user;
+    defer self.sender = .terminal;
     var source = text;
     const mime: vt.GhosttyString = .{ .ptr = text_mime, .len = text_mime.len };
     const request: vt.GhosttyPaste = .{
@@ -1152,17 +1171,23 @@ fn readLoop(self: *Session) void {
     var buf: [64 * 1024]u8 = undefined;
     var fds = [_]c.struct_pollfd{
         .{ .fd = self.pty.master, .events = c.POLLIN, .revents = 0 },
-        .{ .fd = self.stop_pipe[0], .events = c.POLLIN, .revents = 0 },
+        .{ .fd = self.wake_pipe[0], .events = c.POLLIN, .revents = 0 },
     };
     while (true) {
+        fds[0].events = if (self.outbox.waiting() > 0) c.POLLIN | c.POLLOUT else c.POLLIN;
         if (c.poll(&fds, fds.len, -1) < 0) {
             if (std.c._errno().* == c.EINTR) continue;
             break;
         }
-        if (fds[1].revents != 0) return;
+        if (fds[1].revents != 0) {
+            const woken = c.read(self.wake_pipe[0], &buf, buf.len);
+            if (woken <= 0 or std.mem.indexOfScalar(u8, buf[0..@intCast(woken)], wake_stop) != null) return;
+        }
+        if (fds[0].revents & c.POLLOUT != 0) self.outbox.flush(self.pty);
+        if (fds[0].revents & ~@as(c_short, c.POLLOUT) == 0) continue;
 
         const n = c.read(self.pty.master, &buf, buf.len);
-        if (n < 0 and std.c._errno().* == c.EINTR) continue;
+        if (n < 0 and (std.c._errno().* == c.EINTR or std.c._errno().* == c.EAGAIN)) continue;
         // When the child exits, read returns 0 or EIO.
         if (n <= 0) break;
 
@@ -1183,11 +1208,11 @@ fn onWritePty(_: vt.GhosttyTerminal, userdata: ?*anyopaque, data: [*c]const u8, 
             return;
         }
         // Longer than a refusal: nothing to keep back.
-        _ = self.pty.writeAll(held.bytes[0..held.len]);
+        self.send(.terminal, held.bytes[0..held.len]);
         held.len = 0;
         self.refusal = null;
     }
-    _ = self.pty.writeAll(data[0..len]);
+    self.send(self.sender, data[0..len]);
 }
 
 fn onTitleChanged(_: vt.GhosttyTerminal, userdata: ?*anyopaque) callconv(.c) void {
@@ -1337,6 +1362,8 @@ fn onClipboardRead(_: vt.GhosttyTerminal, userdata: ?*anyopaque, request: [*c]co
         reply.result = vt.GHOSTTY_CLIPBOARD_READ_RESULT_SUCCESS;
         reply.contents = &content;
         reply.contents_len = 1;
+        self.sender = .user;
+        defer self.sender = .terminal;
         return answer(request, &reply);
     }
     var refusal: Refusal = .{};
@@ -1348,7 +1375,7 @@ fn onClipboardRead(_: vt.GhosttyTerminal, userdata: ?*anyopaque, request: [*c]co
         self.unanswered_read = refusal;
         return ask(self.callbacks.userdata);
     };
-    _ = self.pty.writeAll(held);
+    self.send(.terminal, held);
 }
 
 /// Answers the clipboard read on_clipboard_read asked about: with text when the user lets the program read it, with
@@ -1361,16 +1388,16 @@ pub fn answerClipboardRead(self: *Session, text: ?[]const u8) void {
     self.unanswered_read = null;
     const empty = refusal.bytes[0..refusal.len];
     const end = (std.mem.lastIndexOfScalar(u8, empty, ';') orelse return) + 1;
-    _ = self.pty.writeAll(empty[0..end]);
+    self.send(.user, empty[0..end]);
     const encoder = std.base64.standard.Encoder;
     var encoded: [encoder.calcSize(base64_piece)]u8 = undefined;
     var rest = text orelse "";
     while (rest.len > 0) {
         const piece = rest[0..@min(rest.len, base64_piece)];
-        _ = self.pty.writeAll(encoder.encode(&encoded, piece));
+        self.send(.user, encoder.encode(&encoded, piece));
         rest = rest[piece.len..];
     }
-    _ = self.pty.writeAll(empty[end..]);
+    self.send(.user, empty[end..]);
 }
 
 /// Answers what kind of terminal this is (CSI c and its variants) as the library does by default, a VT220 with color,
