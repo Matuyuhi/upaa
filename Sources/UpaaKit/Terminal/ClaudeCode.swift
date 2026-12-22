@@ -28,16 +28,6 @@ struct ClaudeCode {
     /// The last message sent, which stands for the title of a session that has none (a short one).
     private static let promptField = try! NSRegularExpression(pattern: #""lastPrompt":("(?:[^"\\]|\\.)*")"#)
 
-    /// A session used before, for File > Open Past Claude Session (#148).
-    struct Past {
-        let session: String
-        /// The name given with /rename, or else Claude Code's title, or else the last message sent; "" with none.
-        let title: String
-        /// Where it was started.
-        let folder: String
-        let used: Date
-    }
-
     /// The file Claude Code keeps the name given with /rename in, beside the transcript, so the name is found when it is
     /// in neither end of a long one.
     private struct Renamed: Decodable {
