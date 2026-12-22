@@ -2079,6 +2079,16 @@ test "clear erases the scrollback and the screen (#264)" {
     try std.testing.expect(std.mem.indexOf(u8, out[0..@min(n, out.len)], "seq-done") == null);
 }
 
+test "the shell's clear command leaves nothing in the scrollback (libghostty-vt 1.1)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "read _" });
+    defer self.destroy();
+    for (0..100) |_| self.feed("line\r\n");
+    // The command typed at a marked prompt, then what macOS's clear prints while it runs (OSC 133;C).
+    self.feed("\x1b]133;A\x07$ \x1b]133;B\x07clear\r\n\x1b]133;C\x07\x1b[3J\x1b[H\x1b[2J");
+    const bar = self.lockedScrollbar();
+    try std.testing.expectEqual(bar.len, bar.total);
+}
+
 test "clear keeps a prompt that is not marked, as bash's, at the top (#275)" {
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf 'one\\ntwo\\nbash$ '; read _" });
     defer self.destroy();
