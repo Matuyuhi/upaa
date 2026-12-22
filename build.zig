@@ -74,6 +74,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "core", .module = test_mod },
             .{ .name = "ghostty", .module = opts.ghostty },
+            .{ .name = "posix", .module = opts.posix },
         },
     });
     const test_step = b.step("test", "Run the Zig-side tests");
