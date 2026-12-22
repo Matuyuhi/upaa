@@ -16,7 +16,7 @@ This session runs in a pane of upaa, a macOS terminal. The `upaa` command acts o
 ## How
 
 - `upaa list`: one line per pane, tab-separated: pane ID, window, tab, `*` for the pane with the keyboard, directory, program, title, size, and what Claude Code in it is doing: `idle` (its turn is over), `working` or `asking` (it waits for the user). `-` stands for what is not known. A pane's ID is its shell's process ID.
-- `upaa split [--down]` puts a new pane to the right (below with `--down`); `upaa new-tab` opens a tab after this one and shows it. Both start the user's shell in this pane's directory and print the new pane's ID. Keep the ID for the next commands.
+- `upaa split [--down]` puts a new pane to the right (below with `--down`); `upaa new-tab` opens a tab after this one and shows it. Both start the user's shell in this pane's directory, or in DIR with `--in DIR`, and print the new pane's ID. Keep the ID for the next commands. `--run COMMAND` runs COMMAND in the new shell, which stays open after it: `id=$(upaa split --run 'npm run dev')`. `--claude` starts Claude Code there instead.
 - `upaa send --pane ID --enter TEXT` types TEXT and presses Return, so a shell runs it (`upaa send --pane "$id" --enter 'npm run dev'`) and another Claude Code takes it as a message. Without `--enter`, it only types TEXT. A newline in TEXT is not Return: Claude Code starts a new line in its prompt with it.
 - `upaa read --pane ID` prints the text on that pane's screen, without the scrollback.
 - `upaa color --pane ID [--text COLOR] [--background COLOR]` colors a pane's tab: its name and its background. COLOR is red, orange, yellow, green, blue, purple or gray, or none to take the color off. Use it when the user asks, or to tell apart the tabs you open for them; leave the colors the user set on other tabs alone.
@@ -27,7 +27,7 @@ This session runs in a pane of upaa, a macOS terminal. The `upaa` command acts o
 
 Exit codes: 0 done, 1 failed (the reason is on stderr), 2 not understood.
 
-`read`, `send` and `close` ask the user in a sheet unless the tab allows them. "The tab did not allow this." (or the same in Japanese) means the user said no: do not try again; ask the user what they want instead.
+`read`, `send` and `close` ask the user in a sheet unless the pane's tab allows them, and `--run` unless this session's tab does. "The tab did not allow this." (or the same in Japanese) means the user said no: do not try again; ask the user what they want instead.
 
 ## When remote control is off
 

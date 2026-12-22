@@ -72,8 +72,9 @@ upaa list                          # one line per pane: ID, window, tab, focus, 
                                    # and Claude Code there: idle, working or asking
 upaa focus --pane 4321             # a pane's ID is its shell's process ID
 upaa focus --waiting               # the first pane where Claude Code waits for you
-upaa new-tab                       # prints the new pane's ID
-upaa split --down
+upaa new-tab --in ~/src/app        # in that folder, or else this pane's; prints the new pane's ID
+upaa split --down --run "npm run dev"  # and runs that in the new shell
+upaa new-tab --claude              # and starts Claude Code
 upaa color --background blue       # the tab's background; --text for its name, none to take a color off
 upaa notify "The build is done"    # shown as a program's notification (see Features), from the tab it runs in
 upaa read --pane 4321              # the screen's text, without the scrollback
@@ -81,7 +82,7 @@ upaa send --pane 4321 --enter ls   # types the text and presses Return; without 
 upaa close --pane 4321
 ```
 
-Without `--pane`, a command acts on the pane it runs in. `read`, `send` and `close` follow the tab's setting in its menu (right-click the tab): Allow, Ask Each Time (the default, a sheet in the window) or Deny. The setting is not kept after the tab closes or upaa quits. Remote control is off by default; it only guards against typing into the wrong pane by mistake, not against another program of yours, which could turn it on in the config.
+Without `--pane`, a command acts on the pane it runs in. `read`, `send` and `close` follow the tab's setting in its menu (right-click the tab): Allow, Ask Each Time (the default, a sheet in the window) or Deny. `--run` follows the setting of the tab it is called from. The setting is not kept after the tab closes or upaa quits. Remote control is off by default; it only guards against typing into the wrong pane by mistake, not against another program of yours, which could turn it on in the config.
 
 Claude Code started in a zsh or fish pane, by hand or from File > New Claude Tab, knows these commands: upaa passes it a plugin with a skill for them (`claude --plugin-dir`). Nothing in `~/.claude` changes, and your own `claude` function or alias, if you have one, is left as it is. Set `claude-plugin = false` in the config to turn this off.
 

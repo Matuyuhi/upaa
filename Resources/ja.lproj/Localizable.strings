@@ -288,11 +288,15 @@
 "Allow reading this pane’s screen?" = "このペインの画面を読ませますか？";
 "Allow closing this pane?" = "このペインを閉じさせますか？";
 "Allow typing into this pane?" = "このペインに入力させますか？";
+"Allow running this command in a new pane?" = "新しいペインでこのコマンドを実行させますか？";
 "Pane %@ in “%@”." = "「%2$@」のペイン %1$@。";
 "Asked by pane %@ in “%@”." = "頼んだのは「%2$@」のペイン %1$@ です。";
 "Asked by an unknown process." = "頼んだのは不明なプロセスです。";
 "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in." = "ペインの ID はそのシェルのプロセス ID で、upaa list で見られます。--pane を省くと、コマンドを実行したペインが対象です。";
+"new-tab and split start a shell in DIR, or else in the pane's directory, and run COMMAND or Claude Code in it." = "new-tab と split は、DIR（省くとペインのディレクトリ）でシェルを始め、そこで COMMAND か Claude Code を動かします。";
 "No pane %@." = "ペイン %@ はありません。";
+"There is no folder %@." = "フォルダー %@ はありません。";
+"The command is longer than %lld bytes. Put it in a script." = "コマンドが %lld バイトを超えています。スクリプトに書いて、それを実行してください。";
 "Name the pane with --pane: this process is not in an upaa pane." = "--pane でペインを指定してください。このプロセスは upaa のペインの中にありません。";
 "Could not start a shell." = "シェルを起動できませんでした。";
 "The tab did not allow this." = "タブがこの操作を許可しませんでした。";

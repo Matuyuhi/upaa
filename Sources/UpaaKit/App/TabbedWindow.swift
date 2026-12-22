@@ -60,7 +60,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             claudes[ObjectIdentifier(pane)].flatMap { $0.pid == pane.session.foreground ? $0.directory : nil }
                 ?? pane.session.cwd
         }
-        /// Whether the upaa command may read, type into and close its panes; set in the tab's menu.
+        /// Whether the upaa command may read, type into and close its panes, and run a command in a new pane when called
+        /// from one of them; set in the tab's menu.
         var access = RemoteAccess.ask
         /// The name's color and the background's, set in the tab's menu or with the upaa command (#302).
         var colors = TabColors()
@@ -1329,10 +1330,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         return terminal
     }
 
-    /// Puts a new pane to the right of the pane (or below it), selecting its tab first, and returns the new pane.
-    func split(_ pane: TerminalView, vertical: Bool) -> TerminalView? {
+    /// Puts a new pane to the right of the pane (or below it), in the given directory or else the pane's, selecting its tab
+    /// first, and returns the new pane.
+    func split(_ pane: TerminalView, vertical: Bool, in directory: String? = nil) -> TerminalView? {
         guard let index = tabs.firstIndex(where: { $0.panes.contains(pane) }),
-              let terminal = makeTerminal(tabs[index].directory(of: pane), []) else { return nil }
+              let terminal = makeTerminal(directory ?? tabs[index].directory(of: pane), []) else { return nil }
         if index != selected { select(index) }
         let tab = tabs[index]
         unzoom(tab)
