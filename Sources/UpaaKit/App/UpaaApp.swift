@@ -4,7 +4,7 @@ import CUpaaCore
 /// Entry point of the app. The executable (Sources/upaa/main.swift) calls only this.
 ///
 /// Arguments:
-///   list, focus, new-tab, split, read, close, send ...
+///   list, focus, new-tab, split, color, notify, read, close, send ...
 ///                                        From a pane, act on the app's tabs and panes (RemoteControl)
 ///   -h, --help                           Print how to use the upaa command and exit
 ///   -v, --version                        Print the version and exit
