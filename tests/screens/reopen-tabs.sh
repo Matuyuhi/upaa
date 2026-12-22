@@ -62,7 +62,7 @@ wrong() { echo "wrong: $way: $1"; failed=1; }
 stop() { echo "$way: $1"; exit 1; }
 
 start() {
-  "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' &
+  "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' "$@" &
   pid=$!
   process="(first process whose unix id is $pid)"
   reached has_window || stop 'upaa showed no window'
@@ -73,7 +73,8 @@ for way in close quit kill; do
   defaults delete "$domain" 2>/dev/null || true
   rm -rf "$closed"
   defaults write "$domain" NSQuitAlwaysKeepsWindows -bool "$([ "$way" = quit ] && echo true || echo false)"
-  start
+  # Without the windows of an earlier launch, which the system may still have.
+  start -ApplePersistenceIgnoreState YES
   type_line ". $work/open"
   expected="$(printf '%s\n' "1 $work idle" '1 /usr/share -' '2 /usr/lib -' '2 /usr/lib -' '3 /usr/bin -')"
   reached tabs_are "$expected" || { tabs; stop 'the tabs did not open'; }
@@ -112,7 +113,7 @@ for way in close quit kill; do
     id="$(swift "$pictures/window.swift" "$pid" wait)"
     screencapture -x -o -l "$id" "$pictures/last-tabs.png"
   else
-    # The system brings both windows back, each with an empty tab, and the tabs open in one of them.
+    # The system brings the windows back, each with an empty tab, and the tabs open in one of them.
     skipped="$HOME"
   fi
   press "click (first menu item of menu 1 of menu bar item \"File\" of menu bar 1 of $process whose name contains \"from Last Time\")"

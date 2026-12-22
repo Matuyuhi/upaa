@@ -1,0 +1,24 @@
+# Temporary, removed before merging: shows that tests/screens/reopen-tabs.sh fails on the released 1.12.0 (#422).
+name: tmp-422
+on:
+  push:
+    branches: [claude/restore-tabs-after-window-close-6byscr]
+permissions:
+  contents: read
+jobs:
+  before:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - name: The test on 1.12.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" upaa
+          cd upaa
+          mkdir -p build/screenshots build/zip
+          gh release download v1.12.0 -R "$GITHUB_REPOSITORY" -p '*.zip' -D build/zip
+          ditto -x -k build/zip/*.zip build/unzipped
+          mv "$(find build/unzipped -maxdepth 2 -name upaa.app)" build/upaa.app
+          sed -n '/cat > "$dir\/window.swift"/,/^          SWIFT$/p' .github/workflows/test.yml | sed '1d;$d;s/^          //' > build/screenshots/window.swift
+          bash tests/screens/reopen-tabs.sh build/screenshots
