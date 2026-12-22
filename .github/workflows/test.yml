@@ -335,9 +335,8 @@ jobs:
           #!/bin/sh
           for id; do :; done
           echo "{\"status\":\"idle\",\"sessionId\":\"\$id\",\"cwd\":\"\$PWD\"}" > "$claude/sessions/\$\$.json"
+          echo "\$(date +%s) \$id" >> "$PWD/$dir/starts"
           clear
-          echo "Claude Code \$*"
-          date +%S
           exec sleep 600
           SH
           chmod +x "$dir/bin/claude"
@@ -369,22 +368,24 @@ jobs:
               sleep 2
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"
               [ "$name$run" != last-top1 ] || osascript -e 'tell application "System Events" to keystroke "b" using command down'
+              rm -f "$dir/starts"
+              look() { echo "== $name$run $1 +$(($(date +%s) - t0))s"; osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to get {role description, description, value} of (entire contents of window 1 whose role is \"AXRadioButton\" or role is \"AXStaticText\" or role is \"AXCell\")" 2>&1 | tr ',' '\n' | grep -iE 'opens soon|Claude|repo' || true; }
               osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu item \"Reopen Claude Sessions from Last Time\" of menu 1 of menu bar item \"File\" of menu bar 1"
-              sleep 2
-              id="$(swift "$dir/window.swift" "$pid")"
-              screencapture -x -o -l "$id" "$dir/$name-$run-a.png"
-              # Picks the faded tab: Cmd-3.
-              [ "$run" = 1 ] || osascript -e 'tell application "System Events" to keystroke "3" using command down'
+              t0=$(date +%s)
               sleep 1
-              screencapture -x -o -l "$id" "$dir/$name-$run-b.png"
-              sleep 25
-              screencapture -x -o -l "$id" "$dir/$name-$run-c.png"
-              osascript -e 'tell application "System Events" to keystroke "2" using command down'
-              sleep 1
-              screencapture -x -o -l "$id" "$dir/$name-$run-d.png"
-              [ "$run" = 1 ] || osascript -e 'tell application "System Events" to keystroke "3" using command down'
-              sleep 1
-              screencapture -x -o -l "$id" "$dir/$name-$run-e.png"
+              look opened
+              if [ "$run" = 2 ]; then
+                osascript -e 'tell application "System Events" to keystroke "3" using command down'
+                echo "picked tab 3 +$(($(date +%s) - t0))s"
+                sleep 1
+                # The next pane, which waits: Cmd-Option-Down.
+                osascript -e 'tell application "System Events" to key code 125 using {command down, option down}'
+                echo "picked its lower pane +$(($(date +%s) - t0))s"
+              fi
+              look later
+              sleep 26
+              look done
+              while read -r at id; do echo "started $id +$((at - t0))s"; done < "$dir/starts"
               defaults read com.matuyuhi.upaa claude-sessions
               kill "$pid"
               wait "$pid" || true
