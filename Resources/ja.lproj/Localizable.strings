@@ -295,6 +295,8 @@
 "Asked by an unknown process." = "頼んだのは不明なプロセスです。";
 "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in." = "ペインの ID はそのシェルのプロセス ID で、upaa list で見られます。--pane を省くと、コマンドを実行したペインが対象です。";
 "new-tab and split start a shell in DIR, or else in the pane's directory, and run COMMAND or Claude Code in it." = "new-tab と split は、DIR（省くとペインのディレクトリ）でシェルを始め、そこで COMMAND か Claude Code を動かします。";
+"wait goes on until the pane's command ends, or its Claude Code finishes or needs you, and prints done, idle, asking or closed." = "wait は、ペインのコマンドが終わるか、そこの Claude Code の番が終わる（または返事待ちになる）まで待ち、done、idle、asking、closed のどれかを出します。";
+"The pane is still busy." = "ペインはまだ動いています。";
 "No pane %@." = "ペイン %@ はありません。";
 "The folder %@ cannot be opened." = "フォルダー %@ を開けません。";
 "It runs in the folder %@." = "実行するフォルダーは %@ です。";

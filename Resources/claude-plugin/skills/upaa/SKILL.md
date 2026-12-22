@@ -1,6 +1,6 @@
 ---
 name: upaa
-description: Use the upaa command to act on the tabs and panes of the upaa terminal that this session runs in (TERM_PROGRAM is upaa) — open a split or tab to start a dev server, watcher or other long-running process where the user can see it, read what another pane shows, type into a pane, notify the user, list, focus or close panes.
+description: Use the upaa command to act on the tabs and panes of the upaa terminal that this session runs in (TERM_PROGRAM is upaa) — open a split or tab to start a dev server, watcher or other long-running process where the user can see it, read what another pane shows, wait for it to finish, type into a pane, notify the user, list, focus or close panes.
 ---
 
 # The upaa command
@@ -18,6 +18,7 @@ This session runs in a pane of upaa, a macOS terminal. The `upaa` command acts o
 - `upaa list`: one line per pane, tab-separated: pane ID, window, tab, `*` for the pane with the keyboard, directory, program, title, size, and what Claude Code in it is doing: `idle` (its turn is over), `working` or `asking` (it waits for the user). `-` stands for what is not known. A pane's ID is its shell's process ID.
 - `upaa split [--down]` puts a new pane to the right (below with `--down`); `upaa new-tab` opens a tab after this one and shows it. Both start the user's shell in this pane's directory, or in DIR with `--in DIR`, and print the new pane's ID. Keep the ID for the next commands. `--run COMMAND` runs COMMAND in the new shell, which stays open after it: `id=$(upaa split --run 'npm run dev')`. `--claude` starts Claude Code there instead.
 - `upaa send --pane ID --enter TEXT` types TEXT and presses Return, so a shell runs it (`upaa send --pane "$id" --enter 'npm run dev'`) and another Claude Code takes it as a message. Without `--enter`, it only types TEXT. A newline in TEXT is not Return: Claude Code starts a new line in its prompt with it.
+- `upaa wait --pane ID` waits until what the pane does has ended, and prints `done` (its command ended; read the pane to see how), `idle` or `asking` (its Claude Code finished its turn, or waits for the user) or `closed`. `--timeout SECONDS` gives up after that long, with exit code 1. Use it instead of reading a pane again and again: `upaa wait --pane "$id" --timeout 300 && upaa read --pane "$id"`. It is for other panes: this session is not over while it waits.
 - `upaa read --pane ID` prints the text on that pane's screen, without the scrollback.
 - `upaa color --pane ID [--text COLOR] [--background COLOR]` colors a pane's tab: its name and its background. COLOR is red, orange, yellow, green, blue, purple or gray, or none to take the color off. Use it when the user asks, or to tell apart the tabs you open for them; leave the colors the user set on other tabs alone.
 - `upaa notify TEXT` tells the user something from this pane, in one short line: in upaa when they look at it, as a macOS notification when they do not. Use it when they asked to be told, such as when a long build ends.

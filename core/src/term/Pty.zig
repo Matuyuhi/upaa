@@ -208,6 +208,14 @@ pub fn hidesInput(pty: Pty) bool {
     return c.tcgetattr(pty.master, &mode) == 0 and mode.c_lflag & c.ICANON != 0 and mode.c_lflag & c.ECHO == 0;
 }
 
+/// Whether the shell waits for a command at its prompt: it has the terminal, and reads each key, as zsh, fish and bash
+/// do while a line is typed. Not while it still starts, or runs something that is no program of its own (a builtin, a
+/// function). A shell that takes whole lines there (dash) is never known to wait.
+pub fn atPrompt(pty: Pty) bool {
+    var mode: c.struct_termios = undefined;
+    return pty.foreground() == null and c.tcgetattr(pty.master, &mode) == 0 and mode.c_lflag & c.ICANON == 0;
+}
+
 /// The name of the program in the terminal's foreground when it is not the shell (a command the shell started), copied
 /// into out; "" when its name cannot be read. null while the shell itself has the terminal.
 pub fn running(pty: Pty, out: []u8) ?[]const u8 {

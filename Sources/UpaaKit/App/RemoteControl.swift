@@ -8,10 +8,10 @@ enum RemoteAccess: Int {
 
 /// The upaa command's way into the app from a pane (#65). With remote-control = true in the config, the app listens on
 /// a Unix socket of its own (UPAA_SOCKET, which every pane's shell gets); `upaa list`, `focus`, `new-tab`, `split`,
-/// `color`, `notify`, `read`, `close` and `send` send their arguments there and print what comes back. The arguments are
-/// read here, on the app's side, only. A pane is named by its shell's process ID. Reading, typing into and closing a pane
-/// follow what its tab is set to in the tab's menu, which asks in a sheet until it is set otherwise. So does running a
-/// command in a new pane, by the tab that it is asked from.
+/// `color`, `notify`, `wait`, `read`, `close` and `send` send their arguments there and print what comes back. The
+/// arguments are read here, on the app's side, only. A pane is named by its shell's process ID. Reading, typing into and
+/// closing a pane follow what its tab is set to in the tab's menu, which asks in a sheet until it is set otherwise. So
+/// does running a command in a new pane, by the tab that it is asked from.
 final class RemoteControl {
     /// One per app, from its process ID, in the user's own temporary folder.
     static let path = FileManager.default.temporaryDirectory.appendingPathComponent("upaa-\(getpid()).sock").path
@@ -127,7 +127,7 @@ final class RemoteControl {
     }
 
     /// The commands that go to the app.
-    private static let commands = ["list", "focus", "new-tab", "split", "color", "notify", "read", "close", "send"]
+    private static let commands = ["list", "focus", "new-tab", "split", "color", "notify", "wait", "read", "close", "send"]
     /// Those that take a text, and those that open a pane.
     private static let withText = ["notify", "send"]
     private static let opening = ["new-tab", "split"]
@@ -146,6 +146,7 @@ final class RemoteControl {
                upaa split [--down] [--in DIR] [--run COMMAND | --claude] [--pane ID]
                upaa color [--pane ID] [--text COLOR] [--background COLOR]
                upaa notify TEXT
+               upaa wait --pane ID [--timeout SECONDS]
                upaa read [--pane ID]
                upaa close [--pane ID]
                upaa send [--pane ID] [--enter] TEXT
@@ -158,6 +159,7 @@ final class RemoteControl {
         let colors = (TabColor.allCases.map(\.rawValue) + [noColor]).joined(separator: ", ")
         return usage + String(localized: "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in.") + "\n"
             + String(localized: "new-tab and split start a shell in DIR, or else in the pane's directory, and run COMMAND or Claude Code in it.") + "\n"
+            + String(localized: "wait goes on until the pane's command ends, or its Claude Code finishes or needs you, and prints done, idle, asking or closed.") + "\n"
             + String(localized: "color colors the pane's tab: its name with --text and its background with --background. COLOR is one of \(colors).")
             + "\n"
     }
@@ -170,6 +172,7 @@ final class RemoteControl {
         var down = false
         var new = PaneStart()
         var enter = false
+        var timeout: TimeInterval?
         var colors: [(part: WritableKeyPath<TabColors, TabColor?>, color: TabColor?)] = []
         var words: [String] = []
         let usage = {
@@ -188,6 +191,9 @@ final class RemoteControl {
                 if word == "--in" { new.folder = value } else { new.run = value }
             } else if Self.opening.contains(command), word == "--claude" {
                 new.claude = true
+            } else if command == "wait", word == "--timeout" {
+                guard let value = rest.popFirst().flatMap({ TimeInterval($0) }), value > 0 else { return usage() }
+                timeout = value
             } else if command == "send", word == "--enter" {
                 enter = true
             } else if command == "color", let part = Self.colorOptions[word] {
@@ -200,7 +206,8 @@ final class RemoteControl {
             }
         }
         guard Self.commands.contains(command), words.count == (Self.withText.contains(command) ? 1 : 0), !down || command == "split",
-              colors.isEmpty == (command != "color"), !waiting && command != "notify" || id == nil, new.run == nil || !new.claude
+              colors.isEmpty == (command != "color"), !waiting && command != "notify" || id == nil, new.run == nil || !new.claude,
+              command != "wait" || id != nil
         else {
             return usage()
         }
@@ -262,6 +269,8 @@ final class RemoteControl {
             // From the pane it runs in only, whose tab's name it bears.
             pane.session.onNotify?("", line)
             connection.answer(0, "")
+        case "wait":
+            wait(for: pane, timeout: timeout, connection)
         default:
             let question = command == "read" ? String(localized: "Allow reading this pane’s screen?")
                 : command == "close" ? String(localized: "Allow closing this pane?")
@@ -311,6 +320,23 @@ final class RemoteControl {
             }
             if connection.isOpen { connection.withdraw = withdraw }
         }
+    }
+
+    /// Answers with how the pane ended (PaneWait), or closed once it is gone.
+    private func wait(for pane: TerminalView, timeout: TimeInterval?, _ connection: Connection) {
+        let start = Date()
+        let wait = PaneWait()
+        let timer = Timer.scheduledTimer(withTimeInterval: PaneWait.interval, repeats: true) { [weak self, weak pane] _ in
+            guard let pane, let entry = self?.windows().flatMap(\.panes).first(where: { $0.pane === pane }) else {
+                return connection.answer(0, "closed\n")
+            }
+            if let ended = wait.look(claude: entry.claude, atPrompt: pane.session.isAtPrompt, now: Date()) {
+                connection.answer(0, ended + "\n")
+            } else if let timeout, Date().timeIntervalSince(start) >= timeout {
+                connection.answer(1, "upaa: " + String(localized: "The pane is still busy.") + "\n")
+            }
+        }
+        connection.withdraw = { timer.invalidate() }
     }
 
     /// One line per pane, tab-separated: its ID, its window and tab (from 1), * if it has the keyboard, its directory,
@@ -428,7 +454,7 @@ private final class Connection {
     private let onEnd: (Connection) -> Void
     /// The longest request taken, so that a stray client cannot fill the app's memory.
     private static let maxRequest = 1 << 20
-    /// Takes down the sheet asking about this request.
+    /// Takes down the sheet asking about this request, or ends its wait.
     var withdraw: (() -> Void)?
     private(set) var isOpen = true
 

@@ -14,6 +14,7 @@ pub const Face = @import("font/Face.zig");
 pub const Check = @import("link/Check.zig");
 pub const Outbox = @import("term/Outbox.zig");
 pub const keymap = @import("term/keymap.zig");
+pub const Pty = @import("term/Pty.zig");
 
 comptime {
     _ = @import("term/Pty.zig");
@@ -248,6 +249,11 @@ export fn upaa_session_running(session: *Session, out: [*]u8, cap: usize) isize 
 /// Whether the terminal hides what is typed, as while a program asks for a password (#374).
 export fn upaa_session_hides_input(session: *Session) bool {
     return session.pty.hidesInput();
+}
+
+/// Whether the shell waits for a command at its prompt (#405).
+export fn upaa_session_at_prompt(session: *Session) bool {
+    return session.pty.atPrompt();
 }
 
 /// The programs on the terminal other than the shell, in the foreground, background or stopped: each name followed by
