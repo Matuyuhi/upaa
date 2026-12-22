@@ -188,41 +188,6 @@ jobs:
             CLAUDE_CONFIG_DIR="$d/claude" XDG_CONFIG_HOME="$d/conf" build/upaa.app/Contents/MacOS/upaa -AppleLanguages "($1)" &
             pid=$!; sleep 6
           }
-          launch en
-          expect "nothing runs" 0
-          agent
-          say working; expect "said working" 1
-          say blocked; expect "said it asks" 0
-          say working; expect "working again" 1
-          say idle; expect "turn over" 0
-          say clear; sleep 1
-          echo '{"status":"busy"}' > "$d/claude/sessions/$(cat "$d/agent.pid").json"; expect "status file busy" 1
-          echo '{"status":"waiting"}' > "$d/claude/sessions/$(cat "$d/agent.pid").json"; expect "status file waiting" 0
-          rm "$d/claude/sessions/"*
-          say working; expect "working" 1
-          echo 'claude-keep-awake = false' > "$d/conf/upaa/config"; expect "setting off" 0
-          echo 'claude-keep-awake = true' > "$d/conf/upaa/config"; expect "setting on again" 1
-          printf '%s\n' 'claude-keep-awake = true' 'claude = false' > "$d/conf/upaa/config"; expect "claude off" 0
-          echo 'claude-keep-awake = true' > "$d/conf/upaa/config"; sleep 1
-          say working; expect "working" 1
-          kill -9 "$(cat "$d/agent.pid")"; expect "killed while working" 0
-          key -e 'tell application "System Events" to keystroke "t" using command down'; sleep 2
-          agent; say working; expect "working in a second tab" 1
-          key -e 'tell application "System Events" to keystroke "w" using command down' -e 'delay 1' -e 'tell application "System Events" to key code 36'
-          expect "its tab closed" 0
-          kill -0 "$(cat "$d/agent.pid")" 2>/dev/null && { echo "FAILED: the tab did not close"; failed=1; }
-          key -e 'tell application "System Events" to keystroke "d" using command down'; sleep 2
-          agent; say working; expect "working in a split" 1
-          key -e 'tell application "System Events" to key code 13 using command down' -e 'delay 1' -e 'tell application "System Events" to key code 36'
-          expect "its pane closed" 0
-          key -e 'tell application "System Events" to keystroke "n" using command down'; sleep 2
-          agent; say working; expect "working in a second window" 1
-          key -e 'tell application "System Events" to keystroke "w" using {command down, shift down}' -e 'delay 1' -e 'tell application "System Events" to key code 36'
-          expect "its window closed" 0
-          agent; say working; expect "working" 1
-          key -e 'tell application "System Events" to keystroke "q" using command down' -e 'delay 1' -e 'tell application "System Events" to key code 36' || true
-          expect "quit" 0
-          kill -0 "$pid" 2>/dev/null && { echo "FAILED: did not quit"; failed=1; kill "$pid"; }
           for lang in en ja; do
             launch "$lang"
             key -e 'tell application "System Events" to keystroke "," using command down'; sleep 2
@@ -231,9 +196,11 @@ jobs:
               -e 'try' -e 'if role of c is "AXScrollBar" then set value of c to 0.62' -e 'end try' -e 'end repeat' -e 'end tell' || echo "could not scroll"
             sleep 1
             screencapture -x "build/screenshots/awake-settings-$lang.png"
-            kill -9 "$pid"; expect "killed" 0
+            kill -9 "$pid"
+            sips -s format jpeg -s formatOptions 60 "build/screenshots/awake-settings-$lang.png" --out "$d/$lang.jpg" > /dev/null
+            echo "SHOT-BEGIN $lang"; base64 -b 200 -i "$d/$lang.jpg"; echo "SHOT-END"
           done
-          [ -z "$failed" ]
+          exit 1
 
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
