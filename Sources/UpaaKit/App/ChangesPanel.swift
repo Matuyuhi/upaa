@@ -32,6 +32,13 @@ final class ChangesPanel: NSView {
         var kind: Kind
     }
 
+    private struct Submodule {
+        /// From the repository's root.
+        var path: String
+        /// Which of its changes git is set to leave out: none, untracked, dirty or all; nil when not set.
+        var ignored: String?
+    }
+
     private struct Commit: Equatable {
         /// The short hash, which also picks the commit.
         var hash: String
@@ -231,7 +238,7 @@ final class ChangesPanel: NSView {
         guard let state else { return counted() }
         let repositories = state.repositories, root = state.root
         DispatchQueue.global(qos: .userInitiated).async {
-            let counts = repositories.map { Self.status(in: $0.path, submodules: []).files.count }
+            let counts = repositories.map { Self.status(in: $0.path, submodules: Self.submodules(in: $0.path)).files.count }
             DispatchQueue.main.async { [weak self, weak button] in
                 counted()
                 guard let self, let button, self.state?.repositories == repositories else { return }
@@ -505,16 +512,16 @@ final class ChangesPanel: NSView {
     /// list, so another one lists commitStep.
     private static func read(directory: String, chosen: (home: String, path: String)?, selected: String?, commit: String?,
                              limit: Int, shown: String?, whole: Bool) -> State? {
-        let top = git(["rev-parse", "--show-toplevel"], in: directory)?
+        let top = Git.run(["rev-parse", "--show-toplevel"], in: directory)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let folderRoot = top?.isEmpty == false ? top : nil
         let home = folderRoot ?? directory
         let homeSubmodules = folderRoot.map(Self.submodules(in:)) ?? []
-        let homeStatus = folderRoot.map { Self.status(in: $0, submodules: Set(homeSubmodules)) }
+        let homeStatus = folderRoot.map { Self.status(in: $0, submodules: homeSubmodules) }
         let homeWorking = homeStatus?.files ?? []
         var repositories: [Repository]
         if let folderRoot {
-            let inside = homeSubmodules.map { ($0, Repository.Kind.submodule) }
+            let inside = homeSubmodules.map { ($0.path, Repository.Kind.submodule) }
                 + homeWorking.filter { $0.isRepository && $0.isNew }.map { (String($0.path.dropLast()), Repository.Kind.inside) }
             repositories = [Repository(path: folderRoot, name: (folderRoot as NSString).lastPathComponent, kind: .folder)]
                 + inside.sorted { $0.0 < $1.0 }.map {
@@ -534,10 +541,10 @@ final class ChangesPanel: NSView {
         }
         guard let root = (picked ?? repositories.first)?.path else { return nil }
         let limit = root == shown ? limit : commitStep
-        let (branch, working) = (root == folderRoot ? homeStatus : nil)
-            ?? Self.status(in: root, submodules: Set(submodules(in: root)))
+        let status = (root == folderRoot ? homeStatus : nil) ?? Self.status(in: root, submodules: submodules(in: root))
+        let (branch, working, settings) = status
         // One more than listed, to know whether there are earlier ones. Fields: short hash, commit time, subject.
-        var commits = (git(["log", "-n", String(limit + 1), "--format=%h%x09%ct%x09%s"], in: root) ?? "")
+        var commits = (Git.run(["log", "-n", String(limit + 1), "--format=%h%x09%ct%x09%s"], in: root) ?? "")
             .split(separator: "\n").compactMap { line -> Commit? in
                 let fields = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
                 guard fields.count == 3, let time = TimeInterval(fields[1]) else { return nil }
@@ -549,9 +556,9 @@ final class ChangesPanel: NSView {
         // A commit no longer listed (the branch changed) gives way to the working tree.
         let commit = commits.first { $0.hash == commit }?.hash
         // A merge's changes are those from its first parent, as on the branch it was merged into.
-        let inCommit = ["show", "--diff-merges=first-parent", "--format="]
+        let inCommit = ["show"] + Git.ownDiff + ["--diff-merges=first-parent", "--format="]
         let files = commit.map { commit in
-            (git(inCommit + ["--name-only", commit], in: root) ?? "").split(separator: "\n").map {
+            (Git.run(inCommit + ["--name-only", commit], in: root) ?? "").split(separator: "\n").map {
                 // A submodule's change in a commit is the commit it moved to, which its diff shows.
                 File(path: String($0), isNew: false)
             }
@@ -569,11 +576,11 @@ final class ChangesPanel: NSView {
                 break
             }
             let text = if let commit {
-                git(inCommit + [commit, "--", file.path], in: root)
+                Git.run(inCommit + [commit, "--", file.path], in: root)
             } else if file.isNew {
-                git(["diff", "--no-index", "--", "/dev/null", file.path], in: root)
+                Git.run(["diff"] + Git.ownDiff + ["--no-index", "--", "/dev/null", file.path], in: root, settings)
             } else {
-                git(["diff", "HEAD", "--", file.path], in: root)
+                Git.run(["diff"] + Git.ownDiff + [Self.submoduleHeads, "HEAD", "--", file.path], in: root, settings)
             }
             if whole { diff.append(DiffLine(text: Substring(file.path), file: file.path, line: nil)) }
             diff += numbered(text ?? "", file: file.path)
@@ -607,13 +614,15 @@ final class ChangesPanel: NSView {
     /// The branch of the repository at root (nil on a detached HEAD), and the files its working tree changes from HEAD,
     /// new ones included, from one git status rather than one git each (#297). Before the first commit every file is
     /// new. A repository inside, which git lists as a folder ending in / when it does not track it, or by its path when
-    /// it is one of the submodules, is marked. Without the optional locks, so the read every few seconds does not take
-    /// the index from a git the user runs.
-    private static func status(in root: String, submodules: Set<String>) -> (branch: String?, files: [File]) {
+    /// it is one of the submodules, is marked. settings are the repository's Git.ownSettings, for its diffs too.
+    private static func status(in root: String, submodules: [Submodule])
+        -> (branch: String?, files: [File], settings: Git.Settings)
+    {
         // "## <branch>[...<upstream> ...]" first, then "XY <path>" each, with the old path after a rename or a copy
         // (R or C in either column: staged, or in the working tree after git add -N).
-        let arguments = ["--no-optional-locks", "status", "--porcelain=v1", "-z", "-b", "--untracked-files=all"]
-        var entries = (git(arguments, in: root) ?? "").split(separator: "\0")[...]
+        let arguments = ["status", "--porcelain=v1", "-z", "-b", "--untracked-files=all", submoduleHeads]
+        let settings = Git.ownSettings(in: root)
+        var entries = (Git.run(arguments, in: root, settings) ?? "").split(separator: "\0")[...]
         var branch: String?
         var unborn = false
         if let first = entries.first, first.hasPrefix("## ") {
@@ -639,20 +648,50 @@ final class ChangesPanel: NSView {
                 path = from
             }
             let untracked = code == "??"
+            let submodule = untracked ? nil : submodules.first(where: { $0.path == path })
+            // As git does with ignore = all by itself: another commit is listed only once it is staged.
+            if submodule?.ignored == "all", code.first == " " { continue }
             files.append(File(path: path, isNew: untracked || unborn,
-                              isRepository: untracked ? path.hasSuffix("/") : submodules.contains(path)))
+                              isRepository: untracked ? path.hasSuffix("/") : submodule != nil))
         }
-        return (branch, files)
+        // The submodules' own files are read with the settings of each, which git would not do.
+        for submodule in submodules where !["dirty", "all"].contains(submodule.ignored)
+            && !files.contains(where: { [submodule.path, submodule.path + "/"].contains($0.path) }) {
+            let inside = status(in: (root as NSString).appendingPathComponent(submodule.path), submodules: []).files
+            if inside.contains(where: { !$0.isNew || submodule.ignored != "untracked" }) {
+                files.append(File(path: submodule.path, isNew: false, isRepository: true))
+            }
+        }
+        return (branch, files, settings)
     }
 
-    /// The paths of the submodules of the repository at root that are checked out, as .gitmodules names them.
-    private static func submodules(in root: String) -> [String] {
+    /// Has git tell only which submodules are at another commit, not which have changed files.
+    private static let submoduleHeads = "--ignore-submodules=dirty"
+
+    /// The submodules of the repository at root that are checked out, as .gitmodules names them.
+    private static func submodules(in root: String) -> [Submodule] {
         let modules = (root as NSString).appendingPathComponent(".gitmodules")
         guard FileManager.default.fileExists(atPath: modules) else { return [] }
-        // Lines of "submodule.<name>.path <path>".
-        return (git(["config", "--file", modules, "--get-regexp", #"\.path$"#], in: root) ?? "").split(separator: "\n")
-            .compactMap { $0.split(separator: " ", maxSplits: 1).dropFirst().first.map(String.init) }
-            .filter { FileManager.default.fileExists(atPath: (root as NSString).appendingPathComponent($0 + "/.git")) }
+        // Each "submodule.<name>.path\n<path>", and the same with ignore, ended by a NUL.
+        func values(_ source: [String], _ keys: String) -> [Substring: String] {
+            var values: [Substring: String] = [:]
+            for entry in (Git.run(["config"] + source + ["-z", "--get-regexp", keys], in: root) ?? "").split(separator: "\0") {
+                guard let end = entry.firstIndex(of: "\n") else { continue }
+                values[entry[..<end]] = String(entry[entry.index(after: end)...])
+            }
+            return values
+        }
+        let pathKey = ".path", ignoreKey = ".ignore", everyIgnoreKey: Substring = "diff.ignoresubmodules"
+        let named = values(["--file", modules], #"\.(path|ignore)$"#)
+        // Config goes over .gitmodules, and what it says of every submodule is for those neither names.
+        let config = values([], #"^(submodule\..*\.ignore|diff\.ignoresubmodules)$"#)
+        return named.filter { $0.key.hasSuffix(pathKey) }
+            .map { key, path in
+                let ignore: Substring = key.dropLast(pathKey.count) + ignoreKey
+                return Submodule(path: path, ignored: config[ignore] ?? named[ignore] ?? config[everyIgnoreKey])
+            }
+            .filter { FileManager.default.fileExists(atPath: (root as NSString).appendingPathComponent($0.path + "/.git")) }
+            .sorted { $0.path < $1.path }
     }
 
     /// The repositories directly in a folder that is not one, by name.
@@ -666,22 +705,8 @@ final class ChangesPanel: NSView {
     /// The branch, or nil outside a git repository or on a detached HEAD (where git prints nothing). A repository with
     /// no commit yet still has its branch.
     private static func branch(in directory: String) -> String? {
-        (git(["branch", "--show-current"], in: directory)?.trimmingCharacters(in: .whitespacesAndNewlines))
+        (Git.run(["branch", "--show-current"], in: directory)?.trimmingCharacters(in: .whitespacesAndNewlines))
             .flatMap { $0.isEmpty ? nil : $0 }
-    }
-
-    /// Output of git, or nil if it failed. diff --no-index exits with 1 when the files differ, which is not a failure.
-    private static func git(_ arguments: [String], in directory: String) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = ["-C", directory] + arguments
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return process.terminationStatus <= 1 ? String(decoding: data, as: UTF8.self) : nil
     }
 }
 

@@ -346,6 +346,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.showWindow(nil)
     }
 
+    /// File > Close (Cmd-W) in a window without panes, such as Settings. A terminal's window takes it first (TabbedWindow).
+    @objc func closePane(_ sender: Any?) {
+        NSApp.keyWindow?.performClose(sender)
+    }
+
     /// About upaa, the system's panel with a line under the version that says whether a newer one is out. While the check
     /// is on, it asks GitHub each time it opens, and puts the answer in the panel while it is still open.
     @objc func showAbout(_ sender: Any?) {
@@ -624,9 +629,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuItemValidation {
-    /// File > Reopen Claude Sessions from Last Time is off with none.
+    /// File > Reopen Claude Sessions from Last Time is off with none, and File > Close with no window to close.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action != #selector(reopenLastClaudeSessions(_:)) || !lastPanes.isEmpty
+        if item.action == #selector(closePane(_:)) { return NSApp.keyWindow?.styleMask.contains(.closable) == true }
+        return item.action != #selector(reopenLastClaudeSessions(_:)) || !lastPanes.isEmpty
     }
 }
 
