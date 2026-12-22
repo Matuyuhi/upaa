@@ -1138,7 +1138,8 @@ jobs:
           set -x
           dir=build/screenshots
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
-          XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
+          # Without the two windows that macOS kept from Restart.
+          XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES &
           pid=$!
           swift "$dir/window.swift" "$pid" wait > /dev/null && sleep 1 && read -r x y w h < <(swift "$dir/frames.swift" "$pid" | head -n 1) ||
             { echo "no window to record"; kill "$pid"; exit 0; }
