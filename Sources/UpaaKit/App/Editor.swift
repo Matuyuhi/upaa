@@ -1,5 +1,4 @@
 import AppKit
-import UniformTypeIdentifiers
 
 /// The apps the Changes panel opens a file in at a line (#15), each by its bundle identifier, which the config's editor
 /// key names. Any other app, or none, opens the file without the line: the Mac's default app for a file cannot be told one.
@@ -42,18 +41,14 @@ enum Editor {
     }
 
     /// Opens file in the app whose bundle identifier is id, at line when the app is one of the above and line is not nil.
-    /// An id that is empty or not on this Mac is the default app, or the Mac's editor for plain text when that one would
-    /// run the file.
+    /// With an id that is empty or not on this Mac, it opens as DefaultOpening says.
     static func open(_ file: URL, line: Int?, in id: String) {
         let workspace = NSWorkspace.shared
         guard let app = id.isEmpty ? nil : workspace.urlForApplication(withBundleIdentifier: id) else {
-            let target = file.resolvingSymlinksInPath()
-            if workspace.isFilePackage(atPath: target.path) {
-                workspace.activateFileViewerSelecting([target])
-            } else if runs(target) {
-                openAsText(target)
-            } else {
-                workspace.open(file)
+            switch DefaultOpening(file) {
+            case .app: workspace.open(file)
+            case .text: openAsText(file)
+            case .finder: workspace.activateFileViewerSelecting([file])
             }
             return
         }
@@ -89,17 +84,5 @@ enum Editor {
             return workspace.activateFileViewerSelecting([file])
         }
         workspace.open([file], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
-    }
-
-    /// Whether the default app for file would run it, or go where it points, rather than show what is in it.
-    static func runs(_ file: URL) -> Bool {
-        let workspace = NSWorkspace.shared
-        guard let type = try? file.resourceValues(forKeys: [.contentTypeKey]).contentType,
-              let app = workspace.urlForApplication(toOpen: file) else { return false }
-        let isOne = { (kinds: [UTType]) in kinds.contains { type.conforms(to: $0) } }
-        if isOne([.internetLocation, .internetShortcut, .aliasFile]) { return true }
-        // An app for plain text shows a script too. One for programs is a terminal.
-        if workspace.urlsForApplications(toOpen: .plainText).contains(app) { return false }
-        return isOne([.executable, .script]) || workspace.urlsForApplications(toOpen: .unixExecutable).contains(app)
     }
 }
