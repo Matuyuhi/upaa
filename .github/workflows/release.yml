@@ -41,8 +41,8 @@ jobs:
           persist-credentials: false
 
       # A commit's message often holds only the pull request's title, which is short and in Japanese. The token needs no
-      # permission for these, since the repository is public. A bot's description is left out: it is long, and others
-      # wrote most of it. Without this file Claude goes by the commits.
+      # permission for these, since the repository is public. Only the owner's descriptions are taken: the author of a
+      # pull request can still change its description after the merge. Without this file Claude goes by the commits.
       - name: Get the descriptions of the pull requests
         continue-on-error: true
         env:
@@ -50,7 +50,7 @@ jobs:
         run: |
           for sha in $(git rev-list --reverse --first-parent "$(git describe --tags --abbrev=0)..HEAD"); do
             gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" \
-              --jq '.[] | "## #\(.number) \(.title)\n\n\(if .user.type == "Bot" then "" else .body // "" end)\n"'
+              --jq '.[] | "## #\(.number) \(.title)\n\n\(if .author_association == "OWNER" then .body // "" else "" end)\n"'
           done > pulls.md
 
       # A failure here must not stop the release: it then goes out with only GitHub's generated notes.
@@ -61,7 +61,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          # The run may start from an issue that a bot closed (a merge with "Closes #N"). The prompt is fixed and the token is read-only.
+          # The run may start from an issue that a bot closed (a merge with "Closes #N"). The prompt is fixed, the
+          # descriptions it reads are the owner's, and the token is read-only.
           allowed_bots: "*"
           claude_args: >-
             --json-schema '{"type":"object","properties":{"notes":{"type":"string"}},"required":["notes"],"additionalProperties":false}'
