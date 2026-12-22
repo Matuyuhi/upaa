@@ -533,17 +533,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return window
     }
 
-    /// A Claude Code session kept for the next launch: its directory, where it was started, and its tab's colors, which
-    /// the tab opened for it takes again.
-    private typealias ClaudeSession = (session: String, cwd: String, colors: TabColors)
-
     /// The sessions the last quit kept. Each is typed into a shell when opened, which lets only a session ID's own shape
     /// through (ClaudeCode.command).
-    private static func loadClaudeSessions() -> [ClaudeSession] {
-        let saved = UserDefaults.standard.array(forKey: claudeSessionsKey) as? [[String: String]] ?? []
-        return saved.compactMap { entry in
-            entry["session"].flatMap { session in entry["cwd"].map { (session, $0, TabColors(entries: entry)) } }
-        }
+    private static func loadClaudeSessions() -> [LastClaudeSession] {
+        (UserDefaults.standard.array(forKey: claudeSessionsKey) as? [[String: String]] ?? [])
+            .compactMap(LastClaudeSession.init(entries:))
     }
 
     /// File > Open Past Claude Session, as a sheet on the key window (or the window of the sheet that is key), leaving out
@@ -554,8 +548,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.showPastClaudeSessions(running: Set(windows.flatMap(\.claudeSessions).map(\.session)))
     }
 
-    /// The toolbar's button for them, and File > Reopen Claude Sessions from Last Time: each opens in a tab of the key
-    /// window, but for those running again already; their Claude Codes start one at a time (TabbedWindow.reopenClaudeTabs).
+    /// The toolbar's button for them, and File > Reopen Claude Sessions from Last Time: they open in tabs of the key
+    /// window, split as they were, but for those running again already; their Claude Codes start one at a time
+    /// (TabbedWindow.reopenClaudeTabs).
     @objc func reopenLastClaudeSessions(_ sender: Any?) {
         guard let window = (NSApp.keyWindow?.delegate as? TabbedWindow) ?? windows.first else { return NSSound.beep() }
         let running = Set(windows.flatMap(\.claudeSessions).map(\.session))
@@ -573,9 +568,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !quitting else { return }
         let running = windows.flatMap(\.claudeSessions)
         let left = lastClaudeSessions.filter { left in !running.contains { $0.session == left.session } }
-        let kept = (running + left).prefix(Self.claudeSessionsLimit).map {
-            $0.colors.entries.merging(["session": $0.session, "cwd": $0.cwd]) { _, own in own }
-        }
+        let kept = (running + left).prefix(Self.claudeSessionsLimit).map(\.entries)
         guard UserDefaults.standard.array(forKey: Self.claudeSessionsKey) as? [[String: String]] != kept else { return }
         UserDefaults.standard.set(kept, forKey: Self.claudeSessionsKey)
     }
