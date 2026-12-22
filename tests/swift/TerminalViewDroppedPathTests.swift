@@ -1,0 +1,44 @@
+import XCTest
+@testable import UpaaKit
+
+/// The path of a dropped or opened file, as it is typed into the shell.
+@MainActor
+final class TerminalViewDroppedPathTests: XCTestCase {
+    func testAnOrdinaryNameIsTypedWithABackslashBeforeWhatTheShellWouldRead() {
+        let typed = [
+            "/tmp/plain-name_1.txt": "/tmp/plain-name_1.txt",
+            "/tmp/two words": "/tmp/two\\ words",
+            "/tmp/日本語 のメモ.txt": "/tmp/日本語\\ のメモ.txt",
+            // As the file system may give it: the mark is a scalar of its own.
+            "/tmp/か\u{3099}": "/tmp/か\u{3099}",
+            "/tmp/it's \"it\"": "/tmp/it\\'s\\ \\\"it\\\"",
+            "/tmp/copy (1) [2] {3}": "/tmp/copy\\ \\(1\\)\\ \\[2\\]\\ \\{3\\}",
+            "/tmp/👨‍👩‍👧 1️⃣": "/tmp/👨‍👩‍👧\\ 1️⃣",
+        ]
+        for (path, expected) in typed {
+            // By scalar, since two strings that look the same are equal.
+            XCTAssertEqual(Array(TerminalView.shellEscaped(path).unicodeScalars), Array(expected.unicodeScalars), path)
+        }
+    }
+
+    func testTheShellReadsItAsOneArgument() throws {
+        let paths = [
+            "/tmp/plain", "/tmp/two words", "/tmp/日本語", "/tmp/$HOME `id` $(id)", "/tmp/a;b|c&d<e>f", "/tmp/it's \"it\"",
+            "/tmp/back\\slash", "/tmp/[a]{b,c}(d)*?!#", "/tmp/tab\there", "/tmp/~user",
+            "/tmp/a \u{301}b", "/tmp/a*\u{FE0F}\u{20E3}b", "/tmp/a>\u{3099}b",
+        ]
+        for path in paths {
+            for shell in ["/bin/zsh", "/bin/bash", "/bin/sh"] {
+                let process = Process(), output = Pipe()
+                process.executableURL = URL(fileURLWithPath: shell)
+                // Without the user's startup files. "." after it, so that a line break at its end would be seen.
+                process.arguments = (shell == "/bin/zsh" ? ["-f"] : []) + ["-c", "printf '%s.' " + TerminalView.shellEscaped(path)]
+                process.standardOutput = output
+                try process.run()
+                let read = output.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                XCTAssertEqual(String(decoding: read, as: UTF8.self), path + ".", shell)
+            }
+        }
+    }
+}
