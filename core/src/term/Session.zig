@@ -1170,10 +1170,11 @@ fn changed(self: *Session) void {
 /// How long after the last output the scrollback is compressed. Longer than the pauses of a program that is still
 /// printing, so that it does not wait for the lock.
 const compress_after_ms = 5_000;
+/// The pause between two parts, so that a key or a frame that waits for the lock gets it.
+const compress_pause_ms = 1;
 
-/// Compresses a part of the scrollback, which reading it undoes. Returns whether there is more to do. In parts, so that
-/// a key or a frame waits for one part at most.
-pub fn compress(self: *Session) bool {
+/// Compresses a part of the scrollback, which reading it undoes. Returns whether there is more to do.
+fn compress(self: *Session) bool {
     self.lock();
     defer self.unlock();
     var result: vt.GhosttyTerminalCompressionResult = undefined;
@@ -1197,7 +1198,7 @@ fn readLoop(self: *Session) void {
             break;
         }
         if (ready == 0) {
-            wait_ms = if (self.compress()) 0 else -1;
+            wait_ms = if (self.compress()) compress_pause_ms else -1;
             continue;
         }
         if (fds[1].revents != 0) {
