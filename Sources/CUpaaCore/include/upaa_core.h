@@ -367,6 +367,9 @@ int32_t upaa_session_foreground(UpaaSession *session);
 ptrdiff_t upaa_session_running(UpaaSession *session, uint8_t *out, size_t cap);
 // Whether the terminal hides what is typed, as while sudo or ssh asks for a password: it takes a line without showing it.
 bool upaa_session_hides_input(UpaaSession *session);
+// Whether the shell waits for a command at its prompt: not while it still starts or runs something. Never for a shell
+// that takes whole lines there, as dash.
+bool upaa_session_at_prompt(UpaaSession *session);
 // The programs on the terminal other than the shell, in the foreground, background or stopped (as Terminal counts them
 // before closing): each name followed by '\n', empty if it cannot be read. Returns the length written; names beyond cap
 // are left out.
