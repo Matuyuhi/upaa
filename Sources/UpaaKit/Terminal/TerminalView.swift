@@ -62,8 +62,9 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// The screen changed (the program wrote something), whether or not the view is in the window.
     var onOutput: (() -> Void)?
 
-    /// Drawable pixels per view point (2 on Retina).
-    private var scale: CGFloat { drawableSize.width / max(bounds.width, 1) }
+    /// Drawable pixels per view point (2 on Retina). Not from the sizes of the two: a pane squeezed to no width between
+    /// others is drawn too (#466).
+    private var scale: CGFloat { window?.backingScaleFactor ?? CGFloat(renderer.cache.scale) }
 
     /// Text being composed with IME. Passed to Zig when drawing and overlaid with an underline at the cursor position.
     private var markedText = NSMutableAttributedString()
@@ -846,11 +847,11 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     }
 
     /// Control characters (such as 0x03 for Ctrl+C) and private-use characters assigned to arrow keys are
-    /// not sent as text. The encoder builds them from the key and modifier keys.
+    /// not sent as text. The encoder builds them from the key and modifier keys. U+F8FF after those is the Apple logo.
     static func printable(_ text: String) -> String? {
         guard let first = text.unicodeScalars.first else { return nil }
         if first.value < 0x20 || first.value == 0x7F { return nil }
-        if (0xF700...0xF8FF).contains(first.value) { return nil }
+        if (0xF700..<0xF8FF).contains(first.value) { return nil }
         return text
     }
 }

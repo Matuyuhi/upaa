@@ -250,6 +250,11 @@ export fn upaa_session_hides_input(session: *Session) bool {
     return session.pty.hidesInput();
 }
 
+/// Whether the shell waits for a command at its prompt (#405).
+export fn upaa_session_at_prompt(session: *Session) bool {
+    return session.pty.atPrompt();
+}
+
 /// The programs on the terminal other than the shell, in the foreground, background or stopped: each name followed by
 /// '\n', empty if it cannot be read. Returns the length written; names beyond cap are left out.
 export fn upaa_session_programs(session: *Session, out: [*]u8, cap: usize) usize {

@@ -98,14 +98,9 @@ enum LinkOpener {
             alert.messageText = String(localized: "upaa can't open this link")
             alert.informativeText = check.problem
         }
-        // The warning's Don't Open is not titled Cancel, so NSAlert gives it no Escape: Escape is caught while it shows.
-        let escapeMonitor: Any? = check.verdict != .warn ? nil : NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.window === alert.window, event.charactersIgnoringModifiers == NSButton.escapeKey else { return event }
-            alert.buttons.first?.performClick(nil)
-            return nil
-        }
+        let releaseEscape: () -> Void = check.verdict == .warn ? alert.pressFirstButtonOnEscape() : {}
         let answer = { (response: NSApplication.ModalResponse) in
-            if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
+            releaseEscape()
             switch (check.verdict, response) {
             case (.ask, .alertFirstButtonReturn):
                 // Trusted only once it opened, so a link that did not leaves nothing behind.

@@ -85,6 +85,22 @@ test "a program the shell runs in the foreground is told from the shell" {
     try std.testing.expectEqualStrings("sleep", name[0..@intCast(@max(n, 0))]);
 }
 
+test "a shell at its prompt is told from one that starts, runs a builtin or runs a program (#405)" {
+    // The sleep stands for a slow startup file: no program of its own in the foreground, and no prompt yet.
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "sleep 0.3; exec /bin/bash" });
+    defer self.destroy();
+    try std.testing.expect(!self.pty.atPrompt());
+    // What is typed, and whether the shell is at its prompt after it.
+    for ([_]struct { []const u8, bool }{
+        .{ "", true }, .{ "read line\n", false }, .{ "\n", true }, .{ "sleep 60\n", false }, .{ "\x03", true },
+    }) |step| {
+        self.write(step[0]);
+        var tries: usize = 0;
+        while (self.pty.atPrompt() != step[1] and tries < 50) : (tries += 1) _ = c.usleep(100 * 1000);
+        try std.testing.expectEqual(step[1], self.pty.atPrompt());
+    }
+}
+
 test "a job the shell runs in the background is counted among its programs" {
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "/bin/sh" });
     defer self.destroy();

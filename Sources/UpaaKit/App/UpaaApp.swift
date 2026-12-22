@@ -4,7 +4,7 @@ import CUpaaCore
 /// Entry point of the app. The executable (Sources/upaa/main.swift) calls only this.
 ///
 /// Arguments:
-///   list, focus, new-tab, split, color, notify, read, close, send ...
+///   list, focus, new-tab, split, color, notify, wait, read, close, send ...
 ///                                        From a pane, act on the app's tabs and panes (RemoteControl)
 ///   -h, --help                           Print how to use the upaa command and exit
 ///   -v, --version                        Print the version and exit
@@ -107,6 +107,9 @@ public enum UpaaApp {
     @discardableResult
     private static func add(_ menu: NSMenu, _ title: String, _ action: Selector, _ command: String) -> NSMenuItem {
         let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+        // AppKit gives Minimize Cmd-M by itself until the item has had another key, so a config could not take it off (#454).
+        item.keyEquivalent = " "
+        item.keyEquivalent = ""
         commands[command] = item
         return item
     }

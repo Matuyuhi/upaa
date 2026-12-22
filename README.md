@@ -31,7 +31,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Control of other tabs and panes from a pane with the `upaa` command (see Usage)
 - 16-color, 256-color and 24-bit color, full-width characters, and input methods
 - Selecting text with the mouse (double-click for a word, triple-click for a line, Option-drag for a rectangle), Cmd-C, Cmd-A, and Cmd-V that asks first when the text could run a command; files dropped from Finder go in as their escaped paths
-- Copies and pastes from programs that cannot reach the Mac's clipboard, such as tmux and Neovim on the far side of ssh (OSC 52): a copy goes onto the clipboard without asking, and the axolotl says "Copied." in a bubble. When such a program asks to read the clipboard, upaa asks each time, showing how the text begins: Return lets the program read it, Escape gives it an empty clipboard. The question closes by itself after 8 seconds with an empty clipboard for an answer, since a program stops waiting and a later answer would be typed into whatever runs in the pane by then; while it shows, its tab has the bell's mark and counts in the Dock. Neovim 0.10 or later copies this way with `"+y` by itself when the host has no clipboard tool and `clipboard` is not set (`:help clipboard-osc52`), and `"*y` reaches the same clipboard; when it pastes this way (`"+p`), it stops waiting for the answer after about 10 seconds
+- Copies and pastes from programs that cannot reach the Mac's clipboard, such as tmux and Neovim on the far side of ssh (OSC 52): a copy goes onto the clipboard without asking, and the axolotl says "Copied." in a bubble. When such a program asks to read the clipboard, upaa asks each time, showing how the text begins: only Let It Read gives it the text, while Return and Escape give it an empty clipboard. The question closes by itself after 8 seconds with an empty clipboard for an answer, since a program stops waiting and a later answer would be typed into whatever runs in the pane by then; while it shows, its tab has the bell's mark and counts in the Dock. Neovim 0.10 or later copies this way with `"+y` by itself when the host has no clipboard tool and `clipboard` is not set (`:help clipboard-osc52`), and `"*y` reaches the same clipboard; when it pastes this way (`"+p`), it stops waiting for the answer after about 10 seconds
 - Notifications from programs (OSC 9 and OSC 777): the axolotl says one that comes from the tab you are looking at, another tab shows it with the bell's mark until you look at it, and while upaa is behind other apps it is also one of macOS's notifications, which opens its tab. A program's progress (OSC 9;4) is a line along the bottom of its tab
 - The cursor's shape and color as the program sets them (a bar in Neovim's insert mode), hollow in a pane or window that is not the focused one; a scroll bar at a pane's right edge while you scroll
 - Light and dark mode for programs that follow it: upaa answers which one it shows, and tells a program that asked to hear of a switch (DEC mode 2031, as Neovim 0.11 or later sets), so its colors can change with the app's. A program that asks which terminal it runs in (XTVERSION) learns `upaa` and the version
@@ -63,6 +63,18 @@ upaa -v         # or --version
 upaa -h         # or --help: every command
 ```
 
+### Claude Code over ssh
+
+When Claude Code on the far side of ssh is killed or its connection is cut, upaa stops showing it at work after 5 minutes without any output. To have ssh itself end soon after its connection is cut, about 19 seconds in a test, add this to `~/.ssh/config`:
+
+```
+Host my-server
+    ServerAliveInterval 5
+    ServerAliveCountMax 3
+```
+
+Larger numbers suit a connection that drops out for a while and comes back.
+
 ### From a pane
 
 With `remote-control = true` in the config, a shell, a script or Claude Code in a pane can act on the other tabs and panes:
@@ -77,12 +89,15 @@ upaa split --down --run "npm run dev"  # and runs that in the new shell
 upaa new-tab --claude              # and starts Claude Code
 upaa color --background blue       # the tab's background; --text for its name, none to take a color off
 upaa notify "The build is done"    # shown as a program's notification (see Features), from the tab it runs in
+upaa wait --pane 4321              # until its command ends (prints done), its Claude Code finishes (idle) or waits
+                                   # for you (asking; with claude = false, until it quits), or it is closed (closed);
+                                   # --timeout 60 gives up after a minute
 upaa read --pane 4321              # the screen's text, without the scrollback
 upaa send --pane 4321 --enter ls   # types the text and presses Return; without --enter, only the text
 upaa close --pane 4321
 ```
 
-Without `--pane`, a command acts on the pane it runs in. `read`, `send` and `close` follow the tab's setting in its menu (right-click the tab): Allow, Ask Each Time (the default, a sheet in the window) or Deny. `--run` follows the setting of the tab it is called from. The setting is not kept after the tab closes or upaa quits. Remote control is off by default; it only guards against typing into the wrong pane by mistake, not against another program of yours, which could turn it on in the config.
+Without `--pane`, a command acts on the pane it runs in; `wait` needs it, since it is for other panes. `read`, `send` and `close` follow the tab's setting in its menu (right-click the tab): Allow, Ask Each Time (the default, a sheet in the window) or Deny. `--run` follows the setting of the tab it is called from. The setting is not kept after the tab closes or upaa quits. Remote control is off by default; it only guards against typing into the wrong pane by mistake, not against another program of yours, which could turn it on in the config.
 
 Claude Code started in a zsh or fish pane, by hand or from File > New Claude Tab, knows these commands: upaa passes it a plugin with a skill for them (`claude --plugin-dir`). Nothing in `~/.claude` changes, and your own `claude` function or alias, if you have one, is left as it is. Set `claude-plugin = false` in the config to turn this off.
 
