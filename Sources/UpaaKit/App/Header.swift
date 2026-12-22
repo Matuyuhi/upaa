@@ -29,8 +29,8 @@ final class Header: NSView {
     /// The design's gap between the parts and the capsule's padding (M5: 8, and 1 by 8).
     private static let spacing: CGFloat = 8
     private static let capsulePadding = NSEdgeInsets(top: 1, left: 8, bottom: 1, right: 8)
-    /// How much of the name, and of Claude Code's line, stays when the line is at its narrowest, and of the place in
-    /// leastPlace.
+    /// A few letters: what the header at its narrowest has room for of the name and as much of Claude Code's line, and
+    /// what leastPlace keeps of the place.
     private static let leastPart: CGFloat = 40
 
     init() {
