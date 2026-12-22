@@ -13,6 +13,7 @@ Check a thing in the lowest layer that can catch it, and do not check it again i
 | 3. Swift unit tests (`tests/swift/`) | Decisions and conversions: reading text and JSON, the order and selection of tabs, choosing a state, permissions, VoiceOver text | AppKit itself, how it looks, the middle of an animation |
 | 4. Screens (`tests/fixtures/*.vt`) | One drawn frame: text, colors, cursor, underlines | Operating the app, window parts |
 | 5. The app on the CI Mac (`.github/workflows/test.yml`, `screens`) | That the parts are connected: launch, menus and keys, windows opening and closing, the state macOS was told | Each case of a decision (layer 3) |
+| `tests/*.py`, `tests/*.sh` | What no build catches between files (`localized-strings.py`), and the scripts and commands around the app | What a unit test can reach |
 
 ## What one test covers
 
@@ -32,7 +33,7 @@ Check a thing in the lowest layer that can catch it, and do not check it again i
 - Zig tests see the core as the module `core`, through what is `pub` in `core/src/root.zig`. New tests go there even when the code's older ones are still beside it in `core/src/`. Those run too, and move in the order of #412, in pull requests of their own.
 - The name is a sentence about the behavior, in English (in Swift, a camel-case one), with the issue number for a bug: `test "a new tab's command ends (#387)"`.
 - A helper more than one test file needs has a file of its own named after what it does, in the same folder. Look for an existing one first. A helper for one file stays in it.
-- Short sample input goes in the test, long input in `tests/fixtures/`.
+- Short sample input goes in the test, long input in a folder of its own in `tests/fixtures/`, whose `*.vt` files are layer 4's screens.
 - Nothing is added to the app only for a test: no launch option, branch or function. Letting the tests see what is already there is fine (removing `private` in Swift, adding `pub` in the Zig core): `pub` there is seen only inside the core, while what the app calls is `export fn`.
 
 ## Keeping tests stable
