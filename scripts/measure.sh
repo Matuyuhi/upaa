@@ -34,24 +34,10 @@ sub("""        // A renderer starts with the keyboard, for""", """        if Sel
         // A renderer starts with the keyboard, for""")
 sub("""                if drawableSize != size { metal.drawableSize = size }
             } else if""", """                if drawableSize != size { metal.drawableSize = size }
-                if Self.x.contains("flush") { releaseDrawables(); metal.contents = nil; CATransaction.flush() }
-                if Self.x.contains("blank") {
-                    releaseDrawables()
-                    metal.drawableSize = Self.hiddenDrawableSize
-                    if let drawable = metal.nextDrawable(), let buffer = commandQueue.makeCommandBuffer() {
-                        let pass = MTLRenderPassDescriptor()
-                        pass.colorAttachments[0].texture = drawable.texture
-                        pass.colorAttachments[0].loadAction = .clear
-                        pass.colorAttachments[0].storeAction = .store
-                        buffer.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
-                        buffer.present(drawable)
-                        buffer.commit()
-                    }
-                    metal.drawableSize = size
-                }
             } else if""")
 sub("""        guard let pass = currentRenderPassDescriptor,""", """        let trimmed = self.trimmed
         self.trimmed = false
+        if let metal = layer as? CAMetalLayer, metal.drawableSize == Self.hiddenDrawableSize { metal.drawableSize = drawableSize }
         let asked = DispatchTime.now().uptimeNanoseconds
         defer {
             if Self.x.contains("time") {
@@ -76,6 +62,32 @@ sub("""    let session: TerminalSession
     static let x = ProcessInfo.processInfo.environment["UPAA_X"] ?? ""
     private var idleTrim: Timer?
     private var trimmed = false
+""")
+sub("""    /// A tab that comes back into the window needs a frame, since""", """    override func viewWillMove(toWindow new: NSWindow?) {
+        super.viewWillMove(toWindow: new)
+        guard Self.x.contains("will"), new == nil, window != nil, let metal = layer as? CAMetalLayer else { return }
+        metal.presentsWithTransaction = true
+        metal.drawableSize = Self.hiddenDrawableSize
+        if let drawable = metal.nextDrawable(), let buffer = commandQueue.makeCommandBuffer() {
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = drawable.texture
+            pass.colorAttachments[0].loadAction = .clear
+            pass.colorAttachments[0].storeAction = .store
+            buffer.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
+            buffer.commit()
+            buffer.waitUntilScheduled()
+            drawable.present()
+        }
+        metal.presentsWithTransaction = false
+    }
+
+    /// A tab that comes back into the window needs a frame, since""")
+open(p, "w").write(s)
+p = "Sources/UpaaKit/App/AppDelegate.swift"
+s = open(p).read()
+sub("""        window.restorationClass = Self.self
+""", """        window.restorationClass = Self.self
+        if TerminalView.x.contains("nosnap") { window.disableSnapshotRestoration() }
 """)
 open(p, "w").write(s)
 PY
@@ -320,31 +332,29 @@ scroll_one() {
 }
 quiet() { echo 'mascot = false' > "$out/config/upaa/config"; }
 loud() { rm -f "$out/config/upaa/config"; }
-# The switches' effect: one tab, then 16.
+
+pic() { screencapture -x -o -l "$("$out/window" "$pid")" "$out/$1.png"; echo "PIC | $1 | $(stat -f%z "$out/$1.png") bytes | $(shasum "$out/$1.png" | cut -c1-10)"; }
+# The switches' effect: one tab, then 16, with a picture before the drawables go, after, and of a tab come back.
 trial() {
-  x=$1; start; sleep 2; fill 2560 1400; sleep 5
-  n=0; while [ $n -lt 6 ]; do osascript -e 'tell application "System Events" to keystroke "a"'; sleep 1; n=$((n + 1)); done
-  sleep "${2:-6}"; show "5k [$x] $3 1 tab"
-  keys; newtabs 15; show "5k [$x] $3 16 tabs"
+  x=$1; name="[$x] $3"; tag=$(echo "$1$3" | tr -d ' '); start; sleep 2; fill 2560 1400; sleep 3; keys
+  osascript -e 'tell application "System Events" to keystroke "ls -la /"' -e 'tell application "System Events" to key code 36'
+  sleep 0.3; pic "$tag-before"
+  sleep "$2"; pic "$tag-after"; show "5k $name 1 tab"
+  [ -z "${4:-}" ] || {
+    keys; newtabs 15; pic "$tag-new"; show "5k $name 16 tabs"
+    press 1 0.2; pic "$tag-back-soon"; sleep 3; pic "$tag-back"; show "5k $name 16 tabs, the first again"
+  }
   quit; pid=
 }
 use_display 2560 1440
 quiet
 trial "" 6 quiet
 trial idle 6 quiet
-trial flush 6 quiet
-trial blank 6 quiet
-trial "blank idle" 6 quiet
+trial will 6 quiet 16
+trial nosnap 6 quiet 16
+trial "will idle nosnap" 6 quiet 16
 loud
-trial "blank idle" 40 mascot-rested
-
-# Scrollback: the same tab before and after 15 MB of output, three times.
-x= ; start; sleep 3; keys; show "scrollback before"
-for i in 1 2 3; do c=$(cpu); scroll_one; sleep 6; echo "CPU used by cat $i: $(calc 2 "$(cpu) - $c")"; show "scrollback after cat $i"; done
-heap "$pid" 2>/dev/null | sed -n 24,60p || true
-press k 3; show "scrollback after Cmd-K"
-quit; pid=
-
+trial "idle" 45 mascot-rested
 quiet
 for sw in time "time idle"; do
   x=$sw; start; sleep 3; fill 2560 1400; keys
