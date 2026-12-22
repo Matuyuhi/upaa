@@ -159,6 +159,82 @@ jobs:
         if: matrix.part == 'screens'
         run: CONFIG=release sh scripts/build-app.sh
 
+      - name: TEMP keep awake
+        if: matrix.part == 'screens'
+        env:
+          UPAA_NO_UPDATE_CHECK: "1"
+        run: |
+          d="$PWD/build/awake"; mkdir -p "$d/conf/upaa" "$d/claude/sessions" build/screenshots
+          echo 'claude-keep-awake = true' > "$d/conf/upaa/config"
+          cat > "$d/agent.sh" <<SH
+          echo \$\$ > "$d/agent.pid"
+          clear
+          while :; do [ ! -e "$d/cmd" ] || { . "$d/cmd"; rm "$d/cmd"; }; sleep 0.2; done
+          SH
+          say() { printf 'printf "\\033]7501;state=%s:app=claude-code\\a"\n' "$1" > "$d/cmd.new"; mv "$d/cmd.new" "$d/cmd"; }
+          key() { osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" "$@"; }
+          agent() { rm -f "$d/agent.pid"; key -e "tell application \"System Events\" to keystroke \"sh $d/agent.sh\"" -e 'tell application "System Events" to key code 36'; sleep 2; cat "$d/agent.pid"; }
+          failed=
+          expect() { # what, 1 or 0
+            sleep 5
+            got="$(pmset -g assertions | grep "pid $pid(" || true)"
+            n="$(printf '%s' "$got" | grep -c . || true)"
+            if [ "$n" = "$2" ]; then echo "ok: $1"; else echo "FAILED: $1"; failed=1; fi
+            echo "    ${got:-none}"
+            case "$got" in *Display*) echo "FAILED: display held"; failed=1 ;; esac
+          }
+          launch() {
+            defaults delete com.matuyuhi.upaa 2>/dev/null || true
+            CLAUDE_CONFIG_DIR="$d/claude" XDG_CONFIG_HOME="$d/conf" build/upaa.app/Contents/MacOS/upaa -AppleLanguages "($1)" &
+            pid=$!; sleep 6
+          }
+          launch en
+          expect "nothing runs" 0
+          agent
+          say working; expect "said working" 1
+          say blocked; expect "said it asks" 0
+          say working; expect "working again" 1
+          say idle; expect "turn over" 0
+          say clear; sleep 1
+          echo '{"status":"busy"}' > "$d/claude/sessions/$(cat "$d/agent.pid").json"; expect "status file busy" 1
+          echo '{"status":"waiting"}' > "$d/claude/sessions/$(cat "$d/agent.pid").json"; expect "status file waiting" 0
+          rm "$d/claude/sessions/"*
+          say working; expect "working" 1
+          echo 'claude-keep-awake = false' > "$d/conf/upaa/config"; expect "setting off" 0
+          echo 'claude-keep-awake = true' > "$d/conf/upaa/config"; expect "setting on again" 1
+          printf '%s\n' 'claude-keep-awake = true' 'claude = false' > "$d/conf/upaa/config"; expect "claude off" 0
+          echo 'claude-keep-awake = true' > "$d/conf/upaa/config"; sleep 1
+          say working; expect "working" 1
+          kill -9 "$(cat "$d/agent.pid")"; expect "killed while working" 0
+          key -e 'tell application "System Events" to keystroke "t" using command down'; sleep 2
+          agent; say working; expect "working in a second tab" 1
+          key -e 'tell application "System Events" to keystroke "w" using command down' -e 'delay 1' -e 'tell application "System Events" to key code 36'
+          expect "its tab closed" 0
+          kill -0 "$(cat "$d/agent.pid")" 2>/dev/null && { echo "FAILED: the tab did not close"; failed=1; }
+          key -e 'tell application "System Events" to keystroke "d" using command down'; sleep 2
+          agent; say working; expect "working in a split" 1
+          key -e 'tell application "System Events" to key code 13 using command down' -e 'delay 1' -e 'tell application "System Events" to key code 36'
+          expect "its pane closed" 0
+          key -e 'tell application "System Events" to keystroke "n" using command down'; sleep 2
+          agent; say working; expect "working in a second window" 1
+          key -e 'tell application "System Events" to keystroke "w" using {command down, shift down}' -e 'delay 1' -e 'tell application "System Events" to key code 36'
+          expect "its window closed" 0
+          agent; say working; expect "working" 1
+          key -e 'tell application "System Events" to keystroke "q" using command down' -e 'delay 1' -e 'tell application "System Events" to key code 36' || true
+          expect "quit" 0
+          kill -0 "$pid" 2>/dev/null && { echo "FAILED: did not quit"; failed=1; kill "$pid"; }
+          for lang in en ja; do
+            launch "$lang"
+            key -e 'tell application "System Events" to keystroke "," using command down'; sleep 2
+            osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid)" \
+              -e 'repeat with c in (get entire contents of window 1)' \
+              -e 'try' -e 'if role of c is "AXScrollBar" then set value of c to 0.62' -e 'end try' -e 'end repeat' -e 'end tell' || echo "could not scroll"
+            sleep 1
+            screencapture -x "build/screenshots/awake-settings-$lang.png"
+            kill -9 "$pid"; expect "killed" 0
+          done
+          [ -z "$failed" ]
+
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
       # Only a launch failure, a crash or a missing window fails here; screenshots-comment compares the pictures with main's.
