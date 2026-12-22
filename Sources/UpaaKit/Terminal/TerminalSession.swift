@@ -162,6 +162,19 @@ final class TerminalSession {
         upaa_session_write(handle, bytes, bytes.count)
     }
 
+    /// How long after the text submit presses Return.
+    private static let returnDelay: TimeInterval = 0.2
+
+    /// Types text and presses Return, then calls done. Return goes a moment after the text: Claude Code takes a long text
+    /// for a paste together with a Return that comes with it, and does not send the message (#405).
+    func submit(_ text: String, then done: @escaping () -> Void = {}) {
+        write(text)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.returnDelay) { [weak self] in
+            self?.write(TabbedWindow.enter)
+            done()
+        }
+    }
+
     /// A key was pressed once. text is the character this key inputs (nil if none); with optionIsAlt, the one it inputs
     /// without Option, which goes after ESC.
     func key(code: UInt16, isRepeat: Bool, mods: UInt8, unshifted: UInt32, text: String?, optionIsAlt: Bool) {

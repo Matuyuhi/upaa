@@ -173,7 +173,7 @@ struct SendText: AppIntent {
     func perform() async throws -> some IntentResult {
         let typed = enter ? text + TabbedWindow.enter : text
         let pane = try await allowed(tab, String(localized: "Allow typing into this pane?"), RemoteControl.visible(typed))
-        pane.session.write(typed)
+        if enter { pane.session.submit(text) } else { pane.session.write(text) }
         return .result()
     }
 }

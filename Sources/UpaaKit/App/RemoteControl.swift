@@ -146,7 +146,7 @@ final class RemoteControl {
                upaa color [--pane ID] [--text COLOR] [--background COLOR]
                upaa read [--pane ID]
                upaa close [--pane ID]
-               upaa send [--pane ID] TEXT
+               upaa send [--pane ID] [--enter] TEXT
                upaa -v | --version
                upaa -h | --help
 
@@ -165,6 +165,7 @@ final class RemoteControl {
         var id: String?
         var waiting = false
         var down = false
+        var enter = false
         var colors: [(part: WritableKeyPath<TabColors, TabColor?>, color: TabColor?)] = []
         var words: [String] = []
         let usage = {
@@ -178,6 +179,8 @@ final class RemoteControl {
                 waiting = true
             } else if word == "--down" {
                 down = true
+            } else if command == "send", word == "--enter" {
+                enter = true
             } else if command == "color", let part = Self.colorOptions[word] {
                 guard let value = rest.popFirst(), value == Self.noColor || TabColor(rawValue: value) != nil else {
                     return usage()
@@ -236,7 +239,7 @@ final class RemoteControl {
             detail += caller.map {
                 String(localized: "Asked by pane \(String($0.session.pid)) in “\($0.session.title ?? "upaa")”.")
             } ?? String(localized: "Asked by an unknown process.")
-            if command == "send" { detail += "\n\n" + Self.visible(words[0]) }
+            if command == "send" { detail += "\n\n" + Self.visible(enter ? words[0] + TabbedWindow.enter : words[0]) }
             if command == "close", !pane.session.programs.isEmpty { detail += "\n\n" + TabbedWindow.ending(pane.session.programs) }
             let withdraw = window.allow(pane, question, detail: detail) { allowed in
                 connection.withdraw = nil
@@ -254,6 +257,8 @@ final class RemoteControl {
                 case "read":
                     let text = pane.session.plainText()
                     connection.answer(0, text.hasSuffix("\n") ? text : text + "\n")
+                case "send" where enter:
+                    pane.session.submit(words[0]) { connection.answer(0, "") }
                 case "send":
                     pane.session.write(words[0])
                     connection.answer(0, "")

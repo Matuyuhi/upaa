@@ -668,8 +668,8 @@ jobs:
           [ -z "$failed" ]
 
       # The upaa command in a pane, on the app itself (#405): a script typed into the pane runs it, stands in for Claude Code
-      # by what Claude Code says it is doing (OSC 7501), and writes what it finds to a file. Fails if anything there is wrong,
-      # or the script does not get to its end.
+      # by what Claude Code says it is doing (OSC 7501), and writes what it finds to a file, while this step presses Allow
+      # in the sheets that ask. Fails if anything there is wrong, or the script does not get to its end.
       - name: The upaa command
         if: matrix.part == 'screens'
         env:
@@ -681,25 +681,38 @@ jobs:
           u="$1"
           exec 3> "$2"
           me=$PPID
-          check() { if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "wrong: $1 ('$2', expected '$3')"; fi >&3; }
+          # Waits up to 5 seconds until the command given prints what it should.
+          check() {
+            name="$1" expected="$2"
+            shift 2
+            for _ in $(seq 25); do
+              got="$("$@")"
+              if [ "$got" = "$expected" ]; then echo "ok: $name" >&3; return; fi
+              sleep 0.2
+            done
+            echo "wrong: $name ('$got', expected '$expected')" >&3
+          }
           # A column of a pane's line in upaa list, and what upaa exits with.
           column() { "$u" list | awk -F '\t' -v id="$1" -v column="$2" '$1 == id { print $column }'; }
           code() { "$u" "$@" > /dev/null 2>&1; echo $?; }
-          # What Claude Code says, and a moment for the app to take it.
-          say() { printf '\033]7501;state=%s:app=claude-code\a' "$1"; sleep 1; }
-          check "list without Claude Code" "$(column "$me" 9)" -
+          # What Claude Code says.
+          say() { printf '\033]7501;state=%s:app=claude-code\a' "$1"; }
+          check "list without Claude Code" - column "$me" 9
           say blocked
-          check "list while Claude Code asks" "$(column "$me" 9)" asking
+          check "list while Claude Code asks" asking column "$me" 9
           other="$("$u" new-tab)"
-          check "a new tab has the keyboard" "$(column "$other" 4)" '*'
-          check "focus --waiting" "$(code focus --waiting)" 0
-          check "focus --waiting goes to Claude Code" "$(column "$me" 4)" '*'
-          check "focus --waiting takes no pane" "$(code focus --waiting --pane "$me")" 2
+          check "a new tab has the keyboard" '*' column "$other" 4
+          check "focus --waiting" 0 code focus --waiting
+          check "focus --waiting goes to Claude Code" '*' column "$me" 4
+          check "focus --waiting takes no pane" 2 code focus --waiting --pane "$me"
           say working
-          check "list while Claude Code works" "$(column "$me" 9)" working
-          check "focus --waiting with none waiting" "$(code focus --waiting)" 1
+          check "list while Claude Code works" working column "$me" 9
+          check "focus --waiting with none waiting" 1 code focus --waiting
           say idle
-          check "list once its turn is over" "$(column "$me" 9)" idle
+          check "list once its turn is over" idle column "$me" 9
+          rm -f "$2.typed"
+          check "send --enter, once the sheet allows it" 0 code send --pane "$other" --enter "echo typed > '$2.typed'"
+          check "the shell runs what send --enter types" typed cat "$2.typed"
           echo end >&3
           SH
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
@@ -710,7 +723,11 @@ jobs:
           osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
             -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/commands.sh $PWD/build/upaa.app/Contents/Resources/bin/upaa $found\"" \
             -e 'tell application "System Events" to key code 36' || echo "could not type sh"
-          for _ in $(seq 60); do ! grep -qx end "$found" 2>/dev/null || break; sleep 1; done
+          for _ in $(seq 60); do
+            ! grep -qx end "$found" 2>/dev/null || break
+            osascript -e "tell application \"System Events\" to click button \"Allow\" of sheet 1 of window 1 of (first process whose unix id is $pid)" > /dev/null 2>&1 || true
+            sleep 1
+          done
           kill "$pid"
           wait "$pid" || true
           cat "$found"
