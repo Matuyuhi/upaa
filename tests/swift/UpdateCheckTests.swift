@@ -58,8 +58,13 @@ final class UpdateCheckTests: XCTestCase {
         UpdateCheck.start { self.told.append($0) }
     }
 
-    /// Until GitHub's answers so far have come: they come in the order they were asked for.
+    /// Until the app has GitHub's answers so far: once their requests are over, one more is asked for, whose answer comes
+    /// after theirs.
     private func answered() async {
+        for _ in 0..<500 {
+            if await URLSession.shared.allTasks.isEmpty { break }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
         await withCheckedContinuation { answered in UpdateCheck.fetch { _, _ in answered.resume() } }
     }
 
