@@ -731,11 +731,16 @@ jobs:
             osascript -e "tell application \"System Events\" to click button \"Allow\" of sheet 1 of window 1 of (first process whose unix id is $pid)" > /dev/null 2>&1 || true
             sleep 1
           done
-          # notify's words are on the tab that is not looked at, on one line.
-          osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid)" -e 'set found to ""' \
-            -e 'repeat with candidate in (get entire contents of window 1)' \
-            -e 'if role of candidate is "AXStaticText" then set found to found & (value of candidate as text) & linefeed' \
-            -e 'end repeat' -e 'return found' -e 'end tell' > "$dir/commands-window.txt" || true
+          # notify's words are on the tab that is not looked at, on one line. System Events names the window by its title,
+          # which may change on the way once the script is over, so this looks again for a while.
+          for _ in $(seq 10); do
+            osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid)" -e 'set found to ""' \
+              -e 'repeat with candidate in (get entire contents of window 1)' \
+              -e 'if role of candidate is "AXStaticText" then set found to found & (value of candidate as text) & linefeed' \
+              -e 'end repeat' -e 'return found' -e 'end tell' > "$dir/commands-window.txt" || true
+            ! grep -qx 'Build done' "$dir/commands-window.txt" || break
+            sleep 1
+          done
           kill "$pid"
           wait "$pid" || true
           grep -qx 'Build done' "$dir/commands-window.txt" ||
