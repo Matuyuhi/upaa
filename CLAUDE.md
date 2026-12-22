@@ -42,7 +42,7 @@ Do not proceed by just piling on code. Avoid increasing the amount of code itsel
 
 ## How much to check, and what to ask
 
-- Run the tests for what you changed once, and the full suite once before the push. Where they cannot run locally, the CI run on the pull request is that one run. Do not rerun what passed unless the code changed since.
+- Run the tests for what you changed once, and the full suite once before the push. Where they cannot run locally, the CI run on the pull request is that one run. Do not rerun what passed unless the code changed since. The failing run that a bug fix shows first (`docs/testing.md`) does not count, and its commit stays.
 - Do not benchmark or compare old and new unless asked. For a speed, size or memory change, write one target number in the issue first, then measure once before and once after. When only CI can measure or check something, use at most one temporary commit for it, and take it out before the review.
 - Check a bug that is hard to reproduce, or a change to releases, the update or signing, as much as it needs.
 - When a number can judge an improvement (speed, size, memory), do not ask which ones to make: make them all, one pull request per topic. Design and behavior still go to the user first.
