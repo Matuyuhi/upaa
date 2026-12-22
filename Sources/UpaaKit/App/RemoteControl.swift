@@ -260,8 +260,8 @@ final class RemoteControl {
                     connection.answer(0, text.hasSuffix("\n") ? text : text + "\n")
                 case "send" where enter:
                     Task { @MainActor in
-                        await pane.session.submit(words[0])
-                        if window.contains(pane) { connection.answer(0, "") } else { gone() }
+                        let typed = await pane.session.submit(words[0]) { window.contains(pane) }
+                        if typed { connection.answer(0, "") } else { gone() }
                     }
                 case "send":
                     pane.session.write(words[0])

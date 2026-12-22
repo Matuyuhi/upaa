@@ -165,22 +165,24 @@ final class TerminalSession {
     /// How long submit waits after the text, and after Return.
     private static let returnDelay = Duration.milliseconds(200)
     /// The last submit, which the next one waits for.
-    private var lastSubmit: Task<Void, Never>?
+    private var lastSubmit: Task<Bool, Never>?
 
     /// Types text and presses Return. Return goes a moment after the text: Claude Code takes a long text for a paste
     /// together with a Return that comes with it, and does not send the message (#405). Texts submitted at once, by
-    /// commands from several panes, go one after another.
+    /// commands from several panes, go one after another. Gives false, and types no more, once the pane is not open.
     @MainActor
-    func submit(_ text: String) async {
-        let submit = Task { [weak self, lastSubmit] in
-            await lastSubmit?.value
+    func submit(_ text: String, while isOpen: @escaping @MainActor () -> Bool) async -> Bool {
+        let submit = Task { [weak self, lastSubmit] () -> Bool in
+            _ = await lastSubmit?.value
             for part in [text, TabbedWindow.enter] {
-                self?.write(part)
+                guard let self, isOpen() else { return false }
+                self.write(part)
                 try? await Task.sleep(for: Self.returnDelay)
             }
+            return true
         }
         lastSubmit = submit
-        await submit.value
+        return await submit.value
     }
 
     /// A key was pressed once. text is the character this key inputs (nil if none); with optionIsAlt, the one it inputs

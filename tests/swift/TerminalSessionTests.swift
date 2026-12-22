@@ -18,7 +18,7 @@ final class TerminalSessionTests: XCTestCase {
     }
 
     /// Claude Code takes a long text for a paste together with a Return that comes with it, and does not send it. Two
-    /// texts from two commands must not end up in one message either (#405).
+    /// texts from two commands must not end up in one message either, and one for a closed pane is not typed (#405).
     func testSubmittedTextsAndTheirReturnsComeOneByOne() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -31,8 +31,14 @@ final class TerminalSessionTests: XCTestCase {
             """))
         let start = try await content(of: ready, expecting: "\n")
         XCTAssertEqual(start, "\n")
-        let submits = ["fix the build", "run the tests"].map { text in Task { await session.submit(text) } }
-        for submit in submits { await submit.value }
+        // The pane of the second closes before its turn.
+        let submits = [("fix the build", true), ("lost", false), ("run the tests", true)].map { text, open in
+            (open, Task { await session.submit(text) { open } })
+        }
+        for (open, submit) in submits {
+            let typed = await submit.value
+            XCTAssertEqual(typed, open)
+        }
         let expected = "fix the build|\r|run the tests|\r|"
         let reads = try await content(of: typed, expecting: expected)
         XCTAssertEqual(reads, expected)
