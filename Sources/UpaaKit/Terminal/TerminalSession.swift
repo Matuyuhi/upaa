@@ -145,6 +145,7 @@ final class TerminalSession {
         self.handle = handle
         self.events = events
         self.config = config
+        isBlank = cwd == nil && screen.isEmpty
     }
 
     /// Sets the default colors for light or dark mode: the config's, and design A3's where it names none.
@@ -157,7 +158,11 @@ final class TerminalSession {
         upaa_session_free(handle)
     }
 
+    /// Nothing was asked of it yet: its shell started at home on an empty screen, and nothing was typed or sent to it.
+    private(set) var isBlank: Bool
+
     func write(_ text: String) {
+        isBlank = false
         let bytes = Array(text.utf8)
         upaa_session_write(handle, bytes, bytes.count)
     }
@@ -188,6 +193,7 @@ final class TerminalSession {
     /// A key was pressed once. text is the character this key inputs (nil if none); with optionIsAlt, the one it inputs
     /// without Option, which goes after ESC.
     func key(code: UInt16, isRepeat: Bool, mods: UInt8, unshifted: UInt32, text: String?, optionIsAlt: Bool) {
+        isBlank = false
         let bytes = text.map { Array($0.utf8) } ?? []
         bytes.withUnsafeBufferPointer { buffer in
             var event = UpaaKeyEvent(
@@ -286,6 +292,7 @@ final class TerminalSession {
 
     /// Pastes text into the shell. .rejected means the text could run a command by itself; ask, then retry with allowUnsafe.
     func paste(_ text: String, allowUnsafe: Bool) -> PasteResult {
+        isBlank = false
         let bytes = Array(text.utf8)
         switch Int(upaa_session_paste(handle, bytes, bytes.count, allowUnsafe)) {
         case UPAA_PASTE_PASTED: return .pasted

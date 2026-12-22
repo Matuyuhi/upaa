@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let notifications = Notifications()
     private let keepAwake = KeepAwake()
     /// Tabs closed in any window, for Cmd-Shift-T and File > Recent Tabs, whose menu it fills.
-    private(set) lazy var closedTabs = ClosedTabs(days: config.closedTabDays)
+    private(set) lazy var closedTabs = ClosedTabs(days: config.closedTabDays, folder: ClosedTabs.folder)
     /// Points Cmd-+ and Cmd-− added to the config's size.
     private var zoom = 0.0
     /// A newer version's tag (UpdateCheck), its notice shown in every window's toolbar until Later is pressed or a newer
@@ -43,16 +43,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var update: String? {
         didSet { windows.forEach { $0.update = update } }
     }
-    /// The Claude Code sessions running in the panes when upaa last quit (or stopped), and those not opened again
-    /// before it (#147), with the shells beside them (#383), until they are opened again: the sessions' button shows in
-    /// every window's toolbar meanwhile.
+    /// The panes open when upaa last quit (or stopped), also by its last window closing (#422), and the Claude Code
+    /// sessions not opened again before it (#147), until they are opened again: the button for them shows in every
+    /// window's toolbar meanwhile.
     private var lastPanes = AppDelegate.loadPanes() {
-        didSet { windows.forEach { $0.lastClaudeSessions = lastClaudeSessions } }
+        didSet { windows.forEach { $0.lastTabs = lastTabs } }
     }
-    private var lastClaudeSessions: Int { lastPanes.filter { $0.session != nil }.count }
-    /// Rewritten as the panes are read, so that a crash leaves them too (keepPanes).
-    private static let claudeSessionsKey = "claude-sessions"
-    /// The most sessions kept: those not opened again add up from one launch to the next.
+    private var lastTabs: Int { LastPane.byTab(lastPanes).count }
+    /// Rewritten as the panes are read, so that a crash leaves them too (keepPanes). Named after what was kept at first.
+    private static let lastPanesKey = "claude-sessions"
+    /// The most sessions not opened again that are kept from one launch to the next.
     private static let claudeSessionsLimit = 20
     /// Set once the sessions are kept at quit: AppKit closes the windows after that, which is not closing them by hand.
     private var quitting = false
@@ -94,6 +94,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSNotification.Name(kCTFontManagerRegisteredFontsChangedNotification as String), object: nil,
             queue: .main) { [weak self] _ in self?.reloadFont() }
         remote.windows = { [weak self] in self?.windows ?? [] }
+        closedTabs.onTake = { [weak self] tab, screens in
+            guard let self else { return }
+            lastPanes = LastPane.offered(lastPanes, without: tab, screens: screens)
+        }
         notifications.onOpen = { [weak self] shell in self?.show { $0.pane.session.pid == shell } }
         remote.enabled = config.remoteControl
         if config.autoUpdate { checkForUpdate() }
@@ -155,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         remote.enabled = false
+        windows.forEach { $0.keepTabs() }
         keepPanes()
         quitting = true
         if let window = NSApp.orderedWindows.first(where: { $0.delegate is TabbedWindow }) { TabbedWindow.saveFrame(of: window) }
@@ -522,16 +527,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 closed: closedTabs) {
             [weak self] cwd, screen in self?.makeTerminal(cwd: cwd, screen: screen)
         }
-        // The Claude Codes in a window closed were ended on purpose, as in a tab closed, also when it was the last. The
-        // sessions from last time whose tabs had not opened them yet are offered again.
+        // The last window closing ends upaa, so its tabs are kept as at a quit (#422); if upaa stays, for Settings that is
+        // still open, the next window offers them. Those of another window were closed by hand, but the sessions from last
+        // time that they had not opened yet are offered again.
         tabs.onClose = { [weak self, weak tabs] in
-            self?.windows.removeAll { $0 === tabs }
-            if let self, let waiting = tabs?.lastPanes(waitingOnly: true), !waiting.isEmpty, !self.quitting {
-                self.lastPanes = waiting + self.lastPanes
+            guard let self, let tabs else { return }
+            windows.removeAll { $0 === tabs }
+            if !quitting {
+                lastPanes = windows.isEmpty ? panesToKeep(in: [tabs]) : tabs.lastPanes(waitingOnly: true) + lastPanes
             }
-            self?.keepPanes()
-            self?.showBells(rang: false)
-            self?.followClaude()
+            keepPanes()
+            showBells(rang: false)
+            followClaude()
         }
         tabs.onBells = { [weak self] in
             self?.showBells(rang: $0)
@@ -542,7 +549,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         tabs.problems = problems.map(\.text)
         tabs.update = update
-        tabs.lastClaudeSessions = lastClaudeSessions
+        tabs.lastTabs = lastTabs
         windows.append(tabs)
         return window
     }
@@ -556,8 +563,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The panes the last quit kept. Each session is typed into a shell when opened, which lets only a session ID's own shape
     /// through (ClaudeCode.command).
     private static func loadPanes() -> [LastPane] {
-        let saved = UserDefaults.standard.array(forKey: claudeSessionsKey) as? [[String: String]] ?? []
-        return Array(LastPane.byTab(saved.compactMap(LastPane.init(entries:))).joined())
+        let saved = UserDefaults.standard.array(forKey: lastPanesKey) as? [[String: String]] ?? []
+        return saved.compactMap(LastPane.init(entries:))
     }
 
     /// The sessions running in any window, or waiting for their turn to open again.
@@ -571,27 +578,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.showPastClaudeSessions(running: runningSessions)
     }
 
-    /// The toolbar's button for them, and File > Reopen Claude Sessions from Last Time: they open in tabs of the key
-    /// window, split as they were, but for those running again already; their Claude Codes start one at a time
-    /// (TabbedWindow.reopenClaudeTabs).
-    @objc func reopenLastClaudeSessions(_ sender: Any?) {
+    /// The toolbar's button for them, and File > Reopen Tabs from Last Time: they open in the key window, split as they
+    /// were and with their screens, but for the sessions running again already; their Claude Codes start one at a time
+    /// (TabbedWindow.reopenTabs).
+    @objc func reopenLastTabs(_ sender: Any?) {
         guard let window = (NSApp.keyWindow?.delegate as? TabbedWindow) ?? windows.first else { return NSSound.beep() }
         let reopening = LastPane.left(of: lastPanes, running: runningSessions,
                                       exists: FileManager.default.fileExists(atPath:))
         lastPanes = []
         guard !reopening.isEmpty else { return NSSound.beep() }
-        window.reopenClaudeTabs(reopening)
+        window.reopenTabs(reopening.map { panes in
+            // Taken out of File > Recent Tabs with its screens, so that the tab does not open from there as well.
+            guard let id = panes[0].tab.flatMap(UUID.init(uuidString:)), let screens = closedTabs.take(id)?.screens else { return panes }
+            return panes.map { $0.with(screens) }
+        })
     }
 
-    /// Keeps the Claude Code sessions running in the panes for the next launch, with those offered or whose tabs wait
-    /// to open them, newest first, and the shells beside them. It runs as the panes are read, when a window closes and at quit, so the next launch
-    /// offers what ran last however upaa stopped; a session whose tab or window was closed is dropped.
+    /// Keeps the panes for the next launch, with those offered. It runs as the panes are read, when a window closes and at
+    /// quit, so the next launch offers what was open last however upaa stopped.
     private func keepPanes() {
         guard !quitting else { return }
-        let left = LastPane.left(of: lastPanes, running: runningSessions).joined()
-        let kept = LastPane.first(Self.claudeSessionsLimit, of: windows.flatMap { $0.lastPanes() } + left).map(\.entries)
-        guard UserDefaults.standard.array(forKey: Self.claudeSessionsKey) as? [[String: String]] != kept else { return }
-        UserDefaults.standard.set(kept, forKey: Self.claudeSessionsKey)
+        let kept = panesToKeep(in: windows).map(\.entries)
+        guard UserDefaults.standard.array(forKey: Self.lastPanesKey) as? [[String: String]] != kept else { return }
+        UserDefaults.standard.set(kept, forKey: Self.lastPanesKey)
+    }
+
+    /// What the next launch offers with these windows open. One with only its empty tab, as a launch opens it, has nothing
+    /// to offer: kept, there would be one more at each launch.
+    private func panesToKeep(in windows: [TabbedWindow]) -> [LastPane] {
+        let open = windows.filter { !$0.isBlank }.flatMap { $0.lastPanes() }
+        return LastPane.kept(open: open, offered: LastPane.left(of: lastPanes, running: Set(open.compactMap(\.session))),
+                             limit: Self.claudeSessionsLimit)
     }
 
     /// A terminal view with its own shell, started in cwd (nil for the home directory) below screen (VT sequences).
@@ -629,10 +646,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuItemValidation {
-    /// File > Reopen Claude Sessions from Last Time is off with none, and File > Close with no window to close.
+    /// File > Reopen Tabs from Last Time is off with none, and File > Close with no window to close.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(closePane(_:)) { return NSApp.keyWindow?.styleMask.contains(.closable) == true }
-        return item.action != #selector(reopenLastClaudeSessions(_:)) || !lastPanes.isEmpty
+        return item.action != #selector(reopenLastTabs(_:)) || !lastPanes.isEmpty
     }
 }
 
