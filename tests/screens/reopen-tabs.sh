@@ -58,6 +58,7 @@ tabs() {
 tabs_are() { [ "$(tabs)" = "$1" ]; }
 panes_in() { [ "$(upaa list | cut -f 5 | grep -cxF "$1")" = "$2" ]; }
 has_tab_in() { upaa list | cut -f 5 | grep -qxF "$1"; }
+panes_kept() { [ "$(defaults export "$domain" - | grep -cF "<string>$1</string>")" = "$2" ]; }
 kept_for_next_launch() { defaults export "$domain" - | grep -q "$1"; }
 wrong() { echo "wrong: $way: $1"; failed=1; }
 stop() { echo "$way: $1"; exit 1; }
@@ -121,7 +122,7 @@ for way in close quit kill; do
       events 'key code 36' ;;
     quit) quit ;;
     kill)
-      reached kept_for_next_launch /usr/libexec || wrong 'the second window was not kept while upaa ran'
+      reached panes_kept /usr/libexec 3 || wrong 'the second window was not kept while upaa ran'
       kill -9 "$pid" ;;
   esac
   reached ended || stop 'upaa did not end'
