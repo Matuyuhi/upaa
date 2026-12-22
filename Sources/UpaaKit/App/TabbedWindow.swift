@@ -1183,7 +1183,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Follows the pane's title, output, copies, focus and shell. Its shell exiting closes the pane.
     private func watch(_ terminal: TerminalView) {
-        terminal.session.onTitle = { [weak self] in self?.refresh() }
+        terminal.session.onTitle = { [weak self] in self?.refresh(naming: false) }
         terminal.onOutput = { [weak self, weak terminal] in
             guard let self, let terminal, let tab = self.tab(of: terminal), tab !== self.tabs[self.selected],
                   !tab.unseen, tab.claude == nil else { return }
@@ -1601,12 +1601,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     // MARK: Layout
 
-    /// Brings the tab list, the panes and the window's title up to date.
-    func refresh() {
+    /// Brings the tab list, the panes and the window's title up to date. A new title from a program leaves the window's
+    /// (naming) to the next one, readInterval later at most: setting it took over a third of the CPU a title cost, and
+    /// Claude Code changes its title several times a second as it works (#377).
+    func refresh(naming: Bool = true) {
         let tab = tabs[selected]
         let titles = tabs.map(name(of:))
         // The title still names the window in the Window menu and Mission Control; the header shows it.
-        window.title = titles[selected]
+        if naming { window.title = titles[selected] }
         header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: waiting(in: tab))
         tabList.show(zip(titles, tabs).map {
             let (lead, rest) = detail(of: $1)
