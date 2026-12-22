@@ -18,8 +18,9 @@ final class GitFolder {
         try FileManager.default.removeItem(at: url)
     }
 
+    /// The path of name in the folder, or, with "", the folder's own, without a / at its end.
     func path(_ name: String) -> String {
-        url.appendingPathComponent(name).path
+        name.isEmpty ? url.path : url.appendingPathComponent(name).path
     }
 
     /// git as typed in a shell.

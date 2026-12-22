@@ -41,6 +41,20 @@ final class GitChangesTests: XCTestCase {
         XCTAssertEqual(gone.files, working.files)
     }
 
+    func testAMergeShowsWhatItBroughtToItsBranch() throws {
+        try folder.repository("repo")
+        try folder.git("checkout", "-q", "-b", "side", in: "repo")
+        try folder.write("side\n", to: "repo/side.txt")
+        try folder.git("add", ".", in: "repo")
+        try folder.git("commit", "-qm", "side", in: "repo")
+        try folder.git("checkout", "-q", "main", in: "repo")
+        try folder.write("main\n", to: "repo/note.txt")
+        try folder.git("commit", "-qam", "main", in: "repo")
+        try folder.git("merge", "-q", "-m", "merge", "side", in: "repo")
+        let merge = try XCTUnwrap(try read("repo").commits.first { $0.subject == "merge" })
+        XCTAssertEqual(try read("repo", commit: merge.hash).files, [ChangedFile(path: "side.txt", isNew: false)])
+    }
+
     func testListsAsManyCommitsAsAskedAndSaysWhetherThereAreMore() throws {
         try folder.repository("repo")
         for number in 2...7 { try folder.git("commit", "-q", "--allow-empty", "-m", "\(number)", in: "repo") }
@@ -55,16 +69,24 @@ final class GitChangesTests: XCTestCase {
     }
 
     func testEachLineOfADiffOpensTheFileWhereItIs() throws {
-        try folder.repository("repo", "a\nb\nc\n")
-        try folder.write("a\nB\nadded\nc\n", to: "repo/note.txt")
-        let changed = try read("repo")
-        XCTAssertEqual(texts(changed), ["@@ -1,3 +1,4 @@", " a", "-b", "+B", "+added", " c"])
-        XCTAssertEqual(changed.diff.map(\.line), [1, 1, 2, 2, 3, 4])
+        // Two places, the second one line further down in the file than in the last commit.
+        var lines = (1...20).map(String.init)
+        try folder.repository("repo", lines.joined(separator: "\n") + "\n")
+        lines[14] = "15!"
+        lines[4] = "5!"
+        lines.insert("added", at: 5)
+        try folder.write(lines.joined(separator: "\n") + "\n", to: "repo/note.txt")
+        XCTAssertEqual(try read("repo").diff.map { "\($0.line ?? 0) \($0.text)" }, [
+            "2 @@ -2,7 +2,8 @@", "2  2", "3  3", "4  4", "5 -5", "5 +5!", "6 +added", "7  6", "8  7", "9  8",
+            "13 @@ -12,7 +13,7 @@", "13  12", "14  13", "15  14", "16 -15", "16 +15!", "17  16", "18  17", "19  18",
+        ])
 
-        try FileManager.default.removeItem(atPath: folder.path("repo/note.txt"))
-        let deleted = try read("repo")
-        XCTAssertEqual(texts(deleted), ["@@ -1,3 +0,0 @@", "-a", "-b", "-c"])
-        XCTAssertEqual(deleted.diff.map(\.line), [1, 1, 1, 1])
+        // A deleted file opens at its first line.
+        try folder.repository("deleted", "a\nb\n")
+        try FileManager.default.removeItem(atPath: folder.path("deleted/note.txt"))
+        let deleted = try read("deleted")
+        XCTAssertEqual(texts(deleted), ["@@ -1,2 +0,0 @@", "-a", "-b"])
+        XCTAssertEqual(deleted.diff.map(\.line), [1, 1, 1])
     }
 
     func testALongDiffIsCutAndSaysSo() throws {
@@ -78,6 +100,12 @@ final class GitChangesTests: XCTestCase {
             XCTAssertEqual(changes.diff.count, GitChanges.maxDiffLines, "\(lines) lines, whole: \(whole)")
             XCTAssertEqual(changes.cut, cut, "\(lines) lines, whole: \(whole)")
         }
+        // The first file fills it, and the next is left out.
+        try folder.write(String(repeating: "x\n", count: fits - 1), to: "repo/long.txt")
+        try folder.write("new\n", to: "repo/more.txt")
+        let changes = try read("repo", whole: true)
+        XCTAssertEqual(changes.diff.count, GitChanges.maxDiffLines)
+        XCTAssertTrue(changes.cut)
     }
 
     func testTheWholeDiffHasEveryFileUnderItsName() throws {
