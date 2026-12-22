@@ -1,0 +1,113 @@
+//! The program a session starts, and the processes under it.
+const std = @import("std");
+const c = @import("posix");
+const Session = @import("core").Session;
+const waitForText = @import("waitForText.zig").waitForText;
+const waitForPrograms = @import("waitForPrograms.zig").waitForPrograms;
+const parseJobs = Session.parseJobs;
+
+test "shell output reaches the terminal" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "/bin/sh" });
+    defer self.destroy();
+
+    // Wait for the shell to compute the result so it can be told apart from input echo.
+    self.write("echo upaa-$((40+2))\n");
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "upaa-42", &out);
+    try std.testing.expect(self.takeDirty());
+}
+
+test "the shell starts in the given directory, and its current directory can be read back" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "pwd; cd /bin && echo moved; read _", .cwd = "/usr" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "moved", &out);
+    const n = self.plainText(&out) orelse return error.FormatFailed;
+    try std.testing.expect(std.mem.indexOf(u8, out[0..@min(n, out.len)], "/usr") != null);
+    var buf: [1024]u8 = undefined;
+    try std.testing.expectEqualStrings("/bin", buf[0..self.cwd(&buf)]);
+}
+
+test "the child gets its terminal and none of this process's other files (#387)" {
+    // Well above the numbers the shell gives its own files.
+    const extra = 100;
+    try std.testing.expectEqual(extra, c.dup2(c.STDERR_FILENO, extra));
+    defer _ = c.close(extra);
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = std.fmt.comptimePrint("test -t 0 && test -t 1 && test -t 2 && echo terminal; test -e /dev/fd/{d} || echo closed; echo checked; read _", .{extra}),
+    });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "checked", &out);
+    const n = self.plainText(&out) orelse return error.FormatFailed;
+    try std.testing.expect(std.mem.indexOf(u8, out[0..@min(n, out.len)], "terminal\nclosed\nchecked") != null);
+}
+
+test "resize is visible to the child" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "/bin/sh" });
+    defer self.destroy();
+
+    self.resize(.{ .cols = 100, .rows = 30 }, 8, 16);
+    self.write("stty size\n");
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "30 100", &out);
+}
+
+test "closing does not wait for a child that ignores the hangup (#164)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "trap '' HUP; echo ready; while :; do sleep 1; done" });
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "ready", &out);
+    // The test ends before the child's grace, so it ends the child itself.
+    const child = self.pty.child;
+    defer _ = c.kill(child, c.SIGKILL);
+    var start: std.c.timespec = undefined;
+    var end: std.c.timespec = undefined;
+    _ = std.c.clock_gettime(.MONOTONIC, &start);
+    self.destroy();
+    _ = std.c.clock_gettime(.MONOTONIC, &end);
+    // Far below the child's grace, with room for a loaded machine.
+    try std.testing.expect(end.sec - start.sec < 2);
+}
+
+test "a program the shell runs in the foreground is told from the shell" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "/bin/sh" });
+    defer self.destroy();
+    self.write("sleep 5\n");
+    var name: [64]u8 = undefined;
+    var n: isize = -1;
+    var tries: usize = 0;
+    while (tries < 50) : (tries += 1) {
+        n = self.running(&name);
+        if (n > 0 and std.mem.eql(u8, name[0..@intCast(n)], "sleep")) break;
+        _ = c.usleep(100 * 1000);
+    }
+    try std.testing.expectEqualStrings("sleep", name[0..@intCast(@max(n, 0))]);
+}
+
+test "a job the shell runs in the background is counted among its programs" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "/bin/sh" });
+    defer self.destroy();
+    self.write("sleep 5 &\n");
+    try waitForPrograms(self, "sleep\n");
+}
+
+test "the jobs reported by the shell stand for them while their processes run" {
+    // The last one, launchd, is no child of the shell, as a process that takes the pid of a job that ended is not.
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = "sleep 5 & a=$!; sleep 0 & printf '\\033]7385;jobs=%s,%s,1\\007' $a $!; read _",
+    });
+    defer self.destroy();
+    try waitForPrograms(self, "\n");
+}
+
+test "the jobs the shell reports are read, and a list that does not parse or fit counts as no report" {
+    var pids: [2]c.pid_t = undefined;
+    try std.testing.expectEqual(@as(i32, 0), parseJobs("", &pids));
+    try std.testing.expectEqual(@as(i32, -1), parseJobs("-1", &pids));
+    try std.testing.expectEqual(@as(i32, 2), parseJobs("12,0,34", &pids));
+    try std.testing.expectEqualSlices(c.pid_t, &.{ 12, 34 }, &pids);
+    try std.testing.expectEqual(@as(i32, -1), parseJobs("12,34,56", &pids));
+    try std.testing.expectEqual(@as(i32, -1), parseJobs("12,x", &pids));
+}
