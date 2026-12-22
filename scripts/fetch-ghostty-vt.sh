@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-VERSION=1.0.2
+VERSION=1.1.0
 BASE="https://release.files.ghostty.org/libghostty-vt/$VERSION"
 ZIP="ghostty-vt-$VERSION.xcframework.zip"
 # Public key listed in PACKAGING-LIBGHOSTTY.md for tag vt-$VERSION

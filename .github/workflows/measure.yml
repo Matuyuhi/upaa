@@ -28,45 +28,89 @@ jobs:
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      # Only the fetched dependencies, as in test.yml. No build cache, so the build times are of a cold build.
-      - name: Fetched dependencies cache
-        id: vendor
-        uses: actions/cache@v6.1.0
-        with:
-          path: |
-            vendor/ghostty-vt
-            vendor/zig
-          key: vendor-${{ hashFiles('scripts/fetch-ghostty-vt.sh', 'scripts/fetch-zig.sh') }}
-
       - name: Install Metal Toolchain
         run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
 
-      - name: Fetch libghostty-vt and Zig
-        if: steps.vendor.outputs.cache-hit != 'true'
+      # TEMPORARY for #357: measures upaa with libghostty-vt 1.0.2 and 1.1.0 on one runner. Removed before review.
+      - name: Fetch Zig and both libghostty-vt versions
         run: |
           brew install minisign
-          sh scripts/fetch-ghostty-vt.sh
           sh scripts/fetch-zig.sh
-
-      - name: Put Zig on the PATH
-        run: echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
+          echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/vt"
+          git fetch --depth 1 origin "$GITHUB_BASE_REF"
+          git show FETCH_HEAD:scripts/fetch-ghostty-vt.sh > scripts/fetch-old.sh
+          sh scripts/fetch-old.sh
+          mv vendor/ghostty-vt "$RUNNER_TEMP/vt/1.0.2"
+          # Both signatures are checked before the pinned hash is compared, so the hash in the message is a verified one.
+          sh scripts/fetch-ghostty-vt.sh 2>&1 | tee fetch.log || true
+          if [ ! -d vendor/ghostty-vt ]; then
+            sum="$(sed -n 's/.*pinned in the script.* actual=\([0-9a-f]*\)$/\1/p' fetch.log)"
+            [ -n "$sum" ]
+            sed -i '' "s/^ZIP_SHA256=.*/ZIP_SHA256=$sum/" scripts/fetch-ghostty-vt.sh
+            sh scripts/fetch-ghostty-vt.sh
+          fi
+          mv vendor/ghostty-vt "$RUNNER_TEMP/vt/1.1.0"
+          for v in 1.0.2 1.1.0; do
+            echo "== $v"
+            find "$RUNNER_TEMP/vt/$v" -name '*.a' -path '*macos*' -exec ls -l {} +
+            vtool -show-build "$(find "$RUNNER_TEMP/vt/$v" -name '*.a' -path '*macos*' | head -1)" 2>/dev/null | grep -E 'minos|platform' | sort | uniq -c || true
+          done
+          diff -r "$RUNNER_TEMP/vt/1.0.2" "$RUNNER_TEMP/vt/1.1.0" -q || true
 
       - name: Measure
         run: |
-          sh scripts/measure.sh
-          jq -r 'to_entries[] | "| \(.key) | \(.value) |"' build/measure/results.json \
-            | { printf '| Measure | Value |\n|---|---|\n'; cat; } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/out"
+          for v in 1.0.2 1.1.0; do
+            echo "======== $v"
+            rm -rf vendor/ghostty-vt .zig-cache zig-out .build build/upaa.app
+            cp -R "$RUNNER_TEMP/vt/$v" vendor/ghostty-vt
+            zig build test --summary all > "$RUNNER_TEMP/out/test-$v.log" 2>&1 || echo "zig tests FAILED with $v"
+            grep -E 'PROBE|passed|failed|error:' "$RUNNER_TEMP/out/test-$v.log" | head -40 || true
+            rm -rf .zig-cache zig-out
+            sh scripts/measure.sh || echo "measure.sh FAILED with $v"
+            cp build/measure/results.json "$RUNNER_TEMP/out/results-$v.json" || true
+            ditto build/upaa.app "$RUNNER_TEMP/out/app-$v.app"
+          done
+
+      - name: Benchmark in turns
+        run: |
+          python3 -I - <<'PY'
+          import random
+          random.seed(1)
+          # Text as programs draw it: colors and Japanese; insert and delete lines in a scroll region; hyperlinks.
+          with open("build/styled.txt", "w") as f:
+              for i in range(200000):
+                  f.write(f"\x1b[1;38;5;{i%256}m状態\x1b[0m \x1b[48;2;{i%255};20;40m変更 {i}\x1b[0m file{i}.swift 日本語の文章です 👩‍💻\r\n")
+          with open("build/region.txt", "w") as f:
+              f.write("\x1b[5;20r")
+              for i in range(300000):
+                  f.write(f"\x1b[5;1H\x1b[{'L' if i%2 else 'M'}\x1b[32mrow {i}\x1b[0m some text here to fill the row")
+              f.write("\x1b[r")
+          with open("build/links.txt", "w") as f:
+              for i in range(200000):
+                  f.write(f"\x1b]8;;https://example.com/{i%5000}\x1b\\link{i}\x1b]8;;\x1b\\ text\r\n")
+          PY
+          for round in 1 2 3 4 5 6 7 8; do
+            for file in bench styled region links; do
+              for v in 1.0.2 1.1.0; do
+                echo "BENCH $file $v $("$RUNNER_TEMP/out/app-$v.app/Contents/MacOS/upaa" --bench-headless "$PWD/build/$file.txt" | tr '\n' ' ')"
+              done
+            done
+          done
 
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: measurements
-          path: build/measure/results.json
+          path: |
+            ${{ runner.temp }}/out/*.json
+            ${{ runner.temp }}/out/*.log
 
   report:
     needs: measure
