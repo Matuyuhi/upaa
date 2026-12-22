@@ -185,8 +185,8 @@ jobs:
           # The changes, the usage and Claude Code turned off: the links' button alone in place of the two-button switch,
           # no row of tools under the tab list and no New Claude Tab button over it.
           printf '%s\n' 'changes-panel = false' 'usage-panel = false' 'claude = false' > "$dir/panels/upaa/config"
-          # For the colors shots: the upaa command on.
-          echo 'remote-control = true' > "$dir/remote/upaa/config"
+          # For the colors shots and the upaa command's step: the command on, and no macOS notification, as for the notice shots.
+          printf '%s\n' 'remote-control = true' 'notifications = false' > "$dir/remote/upaa/config"
           # For the notice shots: no macOS notification, which would ask the runner for permission if upaa were not in front.
           echo 'notifications = false' > "$dir/quiet/upaa/config"
           printf '%s\n' 'notifications = false' 'mascot = false' > "$dir/alone/upaa/config"
@@ -710,9 +710,12 @@ jobs:
           check "focus --waiting with none waiting" 1 code focus --waiting
           say idle
           check "list once its turn is over" idle column "$me" 9
-          rm -f "$2.typed"
+          rm -f "$2.typed" "$2.notified"
           check "send --enter, once the sheet allows it" 0 code send --pane "$other" --enter "echo typed > '$2.typed'"
           check "the shell runs what send --enter types" typed cat "$2.typed"
+          check "type notify into the other tab" 0 code send --pane "$other" --enter "'$u' notify \"\$(printf 'Build\\ndone')\"; echo \$? > '$2.notified'"
+          check "notify" 0 cat "$2.notified"
+          check "notify takes no pane" 2 code notify --pane "$other" "Build done"
           echo end >&3
           SH
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
@@ -728,8 +731,15 @@ jobs:
             osascript -e "tell application \"System Events\" to click button \"Allow\" of sheet 1 of window 1 of (first process whose unix id is $pid)" > /dev/null 2>&1 || true
             sleep 1
           done
+          # notify's words are on the tab that is not looked at, on one line.
+          osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid)" -e 'set found to ""' \
+            -e 'repeat with candidate in (get entire contents of window 1)' \
+            -e 'if role of candidate is "AXStaticText" then set found to found & (value of candidate as text) & linefeed' \
+            -e 'end repeat' -e 'return found' -e 'end tell' > "$dir/commands-window.txt" || true
           kill "$pid"
           wait "$pid" || true
+          grep -qx 'Build done' "$dir/commands-window.txt" ||
+            { echo "wrong: notify's words are not on the tab"; cat "$dir/commands-window.txt"; } >> "$found"
           cat "$found"
           grep -qx end "$found" || { echo "the script did not end"; exit 1; }
           ! grep '^wrong' "$found"

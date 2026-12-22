@@ -1,6 +1,6 @@
 ---
 name: upaa
-description: Use the upaa command to act on the tabs and panes of the upaa terminal that this session runs in (TERM_PROGRAM is upaa) — open a split or tab to start a dev server, watcher or other long-running process where the user can see it, read what another pane shows, type into a pane, list, focus or close panes.
+description: Use the upaa command to act on the tabs and panes of the upaa terminal that this session runs in (TERM_PROGRAM is upaa) — open a split or tab to start a dev server, watcher or other long-running process where the user can see it, read what another pane shows, type into a pane, notify the user, list, focus or close panes.
 ---
 
 # The upaa command
@@ -20,6 +20,7 @@ This session runs in a pane of upaa, a macOS terminal. The `upaa` command acts o
 - `upaa send --pane ID --enter TEXT` types TEXT and presses Return, so a shell runs it (`upaa send --pane "$id" --enter 'npm run dev'`) and another Claude Code takes it as a message. Without `--enter`, it only types TEXT. A newline in TEXT is not Return: Claude Code starts a new line in its prompt with it.
 - `upaa read --pane ID` prints the text on that pane's screen, without the scrollback.
 - `upaa color --pane ID [--text COLOR] [--background COLOR]` colors a pane's tab: its name and its background. COLOR is red, orange, yellow, green, blue, purple or gray, or none to take the color off. Use it when the user asks, or to tell apart the tabs you open for them; leave the colors the user set on other tabs alone.
+- `upaa notify TEXT` tells the user something from this pane, in one short line: in upaa when they look at it, as a macOS notification when they do not. Use it when they asked to be told, such as when a long build ends.
 - `upaa focus --pane ID` gives a pane the keyboard; `upaa focus` alone gives it back to this pane, for example after `new-tab`. `upaa focus --waiting` goes to the first pane where Claude Code waits for the user, and fails when there is none; it takes the user away from what they look at, so use it only when they ask.
 - `upaa close --pane ID` closes a pane, and ends what runs in it.
 - Without `--pane`, a command acts on the pane this session runs in. So pass `--pane` to `read`, `send` and `close`: `upaa close` alone closes your own pane.

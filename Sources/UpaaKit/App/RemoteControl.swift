@@ -7,8 +7,8 @@ enum RemoteAccess: Int {
 
 /// The upaa command's way into the app from a pane (#65). With remote-control = true in the config, the app listens on
 /// a Unix socket of its own (UPAA_SOCKET, which every pane's shell gets); `upaa list`, `focus`, `new-tab`, `split`,
-/// `color`, `read`, `close` and `send` send their arguments there and print what comes back. The arguments are read
-/// here, on the app's side, only. A pane is named by its shell's process ID. Reading, typing into and closing a pane
+/// `color`, `notify`, `read`, `close` and `send` send their arguments there and print what comes back. The arguments are
+/// read here, on the app's side, only. A pane is named by its shell's process ID. Reading, typing into and closing a pane
 /// follow what its tab is set to in the tab's menu, which asks in a sheet until it is set otherwise.
 final class RemoteControl {
     /// One per app, from its process ID, in the user's own temporary folder.
@@ -26,6 +26,8 @@ final class RemoteControl {
     private static let maxParents = 64
     /// How much of the text to send the sheet shows.
     private static let shownScalars = 200
+    /// The most characters of a notification: more than any place that shows it has room for.
+    private static let noticeLength = 500
     /// Control characters are below this, and are shown as ^ and the character this much above them (^J for a newline).
     private static let firstPrintable: UInt32 = 0x20
     private static let caretOffset: UInt32 = 0x40
@@ -129,7 +131,9 @@ final class RemoteControl {
     }
 
     /// The commands that go to the app.
-    private static let commands = ["list", "focus", "new-tab", "split", "color", "read", "close", "send"]
+    private static let commands = ["list", "focus", "new-tab", "split", "color", "notify", "read", "close", "send"]
+    /// Those that take a text.
+    private static let withText = ["notify", "send"]
     /// color's options, for the name's color and the background's (#302).
     private static let colorOptions: [String: WritableKeyPath<TabColors, TabColor?>] = [
         "--text": \.text, "--background": \.background,
@@ -144,6 +148,7 @@ final class RemoteControl {
                upaa new-tab [--pane ID]
                upaa split [--down] [--pane ID]
                upaa color [--pane ID] [--text COLOR] [--background COLOR]
+               upaa notify TEXT
                upaa read [--pane ID]
                upaa close [--pane ID]
                upaa send [--pane ID] [--enter] TEXT
@@ -190,8 +195,8 @@ final class RemoteControl {
                 words.append(word)
             }
         }
-        guard Self.commands.contains(command), words.count == (command == "send" ? 1 : 0), !down || command == "split",
-              colors.isEmpty == (command != "color"), !waiting || id == nil
+        guard Self.commands.contains(command), words.count == (Self.withText.contains(command) ? 1 : 0), !down || command == "split",
+              colors.isEmpty == (command != "color"), !waiting && command != "notify" || id == nil
         else {
             return usage()
         }
@@ -212,7 +217,9 @@ final class RemoteControl {
         } else if let caller {
             pane = caller
         } else {
-            return connection.answer(1, "upaa: " + String(localized: "Name the pane with --pane: this process is not in an upaa pane.") + "\n")
+            let reason = command == "notify" ? String(localized: "Run this in an upaa pane.")
+                : String(localized: "Name the pane with --pane: this process is not in an upaa pane.")
+            return connection.answer(1, "upaa: \(reason)\n")
         }
         let gone = { connection.answer(1, "upaa: " + String(localized: "No pane \(String(pane.session.pid)).") + "\n") }
         guard let window = windows.first(where: { $0.contains(pane) }) else {
@@ -231,6 +238,12 @@ final class RemoteControl {
             window.paint(pane) { tab in
                 for (part, color) in colors { tab[keyPath: part] = color }
             }
+            connection.answer(0, "")
+        case "notify":
+            let line = Self.notice(words[0])
+            guard !line.isEmpty else { return usage() }
+            // From the pane it runs in only, whose tab's name it bears.
+            pane.session.onNotify?("", line)
             connection.answer(0, "")
         default:
             let question = command == "read" ? String(localized: "Allow reading this pane’s screen?")
@@ -294,6 +307,13 @@ final class RemoteControl {
             }
         }
         return lines
+    }
+
+    /// The text of a notification: on one line, as a program's (OSC 9) comes, and no longer than noticeLength.
+    static func notice(_ text: String) -> String {
+        let breaks: Set<Unicode.GeneralCategory> = [.control, .lineSeparator, .paragraphSeparator]
+        let line = text.unicodeScalars.split { breaks.contains($0.properties.generalCategory) }.map { String($0) }.joined(separator: " ")
+        return String(line.prefix(noticeLength))
     }
 
     /// The start of the text to send, for the sheet, with control characters shown as ^J and the like.
