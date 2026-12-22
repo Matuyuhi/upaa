@@ -906,6 +906,24 @@ jobs:
             '' | 'no upaa') echo "Cmd-W closed the window behind Settings ($left)"; failed=1 ;;
             *) echo "ok: Cmd-W closed Settings and left $left" ;;
           esac
+          # About upaa is a panel, not a main window, so File's commands reach the terminal behind it (#409). Option-Cmd-W
+          # leaves the terminal's tab, and Cmd-W closes the panel and not the tab. Fails if the terminal goes.
+          count() { osascript -e "tell application \"System Events\" to count windows of ($process)" || echo 'no upaa'; }
+          osascript -e "tell application \"System Events\" to click menu item 1 of menu 1 of menu bar item 2 of menu bar 1 of ($process)" || true
+          sleep 1
+          windows="$(count)"
+          osascript -e 'tell application "System Events" to keystroke "w" using {command down, option down}' || true
+          sleep 1
+          windows="$windows $(count)"
+          osascript -e 'tell application "System Events" to keystroke "w" using command down' || true
+          sleep 1
+          windows="$windows $(count)"
+          if [ "$windows" = '2 2 1' ]; then
+            echo "ok: Cmd-W closed About upaa and left the terminal"
+          else
+            echo "wrong: the windows with About upaa open, after Option-Cmd-W, and after Cmd-W are $windows, not 2 2 1"
+            failed=1
+          fi
           kill "$pid" || true
           wait "$pid" || true
           [ -z "$failed" ]
