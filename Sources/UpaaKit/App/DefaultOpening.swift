@@ -12,15 +12,18 @@ enum DefaultOpening {
         let target = file.resolvingSymlinksInPath()
         guard !workspace.isFilePackage(atPath: target.path) else { self = .finder; return }
         guard let type = try? target.resourceValues(forKeys: [.contentTypeKey]).contentType else { self = .app; return }
+        let app = workspace.urlForApplication(toOpen: target)
+        let id = app.flatMap { Bundle(url: $0)?.bundleIdentifier?.lowercased() }
+        self.init(type, isTerminal: id.map(Self.terminals.contains) ?? false,
+                  isTextEditor: app.map(workspace.urlsForApplications(toOpen: .plainText).contains) ?? false)
+    }
+
+    /// How a file of the type opens, whose default app is a terminal, or opens plain text. A terminal may say that it does
+    /// too, but runs programs and scripts, and its own files, such as Terminal's settings, can name a program.
+    init(_ type: UTType, isTerminal: Bool, isTextEditor: Bool) {
         let isOne = { (kinds: [UTType]) in kinds.contains { type.conforms(to: $0) } }
-        guard !isOne([.internetLocation, .internetShortcut, .aliasFile]) else { self = .text; return }
-        guard let app = workspace.urlForApplication(toOpen: target) else { self = .app; return }
-        // A terminal runs programs and scripts, though some say that they open any text too, and an editor shows them. A
-        // terminal's own files, such as Terminal's settings, can name a program.
-        let isTerminal = Bundle(url: app)?.bundleIdentifier.map { Self.terminals.contains($0.lowercased()) } ?? false
-        let showsText = workspace.urlsForApplications(toOpen: .plainText).contains(app)
-        let runs = isOne([.executable, .script]) ? isTerminal || !showsText : isTerminal && !showsText
-        self = runs ? .text : .app
+        let runs = isTerminal || isOne([.executable, .script]) && !isTextEditor
+        self = runs || isOne([.internetLocation, .internetShortcut, .aliasFile]) ? .text : .app
     }
 
     /// The bundle identifiers, in lowercase, of the apps that say they are a shell for programs, as upaa does in its

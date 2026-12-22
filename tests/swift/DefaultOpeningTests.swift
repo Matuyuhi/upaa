@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import XCTest
 @testable import UpaaKit
 
@@ -33,6 +34,21 @@ final class DefaultOpeningTests: XCTestCase {
             XCTAssertEqual(DefaultOpening(try file(name, "#!/bin/sh\n", mode: 0o755)), .text, name)
         }
         XCTAssertEqual(DefaultOpening(try file("window.terminal")), .text)
+    }
+
+    func testAScriptOpensInAnEditorAndNothingInATerminal() {
+        let cases: [(UTType, Bool, Bool, DefaultOpening)] = [
+            (.shellScript, false, true, .app),
+            (.shellScript, true, true, .text),
+            (.pythonScript, false, false, .text),
+            (.plainText, false, true, .app),
+            (.pdf, false, false, .app),
+            (.propertyList, true, true, .text),
+        ]
+        for (type, isTerminal, isTextEditor, opening) in cases {
+            XCTAssertEqual(DefaultOpening(type, isTerminal: isTerminal, isTextEditor: isTextEditor), opening,
+                           "\(type) terminal: \(isTerminal) editor: \(isTextEditor)")
+        }
     }
 
     func testAFileThatPointsElsewhereOpensAsText() throws {
