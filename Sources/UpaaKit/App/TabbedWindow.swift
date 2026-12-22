@@ -1183,7 +1183,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Follows the pane's title, output, copies, focus and shell. Its shell exiting closes the pane.
     private func watch(_ terminal: TerminalView) {
-        terminal.session.onTitle = { [weak self] in self?.refresh() }
+        terminal.session.onTitle = { [weak self] in self?.showTabs() }
         terminal.onOutput = { [weak self, weak terminal] in
             guard let self, let terminal, let tab = self.tab(of: terminal), tab !== self.tabs[self.selected],
                   !tab.unseen, tab.claude == nil else { return }
@@ -1215,7 +1215,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             if !NSApp.isActive { self.onNotice?(self.name(of: tab), words, terminal) }
         }
         terminal.onKey = { [weak self] in self?.seeBell() }
-        terminal.session.onProgress = { [weak self] in self?.refresh() }
+        terminal.session.onProgress = { [weak self] in self?.showTabs() }
         // What Claude Code says it is doing (#350) changes the tab at once, as readClaude does a few seconds later
         // from its status file.
         terminal.session.onStatus = { [weak self, weak terminal] said in
@@ -1601,8 +1601,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     // MARK: Layout
 
-    /// Brings the tab list, the panes and the window's title up to date.
-    func refresh() {
+    /// Brings the tabs' names and what they show, and the window's title, up to date: all that a title or a progress
+    /// report changes (Claude Code changes its title several times a second as it works, #377).
+    private func showTabs() {
         let tab = tabs[selected]
         let titles = tabs.map(name(of:))
         // The title still names the window in the Window menu and Mission Control; the header shows it.
@@ -1618,7 +1619,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.rings,
              colors: $0.colors, progress: $0.progress, opening: $0.opening != nil)
         }, selected: selected)
+    }
 
+    /// Brings the tabs, the panes and the panels up to date.
+    func refresh() {
+        showTabs()
+        let tab = tabs[selected]
         // A split or a closed pane can change which panes are along the top.
         host.needsLayout = true
         let panes = tab.panes
