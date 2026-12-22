@@ -12,6 +12,10 @@ enum Unseen {
         self = last == .finished || claude == .idle ? .finished : .output
     }
 
+    /// What is left of it once a Claude Code shows up in the tab, also one heard again after a silence (#410): the output
+    /// from before does not count.
+    var afterClaudeStarts: Unseen? { self == .output ? nil : self }
+
     /// What the dot says to VoiceOver.
     var words: String {
         switch self {

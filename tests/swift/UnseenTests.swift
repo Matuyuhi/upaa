@@ -16,4 +16,9 @@ final class UnseenTests: XCTestCase {
             XCTAssertEqual(Unseen(after: last, claude: claude), reason, "\(claude) after \(String(describing: last))")
         }
     }
+
+    func testOnlyATurnThatEndedStillCountsOnceAnotherClaudeCodeStarts() {
+        XCTAssertNil(Unseen.output.afterClaudeStarts)
+        XCTAssertEqual(Unseen.finished.afterClaudeStarts, .finished)
+    }
 }

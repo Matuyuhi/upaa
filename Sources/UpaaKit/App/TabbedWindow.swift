@@ -1258,7 +1258,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             let last = tab.said[id]
             tab.said[id] = self.config().claude ? ClaudeReport(said) : nil
             let now = tab.status(of: terminal)
-            if !had, now != nil, tab.unseen == .output { tab.unseen = nil }
+            if !had, now != nil { tab.unseen = tab.unseen?.afterClaudeStarts }
             if let now, now.isNews(after: last, file: tab.claudes[id]?.status), tab !== self.tabs[self.selected] {
                 tab.unseen = Unseen(after: tab.unseen, claude: now)
             }
@@ -1767,7 +1767,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                 let id = ObjectIdentifier(pane)
                 return pane.session.foreground.flatMap { ClaudeCode(pid: $0, after: tab.claudes[id]) }.map { (id, $0) }
             })
-            if tab.claude == nil, !now.isEmpty, tab.unseen == .output { tab.unseen = nil }
+            if tab.claude == nil, !now.isEmpty { tab.unseen = tab.unseen?.afterClaudeStarts }
             // A pane whose Claude Code says what it is doing had its change counted when it said it.
             for (id, claude) in now where tab !== tabs[selected] && tab.said[id] == nil
                 && claude.status.isNews(after: nil, file: tab.claudes[id]?.status) {
