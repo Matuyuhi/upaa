@@ -25,7 +25,8 @@ final class ReadmeConfigTests: XCTestCase {
         XCTAssertEqual(config.problems.map(\.text), [])
         // The first line and the last.
         XCTAssertEqual(config.fontFamily, "JetBrains Mono")
-        XCTAssertTrue(config.keybinds.contains { $0.key == "b" && $0.modifiers == [.command, .shift] && $0.action == "toggle_tab_bar" })
+        // Shift with a letter is the capital letter, as in a menu item.
+        XCTAssertTrue(config.keybinds.contains { $0.key == "B" && $0.modifiers == .command && $0.action == "toggle_tab_bar" }, "\(config.keybinds)")
     }
 
     func testTheCommandsAreThoseOfTheMenus() throws {
