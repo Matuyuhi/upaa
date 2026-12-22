@@ -98,6 +98,8 @@ typedef struct {
     // Whether a program's notification that arrives while upaa is behind other apps goes to macOS's notifications
     // (notifications = true).
     bool notifications;
+    // Whether Secure Keyboard Entry turns on by itself while a program asks for a password (macos-auto-secure-input = true).
+    bool auto_secure_input;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.
@@ -359,6 +361,8 @@ int32_t upaa_session_foreground(UpaaSession *session);
 // The program in the terminal's foreground when it is not the shell. Returns its name's length (0 if the name cannot be
 // read), -1 while the shell has the terminal.
 ptrdiff_t upaa_session_running(UpaaSession *session, uint8_t *out, size_t cap);
+// Whether the terminal hides what is typed, as while sudo or ssh asks for a password: it takes a line without showing it.
+bool upaa_session_hides_input(UpaaSession *session);
 // The programs on the terminal other than the shell, in the foreground, background or stopped (as Terminal counts them
 // before closing): each name followed by '\n', empty if it cannot be read. Returns the length written; names beyond cap
 // are left out.

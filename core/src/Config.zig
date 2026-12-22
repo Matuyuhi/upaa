@@ -33,6 +33,9 @@ mascot: bool = true,
 mascot_chime: bool = true,
 /// Whether a program's notification that arrives while upaa is behind other apps goes to macOS's notifications (#314).
 notifications: bool = true,
+/// Whether Secure Keyboard Entry turns on by itself while a program asks for a password (#374). Ghostty's key,
+/// macos-auto-secure-input.
+auto_secure_input: bool = true,
 /// Whether the app opens the socket that the upaa command reaches it through from a pane (#65).
 remote_control: bool = false,
 /// Whether claude started in a pane loads upaa's Claude Code plugin, which tells it about the upaa command (#255).
@@ -207,6 +210,7 @@ pub const Values = extern struct {
     keybind_count: usize,
     mascot_chime: bool,
     notifications: bool,
+    auto_secure_input: bool,
 };
 
 /// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
@@ -268,6 +272,7 @@ pub fn values(config: *const Config) Values {
         .keybind_count = config.keybind_count,
         .mascot_chime = config.mascot_chime,
         .notifications = config.notifications,
+        .auto_secure_input = config.auto_secure_input,
     };
 }
 
@@ -374,6 +379,8 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.mascot_chime = try boolean(value);
     } else if (std.mem.eql(u8, key, "notifications")) {
         config.notifications = try boolean(value);
+    } else if (std.mem.eql(u8, key, "macos-auto-secure-input")) {
+        config.auto_secure_input = try boolean(value);
     } else if (std.mem.eql(u8, key, "remote-control")) {
         config.remote_control = try boolean(value);
     } else if (std.mem.eql(u8, key, "claude-plugin")) {
@@ -801,6 +808,11 @@ test "the mascot tells the time unless the file turns it off" {
 test "notifications go to macOS unless the file turns them off" {
     try std.testing.expect(parse("").values().notifications);
     try std.testing.expect(!parse("notifications = false").values().notifications);
+}
+
+test "a password asked for turns Secure Keyboard Entry on unless the file turns that off" {
+    try std.testing.expect(parse("").values().auto_secure_input);
+    try std.testing.expect(!parse("macos-auto-secure-input = false").values().auto_secure_input);
 }
 
 test "the panels are on unless the file turns them off" {

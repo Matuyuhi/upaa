@@ -33,7 +33,7 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         var keys: Set<String> {
             switch self {
             case .general:
-                return ["language", "appearance", "mascot", "mascot-chime", "notifications", "changes-panel", "links-panel", "usage-panel", "claude",
+                return ["language", "appearance", "mascot", "mascot-chime", "notifications", "macos-auto-secure-input", "changes-panel", "links-panel", "usage-panel", "claude",
                         "auto-update", "closed-tab-retention", "editor"]
             case .font: return ["font-family", "font-size"]
             case .colors: return ["foreground", "background", "palette", "background-opacity", "background-gradient"]
@@ -71,11 +71,11 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     /// What the hourly bubble says, which leaves out Claude while upaa does not work with it.
     private let chimeDetail = NSTextField(wrappingLabelWithString: "")
     private let updateSwitch = NSSwitch()
-    /// The panels a window has, whether upaa works with Claude Code, and whether it uses macOS's notifications, each
-    /// switch's key in the file.
+    /// The panels a window has, whether upaa works with Claude Code, whether it uses macOS's notifications, and
+    /// whether a password asked for turns on Secure Keyboard Entry, each switch's key in the file.
     private let featureSwitches: [(key: String, control: NSSwitch)] =
         [("changes-panel", NSSwitch()), ("links-panel", NSSwitch()), ("usage-panel", NSSwitch()), ("claude", NSSwitch()),
-         ("notifications", NSSwitch())]
+         ("notifications", NSSwitch()), ("macos-auto-secure-input", NSSwitch())]
     private func featureSwitch(_ key: String) -> NSSwitch { featureSwitches.first { $0.key == key }!.control }
     /// How many days closed tabs are kept, each item's tag; 0 until upaa quits.
     private let retentionButton = NSPopUpButton()
@@ -522,6 +522,11 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
                 Self.row(String(localized: "Use macOS notifications"),
                          detail: String(localized: "While upaa is behind other apps. In upaa, the tab or the mascot shows a program's notification."),
                          [featureSwitch("notifications")]),
+            ]),
+            Self.group(String(localized: "Passwords"), [
+                Self.row(String(localized: "Secure Keyboard Entry for passwords"),
+                         detail: String(localized: "On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work."),
+                         [featureSwitch("macos-auto-secure-input")]),
             ]),
             Self.group(String(localized: "Panels"), zip([String(localized: "Changes"), String(localized: "Links"), String(localized: "Usage")],
                                                          featureSwitches).map { Self.row($0, [$1.control]) },

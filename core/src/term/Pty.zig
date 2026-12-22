@@ -179,6 +179,13 @@ pub fn foreground(pty: Pty) ?c.pid_t {
     return if (group <= 0 or group == pty.child) null else group;
 }
 
+/// Whether the terminal hides what is typed, as while sudo, ssh or su asks for a password: it takes a line at a time
+/// (ICANON) without showing it (ECHO). A program that reads each key (a shell's prompt, vim) turns both off.
+pub fn hidesInput(pty: Pty) bool {
+    var mode: c.struct_termios = undefined;
+    return c.tcgetattr(pty.master, &mode) == 0 and mode.c_lflag & c.ICANON != 0 and mode.c_lflag & c.ECHO == 0;
+}
+
 /// The name of the program in the terminal's foreground when it is not the shell (a command the shell started), copied
 /// into out; "" when its name cannot be read. null while the shell itself has the terminal.
 pub fn running(pty: Pty, out: []u8) ?[]const u8 {
@@ -287,6 +294,18 @@ fn loginArgv0(path: [*:0]const u8, buf: []u8) [*:0]const u8 {
     @memcpy(buf[1..][0..base.len], base);
     buf[1 + base.len] = 0;
     return @ptrCast(buf.ptr);
+}
+
+test "a line typed unseen, as a password is, is told from one shown and from keys read one by one" {
+    const pty = try spawn("read shown; stty -echo; read hidden; stty -icanon; read keys", null, .{ .cols = 80, .rows = 24 }, null);
+    defer pty.deinit();
+    try std.testing.expect(!pty.hidesInput());
+    for ([_]bool{ true, false }) |hides| {
+        try std.testing.expect(pty.writeAll("\n"));
+        var tries: usize = 0;
+        while (pty.hidesInput() != hides and tries < 50) : (tries += 1) _ = c.usleep(100 * 1000);
+        try std.testing.expectEqual(hides, pty.hidesInput());
+    }
 }
 
 test "login argv0" {
