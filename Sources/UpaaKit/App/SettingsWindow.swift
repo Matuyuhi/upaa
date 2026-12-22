@@ -118,6 +118,9 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     /// The window's size and parts (A3-style mockup of #119): the sidebar, the page's heading, its margins, the
     /// bottom bar, and the space between groups, between a group's parts and inside a row. Licenses is laid out with them too.
     static let size = NSSize(width: 720, height: 540)
+    /// Settings can be made larger, and as low as this, with a few rows of the page still in view. The width is the least
+    /// too: a row's name and control are laid out for it.
+    private static let minHeight: CGFloat = 320
     static let sidebarWidth: CGFloat = 196
     static let sidebarRowHeight: CGFloat = 30
     private static let sidebarSymbolSize: CGFloat = 14
@@ -173,7 +176,10 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         self.config = config
         self.save = save
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),
-                              styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)
+                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        window.contentMinSize = NSSize(width: Self.size.width, height: Self.minHeight)
+        // The green button zooms it. A window that can be sized would go full screen, which is for the terminals.
+        window.collectionBehavior = .fullScreenAuxiliary
         window.title = String(localized: "Settings")
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true

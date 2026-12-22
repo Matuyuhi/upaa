@@ -140,7 +140,7 @@ final class RemoteControl {
         usage: upaa
                upaa update [--force] [TAG]
                upaa list
-               upaa focus [--pane ID]
+               upaa focus [--pane ID | --waiting]
                upaa new-tab [--pane ID]
                upaa split [--down] [--pane ID]
                upaa color [--pane ID] [--text COLOR] [--background COLOR]
@@ -163,6 +163,7 @@ final class RemoteControl {
         var rest = arguments[...]
         let command = rest.popFirst() ?? ""
         var id: String?
+        var waiting = false
         var down = false
         var colors: [(part: WritableKeyPath<TabColors, TabColor?>, color: TabColor?)] = []
         var words: [String] = []
@@ -173,6 +174,8 @@ final class RemoteControl {
             if word == "--pane" {
                 guard let value = rest.popFirst() else { return usage() }
                 id = value
+            } else if command == "focus", word == "--waiting" {
+                waiting = true
             } else if word == "--down" {
                 down = true
             } else if command == "color", let part = Self.colorOptions[word] {
@@ -185,7 +188,7 @@ final class RemoteControl {
             }
         }
         guard Self.commands.contains(command), words.count == (command == "send" ? 1 : 0), !down || command == "split",
-              colors.isEmpty == (command != "color")
+              colors.isEmpty == (command != "color"), !waiting || id == nil
         else {
             return usage()
         }
@@ -196,6 +199,11 @@ final class RemoteControl {
         if let id {
             guard let found = windows.flatMap(\.panes).first(where: { String($0.pane.session.pid) == id })?.pane else {
                 return connection.answer(1, "upaa: " + String(localized: "No pane \(id).") + "\n")
+            }
+            pane = found
+        } else if waiting {
+            guard let found = windows.flatMap(\.panes).first(where: { $0.claude == .asking })?.pane else {
+                return connection.answer(1, "upaa: " + String(localized: "Claude is not waiting in any tab.") + "\n")
             }
             pane = found
         } else if let caller {
@@ -260,7 +268,8 @@ final class RemoteControl {
     }
 
     /// One line per pane, tab-separated: its ID, its window and tab (from 1), * if it has the keyboard, its directory,
-    /// the program it runs, its title and its size. - stands for what is not known or not running.
+    /// the program it runs, its title, its size, and what the Claude Code in it is doing (ClaudeState). - stands for what
+    /// is not known or not running.
     private func list(_ windows: [TabbedWindow]) -> String {
         var lines = ""
         for (number, window) in windows.enumerated() {
@@ -268,7 +277,8 @@ final class RemoteControl {
                 let session = entry.pane.session
                 let size = entry.pane.gridSize
                 let fields = [String(session.pid), String(number + 1), String(entry.tab + 1), entry.focused ? "*" : "-",
-                              entry.directory ?? "", session.running ?? "", session.title ?? "", "\(size.cols)x\(size.rows)"]
+                              entry.directory ?? "", session.running ?? "", session.title ?? "", "\(size.cols)x\(size.rows)",
+                              entry.claude.map { ClaudeState($0).rawValue } ?? ""]
                 lines += fields.map { field in
                     field.isEmpty ? "-" : field.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ")
                 }.joined(separator: "\t") + "\n"
