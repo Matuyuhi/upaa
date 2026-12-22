@@ -361,7 +361,7 @@
 "“%@” is not a domain name." = "「%@」はドメイン名ではありません。";
 "Stop trusting every domain?" = "すべてのドメインの信頼をやめますか？";
 
-/* Shortcuts and Siri (Shortcuts.swift, #363) */
+/* Shortcuts and Siri (Sources/UpaaKit/Shortcuts, #363) */
 "Idle" = "待機中";
 "Working" = "作業中";
 "Tab" = "タブ";
