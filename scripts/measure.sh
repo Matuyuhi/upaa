@@ -63,6 +63,29 @@ sub("""    let session: TerminalSession
     private var idleTrim: Timer?
     private var trimmed = false
 """)
+sub("""                if drawableSize != size { metal.drawableSize = size }
+            } else if""", """                if drawableSize != size { metal.drawableSize = size }
+                if Self.x.contains("relayer") {
+                    let new = CAMetalLayer()
+                    new.device = metal.device
+                    new.pixelFormat = metal.pixelFormat
+                    new.framebufferOnly = metal.framebufferOnly
+                    new.isOpaque = metal.isOpaque
+                    new.contentsScale = metal.contentsScale
+                    new.contentsGravity = metal.contentsGravity
+                    new.colorspace = metal.colorspace
+                    new.drawableSize = Self.hiddenDrawableSize
+                    releaseDrawables()
+                    layer = new
+                }
+                if Self.x.contains("rewants") {
+                    releaseDrawables()
+                    wantsLayer = false
+                    wantsLayer = true
+                    (layer as? CAMetalLayer)?.drawableSize = size
+                }
+                FileHandle.standardError.write(Data("hidden: view \\(drawableSize) layer \\((layer as? CAMetalLayer)?.drawableSize ?? .zero) \\(type(of: layer))\\n".utf8))
+            } else if""")
 sub("""    /// A tab that comes back into the window needs a frame, since""", """    override func viewWillMove(toWindow new: NSWindow?) {
         super.viewWillMove(toWindow: new)
         guard Self.x.contains("will"), new == nil, window != nil, let metal = layer as? CAMetalLayer else { return }
@@ -78,6 +101,7 @@ sub("""    /// A tab that comes back into the window needs a frame, since""", ""
             buffer.waitUntilScheduled()
             drawable.present()
         }
+        if Self.x.contains("flushwill") { CATransaction.flush() }
         metal.presentsWithTransaction = false
     }
 
@@ -344,23 +368,13 @@ trial() {
     keys; newtabs 15; pic "$tag-new"; show "5k $name 16 tabs"
     press 1 0.2; pic "$tag-back-soon"; sleep 3; pic "$tag-back"; show "5k $name 16 tabs, the first again"
   }
+  grep hidden "$out/err.txt" | sort | uniq -c || true
   quit; pid=
 }
 use_display 2560 1440
 quiet
-trial "" 6 quiet
-trial idle 6 quiet
-trial will 6 quiet 16
-trial nosnap 6 quiet 16
-trial "will idle nosnap" 6 quiet 16
-loud
-trial "idle" 45 mascot-rested
-quiet
-for sw in time "time idle"; do
-  x=$sw; start; sleep 3; fill 2560 1400; keys
-  n=0; while [ $n -lt 12 ]; do osascript -e 'tell application "System Events" to keystroke "a"'; sleep 2; n=$((n + 1)); done
-  echo "TIMES | $sw"; tail -40 "$out/err.txt" | sort | awk '/^draw/ {k=$2; v[k]=v[k] " " sprintf("%.1f",$3)} END {for (k in v) print k ":" v[k]}'
-  quit; pid=
-done
+trial "will flushwill" 4 quiet 16
+trial relayer 4 quiet 16
+trial rewants 4 quiet 16
 use_display
 echo '{}' > "$out/results.json"
