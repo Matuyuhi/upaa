@@ -82,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The other apps' services that take text get the selection (TerminalView.writeSelection).
         NSApp.registerServicesMenuSendTypes([.string], returnTypes: [])
         SecureInput.shared.start()
+        SecureInput.shared.automatic = config.autoSecureInput
         watchConfig()
         Timer.scheduledTimer(withTimeInterval: TabbedWindow.readInterval, repeats: true) { [weak self] _ in
             self?.keepClaudeSessions()
@@ -446,6 +447,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             update = nil
         }
         remote.enabled = config.remoteControl
+        SecureInput.shared.automatic = config.autoSecureInput
         Self.shareClaudePlugin(config)
         closedTabs.days = config.closedTabDays
         for terminal in terminals.allObjects {

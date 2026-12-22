@@ -364,6 +364,9 @@ final class TerminalSession {
         return n < 0 ? nil : String(decoding: out.prefix(n), as: UTF8.self)
     }
 
+    /// Whether the terminal hides what is typed, as while sudo or ssh asks for a password.
+    var hidesInput: Bool { upaa_session_hides_input(handle) }
+
     /// The programs on the terminal other than the shell: the one in the foreground, and jobs in the background or
     /// stopped, which closing also ends. A name is "" if it cannot be read. Empty while only the shell is there.
     var programs: [String] {

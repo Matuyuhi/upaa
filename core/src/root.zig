@@ -238,6 +238,11 @@ export fn upaa_session_running(session: *Session, out: [*]u8, cap: usize) isize 
     return session.running(out[0..cap]);
 }
 
+/// Whether the terminal hides what is typed, as while a program asks for a password (#374).
+export fn upaa_session_hides_input(session: *Session) bool {
+    return session.pty.hidesInput();
+}
+
 /// The programs on the terminal other than the shell, in the foreground, background or stopped: each name followed by
 /// '\n', empty if it cannot be read. Returns the length written; names beyond cap are left out.
 export fn upaa_session_programs(session: *Session, out: [*]u8, cap: usize) usize {

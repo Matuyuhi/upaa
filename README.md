@@ -110,6 +110,9 @@ mascot-chime = false
 # a program's notification (OSC 9 or 777) that arrives while upaa is behind other apps goes to macOS's notifications
 # (default true); in upaa, the tab shows it, or the mascot says it in the tab you are looking at
 notifications = false
+# Secure Keyboard Entry (in the upaa menu) turns on by itself while sudo, ssh or another program asks for a password, so that
+# other apps cannot read the keys (default true); not for a password asked for inside ssh, tmux or another full-screen program
+macos-auto-secure-input = false
 # the right panel's changes and links, and the AI tools' usage, each with its button, menu item and shortcut (default true);
 # without the usage, the tab list has no row of tools, and Settings opens from the menu or with Cmd-,
 changes-panel = true

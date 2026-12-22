@@ -29,6 +29,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             session.reportFocus(focused)
             renderer.focused = focused
             redraw(wakingMascot: false)
+            // Once the window has named the view that took the keyboard its first responder.
+            DispatchQueue.main.async { SecureInput.shared.look() }
         }
     }
     /// Sees Cmd pressed and released while the view is in a window, also when another pane has the keyboard.
@@ -85,6 +87,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             // A link may have moved under the pointer, or away from it, with the output.
             self?.showLink()
             self?.onOutput?()
+            // A program that asks for a password writes its question.
+            if self?.focused == true { SecureInput.shared.look() }
         }
         session.setColors(dark: effectiveAppearance.isDark)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
