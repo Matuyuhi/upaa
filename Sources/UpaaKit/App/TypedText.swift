@@ -1,3 +1,5 @@
+import Foundation
+
 /// Text that would be typed into a pane, as the question before that shows it: characters that would not be seen in it
 /// show as ^J or <U+200B> and the like.
 enum TypedText {
@@ -10,13 +12,16 @@ enum TypedText {
     private static let delete: UInt32 = 0x7f
     /// Others that show nothing, or that change how what is around them reads.
     private static let unseen: Set<Unicode.GeneralCategory> = [.control, .format, .lineSeparator, .paragraphSeparator]
+    /// The selectors for an emoji as text and in color. The others are for ideographs.
+    private static let emojiSelectors: Set<Unicode.Scalar> = ["\u{fe0e}", "\u{fe0f}"]
     /// The blocks from Arabic to Myanmar, with the scripts of India between, where a joiner changes the letters beside it.
     private static let joiningScripts: ClosedRange<UInt32> = 0x0600...0x109f
 
-    /// The start of the text, for one that may be long.
+    /// The start of the text, for one that may be long, and how much of it is left out.
     static func start(of text: String) -> String {
-        let start = text.unicodeScalars.prefix(shownScalars)
-        return visible(String(start)) + (start.endIndex < text.unicodeScalars.endIndex ? "…" : "")
+        let start = visible(String(text.unicodeScalars.prefix(shownScalars)))
+        let left = text.unicodeScalars.count - shownScalars
+        return left > 0 ? start + "…\n" + String(localized: "Characters not shown: \(left)") : start
     }
 
     static func visible(_ text: String) -> String {
@@ -42,7 +47,9 @@ enum TypedText {
     private static func isShape(_ scalars: [Unicode.Scalar], at index: Int) -> Bool {
         guard index > 0 else { return false }
         let scalar = scalars[index].properties, before = scalars[index - 1]
-        if scalar.isVariationSelector { return isEmoji(before) || before.properties.isIdeographic }
+        if scalar.isVariationSelector {
+            return emojiSelectors.contains(scalars[index]) ? isEmoji(before) : before.properties.isIdeographic
+        }
         guard scalar.isJoinControl, index + 1 < scalars.count else { return false }
         let after = scalars[index + 1]
         if joiningScripts.contains(before.value) { return joiningScripts.contains(after.value) }
