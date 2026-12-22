@@ -16,26 +16,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  enforced:
-    runs-on: xcode-27
-    timeout-minutes: 5
-    steps:
-      - name: Does this Mac enforce the hardened runtime
-        run: |
-          csrutil status || true
-          cd "$RUNNER_TEMP"
-          printf '%s\n' '#include <stdio.h>' '__attribute__((constructor)) static void f(void) { puts("loaded"); }' > l.c
-          printf '%s\n' '#include <dlfcn.h>' '#include <stdio.h>' 'int main(int c, char **v) { if (c > 1) { void *h = dlopen(v[1], 2); printf("dlopen %s\\n", h ? "worked" : dlerror()); } puts("main"); }' > m.c
-          cc -dynamiclib -o l.dylib l.c
-          cc -o m m.c
-          for options in '' '--options runtime' '--options runtime,library'; do
-            codesign --force $options --sign - m 2> /dev/null
-            echo "== options: ${options:-none}"
-            codesign -dv m 2>&1 | grep flags
-            DYLD_INSERT_LIBRARIES="$PWD/l.dylib" ./m || echo "exit $?"
-            ./m "$PWD/l.dylib" || echo "exit $?"
-          done
-
   # Check that the actions still use the commits pinned in actions.lock.
   # When adding or upgrading an action, run gh actions-lock locally and commit the lockfile.
   lockfile:
@@ -89,9 +69,8 @@ jobs:
             needed="$( { printf '%s\n' "$files" | grep -vE "$others"; printf '%s\n' "$files" | grep -E "$workflow"; } || true)"
             parts='[]'
             [ -z "$needed" ] || parts='["unit"]'
-            [ -z "$(printf '%s\n' "$needed" | grep -vE "$unit_only")" ] || parts='["unit","screens"]'
+            [ -z "$(printf '%s\n' "$needed" | grep -vE "$unit_only")" ] || parts='["screens"]'
           fi
-          parts='[]'
           echo "jobs: $parts"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
 
@@ -200,6 +179,110 @@ jobs:
       - name: Build
         if: matrix.part == 'screens'
         run: CONFIG=release sh scripts/build-app.sh
+
+      - name: Temporary check of the hardened runtime
+        if: matrix.part == 'screens'
+        run: |
+          dir="$RUNNER_TEMP/runtime"
+          mkdir -p "$dir/config/upaa" "$dir/hard" "$dir/plain" "$dir/updated"
+          for app in hard plain updated; do ditto build/upaa.app "$dir/$app/upaa.app"; done
+          codesign --force --sign - "$dir/plain/upaa.app"
+          for app in hard plain updated; do codesign -dv "$dir/$app/upaa.app" 2>&1 | grep flags; done
+          swiftc -o "$dir/window" - <<'SWIFT'
+          import CoreGraphics
+          let pid = Int(CommandLine.arguments[1])!
+          let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+          if windows.contains(where: { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 }) { print("yes") }
+          SWIFT
+          # Starts the app as the Finder does, so that macOS takes it, and not this job, for the one that asks.
+          start_app() {
+            open -n "$dir/$1/upaa.app" --env "XDG_CONFIG_HOME=$dir/config" "${@:2}" --args -AppleLanguages '(en)'
+            pid=
+            for _ in $(seq 60); do
+              pid="$(pgrep -f "$dir/$1/upaa.app/Contents/MacOS/upaa" | head -1)" || true
+              if [ -n "$pid" ] && [ -n "$("$dir/window" "$pid")" ]; then sleep 2; echo "pid $pid has a window"; return 0; fi
+              sleep 0.5
+            done
+            echo "no window"; return 1
+          }
+          front() { osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"; }
+          texts() { osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to get {name, value of static texts} of every window" || true; }
+
+          # The update, pressed as a person does: the toolbar's button, Return in the notice, then Return in the question.
+          echo "== update"
+          defaults delete com.matuyuhi.upaa 2> /dev/null || true
+          defaults write com.matuyuhi.upaa updateCheck.latestTag v1.12.0
+          app="$dir/updated/upaa.app"
+          "$app/Contents/MacOS/upaa" --version
+          start_app updated
+          front
+          cat > "$dir/press.applescript" <<'AS'
+          on run argv
+            set out to ""
+            tell application "System Events" to tell (first process whose unix id is ((item 1 of argv) as integer))
+              set es to entire contents of toolbar 1 of window 1
+              set out to "elements: " & (count of es) & linefeed
+              repeat with i from 1 to (count of es)
+                set e to item i of es
+                try
+                  set d to ((role of e) as text)
+                  try
+                    set d to d & " " & ((description of e) as text)
+                  end try
+                  try
+                    set d to d & " / " & ((help of e) as text)
+                  end try
+                  try
+                    set d to d & " / " & ((title of e) as text)
+                  end try
+                  set out to out & d & linefeed
+                  if (d starts with "AXButton") and (d contains "Update Available") then
+                    click e
+                    return "pressed " & d
+                  end if
+                end try
+              end repeat
+            end tell
+            return out
+          end run
+          AS
+          osascript "$dir/press.applescript" "$pid" || true
+          sleep 2
+          osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to get value of static texts of sheet 1 of window 1" || true
+          osascript -e 'tell application "System Events" to key code 36'
+          sleep 2
+          texts
+          osascript -e 'tell application "System Events" to key code 36'
+          old="$pid"
+          for _ in $(seq 60); do kill -0 "$old" 2> /dev/null || break; sleep 1; done
+          kill -0 "$old" 2> /dev/null && { echo "the old one still runs"; texts; }
+          sleep 6
+          "$app/Contents/MacOS/upaa" --version
+          pid="$(pgrep -f "$app/Contents/MacOS/upaa" | head -1)" || true
+          echo "now pid ${pid:-none}, before $old"
+          [ -z "$pid" ] || [ -z "$("$dir/window" "$pid")" ] || echo "it has a window"
+          [ -z "$pid" ] || kill "$pid" || true
+          sleep 1
+
+          # A shell and ssh in a pane.
+          echo "== ssh"
+          mkdir -p "$dir/ssh"
+          ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/host"
+          ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/user"
+          cp "$dir/ssh/user.pub" "$dir/ssh/authorized"
+          printf '%s\n' 'Port 2222' 'ListenAddress 127.0.0.1' "HostKey $dir/ssh/host" "AuthorizedKeysFile $dir/ssh/authorized" 'StrictModes no' "PidFile $dir/ssh/pid" > "$dir/ssh/config"
+          sudo /usr/sbin/sshd -f "$dir/ssh/config" -E "$dir/ssh/log"
+          echo "ssh -tt -p 2222 -i '$dir/ssh/user' -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes 127.0.0.1 'echo in ssh; tty; uname' < /dev/null > '$dir/ssh.txt' 2>&1; echo end >> '$dir/ssh.txt'" > "$dir/ssh.sh"
+          defaults delete com.matuyuhi.upaa 2> /dev/null || true
+          start_app hard --env UPAA_NO_UPDATE_CHECK=1
+          front
+          osascript -e "tell application \"System Events\" to keystroke \"sh $dir/ssh.sh\"" -e 'tell application "System Events" to key code 36'
+          for _ in $(seq 20); do ! grep -qx end "$dir/ssh.txt" 2> /dev/null || break; sleep 1; done
+          cat "$dir/ssh.txt" || true
+          # What the running app has loaded from outside the system.
+          sudo lsof -p "$pid" 2> /dev/null | awk '$4 == "txt" { print $NF }' | grep -v '^/System\|^/usr/lib' || true
+          sh tests/hardened-runtime.sh || true
+          echo "This run only looks"; exit 1
 
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.

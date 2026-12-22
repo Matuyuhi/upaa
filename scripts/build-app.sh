@@ -106,8 +106,10 @@ xcrun appintentsmetadataprocessor \
 # entitlements let it ask the user to control other apps, as osascript does. (The file has no comments, since codesign
 # does not read them.) Without one of its own, what such a program asks for is refused: for the microphone and the like it
 # is anyway, since Info.plist does not say what for.
+# library (library validation) is a part of runtime, but on a Mac without System Integrity Protection, such as GitHub's
+# runners, macOS keeps to it only when it is named, and the tests there would otherwise run an app without it.
 set --
-[ "$CONFIG" = debug ] || set -- --options runtime --entitlements Resources/upaa.entitlements
+[ "$CONFIG" = debug ] || set -- --options runtime,library --entitlements Resources/upaa.entitlements
 codesign --force "$@" --sign - "$APP"
 
 echo "$APP"
