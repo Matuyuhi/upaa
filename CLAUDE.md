@@ -47,7 +47,6 @@ Do not proceed by just piling on code. Avoid increasing the amount of code itsel
 - Check a bug that is hard to reproduce, or a change to releases, the update or signing, as much as it needs.
 - When a number can judge an improvement (speed, size, memory), do not ask which ones to make: make them all, one pull request per topic. Design and behavior still go to the user first.
 - Do what was asked. List other things you notice at the end of the report, with the work you suggest next, and leave them alone.
-- Check what another bot reports (the review, a subagent) against the code before acting on it.
 
 ## Pull requests and merging
 
