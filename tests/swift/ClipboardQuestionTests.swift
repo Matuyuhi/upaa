@@ -19,7 +19,7 @@ final class ClipboardQuestionTests: XCTestCase {
     }
 
     /// Asks, answers as given, and returns what the program gets.
-    private func answer(_ answer: (NSAlert) -> Void) -> String? {
+    private func answer(_ answer: (NSAlert) throws -> Void) throws -> String? {
         let question = ClipboardQuestion(tab: "shell", text: "secret")
         let answered = expectation(description: "answered")
         var given: String?
@@ -27,22 +27,27 @@ final class ClipboardQuestionTests: XCTestCase {
             given = $0
             answered.fulfill()
         }
-        answer(question.alert)
-        wait(for: [answered], timeout: 10)
+        try answer(question.alert)
+        // Less than the time after which the question ends by itself.
+        wait(for: [answered], timeout: 5)
         return given
     }
 
-    func testReturnGivesNothing() {
-        XCTAssertNil(answer { $0.buttons.first { $0.keyEquivalent == "\r" }?.performClick(nil) })
+    private func press(_ isPressed: (NSButton) -> Bool) throws -> String? {
+        try answer { try XCTUnwrap($0.buttons.first(where: isPressed)).performClick(nil) }
     }
 
-    func testOnlyLetItReadGivesTheText() {
-        XCTAssertEqual(answer { $0.buttons.first { $0.title == String(localized: "Let It Read") }?.performClick(nil) }, "secret")
-        XCTAssertNil(answer { $0.buttons.first { $0.title == String(localized: "Don't Let It Read") }?.performClick(nil) })
+    func testReturnGivesNothing() throws {
+        XCTAssertNil(try press { $0.keyEquivalent == "\r" })
     }
 
-    func testAnEndWithoutAnAnswerGivesNothing() {
-        XCTAssertNil(answer { [window] in window!.endSheet($0.window, returnCode: .cancel) })
+    func testOnlyLetItReadGivesTheText() throws {
+        XCTAssertEqual(try press { $0.title == String(localized: "Let It Read") }, "secret")
+        XCTAssertNil(try press { $0.title == String(localized: "Don't Let It Read") })
+    }
+
+    func testAnEndWithoutAnAnswerGivesNothing() throws {
+        XCTAssertNil(try answer { [window] in window!.endSheet($0.window, returnCode: .cancel) })
     }
 
     func testALongTextIsCut() {

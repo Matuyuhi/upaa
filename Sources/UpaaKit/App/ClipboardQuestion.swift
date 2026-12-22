@@ -4,7 +4,6 @@ import AppKit
 /// #318), naming the program's tab, which may not be the one shown, with how the text begins. Return and Escape give the
 /// program an empty clipboard, since the question may come up while the user types. So does the question once its time is
 /// up (#356): the program stops waiting, and an answer after that would be typed into whatever reads the pane by then.
-@MainActor
 struct ClipboardQuestion {
     /// How many characters of the clipboard it shows.
     private static let previewLength = 80
@@ -12,11 +11,12 @@ struct ClipboardQuestion {
     /// for the answer to cross ssh.
     private static let time: TimeInterval = 8
 
-    let alert = NSAlert()
+    let alert: NSAlert
     private let text: String
 
     init(tab: String, text: String) {
         self.text = text
+        alert = NSAlert()
         let start = String(text.prefix(Self.previewLength))
         alert.messageText = String(localized: "Let the program read the clipboard?")
         alert.informativeText = String(localized: "The program in “\(tab)” asks for what the clipboard holds now.")
