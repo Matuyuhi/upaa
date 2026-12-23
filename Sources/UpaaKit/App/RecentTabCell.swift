@@ -8,13 +8,13 @@ final class RecentTabCell: NSTableCellView {
     private static let panesGap: CGFloat = 8
     private static let countGap: CGFloat = 3
 
-    private let sign: NSImageView
-    private let isClaude: Bool
+    /// The symbols, and their colors while the row is not chosen.
+    private var signs: [(view: NSImageView, color: NSColor)] = []
 
     init(_ tab: ClosedTabs.Tab) {
-        isClaude = tab.claude != nil
-        sign = RecentTabCell.symbol(isClaude ? "sparkles" : "terminal", isClaude ? "Claude Code" : String(localized: "Shell"))
         super.init(frame: .zero)
+        let sign = tab.claude != nil ? symbol("sparkles", "Claude Code", .systemPurple)
+            : symbol("terminal", String(localized: "Shell"), .secondaryLabelColor)
         let name = Chrome.label(tab.title.replacingOccurrences(of: "\n", with: " "), size: Chrome.text)
         add([sign, name])
         NSLayoutConstraint.activate([
@@ -25,7 +25,7 @@ final class RecentTabCell: NSTableCellView {
             heightAnchor.constraint(equalTo: name.heightAnchor),
         ])
         if let count = tab.panes?.count, count > 1 { show(panes: count, after: name) }
-        colorSign()
+        colorSigns()
     }
 
     @available(*, unavailable)
@@ -34,12 +34,12 @@ final class RecentTabCell: NSTableCellView {
     }
 
     override var backgroundStyle: NSView.BackgroundStyle {
-        didSet { colorSign() }
+        didSet { colorSigns() }
     }
 
-    /// Purple for Claude Code, but on a chosen row's own color as the text on it.
-    private func colorSign() {
-        sign.contentTintColor = isClaude && backgroundStyle != .emphasized ? .systemPurple : nil
+    /// On a chosen row's own color they are as the text on it.
+    private func colorSigns() {
+        for sign in signs { sign.view.contentTintColor = backgroundStyle == .emphasized ? nil : sign.color }
     }
 
     /// Right in the cell, whose controls the table colors for a chosen row; it does not reach those in a stack view.
@@ -52,7 +52,7 @@ final class RecentTabCell: NSTableCellView {
     }
 
     private func show(panes: Int, after name: NSView) {
-        let split = Self.symbol("rectangle.split.2x1", String(localized: "Panes"))
+        let split = symbol("rectangle.split.2x1", String(localized: "Panes"), .secondaryLabelColor)
         let count = Chrome.label(String(panes), size: Chrome.smallText, color: .secondaryLabelColor)
         // The name gives way to them.
         count.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -64,9 +64,10 @@ final class RecentTabCell: NSTableCellView {
         ])
     }
 
-    private static func symbol(_ name: String, _ description: String) -> NSImageView {
+    private func symbol(_ name: String, _ description: String, _ color: NSColor) -> NSImageView {
         let view = NSImageView(image: NSImage(systemSymbolName: name, accessibilityDescription: description)!)
         view.symbolConfiguration = .init(pointSize: Chrome.smallText, weight: .regular)
+        signs.append((view, color))
         return view
     }
 }
