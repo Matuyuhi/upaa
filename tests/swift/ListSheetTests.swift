@@ -44,6 +44,18 @@ final class ListSheetTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(window.attachedSheet).performKeyEquivalent(with: event))
     }
 
+    /// Presses a key in the search field, which asks the list first: false when the list leaves it to the field.
+    private func press(_ key: NSEvent.SpecialKey, code: UInt16, in list: ListSheet) throws -> Bool {
+        let character = String(key.unicodeScalar)
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .function, timestamp: 0, windowNumber: 0,
+                                                   context: nil, characters: character, charactersIgnoringModifiers: character,
+                                                   isARepeat: false, keyCode: code))
+        // Taken from the queue, it is the app's current event.
+        NSApp.postEvent(event, atStart: true)
+        _ = NSApp.nextEvent(matching: .keyDown, until: nil, inMode: .default, dequeue: true)
+        return list.control(list.search, textView: NSTextView(), doCommandBy: #selector(NSResponder.scrollPageDown(_:)))
+    }
+
     func testTheRowsWithEveryWordTypedStay() {
         let list = makeList(["fix the diff ~/upaa", "Diff ~/web", "zsh ~/upaa"], several: false)
         for (words, count, first) in [("", 3, 0), ("diff", 2, 0), ("UPAA diff", 1, 0), ("upaa  zsh ", 1, 2), ("web", 1, 1)] {
@@ -57,11 +69,35 @@ final class ListSheetTests: XCTestCase {
         XCTAssertFalse(list.openButton.isEnabled)
     }
 
-    /// A click on a row leaves the keyboard there too.
-    func testTheSearchFieldHasTheKeyboardInAListToOpenSeveral() {
-        let list = makeList(["a", "b"], several: true)
-        XCTAssertIdentical(window.attachedSheet?.initialFirstResponder, list.search)
-        XCTAssertFalse(list.table.acceptsFirstResponder)
+    /// Also after a click on a row (#549, #564).
+    func testTheSearchFieldKeepsTheKeyboard() throws {
+        for several in [true, false] {
+            let list = makeList(["a", "b"], several: several)
+            let sheet = try XCTUnwrap(window.attachedSheet)
+            XCTAssertIdentical(sheet.initialFirstResponder, list.search)
+            XCTAssertFalse(list.table.acceptsFirstResponder, several ? "several open" : "one opens")
+            window.endSheet(sheet)
+        }
+    }
+
+    /// They would do nothing once the list does not take the keyboard (#564).
+    func testTheKeysThatMoveThroughAListWorkFromTheSearchField() throws {
+        // Each key, its code, and whether it leaves the list below its top. The scrolling may be animated.
+        let keys: [(NSEvent.SpecialKey, UInt16, Bool)] = [(.pageDown, 121, true), (.pageUp, 116, false), (.end, 119, true), (.home, 115, false)]
+        for several in [true, false] {
+            let list = makeList((0 ..< 100).map(String.init), several: several)
+            let sheet = try XCTUnwrap(window.attachedSheet)
+            sheet.layoutIfNeeded()
+            let view = try XCTUnwrap(list.table.enclosingScrollView?.contentView)
+            let top = view.bounds.minY
+            for (key, code, below) in keys {
+                XCTAssertTrue(try press(key, code: code, in: list))
+                wait(for: "scrolling by key \(code), several: \(several)", limit: 5) { (view.bounds.minY > top) == below }
+            }
+            XCTAssertTrue(try press(.downArrow, code: 125, in: list))
+            XCTAssertEqual(list.table.selectedRow, 1)
+            window.endSheet(sheet)
+        }
     }
 
     func testTheRowsChosenOpenTogether() {

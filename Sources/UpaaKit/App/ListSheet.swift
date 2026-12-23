@@ -17,8 +17,7 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// Of the columns before the last, which takes what they leave: enough for how long ago something was, also beside a
     /// scroll bar that always shows.
     private static let columnWidths: [CGFloat] = [290, 160]
-    /// The keys that a list of which several open takes itself, with Shift for a range, while the search field has the
-    /// keyboard.
+    /// The keys that the list takes itself, with Shift for a range, while the search field has the keyboard.
     private static let listKeys: Set<NSEvent.SpecialKey> = [.upArrow, .downArrow, .pageUp, .pageDown, .home, .end]
 
     private let sheet = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered,
@@ -70,8 +69,8 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         table.rowHeight = Self.rowHeight
         table.usesAlternatingRowBackgroundColors = !several
         table.allowsMultipleSelection = several
-        // A click on a row to start a range leaves the keyboard in the search field too.
-        table.refusesFirstResponder = several
+        // A click on a row leaves the keyboard in the search field too.
+        table.refusesFirstResponder = true
         // Rows chosen next to each other show as one.
         if several { table.style = .inset }
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
@@ -203,9 +202,14 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// The keys that pick and open stay with the search field, so typing never stops.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         // With Option they move in the text, by two commands for one press, which would move twice in the list.
-        if table.allowsMultipleSelection, let event = NSApp.currentEvent, event.type == .keyDown,
-           let key = event.specialKey, Self.listKeys.contains(key), !event.modifierFlags.contains(.option) {
-            table.keyDown(with: event)
+        if let event = NSApp.currentEvent, event.type == .keyDown, let key = event.specialKey, Self.listKeys.contains(key),
+           !event.modifierFlags.contains(.option) {
+            switch key {
+            // The list itself scrolls by a page only while it has the keyboard.
+            case .pageUp: table.enclosingScrollView?.pageUp(nil)
+            case .pageDown: table.enclosingScrollView?.pageDown(nil)
+            default: table.keyDown(with: event)
+            }
             return true
         }
         if table.moveSelection(for: selector) { return true }
