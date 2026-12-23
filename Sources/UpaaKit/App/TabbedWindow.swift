@@ -781,7 +781,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// The toolbar's update button: the notice, in a sheet under the title bar (#187), the same with the tabs on the side
-    /// or along the top. Its Later closes it.
+    /// or along the top. Escape closes it, and Later takes the button away too.
     @objc func showUpdate(_ sender: Any?) {
         guard let tag = update.noticed, updateNotice == nil else { return }
         window.contentViewController?.presentAsSheet(UpdateNotice(tag: tag, installing: update.installing))

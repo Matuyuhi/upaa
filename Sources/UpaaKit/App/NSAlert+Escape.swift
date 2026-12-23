@@ -6,9 +6,7 @@ extension NSAlert {
     /// once the alert is answered.
     func pressFirstButtonOnEscape() -> () -> Void {
         let monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [self] event in
-            let key = event.charactersIgnoringModifiers
-            let cancels = key == NSButton.escapeKey || key == "." && event.modifierFlags.contains(.command)
-            guard cancels, event.window === window else { return event }
+            guard event.cancels, event.window === window else { return event }
             buttons.first?.performClick(nil)
             return nil
         }

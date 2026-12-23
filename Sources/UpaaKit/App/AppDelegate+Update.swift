@@ -36,14 +36,14 @@ extension AppDelegate {
         UpdateCheck.install(tag) { [weak self] failure in
             guard let failure else {
                 self?.restartingWith = Set(running)
-                // The new version is installed, so its notice is not shown again if the quit is kept back.
-                self?.update = UpdateState(canInstall: UpdateCheck.canInstall)
                 // AppKit does not quit while a window has a sheet or an alert is open, and one can be: the menu starts
                 // this whatever the windows show. terminate returns only when the quit is kept back.
                 let holding = NSApp.windows.filter(\.preventsApplicationTerminationWhenModal)
                 for window in holding { window.preventsApplicationTerminationWhenModal = false }
                 NSApp.terminate(nil)
                 for window in holding { window.preventsApplicationTerminationWhenModal = true }
+                // Another Update and Restart only restarts, as `upaa update` finds the version installed (#579).
+                self?.update.installing = false
                 return
             }
             self?.update.installing = false

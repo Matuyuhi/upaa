@@ -114,7 +114,7 @@ Without `--pane`, a command acts on the pane it runs in; `wait` needs it, since 
 
 Claude Code started in a zsh or fish pane, by hand or from File > New Claude Tab, knows these commands: upaa passes it a plugin with a skill for them (`claude --plugin-dir`). It also turns off Claude Code's scroll acceleration (`--settings`), as Claude Code does by itself in Ghostty and Terminal.app, unless your `~/.claude/settings.json` sets `wheelScrollAccelerationEnabled` (a project's settings do not count for this) or you pass a `--settings` of your own. Nothing in `~/.claude` changes, and your own `claude` function or alias, if you have one, is left as it is. Set `claude-plugin = false` in the config to turn both off.
 
-On launch, every hour while it runs, and when you open About upaa, upaa asks GitHub whether a newer release exists. It only tells you; it never updates on its own. Set `auto-update = off` in the config, or `UPAA_NO_UPDATE_CHECK=1` in the environment, to turn the check off.
+On launch, every hour while it runs, and when you open About upaa, upaa asks GitHub whether a newer release exists. It only tells you; it never updates on its own. Set `auto-update = off` in the config, or `UPAA_NO_UPDATE_CHECK=1` in the environment, to turn the check off. Escape closes its notice; Later also takes the button off the toolbar until the next launch.
 
 ## Configuration
 
