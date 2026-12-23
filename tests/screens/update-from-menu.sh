@@ -4,11 +4,11 @@
 # button in the toolbar. A quit kept back once the version is installed leaves it too (#579), and only the restart is
 # left, which the button, the notice and the menu say (#593): the third round. They say it as well once `upaa update` in
 # a pane has replaced the app (#605), and so does About upaa (#612): the fourth. The installer is a stand-in that writes
-# down what it was asked for and waits, so that the toolbar's button can be seen to say Updating…, also after Later; in the
-# last two rounds it then puts a newer app in place, as install.sh does. The footer says Updating… too, and opens the
+# down what it was asked for and waits, so that the toolbar's button can be seen to say Updating…, also after Later; from the
+# third round on it then puts a newer app in place, as install.sh does. The footer says Updating… too, and opens the
 # notice again after a Later during the update. Fails if upaa does not ask, does not say so, does not quit or does not come
 # back. Also takes pictures of the notice: with the footer while the version is being installed, and once only the restart
-# is left.
+# is left. Then two upaas run (#614): one updates and opens again while the other goes on, which then only restarts.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
@@ -43,7 +43,8 @@ settled() { local at; at="$(sheet_place)" && sleep 0.2 && [ "$at" = "$(sheet_pla
 sheet_place() { events "get position of sheet 1 of window 1 of $process" 2>/dev/null; }
 has_no_sheet() { ! shows 'sheet 1 of window 1'; }
 ended() { ! kill -0 "$pid" 2>/dev/null; }
-again() { pgrep -f "$executable" | grep -vx "$pid"; }
+# The upaa that opened by itself: none of those in $started.
+again() { pgrep -f "$executable" | grep -vxF "$(printf '%s\n' $started)"; }
 opened_again() { process="(first process whose unix id is $(again))" && shows 'window 1'; }
 gone() { ! pgrep -f "$executable" > /dev/null; }
 click_menu() { events "click menu item \"$1\" of menu 1 of menu bar item $2 of menu bar 1 of $process"; }
@@ -118,19 +119,46 @@ restart_only() {
   update 'Restart upaa…' 'Restart'
 }
 
-for round in 'with the notice open' 'with another sheet open' 'with no sheet open' 'after upaa update in a pane'; do
+# An app and settings as they were at first.
+fresh() {
   rm -rf "$work/asked" "$work/go" "$work/new" "$app"
   ditto "$work/old/upaa.app" "$app"
   expected="update $newer"
   defaults delete "$domain" 2>/dev/null || true
-  # The version that an earlier check found, which a launch tells of at once.
+  started=
+}
+launch() {
+  # The version that an earlier check found, which a launch tells of at once. Each time, since an upaa that runs
+  # already writes there what GitHub answers it.
   defaults write "$domain" updateCheck.latestTag "$newer"
   # Without a window that macOS kept from an earlier launch, whose size the pictures would have (#597).
   XDG_CONFIG_HOME="$work/config" "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES &
   pid=$!
+  started="$started $pid"
   process="(first process whose unix id is $pid)"
   reached shows 'window 1' || stop 'upaa showed no window'
   events "set frontmost of $process to true"
+}
+# upaa quits and opens again, and the installer was asked for what it should have been.
+came_back() {
+  if reached ended; then
+    reached opened_again || wrong 'upaa did not open again'
+  else
+    wrong 'upaa did not quit'
+  fi
+  asked="$(cat "$work/asked" 2> /dev/null || true)"
+  [ "$asked" = "$expected" ] || wrong "the installer was asked for '$asked'"
+}
+finish() {
+  pkill -f "$executable" || true
+  wait "$click" $started 2> /dev/null || true
+  reached gone || stop 'upaa did not end'
+  [ -n "$failed" ] || echo "ok: $round"
+}
+
+for round in 'with the notice open' 'with another sheet open' 'with no sheet open' 'after upaa update in a pane'; do
+  fresh
+  launch
   open_notice 'Update Available'
   if [ "$round" != 'with the notice open' ]; then
     events 'key code 53'
@@ -174,16 +202,31 @@ for round in 'with the notice open' 'with another sheet open' 'with no sheet ope
     restart_only restart
   fi
   touch "$work/go"
-  if reached ended; then
-    reached opened_again || wrong 'upaa did not open again'
-  else
-    wrong 'upaa did not quit'
-  fi
-  asked="$(cat "$work/asked" 2> /dev/null || true)"
-  [ "$asked" = "$expected" ] || wrong "the installer was asked for '$asked'"
-  pkill -f "$executable" || true
-  wait "$click" "$pid" || true
-  reached gone || stop 'upaa did not end'
-  [ -n "$failed" ] || echo "ok: $round"
+  came_back
+  finish
 done
+
+round='with two upaas running'
+fresh
+launch
+other="$pid"
+# GitHub's answer to this one replaces the version in the settings. Let it come before the other launch.
+answered() { [ "$(defaults read "$domain" updateCheck.latestTag)" != "$newer" ]; }
+reached answered || true
+launch
+newer_app
+touch "$work/go"
+update 'Update and Restart…' 'Update and Restart'
+came_back
+started="$started $(again || true)"
+# The other one, whose app was replaced: nothing is installed again.
+rm -f "$work/asked"
+expected=
+pid="$other"
+process="(first process whose unix id is $pid)"
+events "set frontmost of $process to true"
+reached button 'toolbar 1 of window 1' 'Restart to Update' 'role of candidate' 2> /dev/null || stop 'the other upaa does not say so'
+update 'Restart upaa…' 'Restart'
+came_back
+finish
 [ -z "$failed" ]

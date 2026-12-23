@@ -32,7 +32,11 @@ enum UpdateCheck {
     }
 
     /// Repeats the query until stop.
-    private static var timer: Timer?
+    private(set) static var timer: Timer?
+
+    /// The tag that this upaa has from start or fetch. The one in the defaults is also that of another upaa that runs, so
+    /// it does not say whether this one has told of it (#614).
+    private static var told: String?
 
     /// Whether the check may ask GitHub at all.
     static var enabled: Bool { ProcessInfo.processInfo.environment["UPAA_NO_UPDATE_CHECK"] == nil }
@@ -41,9 +45,8 @@ enum UpdateCheck {
     /// newer one that a query finds, now and every interval until stop.
     static func start(notify: @escaping (String) -> Void) {
         guard enabled else { return }
-        if let tag = UserDefaults.standard.string(forKey: latestTagKey), upaa_version_is_newer(tag) {
-            notify(tag)
-        }
+        told = UserDefaults.standard.string(forKey: latestTagKey)
+        if let told, upaa_version_is_newer(told) { notify(told) }
         query(notify: notify)
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in query(notify: notify) }
@@ -55,27 +58,31 @@ enum UpdateCheck {
     }
 
     private static func query(notify: @escaping (String) -> Void) {
-        fetch { tag, known in
-            // A query still out when stop was called tells nothing, since the check is off. A version that a previous
-            // query already announced is not shown again, so Later keeps it away.
-            guard let tag, timer != nil, tag != known, upaa_version_is_newer(tag) else { return }
+        fetch { tag, isNew in
+            // A query still out when stop was called tells nothing, since the check is off.
+            guard let tag, isNew, timer != nil else { return }
             notify(tag)
         }
     }
 
     /// Asks GitHub for the latest release and keeps its tag, also while the timer is stopped (About upaa asks this way).
-    /// done gets, on the main thread, that tag (nil when the query failed) and the tag kept before it.
-    static func fetch(done: @escaping (_ tag: String?, _ known: String?) -> Void) {
+    /// done gets, on the main thread, that tag (nil when the query failed) and whether it is a newer version that this
+    /// upaa has not told of yet: one it has is not shown again, so Later keeps it away.
+    static func fetch(done: @escaping (_ tag: String?, _ isNew: Bool) -> Void) {
         let defaults = UserDefaults.standard
         var request = URLRequest(url: latestReleaseURL, timeoutInterval: timeout)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         URLSession.shared.dataTask(with: request) { data, response, _ in
             guard (response as? HTTPURLResponse)?.statusCode == 200, let data,
                   let release = try? JSONDecoder().decode(Release.self, from: data)
-            else { return DispatchQueue.main.async { done(nil, nil) } }
-            let known = defaults.string(forKey: latestTagKey)
-            defaults.set(release.tag_name, forKey: latestTagKey)
-            DispatchQueue.main.async { done(release.tag_name, known) }
+            else { return DispatchQueue.main.async { done(nil, false) } }
+            let tag = release.tag_name
+            defaults.set(tag, forKey: latestTagKey)
+            DispatchQueue.main.async {
+                let isNew = tag != told && upaa_version_is_newer(tag)
+                told = tag
+                done(tag, isNew)
+            }
         }.resume()
     }
 
@@ -106,12 +113,13 @@ enum UpdateCheck {
         }
     }
 
-    /// Opens this app again once this process has quit, from a shell that outlives it.
+    /// Opens this app again once this process has quit, from a shell that outlives it. As a new one (-n), since open would
+    /// only bring another upaa that runs to the front (#614).
     static func relaunch() {
         let shell = Process()
         shell.executableURL = URL(fileURLWithPath: "/bin/sh")
         shell.arguments = [
-            "-c", "while kill -0 \"$1\" 2> /dev/null; do sleep \"$2\"; done; open \"$3\"", "sh",
+            "-c", "while kill -0 \"$1\" 2> /dev/null; do sleep \"$2\"; done; open -n \"$3\"", "sh",
             String(ProcessInfo.processInfo.processIdentifier), String(relaunchPoll), Bundle.main.bundlePath,
         ]
         try? shell.run()

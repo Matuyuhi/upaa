@@ -93,6 +93,22 @@ final class UpdateCheckTests: XCTestCase {
         XCTAssertEqual(told, [tag(1), tag(2)])
     }
 
+    func testTellsOfAReleaseThatAnotherUpaaFoundFirst() async {
+        publish("v" + String(cString: upaa_version()))
+        start()
+        await answered()
+        // Another upaa that runs keeps what it found in the same defaults (#614).
+        publish(tag(1))
+        UserDefaults.standard.set(tag(1), forKey: Self.latestTag)
+        UpdateCheck.timer?.fire()
+        await answered()
+        XCTAssertEqual(told, [tag(1)])
+        // Not again an hour later, so that Later keeps the notice away.
+        UpdateCheck.timer?.fire()
+        await answered()
+        XCTAssertEqual(told, [tag(1)])
+    }
+
     func testTellsNothingOfAReleaseThatIsNotNewer() async {
         for tag in ["v" + String(cString: upaa_version()), "v0.0.1", "nightly", ""] {
             publish(tag)
