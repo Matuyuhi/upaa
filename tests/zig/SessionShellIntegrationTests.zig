@@ -164,6 +164,32 @@ test "claude typed in zsh or fish with upaa's startup files gets upaa's Claude C
     try expectClaudePrints(claude ++ fish, "got --plugin-dir claude-plugin");
 }
 
+test "claude typed in zsh or fish does not speed up its scrolling, unless the user's settings say (#568)" {
+    // It prints each argument on a line, a path as its last part. The settings it would read are in its folder, not the
+    // user's.
+    const claude = comptime standIn("echo got; for a; do echo \"${a##*/}\"; done; echo end") ++
+        "CLAUDE_CONFIG_DIR=\"$d\" UPAA_CLAUDE_PLUGIN=\"$PWD/Resources/claude-plugin\" ";
+    const plugin = "got\n--plugin-dir\nclaude-plugin\n";
+    const settings = "--settings\n{\"wheelScrollAccelerationEnabled\":false}\n";
+    const shells = [_][*:0]const u8{ claude ++ zsh, claude ++ fish };
+    for (shells, 0..) |command, index| {
+        if (index > 0) try skipUnless("command -v fish >/dev/null");
+        const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command });
+        defer self.destroy();
+        var out: [8192]u8 = undefined;
+        try waitForPrompt(self, 80, &out);
+        self.write("claude\n");
+        try waitForText(self, plugin ++ settings ++ "end", &out);
+        // What the user typed comes last, so that a --settings of theirs is the one that counts.
+        self.write("claude --settings mine 'a  b'\n");
+        try waitForText(self, plugin ++ settings ++ "--settings\nmine\na  b\nend", &out);
+        // The user's own settings decide, whichever way they set it.
+        self.write("echo '{\"wheelScrollAccelerationEnabled\": true}' > $CLAUDE_CONFIG_DIR/settings.json\n");
+        self.write("claude 'a  b'\n");
+        try waitForText(self, plugin ++ "a  b\nend", &out);
+    }
+}
+
 test "an ssh that claude runs from zsh or fish asks through upaa, unless the user chose a way of their own (#540)" {
     const claude = comptime standIn("echo \"asks ${SSH_ASKPASS-none} ${SSH_ASKPASS_REQUIRE-none} ${GIT_TERMINAL_PROMPT-none} $#\"") ++
         "UPAA_ASKPASS=/bin/ls ";

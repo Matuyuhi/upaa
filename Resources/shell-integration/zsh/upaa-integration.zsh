@@ -60,11 +60,18 @@ preexec_functions+=(_upaa_preexec)
 # .zshrc, read after it. The function keyword keeps an alias of that name from being expanded here.
 if [[ -d $UPAA_CLAUDE_PLUGIN || -x $UPAA_ASKPASS ]] && (( ! ${+functions[claude]} )); then
   function claude {
-    local -a plugin
-    [[ ! -d $UPAA_CLAUDE_PLUGIN ]] || plugin=(--plugin-dir "$UPAA_CLAUDE_PLUGIN")
+    local -a args
+    if [[ -d $UPAA_CLAUDE_PLUGIN ]]; then
+      args=(--plugin-dir "$UPAA_CLAUDE_PLUGIN")
+      # upaa sends a step of the wheel for each row, and Claude Code goes further than that the faster they come,
+      # except in the terminals it knows (#568). So this is off, unless the user's settings say. A --settings of their
+      # own comes after this one and replaces it.
+      command grep -qs wheelScrollAccelerationEnabled "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" ||
+        args+=(--settings '{"wheelScrollAccelerationEnabled":false}')
+    fi
     if [[ -x $UPAA_ASKPASS ]] && (( ! ${+SSH_ASKPASS} && ! ${+SSH_ASKPASS_REQUIRE} )); then
       local -x SSH_ASKPASS=$UPAA_ASKPASS SSH_ASKPASS_REQUIRE=force GIT_TERMINAL_PROMPT=${GIT_TERMINAL_PROMPT-0}
     fi
-    command claude "${plugin[@]}" "$@"
+    command claude "${args[@]}" "$@"
   }
 fi
