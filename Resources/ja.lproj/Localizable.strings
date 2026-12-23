@@ -337,6 +337,7 @@
 "Clear Recent Tabs" = "最近閉じたタブを消去";
 "Choose from Recent Tabs…" = "最近閉じたタブから選んで開く…";
 "Search Names and Folders" = "名前とフォルダーを検索";
+"Name" = "名前";
 "Date Closed" = "閉じた時刻";
 "Open 1 Tab" = "1 個のタブを開く";
 "Open %lld Tabs" = "%lld 個のタブを開く";
