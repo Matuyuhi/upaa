@@ -25,17 +25,13 @@ for file in $(grep -l '^test ' tests/zig/*.zig); do
   grep -qF "@import(\"$(basename "$file")\")" tests/zig/all.zig ||
     { echo "$file is not in tests/zig/all.zig" >&2; exit 1; }
 done
-mkdir -p build
-xcrun clang -O1 -o build/pty-look tests/pty-look.c && build/pty-look || echo "pty-look ended with $?"
-failed=0
-zig build test --summary all || failed=1
+zig build test --summary all
 
 CONFIG=release sh scripts/build-app.sh
 BIN=build/upaa.app/Contents/MacOS/upaa
 # After the app build, which leaves the Zig core in zig-out/lib for the tests to link. In a folder of its own: in the app's,
 # the next app build compiles all of UpaaKit again, though no source changed.
-swift test --scratch-path .build/tests || failed=1
-exit "$failed"
+swift test --scratch-path .build/tests
 
 python3 -I tests/remote-answer.py "$BIN"
 sh tests/update.sh

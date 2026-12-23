@@ -22,25 +22,16 @@ test "only a shell known to show what is typed itself is taken for one, wherever
     for ([_][]const u8{ "/bin/dash", "/bin/ksh", "/opt/zsh/bin/other", "" }) |shell| try std.testing.expect(!Pty.editsLines(shell));
 }
 
-test "a terminal opens while others are closing (#527)" {
-    const Churn = struct {
-        const threads = 4;
-        const opened_by_each = 500;
-
-        fn run(failed: *std.atomic.Value(u32)) void {
-            for (0..opened_by_each) |_| {
-                const pty = Pty.spawn("exit", null, .{ .cols = 80, .rows = 24 }, null, "") catch |err| {
-                    std.debug.print("{t}, errno {d}\n", .{ err, std.c._errno().* });
-                    _ = failed.fetchAdd(1, .monotonic);
-                    continue;
-                };
-                pty.deinit();
-            }
-        }
-    };
-    var failed: std.atomic.Value(u32) = .init(0);
-    var threads: [Churn.threads]std.Thread = undefined;
-    for (&threads) |*thread| thread.* = try std.Thread.spawn(.{}, Churn.run, .{&failed});
-    for (threads) |thread| thread.join();
-    try std.testing.expectEqual(0, failed.load(.monotonic));
+test "a terminal opens while another closes, however many are open (#527)" {
+    // macOS makes room for 16 terminals at a time, so this fills that room a few times.
+    const most_open = 64;
+    const closed_at_each = 40;
+    const size: Pty.Size = .{ .cols = 80, .rows = 24 };
+    var open: [most_open]Pty = undefined;
+    for (&open, 0..) |*held, n| {
+        errdefer for (open[0..n]) |pty| pty.deinit();
+        for (0..closed_at_each) |_| (try Pty.spawn("exec cat", null, size, null, "")).deinit();
+        held.* = try Pty.spawn("exec cat", null, size, null, "");
+    }
+    for (open) |pty| pty.deinit();
 }
