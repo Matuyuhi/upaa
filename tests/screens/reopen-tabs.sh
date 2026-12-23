@@ -128,7 +128,9 @@ for way in close quit kill; do
     quit) quit ;;
     kill)
       reached panes_kept /usr/libexec 3 || wrong 'the second window was not kept while upaa ran'
-      reached kept_for_next_launch "{{${second_frame%%,*}, " || wrong 'where the second window is was not kept while upaa ran'
+      # With its size, which was set last: the panes are kept every few seconds, also between the lines that set the frames.
+      reached kept_for_next_launch "{{${second_frame%%,*}, .*}, {${second_frame#*, *, }}}" ||
+        wrong 'where the second window is was not kept while upaa ran'
       kill -9 "$pid" ;;
   esac
   reached ended || stop 'upaa did not end'
