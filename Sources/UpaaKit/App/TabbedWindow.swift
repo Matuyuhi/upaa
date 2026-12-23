@@ -19,8 +19,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         var top: NSView
         /// The pane that has (or last had) the keyboard.
         var focus: TerminalView
-        /// A pane wrote to its screen (with Claude Code, its turn ended or it started to ask) while another tab was shown,
-        /// and the tab has not been shown since.
+        /// A pane wrote to its screen while another tab was shown, or its Claude Code's turn ended or it started to ask
+        /// while the tab was not being looked at (isLookedAt), and the tab has not been seen since.
         var unseen: Unseen?
         /// A pane rang the bell while the tab was not being looked at (another tab was shown, or upaa was not the
         /// active app), and the tab has not been seen since (#270).
@@ -130,7 +130,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             }).first
         }
     }
-    /// The panes to show, by their shells' process IDs, of the tabs whose Claude Code finished and that were not shown since.
+    /// The panes to show, by their shells' process IDs, of the tabs whose Claude Code finished and that were not seen since.
     var finishedPanes: [Int32] { tabs.filter { $0.unseen == .finished }.map(\.focus.session.pid) }
     /// How many tabs Claude Code waits in, in every window, for the tab list.
     var waitingCount = 0 {
