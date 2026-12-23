@@ -27,7 +27,8 @@ struct PullRequestReads {
         reading = true
         DispatchQueue.global(qos: .utility).async {
             // The host, as gh's own default may be a company's GitHub.
-            let answer = Usage.run("gh", ["api", "graphql", "--hostname", "github.com", "-f", "query=" + question(asked)])
+            let answer = Usage.run("gh", ["api", "graphql", "--hostname", "github.com", "-f", "query=" + question(asked)],
+                                   from: Usage.toolPaths)
             DispatchQueue.main.async {
                 shared.take(answer, to: asked, now: Date())
                 reading = false

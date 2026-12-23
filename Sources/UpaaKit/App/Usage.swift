@@ -69,7 +69,7 @@ enum Usage {
             #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"upaa","version":"1"}}}"#,
             #"{"jsonrpc":"2.0","id":2,"method":"account/rateLimits/read","params":{}}"#,
         ]
-        let answer = run("codex", ["app-server"], messages: messages)?.split(separator: "\n")
+        let answer = run("codex", ["app-server"], messages: messages, from: toolPaths)?.split(separator: "\n")
             .first { $0.contains(#""id":2"#) }
         guard let answer, let limits = codexLimits(in: json(String(answer))) else {
             tool.problem = String(localized: "Could not read codex (is it installed and signed in?)")
@@ -81,7 +81,7 @@ enum Usage {
 
     private static func copilot() -> Tool {
         var tool = Tool(name: "Copilot")
-        guard let token = run("gh", ["auth", "token"])?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
+        guard let token = gitHubToken(from: toolPaths) else {
             tool.problem = String(localized: "Not signed in to gh (gh auth login)")
             return tool
         }
@@ -92,6 +92,13 @@ enum Usage {
         }
         tool.limits = limits
         return tool
+    }
+
+    /// The token of gh's login for github.com, whatever gh's own default host is. gh is looked for in folders first.
+    static func gitHubToken(from folders: [String]) -> String? {
+        let token = run("gh", ["auth", "token", "--hostname", "github.com"], from: folders)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return token?.isEmpty == false ? token : nil
     }
 
     // MARK: Reading
@@ -121,13 +128,13 @@ enum Usage {
     /// Where Homebrew and the tools' own installers put gh and codex, which an app opened from the Finder does not
     /// have on its PATH. Only these two are looked for there: the folders are the user's to write, so a system
     /// command is never run from them.
-    private static let toolPaths = [NSHomeDirectory() + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+    static let toolPaths = [NSHomeDirectory() + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
 
     /// Runs a command and returns what it printed, nil if it printed nothing: the commands run here print nothing when
     /// they fail, except gh api, whose answer without a part it could not get still counts (PullRequestReads). A command
-    /// named without a path is looked for on toolPaths, then the PATH. With messages, each is written as a line once the
+    /// named without a path is looked for in folders, then on the PATH. With messages, each is written as a line once the
     /// answer to the one before (the line with its id) came.
-    static func run(_ command: String, _ arguments: [String], messages: [String] = []) -> String? {
+    static func run(_ command: String, _ arguments: [String], messages: [String] = [], from folders: [String] = []) -> String? {
         let process = Process()
         if command.hasPrefix("/") {
             process.executableURL = URL(fileURLWithPath: command)
@@ -138,7 +145,7 @@ enum Usage {
             // Empty and relative entries would make env look in the current directory.
             let inherited = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").filter { $0.hasPrefix("/") }
             process.environment = ProcessInfo.processInfo.environment
-                .merging(["PATH": (toolPaths + inherited.map(String.init)).joined(separator: ":")]) { $1 }
+                .merging(["PATH": (folders + inherited.map(String.init)).joined(separator: ":")]) { $1 }
         }
         let input = Pipe(), output = Pipe()
         process.standardInput = input
