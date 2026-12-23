@@ -20,4 +20,15 @@ struct PullRequest: Hashable {
         guard parts.count == 3, let number = Int32(parts[2]) else { return nil }
         (owner, repository, self.number) = (parts[0], parts[1], number)
     }
+
+    /// Its repository with the owner, in one spelling, as GitHub takes capitals and small letters for the same.
+    var fullName: String { "\(owner)/\(repository)".lowercased() }
+
+    /// What to call it in a list with pull requests of these repositories (fullName): its number alone when there is one,
+    /// else the repository's name before it, with the owner too where two repositories have that name.
+    func name(among repositories: Set<String>) -> String {
+        guard repositories.count > 1 else { return "#\(number)" }
+        let same = repositories.filter { $0.hasSuffix("/" + repository.lowercased()) }
+        return (same.count > 1 ? "\(owner)/" : "") + "\(repository)#\(number)"
+    }
 }

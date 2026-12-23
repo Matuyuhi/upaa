@@ -4,10 +4,10 @@ extension LinksPanel {
     /// The space between two parts of the line.
     private static let partGap = "  "
 
-    /// The second line of a pull request's row: its number, how its CI and its reviews went, or that it is merged.
-    static func standing(of pullRequest: PullRequest, _ state: PullRequestState) -> NSTextField {
+    /// The second line of a pull request's row: what it is called, how its CI and its reviews went, or that it is merged.
+    static func standing(of name: String, _ state: PullRequestState) -> NSTextField {
         let quiet = NSColor.secondaryLabelColor
-        var parts: [(text: String, color: NSColor)] = [("#\(pullRequest.number)", quiet)]
+        var parts: [(text: String, color: NSColor)] = [(name, quiet)]
         switch state.stage {
         case .merged: parts.append((String(localized: "Merged"), Chrome.merged))
         case .closed: parts.append((String(localized: "Closed"), quiet))

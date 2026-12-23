@@ -9,6 +9,8 @@ const version = @import("../version.zig");
 /// Parent-side fd. Reads get the child's output; writes become input to the child. Neither waits (O_NONBLOCK).
 master: c_int,
 child: c.pid_t,
+/// Whether the child is a shell that shows itself, at its prompt, what is typed (editsLines), also what came before.
+edits_lines: bool = false,
 
 pub const Size = struct {
     cols: u16,
@@ -72,7 +74,15 @@ pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, int
         c._exit(127);
     }
     _ = c.fcntl(master, c.F_SETFL, @as(c_int, c.O_NONBLOCK));
-    return .{ .master = master, .child = pid };
+    return .{ .master = master, .child = pid, .edits_lines = command == null and editsLines(std.mem.span(path)) };
+}
+
+/// Whether the shell is known to show what is typed itself. Another may leave that to the terminal, as dash does.
+pub fn editsLines(shell: []const u8) bool {
+    for ([_][]const u8{ "zsh", "fish", "bash" }) |name| {
+        if (std.mem.eql(u8, std.fs.path.basename(shell), name)) return true;
+    }
+    return false;
 }
 
 /// The environment variable that points a login shell at upaa's startup files, and its value. The shell's startup
@@ -216,6 +226,13 @@ pub fn foreground(pty: Pty) ?c.pid_t {
 pub fn hidesInput(pty: Pty) bool {
     var mode: c.struct_termios = undefined;
     return c.tcgetattr(pty.master, &mode) == 0 and mode.c_lflag & c.ICANON != 0 and mode.c_lflag & c.ECHO == 0;
+}
+
+/// Whether the terminal itself shows what is typed, as while a shell starts. One that edits lines turns that off at its
+/// prompt.
+pub fn echoes(pty: Pty) bool {
+    var mode: c.struct_termios = undefined;
+    return c.tcgetattr(pty.master, &mode) == 0 and mode.c_lflag & c.ECHO != 0;
 }
 
 /// Whether the shell waits for a command at its prompt: it has the terminal, and reads each key, as zsh, fish and bash

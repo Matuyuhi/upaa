@@ -17,6 +17,8 @@ final class LinksPanel: NSView {
         var state: PullRequestState?
     }
     private var pullRequests: [Listed] = []
+    /// Their repositories (PullRequest.fullName): with more than one, each row says its own.
+    private var repositories: Set<String> = []
     private let rows = NSStackView()
     /// Sizes from the design (A3, 5): the space above a note, a group's heading and each link, and a link's row.
     private static let gap = (note: CGFloat(6), group: CGFloat(10), link: CGFloat(2))
@@ -48,6 +50,7 @@ final class LinksPanel: NSView {
         guard shown.map({ $0.links != links || $0.config !== config }) ?? true else { return showStates() }
         shown = (links, config)
         pullRequests = []
+        repositories = Set(links.compactMap { PullRequest($0.address)?.fullName })
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         add(Chrome.panelHeading(Chrome.label(String(localized: "Links in This Session · \(links.count)"), size: Chrome.smallText,
                                              weight: .semibold, color: .secondaryLabelColor)), inset: Chrome.noteInset)
@@ -134,7 +137,7 @@ final class LinksPanel: NSView {
         if let (pullRequest, state) = standing {
             if !state.title.isEmpty { title.stringValue = state.title }
             title.lineBreakMode = .byTruncatingTail
-            second = Self.standing(of: pullRequest, state)
+            second = Self.standing(of: pullRequest.name(among: repositories), state)
             mark = [PullRequestMark(state)]
             if case .failed(_, let failed)? = state.checks { page = failed }
         }

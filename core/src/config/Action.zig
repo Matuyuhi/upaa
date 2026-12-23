@@ -12,6 +12,7 @@ pub const Action = enum {
     reopen_closed_tab,
     reopen_claude_sessions,
     open_past_claude_session,
+    choose_recent_tabs,
     @"new_split:right",
     @"new_split:down",
     close_surface,

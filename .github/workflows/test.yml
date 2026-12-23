@@ -295,7 +295,7 @@ jobs:
           echo 'Opened https://github.com/Matuyuhi/upaa/pull/70 for review.'
           echo 'It closes [#16](https://github.com/Matuyuhi/upaa/issues/16).'
           echo 'Badge: [![test](https://github.com/Matuyuhi/upaa/actions/workflows/test.yml/badge.svg)](https://github.com/Matuyuhi/upaa/actions/workflows/test.yml)'
-          echo 'Next: https://github.com/Matuyuhi/upaa/pull/71 https://github.com/Matuyuhi/upaa/pull/72'
+          echo 'Next: https://github.com/Matuyuhi/upaa/pull/71 https://github.com/Matuyuhi/notes/pull/72'
           echo 'Notes: https://www.notion.so/matuyuhi/upaa-design-notes-0123456789abcdef0123456789abcdef'
           echo 'See https://developer.apple.com/documentation/appkit/nssplitviewitem/inspector-with-view-controller-swift.type.method'
           printf '\033]8;;https://github.com/Matuyuhi/upaa/pull/64\033\\%s\033]8;;\033\\\n' 'a hyperlinked label'
@@ -312,7 +312,8 @@ jobs:
           read -r _; echo '{"jsonrpc":"2.0","id":2,"result":{"rateLimits":{"primary":{"usedPercent":42,"windowDurationMins":300,"resetsAt":'$((now + 7800))'},"secondary":{"usedPercent":76,"windowDurationMins":10080,"resetsAt":'$((now + 302400))'}}}}'
           SH
           # For the links shot: a gh there too, which answers only upaa's question about the pull requests (#490), as GitHub
-          # does: one whose CI passed and that waits for a review, one whose CI runs, one whose CI failed, and one merged.
+          # does: one whose CI passed and that waits for a review, one whose CI runs, one whose CI failed, and one merged. The
+          # failed one is of another repository, so each row says its repository.
           cat > "$HOME/.local/bin/gh" <<'SH'
           #!/bin/sh
           [ "$1 $2" = "api graphql" ] || exit 1
@@ -1290,6 +1291,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/update-from-menu.sh
 
+      # A path and a name cut short show whole under the pointer (#444).
+      - name: Whole text under the pointer
+        if: matrix.part == 'screens'
+        run: bash tests/screens/whole-text.sh build/screenshots
+
       # What was open comes back, however upaa ended (#422).
       - name: Reopen the tabs from last time
         if: matrix.part == 'screens'
@@ -1510,6 +1516,7 @@ jobs:
           done <<'SHOTS'
           default|Without a config file
           config|With a config file
+          whole-path|The header's path cut short, whole under the pointer
           plain|background-gradient = 0 and appearance = dark, with the runner in light mode
           clear|background-opacity = 0.6, over the desktop
           panels|changes-panel, usage-panel and claude = false: the links button alone, no row of tools under the tab list, no New Claude Tab button
@@ -1525,6 +1532,7 @@ jobs:
           last-tabs|A launch after the last window was closed with its tabs open: the toolbar's button to reopen them
           last-tabs-reopened|The same once it is pressed: the tabs as they were, the shells below their screens|0.35
           last-tabs-windows|The tabs of two windows reopened after upaa was killed: each in a window of its own again|0.35
+          recent-tabs|File > Choose from Recent Tabs with three closed tabs, all of them chosen|0.35
           past|File > Open Past Claude Session, with two sessions renamed with /rename
           find|Find (Cmd-F)
           paste|Cmd-V with a text that may run commands: its lines in the question, one wrapped, and characters that would not be seen
