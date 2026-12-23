@@ -45,7 +45,7 @@ callbacks: Callbacks,
 /// The find bar's search through the screen and the scrollback. null while the find bar is closed.
 search: vt.GhosttySearch = null,
 /// The process IDs of the shell's jobs, in the background or stopped, as upaa's zsh and fish startup files report
-/// them at each prompt with OSC 7385;jobs=pid,pid,...: job_pids[0..job_count]. job_count is -1 until the shell
+/// them at each prompt with OSC 7385;jobs=key;pid,pid,...: job_pids[0..job_count]. job_count is -1 until the shell
 /// reports, as bash never does, while a command runs, as the startup files report then, and when they do not fit.
 /// Both are read and written with the mutex held.
 job_pids: [max_job_pids]c.pid_t = undefined,
@@ -1485,21 +1485,21 @@ const max_job_pids = 32;
 const jobs_prefix = "7385;jobs=";
 /// The most digits of a process ID on macOS (its PID_MAX is 99999).
 const pid_digits = 5;
-/// The longest report of jobs (OSC 7385;jobs=pid,pid,...), room for max_job_pids process IDs and their commas. One that
-/// is longer than the terminal keeps comes cut, and counts as no report.
-const jobs_sequence_max = jobs_prefix.len + max_job_pids * (pid_digits + 1);
+/// The longest report of jobs, with the shell's key, room for max_job_pids process IDs and their commas. One that is
+/// longer than the terminal keeps comes cut, and counts as no report.
+const jobs_sequence_max = jobs_prefix.len + @sizeOf(ShellCommand.Key) + 1 + max_job_pids * (pid_digits + 1);
 
-/// Takes the process IDs of the jobs (OSC 7385;jobs=pid,pid,...) and what the shell runs (ShellCommand) from upaa's zsh
-/// and fish startup files, and ignores any other sequence. Called from inside ghostty_terminal_vt_write, so the mutex is
-/// already held.
+/// Takes the process IDs of the jobs (OSC 7385;jobs=key;pid,pid,...) and what the shell runs (ShellCommand) from upaa's
+/// zsh and fish startup files, and ignores any other sequence, as one without the shell's key. Called from inside
+/// ghostty_terminal_vt_write, so the mutex is already held.
 fn onUnknownSequence(_: vt.GhosttyTerminal, userdata: ?*anyopaque, sequence: [*c]const vt.GhosttyTerminalUnknownSequence) callconv(.c) void {
     const self: *Session = @ptrCast(@alignCast(userdata orelse return));
     if (sequence.*.tag != vt.GHOSTTY_TERMINAL_UNKNOWN_SEQUENCE_OSC) return;
     const osc = sequence.*.value.osc;
     if (osc.content.len == 0) return;
     const content = osc.content.ptr[0..osc.content.len];
-    if (std.mem.startsWith(u8, content, jobs_prefix)) {
-        self.job_count = if (osc.truncated) -1 else parseJobs(content[jobs_prefix.len..], &self.job_pids);
+    if (self.command.value(content, jobs_prefix)) |list| {
+        self.job_count = if (osc.truncated) -1 else parseJobs(list, &self.job_pids);
         return;
     }
     const report = self.command.take(content, clock.nowMs()) orelse return;

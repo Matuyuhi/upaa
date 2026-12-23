@@ -136,13 +136,17 @@ test "a job the shell runs in the background is counted among its programs" {
     try waitForPrograms(self, "sleep\n");
 }
 
-test "the jobs reported by the shell stand for them while their processes run" {
-    // The last one, launchd, is no child of the shell, as a process that takes the pid of a job that ended is not.
+test "the jobs reported with the shell's key stand for them while their processes run" {
+    // The last one, launchd, is no child of the shell, as a process that takes the pid of a job that ended is not. The
+    // lists after it have no key, or another.
     const self = try Session.create(.{
         .size = .{ .cols = 80, .rows = 24 },
-        .command = "sleep 5 & a=$!; sleep 0 & printf '\\033]7385;jobs=%s,%s,1\\007' $a $!; read _",
+        .command = "sleep 5 & a=$!; sleep 0 & printf '\\033]7385;jobs=%s;%s,%s,1\\007' \"$UPAA_REPORT_KEY\" $a $!; " ++
+            "printf '\\033]7385;jobs=\\007\\033]7385;jobs=-1\\007\\033]7385;jobs=%032d;\\007reports-sent' 0; read _",
     });
     defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "reports-sent", &out);
     try waitForPrograms(self, "\n");
 }
 
