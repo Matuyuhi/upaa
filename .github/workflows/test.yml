@@ -1128,6 +1128,11 @@ jobs:
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
           [ -z "$failed" ]
 
+      # The newer version installed from the app menu, with a sheet open in the window.
+      - name: Update and Restart from the menu
+        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        run: bash tests/screens/update-from-menu.sh
+
       # What was open comes back, however upaa ended (#422).
       - name: Reopen the tabs from last time
         if: matrix.part == 'screens'
