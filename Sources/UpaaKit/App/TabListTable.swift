@@ -5,7 +5,7 @@ import AppKit
 /// where its middle is, and it settles into the place left for it, as a tab along the top does (#46). AppKit's own row
 /// dragging is not used: its picture of the row jumped away from the pointer as the drag started.
 final class TabListTable: NSTableView {
-    /// A row was pressed, and let go of without a drag.
+    /// A row was pressed, and let go of on it without a drag.
     var onPress: ((Int) -> Void)?
     var onClick: (() -> Void)?
     /// The places that the pressed row can go to, each as the rows that are there now, its own included; none for a row
@@ -123,7 +123,11 @@ final class TabListTable: NSTableView {
     override func mouseUp(with event: NSEvent) {
         guard let hold = held else { return super.mouseUp(with: event) }
         held = nil
-        guard let lifted, let host = lifted.view.superview else { onClick?(); return }
+        guard let lifted, let host = lifted.view.superview else {
+            // Letting go on another row takes the press back, as a button does.
+            if row(at: convert(event.locationInWindow, from: nil)) == hold.row { onClick?() }
+            return
+        }
         NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
         let place = host.convert(lifted.row.pill(in: rect(ofRow: hold.row)), from: self)
         NSAnimationContext.runAnimationGroup({ context in

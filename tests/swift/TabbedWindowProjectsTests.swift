@@ -133,6 +133,27 @@ final class TabbedWindowProjectsTests: XCTestCase {
         XCTAssertEqual(window.order, "2 3 1*")
     }
 
+    func testAHeadingPutsItsTabsAwayWhenThePointerIsStillOnItAtTheEnd() throws {
+        let window = try makeWindow("one", "two")
+        wait(for: "2 3* 1", in: window)
+        window.window.layoutIfNeeded()
+        let list = window.list, one = try heading("one", in: window), other = try heading("Other", in: window)
+        func event(_ type: NSEvent.EventType, on row: Int) throws -> NSEvent {
+            let place = list.rect(ofRow: row), point = NSPoint(x: place.midX, y: place.midY)
+            XCTAssertEqual(list.row(at: point), row)
+            return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: list.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                                                    windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        // Other stays last, so a drag does not move it.
+        for (end, rows) in [(one, 6), (other, 5)] {
+            list.mouseDown(with: try event(.leftMouseDown, on: other))
+            list.mouseDragged(with: try event(.leftMouseDragged, on: end))
+            list.mouseUp(with: try event(.leftMouseUp, on: end))
+            XCTAssertEqual(list.numberOfRows, rows)
+        }
+        XCTAssertEqual(list.delegate?.tableView?(list, shouldSelectRow: one), false)
+    }
+
     func testATabIsDraggedNoFurtherThanItsProjectGoes() throws {
         let window = try makeWindow("one", "tree", "two")
         wait(for: "2 3 4* 1", in: window)

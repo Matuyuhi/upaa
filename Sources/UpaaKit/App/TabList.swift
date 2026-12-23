@@ -398,10 +398,10 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         reloading = true
         let shown = rows
         rows = TabListRows(latest.items, groups: latest.groups)
-        // With the tabs grouped, a tab that goes to another project, or is put away, does so as macOS moves a list's rows.
-        // The rows of a plain list come and go at once.
+        // With the tabs grouped, a tab that goes to another project, or is put away, does so as macOS moves a list's rows, and
+        // so do the headings as they come and go. The rows of a plain list come and go at once.
         let steps = rows.all.difference(from: shown.all) { $0.isSame(as: $1) }
-        let effect: NSTableView.AnimationOptions = rows.areGrouped ? .effectFade : []
+        let effect: NSTableView.AnimationOptions = rows.areGrouped || shown.areGrouped ? .effectFade : []
         if shown.all.isEmpty {
             // Before this the table has not counted its rows.
             table.reloadData()
@@ -573,6 +573,10 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         menu.removeAllItems()
         if table.clickedRow >= 0, case .tab(let index, _) = rows.all[table.clickedRow] { onMenu?(index, menu) }
     }
+
+    /// VoiceOver can select a row too, not only a press. A heading is marked only while the tab that shows is put away under
+    /// it (select).
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { !rows.all[row].isHeading }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard !reloading, table.selectedRow >= 0, case .tab(let index, _) = rows.all[table.selectedRow] else { return }
