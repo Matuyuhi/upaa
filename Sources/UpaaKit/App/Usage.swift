@@ -82,7 +82,7 @@ enum Usage {
     private static func copilot() -> Tool {
         var tool = Tool(name: "Copilot")
         guard let token = gitHubToken(from: toolPaths) else {
-            tool.problem = String(localized: "Not signed in to gh (gh auth login)")
+            tool.problem = String(localized: "Not signed in to gh (gh auth login --hostname github.com)")
             return tool
         }
         let answer = get("https://api.github.com/copilot_internal/user", ["Authorization": "token \(token)"])
