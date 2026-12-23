@@ -111,7 +111,7 @@ final class TabbedWindowProjectsTests: XCTestCase {
         try await expect(last.order, toBecome: "2 3* 1")
         let window = try WindowOfNumberedPanes(in: folder.path(""))
         window.tabs.reopenTabs(LastPane.byTab(last.tabs.lastPanes()))
-        XCTAssertEqual(window.order, "2* 3 4")
+        XCTAssertEqual(window.order, "2 3* 4")
         XCTAssertEqual(try [heading("two", in: window), heading("one", in: window)], [0, 2])
     }
 
