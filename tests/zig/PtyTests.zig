@@ -29,7 +29,8 @@ test "a terminal opens while others are closing (#527)" {
 
         fn run(failed: *std.atomic.Value(u32)) void {
             for (0..opened_by_each) |_| {
-                const pty = Pty.spawn("exit", null, .{ .cols = 80, .rows = 24 }, null, "") catch {
+                const pty = Pty.spawn("exit", null, .{ .cols = 80, .rows = 24 }, null, "") catch |err| {
+                    std.debug.print("{t}, errno {d}\n", .{ err, std.c._errno().* });
                     _ = failed.fetchAdd(1, .monotonic);
                     continue;
                 };
