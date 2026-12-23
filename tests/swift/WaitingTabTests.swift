@@ -28,10 +28,15 @@ final class WaitingTabTests: XCTestCase {
             (9, 2), (nil, 2),
         ]
         for (from, to) in cases {
-            XCTAssertEqual(WaitingTab.next(in: tabs, after: from)?.pane, to, "from \(String(describing: from))")
+            XCTAssertEqual(WaitingTab.next(after: from, waiting: tabs, finished: [7]), to, "from \(String(describing: from))")
         }
-        XCTAssertEqual(WaitingTab.next(in: [tabs[0]], after: 2)?.pane, 2, "the only one")
-        XCTAssertNil(WaitingTab.next(in: [], after: 2))
+        XCTAssertEqual(WaitingTab.next(after: 2, waiting: [tabs[0]], finished: [7]), 2, "the only one")
+    }
+
+    func testGoesToOneThatFinishedOnlyWithNoneWaiting() throws {
+        XCTAssertEqual(WaitingTab.next(after: 9, waiting: [try tab(2, waited: 5)], finished: [7, 8]), 2)
+        XCTAssertEqual(WaitingTab.next(after: 9, waiting: [], finished: [7, 8]), 7)
+        XCTAssertNil(WaitingTab.next(after: 9, waiting: [], finished: []))
     }
 
     func testTheRowSaysWhatItAsksAndForHowLong() throws {

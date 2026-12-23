@@ -12,7 +12,7 @@ extension AppDelegate {
     /// none waiting, one in a tab whose Claude Code finished and that has not been shown since.
     var nextWaitingPane: Int32? {
         let current = windows.flatMap(\.panes).first { $0.focused }?.pane.session.pid
-        return WaitingTab.next(in: waitingTabs, after: current)?.pane ?? windows.flatMap(\.finishedPanes).first
+        return WaitingTab.next(after: current, waiting: waitingTabs, finished: windows.flatMap(\.finishedPanes))
     }
 
     /// Shift-Cmd-A.

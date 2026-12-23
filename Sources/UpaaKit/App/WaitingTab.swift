@@ -16,11 +16,12 @@ struct WaitingTab {
         tabs.sorted { $0.wait.since < $1.wait.since }
     }
 
-    /// The tab to go to from a pane, of tabs in their order: the one after the pane's, around from the last to the first,
-    /// and from any other pane the first.
-    static func next(in tabs: [WaitingTab], after pane: Int32?) -> WaitingTab? {
-        guard let index = tabs.firstIndex(where: { $0.pane == pane }) else { return tabs.first }
-        return tabs[(index + 1) % tabs.count]
+    /// The pane to go to from a pane, with the waiting tabs in their order: the one after it, around from the last to the
+    /// first, and from any other pane the first. With none waiting, the first of those that finished.
+    static func next(after pane: Int32?, waiting: [WaitingTab], finished: [Int32]) -> Int32? {
+        guard !waiting.isEmpty else { return finished.first }
+        let index = waiting.firstIndex { $0.pane == pane }
+        return waiting[index.map { ($0 + 1) % waiting.count } ?? 0].pane
     }
 
     /// Its row in the list of the tabs that wait (AppDelegate.listWaitingTabs): the title and how long it has waited, over
