@@ -32,6 +32,8 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// The open button's title with so many rows chosen; nil for a list that opens one.
     private let openTitle: ((Int) -> String)?
     private var onOpen: ([Int]) -> Void = { _ in }
+    /// What is chosen, in the words for VoiceOver; nil until the list has its rows.
+    private(set) var said: String?
     /// The sheet has ended, so its owner can let it go.
     private let onClose: () -> Void
 
@@ -120,6 +122,37 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     private func showChosen() {
         openButton.isEnabled = !chosen.isEmpty
         if let openTitle { openButton.title = openTitle(chosen.count) }
+        sayChosen()
+    }
+
+    /// Has VoiceOver say what the keys or the words typed chose, which it does not by itself, as it stays in the search
+    /// field: what the row shows, and the open button's title for several. Not what the list opens with, which would talk
+    /// over the field's name.
+    private func sayChosen() {
+        let words: [String]
+        if shown.isEmpty {
+            words = [String(localized: "No Matches")]
+        } else if shown.indices.contains(table.selectedRow) {
+            let row = rows[shown[table.selectedRow]]
+            words = table.tableColumns.indices.flatMap { Self.words(in: row.view($0)) }
+                + (chosen.count > 1 ? [openButton.title] : [])
+        } else {
+            return
+        }
+        let now = words.joined(separator: ", ")
+        if let said, said != now {
+            NSAccessibility.post(element: sheet, notification: .announcementRequested, userInfo: [
+                .announcement: now, .priority: NSAccessibilityPriorityLevel.high.rawValue,
+            ])
+        }
+        said = now
+    }
+
+    /// The texts in a view, and the names of its symbols.
+    private static func words(in view: NSView) -> [String] {
+        if let label = view as? NSTextField { return [label.stringValue] }
+        if let name = (view as? NSImageView)?.image?.accessibilityDescription { return [name] }
+        return view.subviews.flatMap(words)
     }
 
     @objc private func open() {
@@ -167,30 +200,17 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
 
     func controlTextDidChange(_ notification: Notification) {
         narrow()
-        sayChosen()
-    }
-
-    /// VoiceOver stays in the search field, so it does not say by itself which row a key chose in the list.
-    private func sayChosen() {
-        guard shown.indices.contains(table.selectedRow) else { return }
-        NSAccessibility.post(element: sheet, notification: .announcementRequested, userInfo: [
-            .announcement: rows[shown[table.selectedRow]].text,
-            .priority: NSAccessibilityPriorityLevel.high.rawValue,
-        ])
     }
 
     /// The keys that pick and open stay with the search field, so typing never stops.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        // With Option they move in the text, by two commands for one press, which would move twice in the list.
         if table.allowsMultipleSelection, let event = NSApp.currentEvent, event.type == .keyDown,
-           let key = event.specialKey, Self.listKeys.contains(key) {
+           let key = event.specialKey, Self.listKeys.contains(key), !event.modifierFlags.contains(.option) {
             table.keyDown(with: event)
-            sayChosen()
             return true
         }
-        if table.moveSelection(for: selector) {
-            sayChosen()
-            return true
-        }
+        if table.moveSelection(for: selector) { return true }
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
             open()

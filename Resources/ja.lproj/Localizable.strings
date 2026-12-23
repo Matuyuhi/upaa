@@ -342,6 +342,7 @@
 "Open 1 Tab" = "1 個のタブを開く";
 "Open %lld Tabs" = "%lld 個のタブを開く";
 "⇧ for a range, ⌘ for one at a time" = "⇧ で範囲、⌘ で1つずつ選べます";
+"No Matches" = "見つかりません";
 "Shell" = "シェル";
 "Panes" = "ペイン";
 "Restored from %@" = "%@ に閉じたときの画面";

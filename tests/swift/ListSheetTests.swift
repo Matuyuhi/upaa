@@ -91,6 +91,17 @@ final class ListSheetTests: XCTestCase {
         XCTAssertEqual(opened, [0, 2])
     }
 
+    func testVoiceOverHearsWhatIsChosen() {
+        let list = makeList(["a upaa", "b web", "c upaa"], several: true)
+        XCTAssertEqual(list.said, "a upaa")
+        list.table.selectAll(nil)
+        XCTAssertEqual(list.said?.hasSuffix(", Open 3"), true)
+        for (words, said) in [("web", "b web"), ("nothing", "No Matches"), ("c", "c upaa")] {
+            type(words, in: list)
+            XCTAssertEqual(list.said, said, words)
+        }
+    }
+
     func testAListToOpenOneTakesOne() {
         let list = makeList(["a", "b"], several: false)
         list.table.selectAll(nil)
