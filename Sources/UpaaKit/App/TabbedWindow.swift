@@ -175,6 +175,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let tabList: TabList
     /// The tabs in the toolbar while the tab list is hidden.
     private let tabStrip = TabStrip()
+    /// A tab's menu, in either place.
+    private(set) lazy var tabMenu = TabMenu { [weak self] in self?.refresh() }
     /// The selected tab's name, place and branch in the toolbar, while the tabs are in the tab list.
     private let header = Header()
     /// The host's left and right edges, moved in from the window's edges while the tabs are along the top.
@@ -361,7 +363,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         tabStrip.onClose = { [weak self] in self?.askToClose(tab: $0) }
         tabStrip.onMove = { [weak self] in self?.moveTab($0, by: $1) }
-        tabStrip.onMenu = { [weak self] index, menu in self?.fillMenu(menu, tab: index) }
+        tabStrip.onMenu = { [weak self] index, menu in
+            guard let self else { return }
+            self.tabMenu.fill(menu, for: self.tabs[index])
+        }
         tabList.onClose = tabStrip.onClose
         tabList.onMove = tabStrip.onMove
         tabList.onMenu = tabStrip.onMenu
@@ -981,7 +986,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(closeTab(_:)) { return panelInFront == nil }
         if item.action == #selector(reopenClosedTab(_:)) { return !closed.tabs.isEmpty }
-        if item.action == #selector(clearColors(_:)) { return (item.representedObject as? Tab)?.colors != TabColors() }
         if item.action == #selector(showNextPane(_:)) || item.action == #selector(showPreviousPane(_:)) {
             return tabs[selected].panes.count > 1
         }
@@ -1324,55 +1328,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         host.needsLayout = true
         host.layoutSubtreeIfNeeded()
         for pane in tab.top.terminals where pane.gridSize == (0, 0) { pane.fitGrid() }
-    }
-
-    // MARK: A tab's menu
-
-    /// The tab's menu, in the tab list and along the top: the tab's colors (#302), a row of swatches for the name and
-    /// one for the background, and whether the upaa command may read, type into and close the tab's panes, which starts
-    /// at Ask Each Time and is not kept.
-    func fillMenu(_ menu: NSMenu, tab index: Int) {
-        let tab = tabs[index]
-        let colors = NSMenu()
-        let parts: [(String, WritableKeyPath<TabColors, TabColor?>)] = [
-            (String(localized: "Text"), \.text), (String(localized: "Background"), \.background),
-        ]
-        for (title, part) in parts {
-            let item = NSMenuItem()
-            item.view = SwatchRow(title, chosen: tab.colors[keyPath: part]) { [weak self] color in
-                tab.colors[keyPath: part] = color
-                self?.refresh()
-            }
-            colors.addItem(item)
-        }
-        colors.addItem(.separator())
-        let clear = colors.addItem(withTitle: String(localized: "Clear Color"), action: #selector(clearColors(_:)),
-                                   keyEquivalent: "")
-        clear.target = self
-        clear.representedObject = tab
-        menu.addItem(withTitle: String(localized: "Tab Color"), action: nil, keyEquivalent: "").submenu = colors
-        menu.addItem(.separator())
-        menu.addItem(withTitle: String(localized: "Remote Control"), action: nil, keyEquivalent: "")
-        let choices: [(RemoteAccess, String)] = [
-            (.allow, String(localized: "Allow")), (.ask, String(localized: "Ask Each Time")), (.deny, String(localized: "Deny")),
-        ]
-        for (access, title) in choices {
-            let item = menu.addItem(withTitle: title, action: #selector(setAccess(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = access.rawValue
-            item.representedObject = tab
-            item.state = tab.access == access ? .on : .off
-            item.indentationLevel = 1
-        }
-    }
-
-    @objc private func setAccess(_ item: NSMenuItem) {
-        (item.representedObject as? Tab)?.access = RemoteAccess(rawValue: item.tag) ?? .ask
-    }
-
-    @objc private func clearColors(_ item: NSMenuItem) {
-        (item.representedObject as? Tab)?.colors = TabColors()
-        refresh()
     }
 
     /// Reads the repository and branch of every pane's folder, for the tabs and the header; the git state of the focused
