@@ -133,7 +133,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let closed: ClosedTabs
     /// The window closed (its last tab closed, or the window itself).
     var onClose: (() -> Void)?
-    /// A bell rang (rang), or the tabs were brought up to date, which a bell seen or a tab closed changes: the app
+    /// A bell rang or an ssh asks (rang), or the tabs were brought up to date, which a bell seen or a tab closed changes: the app
     /// counts the tabs with a bell in the Dock (bells) and those where Claude Code waits (waitingTabs), and keeps the
     /// Mac awake or lets it sleep (claudeStatuses).
     var onBells: ((_ rang: Bool) -> Void)?
@@ -1365,7 +1365,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             if !NSApp.isActive { self.onNotice?(self.name(of: tab), end.notice, terminal) }
         }
         terminal.onKey = { [weak self] in self?.seeBell() }
-        terminal.questions.onChange = { [weak self] in self?.refresh() }
+        // An ssh gives up after a while, so a question of its bounces the Dock's icon too (#563).
+        terminal.questions.onChange = { [weak self, weak terminal] in
+            self?.refresh()
+            if terminal?.questions.current != nil { self?.onBells?(true) }
+        }
         terminal.session.onProgress = { [weak self] in self?.refresh() }
         // What Claude Code says it is doing (#350) changes the tab at once, as readClaude does a few seconds later
         // from its status file.
