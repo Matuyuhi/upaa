@@ -45,6 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var update = UpdateState(canInstall: UpdateCheck.canInstall) {
         didSet { windows.forEach { $0.update = update } }
     }
+    /// Sees a version that `upaa update` installs in a terminal, while the check is on.
+    var installedVersion: InstalledVersion?
     /// The panes open when upaa last quit (or stopped), also by its last window closing (#422), and the Claude Code
     /// sessions not opened again before it (#147), until they are opened again: the button for them shows in every
     /// window's toolbar meanwhile. Each session is typed into a shell when opened, which lets only a session ID's own shape
@@ -284,6 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if checkNow { checkForUpdate() }
         if !config.autoUpdate {
             UpdateCheck.stop()
+            installedVersion = nil
             update.forget()
         }
         remote.enabled = config.remoteControl

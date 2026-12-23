@@ -2,11 +2,12 @@
 # upaa > Update and Restart… asks, installs the newer version and opens upaa again, whatever sheet the window shows:
 # the update's own notice, or another one after Later took the notice away. Escape closes the notice and leaves its
 # button in the toolbar. A quit kept back once the version is installed leaves it too (#579), and only the restart is
-# left, which the button, the notice and the menu say (#593): the third round. The installer is a stand-in that only
-# writes down what it was asked for and waits, so that the toolbar's button can be seen to say Updating…, also after
-# Later. So does the footer, which opens the notice again after a Later during the update. Fails if upaa does not ask,
-# does not say so, does not quit or does not come back. Also takes pictures of the notice: with the footer while the
-# version is being installed, and once only the restart is left.
+# left, which the button, the notice and the menu say (#593): the third round. They say it as well once `upaa update` in
+# a pane has replaced the app (#605): the fourth. The installer is a stand-in that writes down what it was asked for and
+# waits, so that the toolbar's button can be seen to say Updating…, also after Later; in the last two rounds it then puts a
+# newer app in place, as install.sh does. The footer says Updating… too, and opens the notice again after a Later during the
+# update. Fails if upaa does not ask, does not say so, does not quit or does not come back. Also takes pictures of the
+# notice: with the footer while the version is being installed, and once only the restart is left.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures (which has bounds.swift, from the step Launch screenshots).
 set -euo pipefail
@@ -27,8 +28,10 @@ cat > "$app/Contents/Resources/bin/upaa" <<SH
 #!/bin/sh
 echo "\$@" > "$work/asked"
 until [ -e "$work/go" ] || [ ! -d "$work" ]; do sleep 0.1; done
+[ ! -d "$work/new" ] || { rm -rf "$app"; mv "$work/new/upaa.app" "$app"; }
 SH
 codesign --force --sign - "$app"
+ditto "$app" "$work/old/upaa.app"
 mkdir -p "$work/config/upaa"
 echo 'mascot = false' > "$work/config/upaa/config"
 
@@ -51,9 +54,9 @@ button() {
     -e 'if role of candidate is "AXButton" and texts contains "'"$2"'" then return '"$3" \
     -e 'end try' -e 'end repeat' -e 'error "no button"' -e 'end tell' > /dev/null
 }
-wrong() { echo "wrong: with $sheet open: $1"; failed=1; }
+wrong() { echo "wrong: $round: $1"; failed=1; }
 stop() {
-  echo "with $sheet open: $1. The windows:"
+  echo "$round: $1. The windows:"
   events "get entire contents of every window of $process" || true
   exit 1
 }
@@ -81,8 +84,28 @@ photograph() {
   screencapture -x -R "$(swift "$pictures/bounds.swift" "$pid")" "$pictures/$1.png"
 }
 
-for sheet in 'the notice' 'another sheet' 'no sheet'; do
-  rm -f "$work/asked" "$work/go"
+# Has the installer put a newer app in place, which upaa reads from the disk.
+newer_app() {
+  ditto "$app" "$work/new/upaa.app"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${newer#v}" "$work/new/upaa.app/Contents/Info.plist"
+  codesign --force --sign - "$work/new/upaa.app"
+}
+# Only the restart is left: the toolbar, the notice and the menu say so, and nothing is installed again.
+restart_only() {
+  open_notice 'Restart to Update'
+  reached button 'sheet 1 of window 1' 'Restart' 'role of candidate' 2> /dev/null || wrong 'the notice has no Restart'
+  [ -z "${1:-}" ] || photograph "$1"
+  events 'key code 53'
+  reached has_no_sheet || stop 'Escape did not close the notice'
+  [ "$(cat "$work/asked")" = "$expected" ] || wrong "the installer was asked for '$(cat "$work/asked")'"
+  rm "$work/asked"
+  expected=
+  update 'Restart upaa…' 'Restart'
+}
+
+for round in 'with the notice open' 'with another sheet open' 'with no sheet open' 'after upaa update in a pane'; do
+  rm -rf "$work/asked" "$work/go" "$work/new" "$app"
+  ditto "$work/old/upaa.app" "$app"
   expected="update $newer"
   defaults delete "$domain" 2>/dev/null || true
   # The version that an earlier check found, which a launch tells of at once.
@@ -94,44 +117,44 @@ for sheet in 'the notice' 'another sheet' 'no sheet'; do
   reached shows 'window 1' || stop 'upaa showed no window'
   events "set frontmost of $process to true"
   open_notice 'Update Available'
-  if [ "$sheet" != 'the notice' ]; then
+  if [ "$round" != 'with the notice open' ]; then
     events 'key code 53'
     reached has_no_sheet || stop 'Escape did not close the notice'
   fi
-  if [ "$sheet" = 'another sheet' ]; then
+  if [ "$round" = 'with another sheet open' ]; then
     # Fails if Escape took the button away.
     open_notice 'Update Available'
     later
     click_menu 'Open Past Claude Session…' '"File"' > /dev/null
     reached shows 'sheet 1 of window 1' || stop 'the past sessions did not open'
   fi
-  update 'Update and Restart…' 'Update and Restart'
-  reached button 'toolbar 1 of window 1' 'Updating…' 'role of candidate' 2> /dev/null || wrong 'the toolbar does not say Updating…'
-  if [ "$sheet" = 'the notice' ]; then
+  if [ "$round" = 'after upaa update in a pane' ]; then
+    newer_app
+    touch "$work/go"
+    expected=update
+    type_line "'$app/Contents/Resources/bin/upaa' update"
+    restart_only
+  else
+    update 'Update and Restart…' 'Update and Restart'
+    reached button 'toolbar 1 of window 1' 'Updating…' 'role of candidate' 2> /dev/null || wrong 'the toolbar does not say Updating…'
+  fi
+  if [ "$round" = 'with the notice open' ]; then
     # After Later, the footer is all that says it.
     later
     reached button 'window 1' 'Updating…' 'click candidate' 2> /dev/null || stop 'the footer does not say Updating…'
     reached shows 'sheet 1 of window 1' || stop 'the footer did not open the notice'
     photograph updating
   fi
-  if [ "$sheet" = 'no sheet' ]; then
+  if [ "$round" = 'with no sheet open' ]; then
     # A program that was not there when upaa asked, so it asks again before it quits.
     type_line 'sleep 600'
     sleep_runs() { pgrep -P "$(pgrep -P "$pid" | tr '\n' ',' | sed 's/,$//')" -x sleep > /dev/null; }
     reached sleep_runs || stop 'the program did not start'
+    newer_app
     touch "$work/go"
     reached shows 'button "Quit" of window 1' || stop 'upaa did not ask before it quit'
     events "click button \"Cancel\" of window 1 of $process" > /dev/null
-    open_notice 'Restart to Update'
-    reached button 'sheet 1 of window 1' 'Restart' 'role of candidate' 2> /dev/null || wrong 'the notice has no Restart'
-    photograph restart
-    events 'key code 53'
-    reached has_no_sheet || stop 'Escape did not close the notice'
-    [ "$(cat "$work/asked")" = "update $newer" ] || wrong "the installer was asked for '$(cat "$work/asked")'"
-    # Nothing is installed again.
-    rm "$work/asked"
-    expected=
-    update 'Restart upaa…' 'Restart'
+    restart_only restart
   fi
   touch "$work/go"
   if reached ended; then
@@ -144,6 +167,6 @@ for sheet in 'the notice' 'another sheet' 'no sheet'; do
   pkill -f "$executable" || true
   wait "$click" "$pid" || true
   reached gone || stop 'upaa did not end'
-  [ -n "$failed" ] || echo "ok: with $sheet open"
+  [ -n "$failed" ] || echo "ok: $round"
 done
 [ -z "$failed" ]
