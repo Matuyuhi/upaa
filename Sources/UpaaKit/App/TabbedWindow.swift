@@ -1431,7 +1431,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// A tab dragged to another place, in the tab list or along the top.
-    private func moveTab(from: Int, to: Int) {
+    func moveTab(from: Int, to: Int) {
         let current = tabs[selected]
         tabs.insert(tabs.remove(at: from), at: to)
         selected = tabs.firstIndex { $0 === current }!

@@ -53,6 +53,14 @@ final class TabbedWindowTabsTests: XCTestCase {
         XCTAssertEqual(window.order, "1 2* 3")
     }
 
+    func testATabMovedLeavesTheOneThatShowsSelected() throws {
+        let window = try makeWindow(tabs: 3, selected: 2)
+        for (from, to, order) in [(0, 2, "2* 3 1"), (0, 2, "3 1 2*"), (1, 0, "1 3 2*")] {
+            window.tabs.moveTab(from: from, to: to)
+            XCTAssertEqual(window.order, order, "\(from) to \(to)")
+        }
+    }
+
     func testAClosedTabOpensAgainAtItsPlaceAndInItsFolder() throws {
         let window = try WindowOfNumberedPanes()
         _ = window.tabs.openTab(after: window[1], in: "/usr")
@@ -72,6 +80,9 @@ final class TabbedWindowTabsTests: XCTestCase {
     }
 
     func testTheLastTabClosesTheWindow() throws {
+        // Closing the window keeps its place, in the defaults of the test runner, not upaa's.
+        let place = "NSWindow Frame \(TabbedWindow.frameName)", before = UserDefaults.standard.string(forKey: place)
+        defer { UserDefaults.standard.set(before, forKey: place) }
         let window = try makeWindow(tabs: 2, selected: 1)
         var closed = 0
         window.tabs.onClose = { closed += 1 }
