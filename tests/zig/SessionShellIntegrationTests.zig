@@ -5,6 +5,7 @@ const vt = @import("ghostty");
 const Session = @import("core").Session;
 const waitForText = @import("waitForText.zig").waitForText;
 const waitForPrograms = @import("waitForPrograms.zig").waitForPrograms;
+const HeardCommands = @import("HeardCommands.zig");
 const lockedScrollbar = @import("lockedScrollbar.zig").lockedScrollbar;
 
 /// Skips the test where the shell it needs is not installed (CI installs it).
@@ -172,4 +173,26 @@ test "the view moves up by prompts that upaa's zsh startup files mark (#265)" {
     self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA_PROMPT, .value = .{ .delta_prompt = -2 } });
     const bar = lockedScrollbar(self);
     try std.testing.expect(bar.offset < bar.total - bar.len);
+}
+
+/// Runs commands in a shell with the test prompt, and checks what upaa hears of them, and that they do not get the key.
+fn expectCommandsHeard(command: [*:0]const u8) !void {
+    var heard: HeardCommands = .{};
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command, .callbacks = heard.callbacks() });
+    defer self.destroy();
+    var out: [8192]u8 = undefined;
+    try waitForPrompt(self, 80, &out);
+    // An empty line is no command. The backslashes would end the report early if the shell read them.
+    self.write("\nsh -c 'exit 3' 日本 '\\a\\033'\n");
+    const first = "started\n3 sh -c 'exit 3' 日本 '\\a\\033'\n";
+    try heard.waitFor(self, first);
+    self.write("sh -c 'echo \"key-${UPAA_REPORT_KEY:-none}\"'\n");
+    try waitForText(self, "key-none", &out);
+    try heard.waitFor(self, first ++ "started\n0 sh -c 'echo \"key-${UPAA_REPORT_KEY:-none}\"'\n");
+}
+
+test "zsh and fish with upaa's startup files report each command's end, and keep the key to themselves" {
+    try expectCommandsHeard("UPAA_ZDOTDIR=\"$PWD/tests/zsh\" ZDOTDIR=\"$PWD/Resources/shell-integration/zsh\" exec zsh -i");
+    try skipUnless("command -v fish >/dev/null");
+    try expectCommandsHeard("XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i");
 }

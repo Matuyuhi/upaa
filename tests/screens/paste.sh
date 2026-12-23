@@ -18,10 +18,7 @@ printf '%s\n' 'mascot = false' 'notifications = false' > "$work/upaa/config"
 defaults delete com.matuyuhi.upaa 2>/dev/null || true
 rm -f "$ran"
 
-# Waits up to 15 seconds for the command to succeed.
-reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; return 1; }
-events() { osascript -e "tell application \"System Events\" to $1"; }
-has_window() { [ "$(events "exists window 1 of $process" 2>/dev/null)" = true ]; }
+. "$(dirname "$0")/keys.sh"
 in_front() { [ "$(events "get frontmost of $process" 2>/dev/null)" = true ]; }
 asks() { [ "$(events "exists $question" 2>/dev/null)" = true ]; }
 
