@@ -61,7 +61,9 @@ final class LineMentionTests: XCTestCase {
     func testNoOtherFileIsNamed() {
         XCTAssertEqual(text("-@Makefile @~/notes a@b.c (@d)"), #" @src/a.swift#L12 `- \@Makefile \@~/notes a@b.c (@d)` "#)
         XCTAssertEqual(text("+", file: "icon @2x.png"), #" @"icon @2x.png#L12" "#)
-        XCTAssertEqual(text("+", file: #"q" @~/notes b"#), #" \@"q" \@~/notes b#L12" "#)
+        // A quote in the name.
+        XCTAssertEqual(text("+", file: "q\" @~/notes b"), " \\@\"q\" \\@~/notes b#L12\" ")
+        XCTAssertEqual(text("+", file: "\"notes\""), " \\@\"notes\"#L12 ")
     }
 
     func testWhatWouldRunSomethingOrNotBeSeenIsWrittenOut() throws {

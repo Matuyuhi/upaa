@@ -19,13 +19,10 @@ struct LineMention {
     /// as in the question before a paste, so that a file's name or text brings no line break or control character along.
     func text(in folder: String) -> String {
         let place = path(from: folder) + (line.line.map { "#L\($0)" } ?? "")
-        var mention = "@" + place
-        if place.contains(where: \.isWhitespace) {
-            // Without quotes, Claude Code has the path end at a space. The number goes inside them.
-            mention = "@\"\(place)\""
-            // A quote in the name ends them early: Claude Code would read another file.
-            if place.contains("\"") { mention = Self.namingNoFile(mention) }
-        }
+        // Without quotes, Claude Code has the path end at a space. The number goes inside them.
+        var mention = place.contains(where: \.isWhitespace) ? "@\"\(place)\"" : "@" + place
+        // One in the name can end them early or be taken for them: Claude Code would read another file.
+        if place.contains("\"") { mention = Self.namingNoFile(mention) }
         let text = line.text.hasPrefix("-") || isPast ? ownText : ""
         return TypedText.visible(" \(mention) " + (text.isEmpty ? "" : "`\(text)` "))
     }
