@@ -37,6 +37,31 @@ test "a terminal opens while another closes, however many are open (#527)" {
     for (open) |pty| pty.deinit();
 }
 
+test "more terminals open than upaa was started with room for files, and their programs keep that limit (#588)" {
+    const few = 64;
+    var before: c.struct_rlimit = undefined;
+    try std.testing.expectEqual(@as(c_int, 0), c.getrlimit(c.RLIMIT_NOFILE, &before));
+    defer _ = c.setrlimit(c.RLIMIT_NOFILE, &before);
+    try std.testing.expectEqual(@as(c_int, 0), c.setrlimit(c.RLIMIT_NOFILE, &.{ .rlim_cur = few, .rlim_max = before.rlim_max }));
+
+    const size: Pty.Size = .{ .cols = 80, .rows = 24 };
+    var open: [few + 1]Pty = undefined;
+    var count: usize = 0;
+    defer for (open[0..count]) |pty| pty.deinit();
+    for (&open) |*pty| {
+        pty.* = try Pty.spawn("ulimit -n; exec cat", null, size, null, "");
+        count += 1;
+    }
+    for ([_]Pty{ open[0], open[few] }) |pty| {
+        var fd: c.struct_pollfd = .{ .fd = pty.master, .events = c.POLLIN, .revents = 0 };
+        const longest_ms = 10_000;
+        try std.testing.expectEqual(@as(c_int, 1), c.poll(&fd, 1, longest_ms));
+        var out: [16]u8 = undefined;
+        const n: usize = @intCast(c.read(pty.master, &out, out.len));
+        try std.testing.expectEqualStrings(std.fmt.comptimePrint("{d}\r\n", .{few}), out[0..n]);
+    }
+}
+
 test "a line typed unseen, as a password is, is told from one shown and from keys read one by one" {
     const pty = try Pty.spawn("read shown; stty -echo; read hidden; stty -icanon; read keys", null, .{ .cols = 80, .rows = 24 }, null, "");
     defer pty.deinit();
