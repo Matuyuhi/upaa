@@ -21,7 +21,7 @@ extension AppDelegate {
     private func chime(at hour: Date) {
         guard config.mascot, config.mascotChime, Date().timeIntervalSince(hour) < Self.chimeLateness else { return }
         let time = Self.hourFormatter.string(from: hour)
-        let waiting = windows.map(\.waitingTabs).reduce(0, +)
+        let waiting = waitingTabs.count
         let words = switch waiting {
         case 0: String(localized: "It's \(time).")
         case 1: String(localized: "It's \(time). Claude is waiting in a tab.")

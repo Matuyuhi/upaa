@@ -369,10 +369,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return window
     }
 
-    /// Keeps the Mac awake while Claude Code works in a pane of any window, when the config asks for it (#373). Called as
-    /// the tabs are brought up to date, which a change of the config does too, and when a window closes.
+    /// Keeps the Mac awake while Claude Code works in a pane of any window, when the config asks for it (#373), and has
+    /// every window show how many tabs it waits in. Called as the tabs are brought up to date, which a change of the
+    /// config does too, and when a window closes.
     private func followClaude() {
         keepAwake.follow(config.claude && config.claudeKeepAwake ? windows.flatMap(\.claudeStatuses) : [])
+        let waiting = waitingTabs.count
+        windows.forEach { $0.waitingCount = waiting }
     }
 
     /// A terminal view with its own shell, started in cwd (nil for the home directory) below screen (VT sequences).
@@ -410,9 +413,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuItemValidation {
-    /// File > Reopen Tabs from Last Time is off with none, and File > Close with no window to close.
+    /// File > Reopen Tabs from Last Time is off with none, File > Close with no window to close, and Window > Show Next
+    /// Waiting Tab with none to go to.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(closePane(_:)) { return NSApp.keyWindow?.styleMask.contains(.closable) == true }
+        if item.action == #selector(showNextWaitingTab(_:)) { return nextWaitingPane != nil }
         return item.action != #selector(reopenLastTabs(_:)) || !lastPanes.isEmpty
     }
 }

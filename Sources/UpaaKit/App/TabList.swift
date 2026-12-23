@@ -2,9 +2,9 @@ import AppKit
 
 /// The window's sidebar: a list of the tabs, each with its name, a dot while it has news not seen yet (orange while its
 /// Claude Code waits for the user, #233; an orange bell for a bell not seen yet, #270), and the directory and program
-/// of its focused pane under them (design M5), under a heading with the buttons for a new Claude tab and a new tab, and
-/// over the design's row of tools, which opens the AI tools' usage and Settings (#157); with the usage turned off the
-/// row is not there, and the rows go down to the card's bottom.
+/// of its focused pane under them (design M5), under a heading with how many tabs wait (WaitingBadge) and the buttons for
+/// a new Claude tab and a new tab, and over the design's row of tools, which opens the AI tools' usage and Settings
+/// (#157); with the usage turned off the row is not there, and the rows go down to the card's bottom.
 /// All of it sits on a card of the design's glass color, in from the window's edges (option 1 of #188), and the
 /// selected row is a gray pill, as the right panel's. A row shows a close button while the pointer is on it, the middle
 /// button closes it too, and a row can be dragged up and down to another place, as the tabs along the top can. AppKit's sidebar
@@ -53,6 +53,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     var hasClaude = true {
         didSet { claudeButton.isHidden = !hasClaude }
     }
+    /// How many tabs Claude Code waits in, beside the heading.
+    let waiting = WaitingBadge()
     private let claudeButton = TabList.headingButton("sparkles", String(localized: "New Claude Tab"), String(localized: "New Claude Tab"),
                                              #selector(TabbedWindow.newClaudeTab(_:)))
     /// The most of the tab list's height the usage takes. Rows beyond it scroll.
@@ -134,8 +136,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     override func loadView() {
         // The heading's buttons' actions go up the responder chain to the window's TabbedWindow.
         let heading = NSStackView(views: [
-            Chrome.label(String(localized: "Tabs"), size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), NSView(),
-            claudeButton,
+            Chrome.label(String(localized: "Tabs"), size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), waiting,
+            NSView(), claudeButton,
             Self.headingButton("plus", String(localized: "New Tab"), String(localized: "New Tab (⌘T)"), #selector(TabbedWindow.newTab(_:))),
         ])
         gauge = Self.tool(gaugeSymbol, String(localized: "Usage"), String(localized: "Usage (⌥⌘J)")) {
