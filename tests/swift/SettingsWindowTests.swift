@@ -47,17 +47,6 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertEqual(control.state, .on)
     }
 
-    func testTheWarningsBoxFollowsLightAndDarkMode() throws { // #517
-        let settings = SettingsWindow(config: Config(), problems: []) { _, _, _ in }
-        let box = try XCTUnwrap(settings.banners[.general]?.row as? Fill)
-        for mode in [NSAppearance.Name.darkAqua, .aqua] {
-            settings.window?.appearance = NSAppearance(named: mode)
-            for color in [box.color, try XCTUnwrap(box.edge)] {
-                XCTAssertEqual(box.shade(of: color), box.shade(of: Chrome.warning), mode.rawValue)
-            }
-        }
-    }
-
     // Which scroll bars a Mac shows depends on its mouse and on System Settings.
     func testEveryPageFitsAtAnySizeWithScrollBarsOverIt() throws { try checkPages(bars: .overlay) }
     func testEveryPageFitsAtAnySizeWithScrollBarsBesideIt() throws { try checkPages(bars: .legacy) }

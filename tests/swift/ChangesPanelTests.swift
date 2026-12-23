@@ -43,7 +43,9 @@ final class ChangesPanelTests: XCTestCase {
         let box = try XCTUnwrap(panel.diffRows?.superview as? Fill)
         for mode in [NSAppearance.Name.darkAqua, .aqua] {
             panel.appearance = NSAppearance(named: mode)
-            XCTAssertEqual(box.shade(of: box.color), box.shade(of: .textBackgroundColor), mode.rawValue)
+            box.effectiveAppearance.performAsCurrentDrawingAppearance {
+                XCTAssertEqual(box.color.configValue, NSColor.textBackgroundColor.configValue, mode.rawValue)
+            }
         }
     }
 
