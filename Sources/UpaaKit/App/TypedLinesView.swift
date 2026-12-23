@@ -81,9 +81,12 @@ final class TypedLinesView: NSView {
     }
 
     private static func note(_ lines: TypedLines, scrolls: Bool) -> String? {
-        if lines.charactersLeft > 0 { return String(localized: "Characters not shown: \(lines.charactersLeft)") }
-        if lines.linesLeft > 0 { return String(localized: "Lines not shown: \(lines.linesLeft)") }
-        return scrolls ? String(localized: "Lines in all: \(lines.shown.count). Scroll to see the rest.") : nil
+        guard lines.charactersLeft > 0 || lines.linesLeft > 0 else {
+            return scrolls ? String(localized: "Lines in all: \(lines.shown.count). Scroll to see the rest.") : nil
+        }
+        let left = lines.charactersLeft > 0 ? String(localized: "Characters not shown: \(lines.charactersLeft)")
+            : String(localized: "Lines not shown: \(lines.linesLeft)")
+        return lines.endsWithReturn ? String(localized: "\(left). Then presses Return.") : left
     }
 
     /// The lines with their numbers and marks, one paragraph each.

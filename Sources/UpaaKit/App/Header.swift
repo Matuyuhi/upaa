@@ -3,9 +3,9 @@ import AppKit
 /// The toolbar's one line about the selected tab (design M5's header, #183): its name, › and the place, and the branch
 /// in a capsule, and while the tab's Claude Code waits for the user, an orange dot and "Claude is waiting" in another
 /// (#233), or what for and the line Claude Code said about it, in gray (#350). When the line has no room, the place
-/// gives way first, shortened in the middle to a few letters, then Claude Code's line, shortened at its end, so that what
-/// it asks can be read; the branch and the rest of the waiting always show whole. Under the pointer, a part cut short
-/// shows whole over the line (#444).
+/// gives way first, shortened in the middle to a few letters, then the name, which the tab list shows too, to its start
+/// (#543), and then Claude Code's line, both shortened at their end, so that what it asks can be read; the branch and the
+/// rest of the waiting always show whole. Under the pointer, a part cut short shows whole over the line (#444).
 final class Header: NSView {
     private let name = Chrome.label("", size: Chrome.largeText, weight: .semibold, expands: true)
     private let chevron = Chrome.label("›", size: Chrome.largeText, color: .secondaryLabelColor)
@@ -25,15 +25,19 @@ final class Header: NSView {
     /// Before the first tab is shown too: AppKit logs a warning for an item it measures with no width (#516).
     private var least = Header.leastPart
     private var width: NSLayoutConstraint!
-    /// The few letters the place keeps while Claude Code's line still has room to give.
-    private let leastPlace: NSLayoutConstraint
+    /// What each part keeps while another still has more than that to give.
+    private lazy var leastPlace = place.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+    private lazy var leastName = name.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+    private lazy var leastLine = line.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
 
     /// The design's gap between the parts and the capsule's padding (M5: 8, and 1 by 8).
     private static let spacing: CGFloat = 8
     private static let capsulePadding = NSEdgeInsets(top: 1, left: 8, bottom: 1, right: 8)
     /// A few letters: what the header at its narrowest has room for of the name and as much of Claude Code's line, and
-    /// what leastPlace keeps of the place.
+    /// what leastPlace and leastLine keep.
     private static let leastPart: CGFloat = 40
+    /// The start of a name, which leastName keeps.
+    private static let nameStart: CGFloat = 100
 
     init() {
         branch.lineBreakMode = .byClipping
@@ -48,12 +52,7 @@ final class Header: NSView {
         dot.symbolConfiguration = .init(pointSize: Chrome.dotSize, weight: .regular)
         dot.contentTintColor = Chrome.warning
         says.setContentCompressionResistancePriority(.required, for: .horizontal)
-        // The place gives way before Claude Code's line, down to leastPlace, which gives way after the line.
-        place.setContentCompressionResistancePriority(.init(NSLayoutConstraint.Priority.defaultLow.rawValue - 2), for: .horizontal)
-        leastPlace = place.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
-        leastPlace.priority = .defaultLow
         line.lineBreakMode = .byTruncatingTail
-        line.setContentCompressionResistancePriority(.init(NSLayoutConstraint.Priority.defaultLow.rawValue - 1), for: .horizontal)
         let inWaiting = NSStackView(views: [dot, says, line])
         inWaiting.spacing = Chrome.dotGap
         inWaiting.setCustomSpacing(Self.spacing, after: says)
@@ -62,9 +61,7 @@ final class Header: NSView {
         waiting.edge = Chrome.line
         waiting.addSubview(inWaiting)
         inWaiting.pin(to: waiting)
-        // The place gives way before the name.
         name.lineBreakMode = .byTruncatingTail
-        name.setContentCompressionResistancePriority(.init(NSLayoutConstraint.Priority.defaultLow.rawValue + 1), for: .horizontal)
         stack = NSStackView(views: [name, chevron, place, capsule, waiting])
         stack.spacing = Self.spacing
         stack.alignment = .centerY
@@ -73,14 +70,20 @@ final class Header: NSView {
         addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
         width = widthAnchor.constraint(equalToConstant: least)
+        // Each gives way in this order down to what it keeps, and once all are there, further with the name last.
+        let parts = [place, name, line], kept = [leastPlace, leastLine, leastName]
+        let low = NSLayoutConstraint.Priority.defaultLow.rawValue
+        for (order, part) in parts.enumerated() {
+            part.setContentCompressionResistancePriority(.init(low - Float(parts.count - order)), for: .horizontal)
+        }
+        for (order, width) in kept.enumerated() { width.priority = .init(low + Float(order)) }
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             width,
-            leastPlace,
-        ])
+        ] + kept)
     }
 
     @available(*, unavailable)
@@ -103,13 +106,16 @@ final class Header: NSView {
         self.place.stringValue = place
         chevron.isHidden = place.isEmpty
         self.place.isHidden = place.isEmpty
-        leastPlace.constant = min(self.place.intrinsicContentSize.width, Self.leastPart)
         self.branch.stringValue = branch ?? ""
         capsule.isHidden = branch == nil
         self.waiting.isHidden = waiting == nil
         says.stringValue = waiting?.words ?? ""
         line.stringValue = waiting?.line ?? ""
         line.isHidden = line.stringValue.isEmpty
+        for (part, width, most) in [(self.place, leastPlace, Self.leastPart), (self.name, leastName, Self.nameStart),
+                                    (line, leastLine, Self.leastPart)] {
+            width.constant = min(part.intrinsicContentSize.width, most)
+        }
         natural = stack.fittingSize.width
         // The capsules always show whole, but for what of Claude Code's line can give way.
         let whole = [capsule, self.waiting].filter { !$0.isHidden }.map { $0.fittingSize.width + Self.spacing }

@@ -31,7 +31,7 @@ final class ReadmeConfigTests: XCTestCase {
 
     func testTheCommandsAreThoseOfTheMenus() throws {
         var named: [String] = []
-        for word in code(in: try readme(after: "The commands `keybind` takes", upTo: " A key is ")) {
+        for word in code(in: try readme(after: "The commands `keybind` takes", upTo: "\nA key is ")) {
             // `goto_split:up` (`down`, `left`, `right`)
             let direction = ["down", "left", "right"].contains(word)
             named.append(direction ? named.last(where: { $0.contains(":up") })!.replacingOccurrences(of: ":up", with: ":" + word) : word)
@@ -44,7 +44,7 @@ final class ReadmeConfigTests: XCTestCase {
     }
 
     func testEachKeyItNamesCanBeBound() throws {
-        let keys = code(in: try readme(after: " A key is ", upTo: " Option-Left "))
+        let keys = code(in: try readme(after: "\nA key is ", upTo: " Option-Left "))
         XCTAssertTrue(keys.contains("bracket_right"), "\(keys)")
         for key in keys + (2...19).map({ "f\($0)" }) + ["a", "1", "/"] {
             XCTAssertEqual(Config(text: "keybind = ctrl+\(key)=new_tab").problems.map(\.text), [], key)

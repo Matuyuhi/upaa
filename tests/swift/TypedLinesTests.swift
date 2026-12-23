@@ -60,6 +60,19 @@ final class TypedLinesTests: XCTestCase {
         }
     }
 
+    /// The box does not show the ↵ of upaa send --enter when the text is longer than what it shows.
+    func testAReturnAfterTheLinesShownIsFound() {
+        let lines = String(repeating: "ls\n", count: 200), characters = String(repeating: "a", count: 20_000)
+        let texts: [(String, Bool)] = [
+            (lines + "ls\r", true), (lines + "\r", true), (characters + "\r", true),
+            (lines + "ls\n", false), (lines + "one\rtwo", false), (lines, false), ("ls\r", false),
+        ]
+        for (text, found) in texts {
+            XCTAssertEqual(TypedLines(text, keepsNewlines: true).endsWithReturn, found, text.suffix(8).debugDescription)
+        }
+        XCTAssertFalse(TypedLines(lines + "ls\r").endsWithReturn)
+    }
+
     /// Every Return that a paste sends shows, as ↵ or as ^M, and at its place in the text.
     func testAReturnIsShownWhereThePastePressesIt() throws {
         let text = "one\ntwo\r\n\nthree\rfour"

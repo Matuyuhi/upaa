@@ -14,6 +14,9 @@ struct TypedLines {
     let linesLeft: Int
     /// How many characters come after the ones shown, when those stop inside a line.
     let charactersLeft: Int
+    /// Whether what comes after the ones shown ends with a Return, as in a long text of upaa send --enter. Not said of a
+    /// paste, where every line break is one.
+    let endsWithReturn: Bool
 
     /// A paste sends a newline as a Return. upaa send keeps it: a shell runs the line at either, but Claude Code only starts
     /// a new line at a newline.
@@ -31,6 +34,7 @@ struct TypedLines {
             room -= line.scalars.count
         }
         self.shown = shown
+        endsWithReturn = keepsNewlines && rest.last == "\r"
         if let last = shown.last, last.end == nil {
             linesLeft = 0
             charactersLeft = rest.count

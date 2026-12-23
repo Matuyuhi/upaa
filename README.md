@@ -41,7 +41,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Find through the screen and the scrollback (Cmd-F, Cmd-G, Cmd-Shift-G), with 10 MB of scrollback
 - The selected text in the Mac's own ways: Services in the upaa menu, Look Up with a force click or a three-finger tap (on the word under the pointer, or the selection), and Cmd-E to find it
 - The keys of other macOS terminals: Option-Left and Option-Right by word, Cmd-Left and Cmd-Right to the start and end of the line, Cmd-Backspace to delete it, Cmd-K to clear the screen and the scrollback, Cmd-Up and Cmd-Down (with or without Shift) between prompts, Cmd-Home, Cmd-End, Cmd-Page Up and Cmd-Page Down through the scrollback, Ctrl-Tab and Ctrl-Shift-Tab between tabs, Cmd-Option-arrows between panes, Cmd-Control-arrows to resize them and Cmd-Control-= to make them equal, Shift-Cmd-Return to zoom one to the whole tab and back, Cmd-Option-W to close a tab, Shift-Cmd-V to paste the last selection, Cmd-Return for full screen; a right-click menu, and Secure Keyboard Entry in the upaa menu
-- Mouse input for programs that ask for it (vim with `mouse=a`, htop); hold Shift to select instead. In a full-screen program that does not, such as less or man, the wheel moves it by lines (it sends the up and down keys)
+- Mouse input for programs that ask for it (vim with `mouse=a`, htop); hold Shift to select instead. Two fingers moving sideways, or Shift with a mouse's wheel, reach them too, so a wide code block or table in Claude Code scrolls sideways. In a full-screen program that does not ask for the mouse, such as less or man, the wheel moves it by lines (it sends the up and down keys)
 - Programs that ask are told when their pane takes the keyboard and gives it up (focus events): Vim and Neovim read again the files changed outside them (`autoread`), and tmux passes it on with `focus-events on`
 - Settings (Cmd-,) and a config file for the font, colors and window size (see Configuration)
 - A notice in the toolbar when a new release is out, with Update and Restart, which is in the upaa menu too
@@ -80,7 +80,7 @@ Larger numbers suit a connection that drops out for a while and comes back.
 
 ### Passphrases while Claude Code runs
 
-When an ssh that Claude Code runs (a `git fetch`, a tool of a plugin) asks for a key's passphrase, a password or whether to trust a new host, upaa asks you in a box over the pane, and you go on typing to Claude Code meanwhile. Click the field to answer. What you type there goes back to that ssh: upaa keeps it in no file or log, and Claude Code does not see it. As in the terminal, answer only what you expect: the box says what runs the ssh. Cancel makes only that ssh fail. git over https has no box: it uses your credential helper, and fails without one. `ssh-add`, and git signing a commit with an SSH key, do not ask either: add the key to the agent first.
+When an ssh that Claude Code runs (a `git fetch`, a tool of a plugin) asks for a key's passphrase, a password or whether to trust a new host, upaa asks you in a box over the pane, and you go on typing to Claude Code meanwhile. Click the field to answer. When upaa is behind other apps, its icon in the Dock bounces, once until you come back to upaa. What you type there goes back to that ssh: upaa keeps it in no file or log, and Claude Code does not see it. As in the terminal, answer only what you expect: the box says what runs the ssh. Cancel makes only that ssh fail. git over https has no box: it uses your credential helper, and fails without one. `ssh-add`, and git signing a commit with an SSH key, do not ask either: add the key to the agent first.
 
 This is for `claude` started in a zsh or fish pane; an ssh you type yourself asks in the terminal as before. upaa sets `SSH_ASKPASS`, `SSH_ASKPASS_REQUIRE` and `GIT_TERMINAL_PROMPT` for Claude Code only. If you have set one of the first two, or have a `claude` function or alias of your own, it changes nothing.
 
@@ -167,8 +167,10 @@ claude = false
 claude-keep-awake = true
 # whether Claude Code started in a pane gets upaa's skill for the upaa command (default true); for panes opened after the change
 claude-plugin = false
-# how long closed tabs, and those open when upaa quits, are kept with their screens for File > Recent Tabs: none (until upaa quits) or 1d to 365d (default 1d)
-closed-tab-retention = 7d
+# how long closed tabs, and those open when upaa quits, are kept with their screens for File > Recent Tabs: none (until upaa quits) or 1d to 365d (default 7d);
+# what the screens showed stays on the disk for that long, for at most 50 tabs, in files that only you can read
+# (~/Library/Caches/com.matuyuhi.upaa/closed-tabs), and is deleted after it while upaa runs, or at the next launch
+closed-tab-retention = 1d
 # the app the changes panel opens files in, by bundle ID (default: the Mac's default app for the file, or its text editor when that app would run it);
 # Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs open at the clicked line of the diff
 editor = dev.zed.Zed
@@ -186,7 +188,62 @@ macos-option-as-alt = left
 keybind = cmd+shift+b=toggle_tab_bar
 ```
 
-The commands `keybind` takes, by Ghostty's names where Ghostty has the same command (the menus show their keys): `new_window`, `new_tab`, `new_claude_tab`, `reopen_closed_tab`, `reopen_claude_sessions`, `open_past_claude_session`, `choose_recent_tabs`, `new_split:right`, `new_split:down`, `close_surface`, `close_tab`, `close_window`, `copy_to_clipboard`, `paste_from_clipboard`, `paste_from_selection`, `select_all`, `clear_screen`, `start_search`, `navigate_search:next`, `navigate_search:previous`, `search_selection`, `toggle_tab_bar`, `toggle_changes_panel`, `toggle_links_panel`, `toggle_usage_panel`, `jump_to_prompt:-1`, `jump_to_prompt:1`, `scroll_page_up`, `scroll_page_down`, `scroll_to_top`, `scroll_to_bottom`, `reset_font_size`, `increase_font_size:1`, `decrease_font_size:1`, `toggle_fullscreen`, `goto_split:previous`, `goto_split:next`, `goto_split:up` (`down`, `left`, `right`), `toggle_split_zoom`, `equalize_splits`, `resize_split:up,10` (`down`, `left`, `right`), `previous_tab`, `next_tab`, `next_waiting_tab`, `goto_tab:1` to `goto_tab:8`, `last_tab`, `open_config` (Settings), `toggle_secure_input`, `minimize`, `hide`, `hide_others` and `quit`. A key is a character, `f1` to `f20`, or one of `enter`, `tab`, `backspace`, `delete`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `page_up`, `page_down`, `plus`, `equal`, `minus`, `comma`, `period`, `bracket_left` and `bracket_right`. Option-Left and Option-Right, Cmd-Left, Cmd-Right and Cmd-Backspace, and Ctrl-Tab and Ctrl-Shift-Tab are not set by `keybind`.
+The commands `keybind` takes, by Ghostty's names where Ghostty has the same command (the menus show their keys):
+
+- `new_window`
+- `new_tab`
+- `new_claude_tab`
+- `reopen_closed_tab`
+- `reopen_claude_sessions`
+- `open_past_claude_session`
+- `choose_recent_tabs`
+- `new_split:right`
+- `new_split:down`
+- `close_surface`
+- `close_tab`
+- `close_window`
+- `copy_to_clipboard`
+- `paste_from_clipboard`
+- `paste_from_selection`
+- `select_all`
+- `clear_screen`
+- `start_search`
+- `navigate_search:next`
+- `navigate_search:previous`
+- `search_selection`
+- `toggle_tab_bar`
+- `toggle_changes_panel`
+- `toggle_links_panel`
+- `toggle_usage_panel`
+- `jump_to_prompt:-1`
+- `jump_to_prompt:1`
+- `scroll_page_up`
+- `scroll_page_down`
+- `scroll_to_top`
+- `scroll_to_bottom`
+- `reset_font_size`
+- `increase_font_size:1`
+- `decrease_font_size:1`
+- `toggle_fullscreen`
+- `goto_split:previous`
+- `goto_split:next`
+- `goto_split:up` (`down`, `left`, `right`)
+- `toggle_split_zoom`
+- `equalize_splits`
+- `resize_split:up,10` (`down`, `left`, `right`)
+- `previous_tab`
+- `next_tab`
+- `next_waiting_tab`
+- `goto_tab:1` to `goto_tab:8`
+- `last_tab`
+- `open_config` (Settings)
+- `toggle_secure_input`
+- `minimize`
+- `hide`
+- `hide_others`
+- `quit`
+
+A key is a character, `f1` to `f20`, or one of `enter`, `tab`, `backspace`, `delete`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `page_up`, `page_down`, `plus`, `equal`, `minus`, `comma`, `period`, `bracket_left` and `bracket_right`. Option-Left and Option-Right, Cmd-Left, Cmd-Right and Cmd-Backspace, and Ctrl-Tab and Ctrl-Shift-Tab are not set by `keybind`.
 
 Colors are `#rrggbb`, `#rgb` or an X11 name. Without `foreground`, `background` and palette 2 to 5, the colors follow light and dark mode. A line that cannot be read keeps the default, and is shown at the bottom of the window and in Settings until the file is fixed. Changes take effect when the file is saved, except the window size, which is for new windows, and the language.
 

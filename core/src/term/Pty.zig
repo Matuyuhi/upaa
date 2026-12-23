@@ -25,6 +25,11 @@ pub const Size = struct {
 
 pub const SpawnError = error{ ForkFailed, NoShell, OutOfMemory };
 
+/// How many times a terminal is asked for. macOS makes room for 16 at a time and turns one away (ENXIO) when that room was
+/// full as it looked and one closed just then; the next try gets that one's place (#527). With as many open as the Mac
+/// allows (kern.tty.ptmx_max), it turns away every try.
+const open_tries = 10;
+
 /// If command is null, starts the user's login shell as a login shell, in start_dir or else the home directory.
 /// If not null, runs /bin/sh -c command in start_dir or else the current directory (for tests and screen dumps).
 /// integration_dir is the directory with upaa's startup files for zsh and fish (Resources/shell-integration).
@@ -62,7 +67,10 @@ pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, int
 
     var ws = size.winsize();
     var master: c_int = -1;
-    const pid = c.forkpty(&master, null, null, &ws);
+    const pid = for (0..open_tries) |_| {
+        const pid = c.forkpty(&master, null, null, &ws);
+        if (pid >= 0 or std.c._errno().* != c.ENXIO) break pid;
+    } else -1;
     if (pid < 0) return error.ForkFailed;
     if (pid == 0) {
         // Child process. From here to exec, call only async-signal-safe functions.
