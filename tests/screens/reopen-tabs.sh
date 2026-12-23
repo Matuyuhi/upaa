@@ -93,7 +93,7 @@ for way in close quit kill; do
   press 'keystroke "q" using command down'
   reached ended || stop 'an empty upaa did not quit'
   wait "$pid" || true
-  defaults write "$domain" NSQuitAlwaysKeepsWindows -bool "$([ "$way" = kill ] && echo true || echo false)"
+  defaults write "$domain" NSQuitAlwaysKeepsWindows -bool "$([ "$way" = quit ] && echo true || echo false)"
   start
   type_line ". $work/open"
   expected="1 $work idle; 1 /usr/share -; 2 /usr/lib -; 2 /usr/lib -; 3 /usr/bin -; "
@@ -126,10 +126,11 @@ for way in close quit kill; do
       press 'keystroke "w" using {command down, shift down}'
       reached has_sheet || stop 'closing the window did not ask about Claude Code'
       events 'key code 36' ;;
-    quit) quit ;;
+    quit)
+      frame="$(front_frame)"
+      quit ;;
     kill)
       reached panes_kept /usr/libexec 3 || wrong 'the second window was not kept while upaa ran'
-      frame="$(front_frame)"
       kill -9 "$pid" ;;
   esac
   reached ended || stop 'upaa did not end'
@@ -139,6 +140,8 @@ for way in close quit kill; do
   if [ "$way" = close ]; then
     id="$(swift "$pictures/window.swift" "$pid" wait)"
     screencapture -x -o -l "$id" "$pictures/last-tabs.png"
+  elif [ "$way" = quit ]; then
+    reached tabs_are "$(printf '1 %s -; \n' "$HOME" "$HOME")" || { tabs; wrong 'the system did not bring both windows back'; }
   fi
   press "click (first menu item of menu 1 of menu bar item \"File\" of menu bar 1 of $process whose name contains \"from Last Time\")"
   if reached tabs_are "$expected"; then
@@ -161,14 +164,14 @@ for way in close quit kill; do
       grep -q '^Restored from ' "$work/screen" || wrong "pane $pane has no screen from before"
     done
   fi
-  # The system brought both windows back where they were, and each has its own tabs again.
   if [ "$way" = kill ]; then
-    reached is_at /usr/libexec "$frame" || wrong "the second window is not where it was ($frame): $(front_frame)"
-  fi
-  if [ "$way" = quit ]; then
     # The front window with the edges of the one behind it.
     IFS=', ' read -r x y width height <<< "$(front_frame)"
     screencapture -x -R "$x,$y,$((width + 40)),$((height + 40))" "$pictures/last-tabs-windows.png"
+  fi
+  if [ "$way" = quit ]; then
+    # Each window that the system brought back has its own tabs again.
+    reached is_at /usr/libexec "$frame" || wrong "the second window is not where it was ($frame): $(front_frame)"
     # The empty tab of a new window would come back with them, one more at each launch.
     press 'keystroke "n" using command down'
     reached has_tab_in "$HOME" || stop 'no new window'
