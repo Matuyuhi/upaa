@@ -93,7 +93,7 @@ final class RemoteControl {
                upaa split [--down] [--in DIR] [--run COMMAND | --claude] [--pane ID]
                upaa color [--pane ID] [--text COLOR] [--background COLOR]
                upaa notify TEXT
-               upaa wait --pane ID [--timeout SECONDS]
+               upaa wait --pane ID [--result] [--timeout SECONDS]
                upaa read [--pane ID]
                upaa close [--pane ID]
                upaa send [--pane ID] [--enter] TEXT
@@ -107,6 +107,7 @@ final class RemoteControl {
         return usage + String(localized: "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in.") + "\n"
             + String(localized: "new-tab and split start a shell in DIR, or else in the pane's directory, and run COMMAND or Claude Code in it.") + "\n"
             + String(localized: "wait goes on until the pane's command ends, or its Claude Code finishes or needs you, and prints done, idle, asking or closed.") + "\n"
+            + String(localized: "wait --result prints succeeded, or failed and the exit code, in place of done, in a shell that reports it (zsh and fish).") + "\n"
             + String(localized: "color colors the pane's tab: its name with --text and its background with --background. COLOR is one of \(colors).")
             + "\n"
     }
@@ -120,6 +121,7 @@ final class RemoteControl {
         var new = PaneStart()
         var enter = false
         var timeout: TimeInterval?
+        var result = false
         var colors: [(part: WritableKeyPath<TabColors, TabColor?>, color: TabColor?)] = []
         var words: [String] = []
         let usage = {
@@ -141,6 +143,8 @@ final class RemoteControl {
             } else if command == "wait", word == "--timeout" {
                 guard let value = rest.popFirst().flatMap({ TimeInterval($0) }), value > 0 else { return usage() }
                 timeout = value
+            } else if command == "wait", word == "--result" {
+                result = true
             } else if command == "send", word == "--enter" {
                 enter = true
             } else if command == "color", let part = Self.colorOptions[word] {
@@ -218,7 +222,7 @@ final class RemoteControl {
             pane.session.onNotify?("", line)
             connection.answer(0, "")
         case "wait":
-            wait(for: pane, timeout: timeout, connection)
+            wait(for: pane, timeout: timeout, result: result, connection)
         default:
             let question = command == "read" ? String(localized: "Allow reading this pane’s screen?")
                 : command == "close" ? String(localized: "Allow closing this pane?")
@@ -270,15 +274,16 @@ final class RemoteControl {
         }
     }
 
-    /// Answers with how the pane ended (PaneWait), or closed once it is gone.
-    private func wait(for pane: TerminalView, timeout: TimeInterval?, _ connection: SocketConnection) {
+    /// Answers with how the pane ended (PaneWait), with its command's result if asked for, or closed once it is gone.
+    private func wait(for pane: TerminalView, timeout: TimeInterval?, result: Bool, _ connection: SocketConnection) {
         let start = Date()
         let wait = PaneWait()
         let timer = Timer.scheduledTimer(withTimeInterval: PaneWait.interval, repeats: true) { [weak self, weak pane] _ in
             guard let pane, let entry = self?.windows().flatMap(\.panes).first(where: { $0.pane === pane }) else {
                 return connection.answer(0, "closed\n")
             }
-            if let ended = wait.look(claude: entry.claude, atPrompt: pane.session.isAtPrompt, now: Date()) {
+            if let ended = wait.look(claude: entry.claude, atPrompt: pane.session.isAtPrompt,
+                                     command: result ? pane.session.lastCommand : nil, now: Date()) {
                 connection.answer(0, ended + "\n")
             } else if let timeout, Date().timeIntervalSince(start) >= timeout {
                 connection.answer(1, "upaa: " + String(localized: "The pane is still busy.") + "\n")
