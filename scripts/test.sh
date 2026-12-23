@@ -5,6 +5,7 @@
 #   1. Zig tests (tests/zig, and those still in core/src)
 #   2. App build, and the Swift tests (tests/swift)
 #   3. The upaa command against a stand-in for the app's socket (tests/remote-answer.py), and its update (tests/update.sh)
+#      The same for upaa-askpass, which ssh runs (tests/askpass-answer.py)
 #      Where macOS and other apps find the app as a terminal (tests/launch-services.sh)
 #   4. Compare exported screens with the baseline images (tests/snapshots/)
 #   5. Whether speed is outside the lower or upper bound
@@ -34,6 +35,7 @@ BIN=build/upaa.app/Contents/MacOS/upaa
 swift test --scratch-path .build/tests
 
 python3 -I tests/remote-answer.py "$BIN"
+python3 -I tests/askpass-answer.py build/upaa.app/Contents/Resources/bin/upaa-askpass
 sh tests/update.sh
 sh tests/launch-services.sh
 

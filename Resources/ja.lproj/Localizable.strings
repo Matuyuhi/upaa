@@ -79,9 +79,11 @@
 "Claude wants permission" = "Claude 許可待ち";
 "Claude has a question" = "Claude 質問";
 "Claude needs a login" = "Claude ログイン待ち";
+"ssh has a question" = "ssh の質問";
 "Waiting for permission" = "許可待ち";
 "Question" = "質問";
 "Waiting for login" = "ログイン待ち";
+"Question from ssh" = "ssh の質問";
 "Waiting" = "返事待ち";
 "Tabs where Claude is waiting: %lld" = "返事待ちのタブ: %lld";
 "Claude finished" = "Claude 完了";
@@ -392,6 +394,18 @@
 "Links to it and its subdomains will open without asking." = "このドメインとサブドメインのリンクを、確認なしで開くようになります。";
 "“%@” is not a domain name." = "「%@」はドメイン名ではありません。";
 "Stop trusting every domain?" = "すべてのドメインの信頼をやめますか？";
+
+/* What an ssh that Claude Code runs asks (QuestionBox, #540) */
+"Key passphrase: %@" = "鍵のパスフレーズ: %@";
+"Password: %@" = "パスワード: %@";
+"Passphrase" = "パスフレーズ";
+"Password" = "パスワード";
+"Answer" = "答え";
+"First connection to %@" = "%@ に初めてつなぎます";
+"%@ fingerprint" = "%@ の指紋";
+"%@ (tab in %@)" = "%1$@　（%2$@ のタブ）";
+"Continue" = "続ける";
+"Connect" = "接続する";
 
 /* Shortcuts and Siri (Sources/UpaaKit/Shortcuts, #363) */
 "Idle" = "待機中";

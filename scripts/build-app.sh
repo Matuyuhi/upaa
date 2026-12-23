@@ -64,6 +64,8 @@ cp -R Resources/shell-integration "$APP/Contents/Resources/"
 cp -R Resources/claude-plugin "$APP/Contents/Resources/"
 cp scripts/upaa-launcher.sh "$APP/Contents/Resources/bin/upaa"
 chmod +x "$APP/Contents/Resources/bin/upaa"
+# What ssh runs for its questions in Claude Code: the app's executable under the name it knows itself by then (Askpass).
+ln -s ../../MacOS/upaa "$APP/Contents/Resources/bin/upaa-askpass"
 
 # Shaders go into default.metallib in Resources (the Swift side reads it with makeDefaultLibrary).
 mkdir -p "$APP/Contents/Resources" build/shaders

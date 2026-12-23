@@ -51,6 +51,10 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// The find bar (Cmd-F), floating over the bottom of the pane. Made the first time it opens.
     private var findBar: FindBar?
     private var finding = false
+    /// What an ssh that runs in the pane asks (#540).
+    private(set) lazy var questions = PaneQuestions(in: self)
+    /// Where the pane's own part starts, below the chrome that floats over its top (topInset).
+    var contentTop: NSLayoutYAxisAnchor { scroller.topAnchor }
     /// The shared font at a screen scale (RenderCache), for when the view moves to a screen of another scale.
     var cacheForScale: ((Double) -> RenderCache?)?
     /// This view took the keyboard (a click on it, or the window choosing it).
@@ -88,6 +92,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             // A link may have moved under the pointer, or away from it, with the output.
             self?.showLink()
             self?.onOutput?()
+            self?.questions.place()
             // A program that asks for a password writes its question.
             if self?.focused == true { SecureInput.shared.look() }
         }
@@ -912,14 +917,19 @@ extension TerminalView: NSTextInputClient {
 
     /// Screen rect of the cursor cell (where composition starts). The input method shows its candidate window below it.
     func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
-        guard let window, let cursor else { return .zero }
+        guard let window, let cursorFrame else { return .zero }
+        return window.convertToScreen(convert(cursorFrame, to: nil))
+    }
+
+    /// The cursor's cell in the view, as of the last frame.
+    var cursorFrame: NSRect? {
+        guard let cursor else { return nil }
         // Renderer works in drawable pixels from the top-left; the view is in points from the bottom-left.
         let cell = renderer.cellSize
         let x = CGFloat(renderer.padding.horizontal + cursor.col * cell.width) / scale
         let top = CGFloat(renderer.padding.top + cursor.row * cell.height) / scale
         let height = CGFloat(cell.height) / scale
-        let rect = NSRect(x: x, y: bounds.height - top - height, width: CGFloat(cell.width) / scale, height: height)
-        return window.convertToScreen(convert(rect, to: nil))
+        return NSRect(x: x, y: bounds.height - top - height, width: CGFloat(cell.width) / scale, height: height)
     }
 
     func characterIndex(for point: NSPoint) -> Int {

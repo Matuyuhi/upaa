@@ -1311,6 +1311,11 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/paste.sh build/screenshots
 
+      # What an ssh that Claude Code runs asks shows over the pane, and only its answer reaches it (#540).
+      - name: Ask ssh's questions over the pane
+        if: matrix.part == 'screens'
+        run: bash tests/screens/ssh-question.sh build/screenshots
+
       # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
       # window's place on the screen with screencapture -v, so anything over the window would show too.
       # screenshots-comment puts them on the page its comment links to. A clip that could not be made does not fail here.

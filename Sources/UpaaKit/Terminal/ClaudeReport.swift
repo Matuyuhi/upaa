@@ -7,6 +7,8 @@ struct ClaudeReport {
     /// What it asks the user for; unsaid when it did not say.
     enum Need {
         case unsaid, permission, answer, login
+        /// Not Claude Code itself but an ssh that it runs (#540).
+        case ssh
 
         /// In short, for beside its line.
         var words: String {
@@ -14,6 +16,7 @@ struct ClaudeReport {
             case .permission: String(localized: "Waiting for permission")
             case .answer: String(localized: "Question")
             case .login: String(localized: "Waiting for login")
+            case .ssh: String(localized: "Question from ssh")
             case .unsaid: String(localized: "Waiting")
             }
         }
@@ -60,6 +63,13 @@ struct ClaudeReport {
         message = String(String.UnicodeScalarView(said.message.unicodeScalars.filter {
             $0.properties.generalCategory != .format
         }))
+    }
+
+    /// For a pane where ssh asks this question, which waits for the user as Claude Code does.
+    init(question: String) {
+        status = .asking
+        need = .ssh
+        message = question
     }
 
     /// Follows how many bytes its pane has received by now, a time in seconds that only goes on while the Mac is awake.
