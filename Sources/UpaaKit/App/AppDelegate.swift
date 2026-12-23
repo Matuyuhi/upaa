@@ -54,6 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var resumeTurns = ResumeTurns(gap: AppDelegate.claudeSessionGap) { [weak self] in self?.resumeNext() }
     /// The alert that says why a pane could not open, while it shows (say).
     weak var startFailure: NSAlert?
+    /// Why the system could not bring back one of the windows from the last quit.
+    private var restoreFailure: Error?
     /// Set once the sessions are kept at quit: AppKit closes the windows after that, which is not closing them by hand.
     private(set) var quitting = false
     /// The update is installed and upaa is quitting to open again: the programs that the restart was asked about.
@@ -75,6 +77,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.terminate(nil)
                 return
             }
+        } else if let restoreFailure {
+            say(StartFailure.reopen, because: restoreFailure, on: front?.window)
         }
         NSApp.servicesProvider = self
         // The other apps' services that take text get the selection (TerminalView.writeSelection).
@@ -445,9 +449,16 @@ extension AppDelegate: NSMenuItemValidation {
 
 extension AppDelegate: NSWindowRestoration {
     /// The system brings back a window that was open at the last quit: a new window with one tab, which is then put
-    /// where that window was, at its size, and full screen if it was (didDecodeRestorableState).
+    /// where that window was, at its size, and full screen if it was (didDecodeRestorableState). Why one could not open is
+    /// said once all are back (applicationDidFinishLaunching).
     static func restoreWindow(withIdentifier identifier: NSUserInterfaceItemIdentifier, state: NSCoder,
                               completionHandler: @escaping (NSWindow?, Error?) -> Void) {
-        completionHandler(try? (NSApp.delegate as? AppDelegate)?.makeWindow(), nil)
+        let app = NSApp.delegate as? AppDelegate
+        do {
+            completionHandler(try app?.makeWindow(), nil)
+        } catch {
+            app?.restoreFailure = error
+            completionHandler(nil, error)
+        }
     }
 }

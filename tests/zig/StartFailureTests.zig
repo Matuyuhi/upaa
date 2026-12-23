@@ -1,6 +1,7 @@
 //! What the app is told when a pane cannot start (upaa_session_new).
 const std = @import("std");
 const c = @import("posix");
+const file_limit = @import("core").file_limit;
 const header = @import("upaa_core");
 
 fn openTerminal() c_int {
@@ -14,7 +15,11 @@ fn openFile() c_int {
 test "no terminals left on the Mac is told from no more files for upaa (#586)" {
     var before: c.struct_rlimit = undefined;
     try std.testing.expectEqual(@as(c_int, 0), c.getrlimit(c.RLIMIT_NOFILE, &before));
-    defer _ = c.setrlimit(c.RLIMIT_NOFILE, &before);
+    defer {
+        _ = c.setrlimit(c.RLIMIT_NOFILE, &before);
+        // Or the programs of every later test get the last of these limits.
+        file_limit.started_with = null;
+    }
 
     // More than the terminals that macOS can be set to allow (999).
     const most = 1024;

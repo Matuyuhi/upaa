@@ -1,15 +1,16 @@
 import AppKit
 
 extension AppDelegate {
-    /// Says on a sheet of the window why a pane could not open (#586), or on an alert with no window, as at launch. Only on
-    /// one at a time: with Cmd-T held down, or several folders opened together, one would come after another.
+    /// Says on a sheet of the window why a pane could not open (#586), or on an alert with no window, as at launch, or with
+    /// one in the Dock. Only on one at a time: with Cmd-T held down, or several folders opened together, one would come
+    /// after another.
     func say(_ title: String, because error: Error, on window: NSWindow?) {
         guard startFailure == nil else { return NSSound.beep() }
         let alert = NSAlert()
         startFailure = alert
         alert.messageText = title
         alert.informativeText = Self.reason(for: error, in: windows)
-        if let window { return alert.beginSheetModal(for: window) }
+        if let window, !window.isMiniaturized { return alert.beginSheetModal(for: window) }
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
     }
