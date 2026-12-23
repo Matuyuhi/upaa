@@ -36,6 +36,9 @@ mascot: bool = true,
 mascot_chime: bool = true,
 /// Whether a program's notification that arrives while upaa is behind other apps goes to macOS's notifications (#314).
 notifications: bool = true,
+/// Whether a tab not looked at says how a long command ended (notify-on-command-finish = unfocused, #496), or not (never).
+/// Ghostty's key; its always is not taken, as the tab looked at shows the end itself.
+notify_command_finish: bool = false,
 /// Whether Secure Keyboard Entry turns on by itself while a program asks for a password (#374). Ghostty's key,
 /// macos-auto-secure-input.
 auto_secure_input: bool = true,
@@ -140,6 +143,7 @@ pub const Values = extern struct {
     notifications: bool,
     claude_keep_awake: bool,
     auto_secure_input: bool,
+    notify_command_finish: bool,
     tabs_by_project: bool,
 };
 
@@ -204,6 +208,7 @@ pub fn values(config: *const Config) Values {
         .notifications = config.notifications,
         .claude_keep_awake = config.claude_keep_awake,
         .auto_secure_input = config.auto_secure_input,
+        .notify_command_finish = config.notify_command_finish,
         .tabs_by_project = config.tabs_by_project,
     };
 }
@@ -288,6 +293,8 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.mascot_chime = try boolean(value);
     } else if (std.mem.eql(u8, key, "notifications")) {
         config.notifications = try boolean(value);
+    } else if (std.mem.eql(u8, key, "notify-on-command-finish")) {
+        config.notify_command_finish = if (std.mem.eql(u8, value, "unfocused")) true else if (std.mem.eql(u8, value, "never")) false else return error.InvalidValue;
     } else if (std.mem.eql(u8, key, "macos-auto-secure-input")) {
         config.auto_secure_input = try boolean(value);
     } else if (std.mem.eql(u8, key, "remote-control")) {

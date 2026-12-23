@@ -92,6 +92,13 @@ final class TerminalSession {
         set { events.onStatus = newValue }
     }
 
+    /// A command typed at the shell's prompt ended, in zsh and fish; nil when one started. Called on the main thread for
+    /// each: only the shell can send these, one command after another, so they do not pile up there.
+    var onCommand: ((CommandEnd?) -> Void)? {
+        get { events.onCommand }
+        set { events.onCommand = newValue }
+    }
+
     /// If command is nil, starts the login shell; otherwise starts /bin/sh -c command. cwd nil starts in the home directory
     /// (or the current one for a command). screen is shown before the shell's output: history() of a closed tab opened again.
     /// The colors are libghostty-vt's until setColors; config gives the ones it names.
@@ -135,6 +142,14 @@ final class TerminalSession {
                 let text = { String(decoding: UnsafeBufferPointer(start: $0, count: $1), as: UTF8.self) }
                 Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue().said(
                     Status(status: status, need: need, app: text(app, appLen), message: text(message, messageLen)))
+            },
+            on_command: { userdata, typed, typedLen, code, ranMs in
+                let events = Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
+                let end = typed.map {
+                    CommandEnd(typed: String(decoding: UnsafeBufferPointer(start: $0, count: typedLen), as: UTF8.self),
+                               code: Int(code), ran: TimeInterval(ranMs) / TimeInterval(MSEC_PER_SEC))
+                }
+                DispatchQueue.main.async { events.onCommand?(end) }
             }
         )
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
@@ -394,7 +409,7 @@ final class TerminalSession {
     var running: String? {
         var out = [UInt8](repeating: 0, count: Room.name)
         let n = upaa_session_running(handle, &out, out.count)
-        return n < 0 ? nil : String(decoding: out.prefix(n), as: UTF8.self)
+        return n < 0 ? nil : Self.shown(out.prefix(n))
     }
 
     /// Whether the terminal hides what is typed, as while sudo or ssh asks for a password.
@@ -408,18 +423,23 @@ final class TerminalSession {
     var programs: [String] {
         var out = [UInt8](repeating: 0, count: Room.text)
         let n = upaa_session_programs(handle, &out, out.count)
-        return String(decoding: out.prefix(n), as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
+        return Self.shown(out.prefix(n)).split(separator: "\n", omittingEmptySubsequences: false)
             .dropLast().map(String.init)
     }
 
-    /// The title the program set (OSC 0 or 2), or nil if it set none. It is shown among upaa's own words, so what would
-    /// change the direction of those is taken out.
+    /// The title the program set (OSC 0 or 2), or nil if it set none.
     var title: String? {
         var out = [UInt8](repeating: 0, count: Room.text)
         let n = upaa_session_title(handle, &out, out.count)
-        var title = String(decoding: out.prefix(n), as: UTF8.self)
-        title.unicodeScalars.removeAll(where: \.properties.isBidiControl)
+        let title = Self.shown(out.prefix(n))
         return title.isEmpty ? nil : title
+    }
+
+    /// A program's title or name, to show among upaa's own words: without what would change the direction of those.
+    private static func shown(_ bytes: ArraySlice<UInt8>) -> String {
+        var text = String(decoding: bytes, as: UTF8.self)
+        text.unicodeScalars.removeAll(where: \.properties.isBidiControl)
+        return text
     }
 
     /// Plain text of the screen.
@@ -477,6 +497,7 @@ final class TerminalSession {
         var onNotify: ((_ title: String, _ body: String) -> Void)?
         var onProgress: (() -> Void)?
         var onStatus: ((Status) -> Void)?
+        var onCommand: ((CommandEnd?) -> Void)?
         /// As the last report has it, also before onProgress is called for that one. The main thread sets it too.
         var progress: Progress? {
             get { lock.withLock { latest } }

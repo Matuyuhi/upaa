@@ -15,8 +15,9 @@ final class ClosedTabsFilesTests: XCTestCase {
     private func launch(days: Int = 1) -> ClosedTabs { ClosedTabs(days: days, folder: folder) }
 
     private func add(_ title: String, to closed: ClosedTabs) {
-        closed.add(id: UUID(), title: title, cwd: "/tmp", index: 0, screens: [Array("screen".utf8)], pane: 0, claude: nil,
-                   colors: TabColors(), project: nil)
+        let id = UUID()
+        let pane = LastPane(session: nil, cwd: "/tmp", colors: TabColors(), window: 0, tab: id.uuidString, index: 0, places: [])
+        closed.add(id: id, title: title, index: 0, screens: [Array("screen".utf8)], panes: [pane], pane: pane)
     }
 
     /// The file of a tab that closed so long ago, under its name.
@@ -24,7 +25,7 @@ final class ClosedTabsFilesTests: XCTestCase {
     private func keep(_ title: String, closed ago: TimeInterval) throws -> String {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let tab = ClosedTabs.Tab(id: UUID(), title: title, cwd: "/tmp", closed: Date(timeIntervalSinceNow: -ago), index: 0,
-                                 claude: nil, colors: nil, lengths: nil, pane: nil)
+                                 claude: nil, colors: nil, lengths: nil, pane: nil, panes: nil)
         try (JSONEncoder().encode(tab) + Data("\nscreen".utf8)).write(to: folder.appendingPathComponent(tab.id.uuidString))
         return tab.id.uuidString
     }

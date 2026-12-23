@@ -7,13 +7,15 @@ import XCTest
 final class LastPaneTests: XCTestCase {
     private let size = NSSize(width: 1000, height: 600)
 
-    private func session(_ name: String, tab: String? = "t", index: Int = 0, _ places: [PanePlace] = []) -> LastPane {
-        LastPane(session: name, cwd: "/tmp/\(name)", colors: TabColors(text: .red), tab: tab, index: index, places: places)
+    private func session(_ name: String, window: Int = 0, tab: String? = "t", index: Int = 0,
+                         _ places: [PanePlace] = []) -> LastPane {
+        LastPane(session: name, cwd: "/tmp/\(name)", colors: TabColors(text: .red), window: window, tab: tab, index: index,
+                 places: places)
     }
 
     /// A shell in the folder, which its tab is named after unless it is beside another pane.
     private func shell(_ folder: String, tab: String? = nil, _ places: [PanePlace] = []) -> LastPane {
-        LastPane(session: nil, cwd: folder, colors: TabColors(), tab: tab ?? folder, index: 0, places: places)
+        LastPane(session: nil, cwd: folder, colors: TabColors(), window: 0, tab: tab ?? folder, index: 0, places: places)
     }
 
     private func place(_ vertical: Bool, _ index: Int, _ share: Double) -> PanePlace {
@@ -46,11 +48,12 @@ final class LastPaneTests: XCTestCase {
     // MARK: The record
 
     func testAnEntryComesBackAsItWasKept() throws {
-        let kept = session("a", index: 2, [place(true, 1, 0.25), place(false, 0, 0.5)])
+        let kept = session("a", window: 1, index: 2, [place(true, 1, 0.25), place(false, 0, 0.5)])
         let back = try XCTUnwrap(LastPane(entries: kept.entries))
         XCTAssertEqual(back.session, "a")
         XCTAssertEqual(back.cwd, "/tmp/a")
         XCTAssertEqual(back.colors, TabColors(text: .red))
+        XCTAssertEqual(back.window, 1)
         XCTAssertEqual(back.tab, "t")
         XCTAssertEqual(back.index, 2)
         XCTAssertEqual(back.places, kept.places)
@@ -78,8 +81,10 @@ final class LastPaneTests: XCTestCase {
             let back = LastPane(entries: ["session": "a", "cwd": "/a", "tab": "t", "places": places])
             XCTAssertEqual(back?.places, [], places)
         }
-        for index in ["", "one", "1.5"] {
-            XCTAssertEqual(LastPane(entries: ["cwd": "/a", "tab": "t", "index": index])?.index, 0, index)
+        for number in ["", "one", "1.5"] {
+            let back = LastPane(entries: ["cwd": "/a", "tab": "t", "index": number, "window": number])
+            XCTAssertEqual(back?.index, 0, number)
+            XCTAssertEqual(back?.window, 0, number)
         }
     }
 
@@ -120,18 +125,30 @@ final class LastPaneTests: XCTestCase {
         XCTAssertEqual(names(LastPane.left(of: [shell("/gone")], running: [], exists: { $0 != "/gone" })), [[NSHomeDirectory()]])
     }
 
-    /// File > Recent Tabs opens one pane of a tab, so the button still has the ones that were beside it (#422).
+    /// A file from before every pane was kept opens one pane of the tab, so the button still has those that were beside it (#422).
     func testAPaneOpenedFromRecentTabsIsNotOfferedAndThoseBesideItAre() {
         let id = UUID()
         func pane(_ folder: String, _ index: Int, tab: UUID) -> LastPane {
-            LastPane(session: nil, cwd: folder, colors: TabColors(), tab: tab.uuidString, index: index, places: [])
+            LastPane(session: nil, cwd: folder, colors: TabColors(), window: 0, tab: tab.uuidString, index: index, places: [])
         }
         let opened = ClosedTabs.Tab(id: id, title: "", cwd: "/b", closed: Date(), index: 0, claude: nil, colors: nil,
-                                    lengths: nil, pane: 1)
+                                    lengths: nil, pane: 1, panes: nil)
         let left = LastPane.offered([pane("/a", 0, tab: id), pane("/b", 1, tab: id), pane("/c", 2, tab: id), pane("/other", 1, tab: UUID())],
                                     without: opened, screens: [[1], [2], [3]])
         XCTAssertEqual(left.map(\.cwd), ["/a", "/c", "/other"])
         XCTAssertEqual(left.map(\.screen), [[1], [3], []])
+    }
+
+    func testATabOpenedFromRecentTabsWithAllItsPanesIsNotOffered() {
+        let id = UUID()
+        func pane(_ folder: String, _ index: Int, tab: UUID) -> LastPane {
+            LastPane(session: nil, cwd: folder, colors: TabColors(), window: 0, tab: tab.uuidString, index: index, places: [])
+        }
+        let panes = [pane("/a", 0, tab: id), pane("/b", 1, tab: id), pane("/c", 2, tab: id)]
+        let opened = ClosedTabs.Tab(id: id, title: "", cwd: "/b", closed: Date(), index: 0, claude: nil, colors: nil,
+                                    lengths: [1, 1, 1], pane: 1, panes: panes.map(\.entries))
+        let left = LastPane.offered(panes + [pane("/other", 1, tab: UUID())], without: opened, screens: [[1], [2], [3]])
+        XCTAssertEqual(left.map(\.cwd), ["/other"])
     }
 
     // MARK: What the next launch offers

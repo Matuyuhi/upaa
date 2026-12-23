@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         didSet { windows.forEach { $0.lastTabs = lastTabs } }
     }
     private var lastTabs: Int { LastPane.byTab(lastPanes).count }
+    /// When their Claude Codes start.
+    private(set) lazy var resumeTurns = ResumeTurns(gap: AppDelegate.claudeSessionGap) { [weak self] in self?.resumeNext() }
     /// Set once the sessions are kept at quit: AppKit closes the windows after that, which is not closing them by hand.
     private(set) var quitting = false
     /// The update is installed and upaa is quitting to open again: the programs that the restart was asked about.
@@ -180,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// window used was (the first launch: in the middle), and brings it to the front.
     func show(_ window: NSWindow) {
         if let current = NSApp.keyWindow ?? NSApp.orderedWindows.first(where: { $0 !== window && $0.delegate is TabbedWindow }) {
-            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: current.frame.minX, y: current.frame.maxY)))
+            window.cascade(from: current)
         } else if window.setFrameUsingName(TabbedWindow.frameName) {
             TabbedWindow.keepOnScreen(window)
         } else {
@@ -359,6 +361,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tabs.onNotice = { [weak self] tab, words, pane in
             if self?.config.notifications == true { self?.notifications.post(title: tab, body: words, pane: pane.session.pid) }
         }
+        tabs.onResume = { [weak self] in self?.resumeTurns.started() }
+        // One that the system brings back takes the number it had after this (didDecodeRestorableState).
+        let taken = Set(windows.map(\.number))
+        tabs.number = (0...taken.count).first { !taken.contains($0) }!
         tabs.problems = problems.map(\.text)
         tabs.update = update
         tabs.lastTabs = lastTabs
@@ -366,10 +372,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return window
     }
 
-    /// Keeps the Mac awake while Claude Code works in a pane of any window, when the config asks for it (#373). Called as
-    /// the tabs are brought up to date, which a change of the config does too, and when a window closes.
+    /// Keeps the Mac awake while Claude Code works in a pane of any window, when the config asks for it (#373), and has
+    /// every window show how many tabs it waits in. Called as the tabs are brought up to date, which a change of the
+    /// config does too, and when a window closes.
     private func followClaude() {
         keepAwake.follow(config.claude && config.claudeKeepAwake ? windows.flatMap(\.claudeStatuses) : [])
+        let waiting = waitingTabs.count
+        windows.forEach { $0.waitingCount = waiting }
     }
 
     /// A terminal view with its own shell, started in cwd (nil for the home directory) below screen (VT sequences).
@@ -407,15 +416,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuItemValidation {
-    /// File > Reopen Tabs from Last Time is off with none, File > Close with no window to close, and Update and Restart
-    /// with no newer version that this copy can install, and while it is being installed, which it says as the notice's
-    /// button does.
+    /// File > Reopen Tabs from Last Time and Choose from Recent Tabs are off with none, File > Close with no window to close,
+    /// Window > Show Next Waiting Tab with none to go to, and Update and Restart with no newer version that this copy can
+    /// install, and while it is being installed, which it says as the notice's button does.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(closePane(_:)) { return NSApp.keyWindow?.styleMask.contains(.closable) == true }
+        if item.action == #selector(showNextWaitingTab(_:)) { return nextWaitingPane != nil }
         if item.action == #selector(installUpdate(_:)) {
             item.title = update.installing ? String(localized: "Updating…") : String(localized: "Update and Restart…")
             return update.installable != nil
         }
+        if item.action == #selector(chooseRecentTabs(_:)) { return hasRecentTabs }
         return item.action != #selector(reopenLastTabs(_:)) || !lastPanes.isEmpty
     }
 }

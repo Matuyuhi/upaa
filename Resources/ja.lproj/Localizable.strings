@@ -65,6 +65,7 @@
 "Show Pane Right" = "右のペインを表示";
 "Show Previous Tab" = "前のタブを表示";
 "Show Next Tab" = "次のタブを表示";
+"Show Next Waiting Tab" = "次の返事待ちのタブを表示";
 
 /* Window, tabs and toolbar */
 "Tabs" = "タブ";
@@ -82,6 +83,7 @@
 "Question" = "質問";
 "Waiting for login" = "ログイン待ち";
 "Waiting" = "返事待ち";
+"Tabs where Claude is waiting: %lld" = "返事待ちのタブ: %lld";
 "Claude finished" = "Claude 完了";
 "Bell" = "ベル";
 "Space" = "スペース";
@@ -120,6 +122,7 @@
 "Open in Editor" = "エディタで開く";
 "Whole Diff" = "全体の差分";
 "Click a line to open the file there" = "行をクリックすると、ファイルのその行を開きます";
+"Ask Claude About This Line" = "この行を Claude に頼む";
 "Showing the first %lld lines" = "最初の %lld 行だけを表示しています";
 "Not a git repository" = "git のリポジトリではありません";
 "Changes" = "変更";
@@ -211,9 +214,15 @@
 "Notifications" = "通知";
 "Use macOS notifications" = "macOS の通知を使う";
 "While upaa is behind other apps. In upaa, the tab or the mascot shows a program's notification." = "upaa がほかのアプリの裏にあるときに使います。upaa の中では、プログラムからの通知をタブかマスコットが知らせます。";
+"Show how a long command ended" = "長いコマンドの成否をタブに出す";
+"When a command that ran for more than %lld seconds ends in a tab you are not looking at, the tab list says whether it succeeded and how long it took. In zsh and fish, not over ssh." = "見ていないタブで%lld秒より長くかかったコマンドが終わると、成功か失敗かと、かかった時間をタブ一覧に出します。zsh と fish だけで、ssh 先のコマンドは出ません。";
+"%@ succeeded · %@" = "%1$@ 成功 · %2$@";
+"%@ failed (%lld) · %@" = "%1$@ 失敗 (%2$lld) · %3$@";
+"%@ succeeded after %@" = "%1$@ が成功しました · %2$@";
+"%@ failed (%lld) after %@" = "%1$@ が失敗しました (%2$lld) · %3$@";
 "Passwords" = "パスワード";
 "Secure Keyboard Entry for passwords" = "パスワードの入力を自動で保護する";
-"On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work." = "プログラムに聞かれている間だけ、セキュリティ保護されたキーボード入力にします。その間はほかのアプリがキー入力を読めないので、スニペット展開も効きません。";
+"On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work, and input switches to plain letters." = "プログラムに聞かれている間だけ、セキュリティ保護されたキーボード入力にします。その間はほかのアプリがキー入力を読めないので、スニペット展開も効きません。日本語入力も英字に切り替わります。";
 "It's %@." = "%@だよ";
 "It's %@. Claude is waiting in a tab." = "%@だよ。Claudeが1タブで返事待ち";
 "It's %@. Claude is waiting in %lld tabs." = "%@だよ。Claudeが%lldタブで返事待ち";
@@ -224,7 +233,7 @@
 "Work with Claude Code" = "Claude Code と連携する";
 "Keep the Mac awake while Claude Code works" = "Claude Code の作業中は Mac をスリープさせない";
 "The display still turns off. Closing the lid still puts the Mac to sleep." = "画面はいつもどおり消えます。ふたを閉じたときはスリープします。";
-"With “Work with Claude Code” off, the tabs do not show what Claude Code does or follow its folder, a closed tab does not resume its session, File has no Claude items, Claude Code started in a pane does not get the skill for the upaa command, and the Mac is not kept awake." = "「Claude Code と連携する」をオフにすると、タブに Claude Code の状態を出さず、作業フォルダーにも合わせません。閉じたタブを開き直してもセッションを再開せず、ファイルメニューから Claude の項目がなくなり、ペインで起動した Claude Code に upaa コマンドの skill を渡しません。Mac のスリープも止めません。";
+"With “Work with Claude Code” off, the tabs do not show what Claude Code does or follow its folder, a closed tab does not resume its session, the menus have no Claude items, Claude Code started in a pane does not get the skill for the upaa command, and the Mac is not kept awake." = "「Claude Code と連携する」をオフにすると、タブに Claude Code の状態を出さず、作業フォルダーにも合わせません。閉じたタブを開き直してもセッションを再開せず、メニューから Claude の項目がなくなり、ペインで起動した Claude Code に upaa コマンドの skill を渡しません。Mac のスリープも止めません。";
 "Updates" = "アップデート";
 "Check for a new version every hour" = "新しい版を1時間ごとに確かめる";
 "When there is one, upaa tells you; it does not update by itself." = "見つけたら知らせるだけで、自分では更新しません。";
@@ -327,6 +336,14 @@
 "Recent Tabs" = "最近閉じたタブ";
 "No Closed Tabs" = "閉じたタブはありません";
 "Clear Recent Tabs" = "最近閉じたタブを消去";
+"Choose from Recent Tabs…" = "最近閉じたタブから選んで開く…";
+"Search Names and Folders" = "名前とフォルダーを検索";
+"Date Closed" = "閉じた時刻";
+"Open 1 Tab" = "1 個のタブを開く";
+"Open %lld Tabs" = "%lld 個のタブを開く";
+"⇧ for a range, ⌘ for one at a time" = "⇧ で範囲、⌘ で1つずつ選べます";
+"Shell" = "シェル";
+"Panes" = "ペイン";
 "Restored from %@" = "%@ に閉じたときの画面";
 "Closed Tabs" = "閉じたタブ";
 "Keep closed tabs for" = "閉じたタブを残す期間";

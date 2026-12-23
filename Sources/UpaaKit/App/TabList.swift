@@ -2,11 +2,11 @@ import AppKit
 
 /// The window's sidebar: a list of the tabs, each with its name, a dot while it has news not seen yet (orange while its
 /// Claude Code waits for the user, #233; an orange bell for a bell not seen yet, #270), and the directory and program
-/// of its focused pane under them (design M5), under a heading with the buttons for a new Claude tab and a new tab, and
-/// over the design's row of tools, which opens the AI tools' usage and Settings (#157); with the usage turned off the
-/// row is not there, and the rows go down to the card's bottom. With the tabs grouped by project (TabGroups), each
-/// project's are under a heading (TabListHeadingRow) with their names a little further in, a click on it puts them away,
-/// and it can be dragged with them to another place; a tab is dragged within its project.
+/// of its focused pane under them (design M5), under a heading with how many tabs wait (WaitingBadge) and the buttons for
+/// a new Claude tab and a new tab, and over the design's row of tools, which opens the AI tools' usage and Settings
+/// (#157); with the usage turned off the row is not there, and the rows go down to the card's bottom. With the tabs
+/// grouped by project (TabGroups), each project's are under a heading (TabListHeadingRow) with their names a little further
+/// in, a click on it puts them away, and it can be dragged with them to another place; a tab is dragged within its project.
 /// All of it sits on a card of the design's glass color, in from the window's edges (option 1 of #188), and the
 /// selected row is a gray pill, as the right panel's. A row shows a close button while the pointer is on it, the middle
 /// button closes it too, and a row can be dragged up and down to another place, as the tabs along the top can. AppKit's sidebar
@@ -62,6 +62,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     var hasClaude = true {
         didSet { claudeButton.isHidden = !hasClaude }
     }
+    /// How many tabs Claude Code waits in, beside the heading.
+    let waiting = WaitingBadge()
     private let claudeButton = TabList.headingButton("sparkles", String(localized: "New Claude Tab"), String(localized: "New Claude Tab"),
                                              #selector(TabbedWindow.newClaudeTab(_:)))
     /// The most of the tab list's height the usage takes. Rows beyond it scroll.
@@ -81,6 +83,9 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// The space between a row's text and its close button.
     private static let rowInset: CGFloat = 4
     private static let lineSpacing: CGFloat = 1
+    /// The mark before how a command ended, and the space after it.
+    private static let markSize: CGFloat = 9
+    private static let markGap: CGFloat = 4
     /// The row of tools at the bottom (M5): its padding, its square buttons and their symbols, as the design's 16 px
     /// icons. The buttons are spread over the row, each in the middle of an equal part, as in the design.
     private static let tools = (padding: CGFloat(8), button: CGFloat(32), symbol: CGFloat(16))
@@ -171,8 +176,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     override func loadView() {
         // The heading's buttons' actions go up the responder chain to the window's TabbedWindow.
         let heading = NSStackView(views: [
-            Chrome.label(String(localized: "Tabs"), size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), NSView(),
-            claudeButton,
+            Chrome.label(String(localized: "Tabs"), size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), waiting,
+            NSView(), claudeButton,
             Self.headingButton("plus", String(localized: "New Tab"), String(localized: "New Tab (⌘T)"), #selector(TabbedWindow.newTab(_:))),
         ])
         gauge = Self.tool(gaugeSymbol, String(localized: "Usage"), String(localized: "Usage (⌥⌘J)")) {
@@ -362,8 +367,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// so what Claude Code is doing still shows beside a long folder (#235), and lead only in the narrowest list. dot is what the row's dot says to VoiceOver,
     /// nil without a dot; waiting makes it orange, for a Claude Code that waits for the user (#233), and bell, short of
     /// that, an orange bell, for a bell not seen yet (#270). colors are the name's color and the row's tint (#302).
-    /// notice is a program's notification not seen yet, which takes the second line, and progress how far along a
-    /// program in the tab says it is, a line along the row's bottom (#314).
+    /// notice is a program's notification not seen yet, which takes the second line, as does ended, how a long command
+    /// did, before it, and progress how far along a program in the tab says it is, a line along the row's bottom (#314).
     struct Item: Equatable {
         /// Tells the tab from the others as they change places.
         let id: UUID
@@ -375,6 +380,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         var bell: Bool
         var colors: TabColors
         var notice: String?
+        var ended: CommandEnd?
         var progress: TerminalSession.Progress?
         /// It opens a Claude Code session from last time when its turn comes (#382): faded, with a spinner after
         /// its name.
@@ -487,7 +493,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     }
 
     private func tabRow(_ item: Item) -> NSView {
-        let title = Chrome.label(item.title, size: Chrome.largeText, color: item.colors.text?.textColor ?? .labelColor)
+        // Under the pointer, what is cut short shows whole (#444).
+        let title = Chrome.label(item.title, size: Chrome.largeText, color: item.colors.text?.textColor ?? .labelColor, expands: true)
         let line = NSStackView(views: [title])
         line.spacing = Chrome.dotGap
         if let description = item.dot {
@@ -506,13 +513,18 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             spinner.startAnimation(nil)
             line.addArrangedSubview(spinner)
         }
-        // A program's notification takes the line, in the name's kind of text, until the tab is seen (#314).
-        let notice = item.notice.map { Chrome.label($0, size: Chrome.smallText) }
-        notice?.lineBreakMode = .byTruncatingTail
+        // How a long command ended, or a program's notification, takes the line, in the name's kind of text, until the
+        // tab is seen (#314). The first keeps its end, the result, where the row is too narrow, the second its start.
+        let notice = (item.ended?.line ?? item.notice).map { Chrome.label($0, size: Chrome.smallText, expands: true) }
+        if item.ended == nil { notice?.lineBreakMode = .byTruncatingTail }
         let second = NSStackView(views: notice.map { [$0] } ?? [item.lead, item.detail].filter { !$0.isEmpty }.map {
-            Chrome.label($0, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
+            Chrome.label($0, size: Chrome.smallText, mono: true, color: .secondaryLabelColor, expands: true)
         })
         second.spacing = 0
+        if let ended = item.ended {
+            second.insertArrangedSubview(Self.mark(ended), at: 0)
+            second.spacing = Self.markGap
+        }
         if notice == nil, !item.lead.isEmpty {
             second.arrangedSubviews[0].setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         }
@@ -544,6 +556,16 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             cell.progress.heightAnchor.constraint(equalToConstant: Chrome.progressHeight),
         ])
         return cell
+    }
+
+    /// The check or the cross before how a command ended, which the words beside it say too.
+    private static func mark(_ ended: CommandEnd) -> NSView {
+        let image = NSImage(systemSymbolName: ended.succeeded ? "checkmark.circle.fill" : "xmark.circle.fill", accessibilityDescription: nil)!
+        let mark = NSImageView(image: image)
+        mark.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: markSize, weight: .regular)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [.white, ended.succeeded ? Chrome.succeeded : Chrome.failed]))
+        mark.setAccessibilityElement(false)
+        return mark
     }
 
     /// The menu is made each time for the row clicked.

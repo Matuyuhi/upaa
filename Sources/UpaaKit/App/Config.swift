@@ -26,6 +26,8 @@ final class Config {
     let mascotChime: Bool
     /// Whether a program's notification that arrives while upaa is behind other apps goes to macOS's (Notifications).
     let notifications: Bool
+    /// Whether a tab not looked at says how a long command ended (notify-on-command-finish, CommandEnd).
+    let notifyCommandFinish: Bool
     /// Whether Secure Keyboard Entry turns on by itself while a program asks for a password (SecureInput).
     let autoSecureInput: Bool
     /// The lines that could not be read, each with its key (empty when the line has none) and in the user's language.
@@ -85,6 +87,7 @@ final class Config {
         mascot = values.mascot
         mascotChime = values.mascot_chime
         notifications = values.notifications
+        notifyCommandFinish = values.notify_command_finish
         autoSecureInput = values.auto_secure_input
         remoteControl = values.remote_control
         claudePlugin = values.claude_plugin

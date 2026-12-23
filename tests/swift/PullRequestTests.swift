@@ -19,6 +19,19 @@ final class PullRequestTests: XCTestCase {
         }
     }
 
+    func testItsRepositoryIsNamedOnlyAmongOthers() {
+        for (addresses, names) in [
+            (["a/upaa/pull/1", "A/Upaa/pull/2"], ["#1", "#2"]),
+            (["a/upaa/pull/1", "a/docs/pull/1"], ["upaa#1", "docs#1"]),
+            // A fork has the same name.
+            (["a/upaa/pull/1", "b/Upaa/pull/1", "a/my-upaa/pull/1"], ["a/upaa#1", "b/Upaa#1", "my-upaa#1"]),
+        ] {
+            let pullRequests = addresses.compactMap { PullRequest("https://github.com/" + $0) }
+            let repositories = Set(pullRequests.map(\.fullName))
+            XCTAssertEqual(pullRequests.map { $0.name(among: repositories) }, names)
+        }
+    }
+
     func testNoOtherAddressIsOne() {
         for address in [
             "", "https://github.com", "https://github.com/a/b", "https://github.com/a/b/pull/", "https://github.com/a/b/pulls",

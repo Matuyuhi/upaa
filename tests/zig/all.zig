@@ -9,6 +9,8 @@ comptime {
     _ = @import("KeymapTests.zig");
     _ = @import("MascotTests.zig");
     _ = @import("OutboxTests.zig");
+    _ = @import("PtyTests.zig");
+    _ = @import("SessionCommandTests.zig");
     _ = @import("SessionCompressionTests.zig");
     _ = @import("SessionHoldTests.zig");
     _ = @import("SessionInputTests.zig");
@@ -19,6 +21,9 @@ comptime {
     _ = @import("SessionSearchTests.zig");
     _ = @import("SessionShellIntegrationTests.zig");
     _ = @import("SessionTests.zig");
+    _ = @import("ShellCommandTests.zig");
+    _ = @import("TypedEchoTests.zig");
+    _ = @import("TypedNameTests.zig");
     _ = @import("UpaaCoreTests.zig");
     _ = @import("VersionTests.zig");
 }

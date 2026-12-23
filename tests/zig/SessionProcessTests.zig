@@ -85,6 +85,34 @@ test "a program the shell runs in the foreground is told from the shell" {
     try std.testing.expectEqualStrings("sleep", name[0..@intCast(@max(n, 0))]);
 }
 
+test "a program is named as it was typed, not after the file that runs (#443)" {
+    var folder = std.testing.tmpDir(.{});
+    defer folder.cleanup();
+    // As npm installs Claude Code: claude is a link to a file named claude.exe.
+    try folder.dir.symLink(std.testing.io, "/bin/sleep", "typed", .{});
+    const path = try folder.dir.realPathFileAlloc(std.testing.io, ".", std.testing.allocator);
+    defer std.testing.allocator.free(path);
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "PATH=$PATH:$PWD exec /bin/sh", .cwd = path });
+    defer self.destroy();
+    // The last one is a job in the background.
+    for ([_][]const u8{ "typed 60\n", "./typed 60\n", "\"$PWD/typed\" 60\n", "typed 60 &\n" }) |line| {
+        self.write(line);
+        try waitForPrograms(self, "typed\n");
+        self.write("\x03kill $!\n");
+        try waitForPrograms(self, "");
+    }
+}
+
+test "python3 is named as it was typed, though it replaces itself with a file named Python (#443)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "/bin/sh" });
+    defer self.destroy();
+    // The answer shows once Python itself runs.
+    self.write("python3 -c 'print(\"upaa\", 40 + 2); input()'\n");
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "upaa 42", &out);
+    try waitForPrograms(self, "python3\n");
+}
+
 test "a shell at its prompt is told from one that starts, runs a builtin or runs a program (#405)" {
     // The sleep stands for a slow startup file: no program of its own in the foreground, and no prompt yet.
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "sleep 0.3; exec /bin/bash" });
@@ -108,13 +136,17 @@ test "a job the shell runs in the background is counted among its programs" {
     try waitForPrograms(self, "sleep\n");
 }
 
-test "the jobs reported by the shell stand for them while their processes run" {
-    // The last one, launchd, is no child of the shell, as a process that takes the pid of a job that ended is not.
+test "the jobs reported with the shell's key stand for them while their processes run" {
+    // The last one, launchd, is no child of the shell, as a process that takes the pid of a job that ended is not. The
+    // lists after it have no key, or another.
     const self = try Session.create(.{
         .size = .{ .cols = 80, .rows = 24 },
-        .command = "sleep 5 & a=$!; sleep 0 & printf '\\033]7385;jobs=%s,%s,1\\007' $a $!; read _",
+        .command = "sleep 5 & a=$!; sleep 0 & printf '\\033]7385;jobs=%s;%s,%s,1\\007' \"$UPAA_REPORT_KEY\" $a $!; " ++
+            "printf '\\033]7385;jobs=\\007\\033]7385;jobs=-1\\007\\033]7385;jobs=%032d;\\007reports-sent' 0; read _",
     });
     defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "reports-sent", &out);
     try waitForPrograms(self, "\n");
 }
 

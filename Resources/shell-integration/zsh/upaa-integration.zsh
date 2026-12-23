@@ -3,15 +3,21 @@
 # of rewrapping it, so zsh redraws it in place (issue #59). libghostty-vt's C API assumes by default that the shell
 # does not redraw, so A says redraw=1. The marks go inside PS1, so zsh writes them again each time it redraws the
 # prompt.
+#
+# Also tells upaa what was typed for each command as it starts, its exit code as it ends, and the shell's jobs, with its
+# own OSC 7385 and the key that upaa gave this shell, so that only this shell's reports count
+# (core/src/term/ShellCommand.zig).
 
 _upaa_precmd() {
+  local code=$?
   builtin emulate -L zsh
-  # Tells upaa the processes of the shell's jobs, in the background or stopped, with its own OSC 7385, so it asks
-  # before closing the pane would end them, and stops asking when they end before the next prompt (#129). A job
-  # disowned with &! or disown, as themes start their daemons (powerlevel10k's gitstatusd), is not one. Each value of
-  # jobstates is the job's state, its mark, then pid=state for each of its processes.
+  builtin print -rn -- $'\e]7385;end='"$_upaa_key;$code"$'\a'
+  # Tells upaa the processes of the shell's jobs, in the background or stopped, so it asks before closing the pane
+  # would end them, and stops asking when they end before the next prompt (#129). A job disowned with &! or disown, as
+  # themes start their daemons (powerlevel10k's gitstatusd), is not one. Each value of jobstates is the job's state,
+  # its mark, then pid=state for each of its processes.
   local -a pids=(${${(M)${(s.:.)${(j.:.)jobstates}}:#<->=*}%%=*})
-  builtin print -n "\e]7385;jobs=${(j:,:)pids}\a"
+  builtin print -n "\e]7385;jobs=$_upaa_key;${(j:,:)pids}\a"
   # Themes such as powerlevel10k set PS1 in their own precmd hook, so this one moves itself to the end. Hooks after
   # it may still replace PS1 for this prompt, so this prompt's start is marked directly.
   if [[ ${precmd_functions[-1]} != _upaa_precmd ]]; then
@@ -31,7 +37,11 @@ _upaa_preexec() {
   # The list of jobs no longer holds once the command runs: it may replace the shell (exec bash, which keeps its
   # pid), and the shell after it may not report. -1 has upaa look at the terminal's processes until the next prompt
   # (#94).
-  builtin print -n '\e]7385;jobs=-1\a'
+  builtin print -n "\e]7385;jobs=$_upaa_key;-1\a"
+  # On one line, and only its start, as much as upaa keeps (typed_max there). $1 is empty while zsh keeps no
+  # history.
+  local typed=${${1:-$2}[1,256]}
+  builtin print -rn -- $'\e]7385;run='"$_upaa_key;${typed//[[:cntrl:]]/ }"$'\a'
   # Other preexec hooks and the command see PS1 without the marks.
   [[ $PS1 != "$_upaa_marked_ps1" ]] || PS1=$_upaa_ps1
   builtin print -n '\e]133;C\a'

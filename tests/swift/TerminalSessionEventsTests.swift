@@ -93,6 +93,21 @@ final class TerminalSessionEventsTests: XCTestCase {
         }
     }
 
+    /// Not only the newest: a command that starts at once does not hide how the one before it ended.
+    func testEachCommandsStartAndEndArrive() throws {
+        let session = try run(#"""
+            for code in 0 2; do
+              printf '\033]7385;run=%s;make %s\007\033]7385;end=%s;%s\007' "$UPAA_REPORT_KEY" $code "$UPAA_REPORT_KEY" $code
+            done
+            printf done
+            """#)
+        var heard: [CommandEnd?] = []
+        session.onCommand = { heard.append($0) }
+        XCTAssertTrue(session.waitForText("done"))
+        runWhatWaits()
+        XCTAssertEqual(heard.map { $0.map { "\($0.name) \($0.code)" } }, [nil, "make 0", nil, "make 2"])
+    }
+
     func testTheShellsEndIsHeard() throws {
         let session = try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: "exit 3"))
         let ended = expectation(description: "the shell ended")

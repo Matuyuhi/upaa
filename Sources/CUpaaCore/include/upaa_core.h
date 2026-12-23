@@ -102,6 +102,8 @@ typedef struct {
     bool claude_keep_awake;
     // Whether Secure Keyboard Entry turns on by itself while a program asks for a password (macos-auto-secure-input = true).
     bool auto_secure_input;
+    // Whether a tab not looked at says how a long command ended (notify-on-command-finish = unfocused).
+    bool notify_command_finish;
     // Whether the tabs are grouped by the git repository they are in (tabs-by-project = true).
     bool tabs_by_project;
 } UpaaConfigValues;
@@ -193,6 +195,9 @@ typedef struct {
     // next prompt.
     void (*on_status)(void *userdata, uint8_t status, uint8_t need, const uint8_t *app, size_t app_len,
                       const uint8_t *message, size_t message_len);
+    // A command typed at the shell's prompt ended, in zsh and fish: what was typed (UTF-8, its start when it is long),
+    // valid only during the call, its exit code and how long it ran. Or one started: typed is NULL then.
+    void (*on_command)(void *userdata, const uint8_t *typed, size_t typed_len, int32_t code, uint64_t ran_ms);
 } UpaaSessionCallbacks;
 
 // What a program reports of its progress: none takes the report off, busy has no percentage.

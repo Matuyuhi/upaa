@@ -113,8 +113,8 @@ public enum UpaaApp {
 
     /// File > New Claude Tab In, which has no command of its own.
     private static var claudeIn: NSMenuItem?
-    /// The commands File has for Claude Code, hidden with claude = false.
-    static let claudeCommands = ["new_claude_tab", "open_past_claude_session"]
+    /// The commands for Claude Code, hidden with claude = false.
+    static let claudeCommands = ["new_claude_tab", "open_past_claude_session", "next_waiting_tab"]
 
     /// Gives upaa's commands in the main menu the keys the config binds them to (Config.keybinds): a command's first key
     /// is on its item, and each other key on a hidden copy after it. The Claude Code items are hidden with claude =
@@ -188,6 +188,8 @@ public enum UpaaApp {
         let recentMenu = NSMenu(title: String(localized: "Recent Tabs"))
         recentMenu.delegate = recentTabs
         fileMenu.addItem(withTitle: String(localized: "Recent Tabs"), action: nil, keyEquivalent: "").submenu = recentMenu
+        add(fileMenu, String(localized: "Choose from Recent Tabs…"), #selector(AppDelegate.chooseRecentTabs(_:)),
+            "choose_recent_tabs")
         add(fileMenu, String(localized: "Split Right"), #selector(TabbedWindow.splitRight(_:)), "new_split:right")
         add(fileMenu, String(localized: "Split Down"), #selector(TabbedWindow.splitDown(_:)), "new_split:down")
         add(fileMenu, String(localized: "Close"), #selector(TabbedWindow.closePane(_:)), "close_surface")
@@ -268,6 +270,7 @@ public enum UpaaApp {
         windowMenu.addItem(withTitle: String(localized: "Resize Pane"), action: nil, keyEquivalent: "").submenu = resizeMenu
         add(windowMenu, String(localized: "Show Previous Tab"), #selector(TabbedWindow.showPreviousTab(_:)), "previous_tab")
         add(windowMenu, String(localized: "Show Next Tab"), #selector(TabbedWindow.showNextTab(_:)), "next_tab")
+        add(windowMenu, String(localized: "Show Next Waiting Tab"), #selector(AppDelegate.showNextWaitingTab(_:)), "next_waiting_tab")
         // The tabs by number, without listing nine items in the menu.
         for number in tabNumbers {
             let command = number == tabNumbers.upperBound ? "last_tab" : "goto_tab:\(number)"

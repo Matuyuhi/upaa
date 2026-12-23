@@ -48,6 +48,30 @@ final class UpaaAppMenuKeysTests: XCTestCase {
         XCTAssertEqual(items(for: "t", .command).map(\.action), [UpaaApp.commands["close_tab"]?.action])
     }
 
+    private final class Presses: NSObject {
+        var count = 0
+        @objc func press(_ sender: Any?) { count += 1 }
+    }
+
+    /// F13 to F20 are on larger keyboards (#463).
+    func testAPressOfEachFunctionKeyRunsItsCommand() throws {
+        // Carbon's kVK_F1 to kVK_F20.
+        let codes: [UInt16] = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
+        let presses = Presses()
+        let item = try XCTUnwrap(UpaaApp.commands["new_tab"])
+        item.target = presses
+        item.action = #selector(Presses.press(_:))
+        for (index, code) in codes.enumerated() {
+            UpaaApp.bindKeys(Config(text: "keybind = f\(index + 1)=new_tab"))
+            let character = String(try XCTUnwrap(UnicodeScalar(NSF1FunctionKey + index)))
+            let event = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .function, timestamp: 0, windowNumber: 0, context: nil,
+                characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code))
+            XCTAssertTrue(menu.performKeyEquivalent(with: event), "F\(index + 1)")
+            XCTAssertEqual(presses.count, index + 1, "F\(index + 1)")
+        }
+    }
+
     /// Reading the file again does not leave the keys of the last time.
     func testAKeyIsGoneOnceItsLineIs() {
         UpaaApp.bindKeys(Config(text: "keybind = super+f5=new_tab\nkeybind = super+f6=new_tab"))

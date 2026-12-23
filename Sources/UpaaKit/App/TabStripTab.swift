@@ -1,8 +1,7 @@
 import AppKit
 
 /// One tab along the top: its name, a dot before it for output not seen yet, and a close button at its left while the
-/// pointer is on it, in place of the dot. The tab draws its name
-/// and its background itself, measured and drawn with the same font, so that a name that fits is never cut short.
+/// pointer is on it, in place of the dot. A name cut short shows whole under the pointer (#444).
 final class TabStripTab: NSView {
     let id: UUID
     /// 1 while the tab is open, 0 once it is closing, and how far it has come toward that.
@@ -11,12 +10,18 @@ final class TabStripTab: NSView {
     var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
     var title = "" {
-        didSet { needsDisplay = true }
+        didSet {
+            guard title != oldValue else { return }
+            label.stringValue = title
+            placeName()
+        }
     }
     var isSelected = false {
         didSet {
-            needsDisplay = true
-            if isSelected != oldValue { NSAccessibility.post(element: self, notification: .valueChanged) }
+            guard isSelected != oldValue else { return }
+            label.font = Self.font(selected: isSelected)
+            placeName()
+            NSAccessibility.post(element: self, notification: .valueChanged)
         }
     }
     /// What the dot means, or nil for no dot.
@@ -33,15 +38,27 @@ final class TabStripTab: NSView {
     }
     /// The name's color and the tint behind it (#302); a tinted tab shows its tint in the selected pill's place.
     var colors = TabColors() {
-        didSet { needsDisplay = true }
+        didSet {
+            guard colors != oldValue else { return }
+            label.textColor = colors.text?.textColor ?? .labelColor
+            needsDisplay = true
+        }
     }
     /// It opens a Claude Code session from last time when its turn comes (#382): drawn faded until then.
     var opening = false {
-        didSet { if opening != oldValue { needsDisplay = true } }
+        didSet {
+            guard opening != oldValue else { return }
+            label.alphaValue = opening ? Chrome.openingTabAlpha : 1
+            needsDisplay = true
+        }
     }
 
     /// The project it is grouped under (TabStrip.Item).
     var project: Project?
+
+    private let label = Chrome.label("", size: Chrome.text, expands: true)
+    /// What a label keeps free on each side of its text.
+    private static let labelMargin: CGFloat = 2
 
     /// A program's progress, a line between the name and the tab's bottom (#314).
     let progress = ProgressLine()
@@ -76,6 +93,10 @@ final class TabStripTab: NSView {
         close.toolTip = String(localized: "Close Tab (⌥⌘W)")
         close.target = self
         close.action = #selector(closeTab)
+        label.lineBreakMode = .byTruncatingTail
+        // The tab reads its name.
+        label.cell?.setAccessibilityElement(false)
+        addSubview(label)
         addSubview(close)
         addSubview(progress)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
@@ -89,16 +110,21 @@ final class TabStripTab: NSView {
 
     /// The name's width in the selected tab's weight, so that selecting a tab does not move the others, with room for
     /// the close button on each side, so that the name stays in the middle.
-    var naturalWidth: CGFloat { ceil(name(selected: true).size().width) + 2 * Self.nameInset }
+    var naturalWidth: CGFloat {
+        ceil((title as NSString).size(withAttributes: [.font: Self.font(selected: true)]).width) + 2 * Self.nameInset
+    }
 
-    private func name(selected: Bool) -> NSAttributedString {
-        let style = NSMutableParagraphStyle()
-        style.alignment = .center
-        style.lineBreakMode = .byTruncatingTail
-        return NSAttributedString(string: title, attributes: [
-            .font: NSFont.systemFont(ofSize: Chrome.text, weight: selected ? .semibold : .regular),
-            .foregroundColor: colors.text?.textColor ?? NSColor.labelColor, .paragraphStyle: style,
-        ])
+    private static func font(selected: Bool) -> NSFont {
+        .systemFont(ofSize: Chrome.text, weight: selected ? .semibold : .regular)
+    }
+
+    /// Puts the name in the middle, as wide as it is or as there is room for; the dot follows it.
+    private func placeName() {
+        let size = label.fittingSize
+        let width = max(0, min(size.width, bounds.width - 2 * (Self.nameInset - Self.labelMargin)))
+        label.frame = NSRect(x: ((bounds.width - width) / 2).rounded(), y: ((bounds.height - size.height) / 2).rounded(),
+                             width: width, height: size.height)
+        needsDisplay = true
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -112,15 +138,9 @@ final class TabStripTab: NSView {
             back.setFill()
             shape.fill()
         }
-        let name = name(selected: isSelected)
-        let size = name.size()
-        let height = ceil(size.height)
-        name.draw(with: NSRect(x: Self.nameInset, y: (bounds.height - height) / 2, width: max(0, bounds.width - 2 * Self.nameInset),
-                               height: height),
-                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-        // The dot sits a gap before the centered name, or at the edge of the name's room when the name fills it.
+        // The dot sits a gap before the name.
         if dot != nil, !hovering {
-            let end = max(Self.nameInset, (bounds.width - ceil(size.width)) / 2) - Chrome.dotGap
+            let end = label.frame.minX + Self.labelMargin - Chrome.dotGap
             // The symbol takes its color now, in the tab's light or dark mode.
             if bell, !waiting, let color = Chrome.warning.usingColorSpace(.sRGB),
                let image = NSImage(systemSymbolName: "bell.fill", accessibilityDescription: nil)?.withSymbolConfiguration(
@@ -136,14 +156,15 @@ final class TabStripTab: NSView {
         }
     }
 
-    /// The strip sets the tab's frame as it animates; the close button, the progress and the drawing follow it at once.
+    /// The strip sets the tab's frame as it animates; the name, the close button, the progress and the drawing follow it
+    /// at once.
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        placeName()
         close.frame = NSRect(x: Self.closeInset, y: (bounds.height - Chrome.closeSize) / 2, width: Chrome.closeSize,
                              height: Chrome.closeSize)
         progress.frame = NSRect(x: Self.progressInset, y: Self.progressRise,
                                 width: max(0, bounds.width - 2 * Self.progressInset), height: Chrome.progressHeight)
-        needsDisplay = true
     }
 
     /// Everything but the close button goes to the strip, which tells a click from a drag.

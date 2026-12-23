@@ -1,9 +1,9 @@
 import AppKit
 
 /// Tabs closed in any window, newest first, for File > Reopen Closed Tab and File > Recent Tabs (#137), and those open when
-/// upaa quit, which File > Reopen Tabs from Last Time opens all at once (#422). Each keeps its name, its focused pane's
-/// directory, when it closed, and its panes' screens with the scrollback above them (TerminalSession.history), which show
-/// above the new shells of a tab opened again.
+/// upaa quit, which File > Reopen Tabs from Last Time opens all at once (#422). Each keeps its name, when it closed, and its
+/// panes with their screens and the scrollback above them (TerminalSession.history), which show above the new shells of a
+/// tab opened again.
 ///
 /// With a retention of days, each tab is a file in the user's Caches folder, which only the user can read since a
 /// screen can hold secrets, and is deleted once it is older or past the newest `limit`: at launch, when a tab closes,
@@ -15,22 +15,23 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         let id: UUID
         /// As the tab list named it.
         let title: String
+        /// The directory of the pane that gets the keyboard when it opens again (pane).
         let cwd: String
         let closed: Date
         /// Where it opens again in the window's order: where it was in its window, or 0 for a tab of a closed window
         /// (#224).
         let index: Int
-        /// The Claude Code session that ran in it, resumed when it opens again (#146).
+        /// The Claude Code session that ran in that pane, resumed when it opens again (#146).
         let claude: String?
         /// Its colors, which it takes again (#302); nil in a file from before them.
         let colors: TabColors?
-        /// How many bytes each pane's screen takes, in the panes' order (LastPane.index), and which pane the menu opens;
-        /// nil in a file from before the others than that one were kept.
+        /// How many bytes each pane's screen takes, in the panes' order (LastPane.index), and which of them that pane is;
+        /// nil in a file from before the others were kept.
         let lengths: [Int]?
         let pane: Int?
-        /// The repository it was grouped under, so that its place is right before its folder is read again (#489); nil
-        /// outside one, and in a file from before it.
-        let project: Project?
+        /// The panes and their places in its splits (LastPane.entries); nil in a file from before they were kept, whose tab
+        /// opens with that pane alone.
+        let panes: [[String: String]]?
     }
 
     /// The most tabs kept: those open at a quit, which come with it all at once, leave room for those closed before.
@@ -84,14 +85,14 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         timer = Timer.scheduledTimer(withTimeInterval: Self.pruneInterval, repeats: true) { [weak self] _ in self?.prune() }
     }
 
-    /// Keeps a tab that has just closed, with its panes' screens; pane is the one whose directory and session these are.
-    func add(id: UUID, title: String, cwd: String, index: Int, screens panes: [[UInt8]], pane: Int, claude: String?,
-             colors: TabColors, project: Project?) {
-        let tab = Tab(id: id, title: title, cwd: cwd, closed: Date(), index: index, claude: claude, colors: colors,
-                      lengths: panes.map(\.count), pane: pane, project: project)
-        let screen = Array(panes.joined())
+    /// Keeps a tab that has just closed, with its panes and their screens; pane is the one that gets the keyboard when it
+    /// opens again.
+    func add(id: UUID, title: String, index: Int, screens: [[UInt8]], panes: [LastPane], pane: LastPane) {
+        let tab = Tab(id: id, title: title, cwd: pane.cwd, closed: Date(), index: index, claude: pane.session,
+                      colors: pane.colors, lengths: screens.map(\.count), pane: pane.index, panes: panes.map(\.entries))
+        let screen = Array(screens.joined())
         tabs.insert(tab, at: 0)
-        if days == 0 || !write(tab, screen: screen) { screens[tab.id] = Data(screen) }
+        if days == 0 || !write(tab, screen: screen) { self.screens[tab.id] = Data(screen) }
         prune()
     }
 

@@ -45,7 +45,7 @@ SH
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="$work/claude"
 # The login shell here is bash, which runs this before each prompt.
 export PROMPT_COMMAND=": > \"$work/\${PWD##*/}.started\""
-. tests/screens/app.sh
+. "$(dirname "$0")/app.sh"
 
 # The tabs' folders by name in order, with * after the one that has the keyboard.
 tabs() { upaa list | awk -F '\t' '{ sub(".*/", "", $5); printf "%s%s%s", sep, $5, ($4 == "*" ? "*" : ""); sep = " " }'; }
