@@ -13,6 +13,8 @@ final class CommandEndTests: XCTestCase {
             ("npm test | tee log", "npm"), ("make&&./run", "make"), ("sleep 1;ls", "sleep"),
             ("CI=1 npm test", "npm"), (#"A= B="x y" C='&& z' D=a"b c"d make"#, "make"),
             ("cd app && ./gradlew build", "gradlew"), ("cd app; CI=1 make", "make"), ("cd a && cd b && make", "make"),
+            ("sudo make install", "make"), ("time CI=1 make", "make"), ("sudo -u me make", "sudo"), ("sudo", "sudo"),
+            ("timeout 9 make", "timeout"),
             ("cd app", "cd"), ("cd app || make", "cd"), ("cdrecord x && y", "cdrecord"),
             ("ビルド 全部", "ビルド"), ("ma\u{202E}ke", "make"), (#"B="cut off"#, #"B="cut"#), ("/", "/"), ("", ""),
         ] {

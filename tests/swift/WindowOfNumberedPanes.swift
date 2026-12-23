@@ -13,13 +13,14 @@ final class WindowOfNumberedPanes {
     private(set) var folders: [String?] = []
     private let cache: RenderCache
 
-    init() throws {
+    /// By default nothing of Claude Code's is read, so that no test reads the user's own.
+    init(config text: String = "claude = false") throws {
         // AppKit's own code expects the app to be there.
         _ = NSApplication.shared
         // The shaders are in the app, which scripts/test.sh builds before it runs these tests.
         let checkout = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let app = try XCTUnwrap(Bundle(url: checkout.appendingPathComponent("build/upaa.app")), "build upaa.app first")
-        let config = Config(text: "claude = false")
+        let config = Config(text: text)
         cache = try RenderCache(device: try XCTUnwrap(MTLCreateSystemDefaultDevice()), fontName: config.fontFamily,
                                 fontSize: config.fontSize, scale: 1, shaders: app)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600),

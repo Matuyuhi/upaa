@@ -6,9 +6,6 @@
 #
 # Also tells upaa what was typed for each command as it starts, and its exit code as it ends, with its own OSC 7385 and
 # the key that upaa gave this shell, so that no text a program prints passes for it (core/src/term/ShellCommand.zig).
-# The key goes no further than this shell.
-typeset -g _upaa_key=$UPAA_REPORT_KEY
-builtin unset UPAA_REPORT_KEY
 
 _upaa_precmd() {
   local code=$?

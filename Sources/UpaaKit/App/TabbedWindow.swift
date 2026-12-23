@@ -14,7 +14,7 @@ import AppKit
 /// text below it.
 /// The menu actions reach this object through the responder chain, as the window's delegate.
 final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation, NSPopoverDelegate {
-    private final class Tab {
+    final class Tab {
         /// The terminal, or the split view that holds the tab's panes.
         var top: NSView
         /// The pane that has (or last had) the keyboard.
@@ -69,7 +69,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// The name's color and the background's, set in the tab's menu or with the upaa command (#302).
         var colors = TabColors()
         /// While the focused pane fills the tab (Shift-Cmd-Return), what holds its place among the other panes.
-        var zoom: ZoomSlot?
+        fileprivate var zoom: ZoomSlot?
         /// The Claude Code session from last time that each of its panes opens again, and its folder, until its turn
         /// comes (#382), the panes' shells started.
         var resuming: [ObjectIdentifier: (session: String, cwd: String)] = [:]
@@ -93,7 +93,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let makeTerminal: (String?, [UInt8]) -> TerminalView?
     /// The app's config, as it is now: which panels the window has (applyPanels).
     private let config: () -> Config
-    private var tabs: [Tab] = []
+    private(set) var tabs: [Tab] = []
     private var selected = 0
     /// Closed tabs of every window, for Cmd-Shift-T and File > Recent Tabs.
     private let closed: ClosedTabs

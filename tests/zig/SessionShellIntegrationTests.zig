@@ -176,10 +176,17 @@ test "the view moves up by prompts that upaa's zsh startup files mark (#265)" {
 }
 
 /// Runs commands in a shell with the test prompt, and checks what upaa hears of them, and that they do not get the key.
-fn expectCommandsHeard(command: [*:0]const u8) !void {
+/// The shell is not the login shell, which alone is given the key, so it is typed.
+fn expectCommandsHeard(comptime command: [:0]const u8) !void {
     var heard: HeardCommands = .{};
-    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command, .callbacks = heard.callbacks() });
+    const self = try Session.create(.{
+        .size = .{ .cols = 80, .rows = 24 },
+        .command = "read UPAA_REPORT_KEY; export UPAA_REPORT_KEY; " ++ command,
+        .callbacks = heard.callbacks(),
+    });
     defer self.destroy();
+    self.write(&self.command.key);
+    self.write("\n");
     var out: [8192]u8 = undefined;
     try waitForPrompt(self, 80, &out);
     // An empty line is no command. The backslashes would end the report early if the shell read them.

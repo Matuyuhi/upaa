@@ -111,8 +111,9 @@ const terminal_env = [_][:0]const u8{
 /// Where the shell's startup files find the key for their reports. They take it out, so that no program gets it.
 const report_key_name = "UPAA_REPORT_KEY";
 
-/// The child's environment: this process's, with terminal_env and the report key set, and with the integration's variable set if it is
-/// not null, the old value moved to user_value_prefix and the name. Built before fork, because setenv may allocate.
+/// The child's environment: this process's, with terminal_env set, and with the integration's variable and the report key
+/// set if it is not null, the variable's old value moved to user_value_prefix and the name. Without it, no startup file
+/// would take the key out. Built before fork, because setenv may allocate.
 fn childEnv(arena: std.mem.Allocator, integration: ?Integration, report_key: []const u8) error{OutOfMemory}![:null]?[*:0]const u8 {
     const environ: [*:null]?[*:0]const u8 = @ptrCast(c._NSGetEnviron().*);
     const count = std.mem.len(environ);
@@ -137,11 +138,11 @@ fn childEnv(arena: std.mem.Allocator, integration: ?Integration, report_key: []c
         env[n] = entry.ptr;
         n += 1;
     }
-    env[n] = (try std.fmt.allocPrintSentinel(arena, "{s}={s}", .{ report_key_name, report_key }, 0)).ptr;
-    n += 1;
     if (integration) |i| {
-        env[n] = (try std.fmt.allocPrintSentinel(arena, "{s}={s}", .{ i.name, i.value }, 0)).ptr;
-        n += 1;
+        for ([_][]const u8{ i.name, report_key_name }, [_][]const u8{ i.value, report_key }) |name, value| {
+            env[n] = (try std.fmt.allocPrintSentinel(arena, "{s}={s}", .{ name, value }, 0)).ptr;
+            n += 1;
+        }
     }
     env[n] = null;
     return env[0..n :null];

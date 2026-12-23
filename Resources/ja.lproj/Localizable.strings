@@ -200,7 +200,7 @@
 "Use macOS notifications" = "macOS の通知を使う";
 "While upaa is behind other apps. In upaa, the tab or the mascot shows a program's notification." = "upaa がほかのアプリの裏にあるときに使います。upaa の中では、プログラムからの通知をタブかマスコットが知らせます。";
 "Show how a long command ended" = "長いコマンドの成否をタブに出す";
-"When a command that ran for more than %lld seconds ends in a tab you are not looking at, the tab says whether it succeeded and how long it took. In zsh and fish, not over ssh." = "見ていないタブで%lld秒より長くかかったコマンドが終わると、成功か失敗かと、かかった時間をタブに出します。zsh と fish だけで、ssh 先のコマンドは出ません。";
+"When a command that ran for more than %lld seconds ends in a tab you are not looking at, the tab list says whether it succeeded and how long it took. In zsh and fish, not over ssh." = "見ていないタブで%lld秒より長くかかったコマンドが終わると、成功か失敗かと、かかった時間をタブ一覧に出します。zsh と fish だけで、ssh 先のコマンドは出ません。";
 "%@ succeeded · %@" = "%1$@ 成功 · %2$@";
 "%@ failed (%lld) · %@" = "%1$@ 失敗 (%2$lld) · %3$@";
 "%@ succeeded after %@" = "%1$@ が成功しました · %2$@";

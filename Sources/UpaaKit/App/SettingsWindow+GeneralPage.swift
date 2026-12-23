@@ -56,7 +56,7 @@ extension SettingsWindow {
                          detail: String(localized: "While upaa is behind other apps. In upaa, the tab or the mascot shows a program's notification."),
                          [featureSwitch("notifications")]),
                 Self.row(String(localized: "Show how a long command ended"),
-                         detail: String(localized: "When a command that ran for more than \(Int(CommandEnd.long)) seconds ends in a tab you are not looking at, the tab says whether it succeeded and how long it took. In zsh and fish, not over ssh."),
+                         detail: String(localized: "When a command that ran for more than \(Int(CommandEnd.long)) seconds ends in a tab you are not looking at, the tab list says whether it succeeded and how long it took. In zsh and fish, not over ssh."),
                          [commandFinishSwitch]),
             ]),
             Self.group(String(localized: "Passwords"), [

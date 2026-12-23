@@ -49,10 +49,10 @@ struct CommandEnd: Equatable {
     }()
 
     /// The first program of a command line, without its folder: gradlew in "cd app && ./gradlew build". Variables set
-    /// for it (CI=1 make) and a cd before it are passed over. What would change the direction of the words beside it is
-    /// taken out, as from a title.
+    /// for it (CI=1 make), a cd before it, and sudo and time without options are passed over. What would change the
+    /// direction of the words beside it is taken out, as from a title.
     private static func name(in typed: String) -> String {
-        let skipped = #/\s*(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+|cd\s[^&;|]*(?:&&|;)\s*)*/#
+        let skipped = #/\s*(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+|cd\s[^&;|]*(?:&&|;)\s*|(?:sudo|time)\s+(?=[^\s\-;&|]))*/#
         let rest = typed.trimmingPrefix(skipped)
         let word = rest.prefix { !$0.isWhitespace && !";&|".contains($0) }
         var name = word.split(separator: "/").last.map(String.init) ?? String(word)

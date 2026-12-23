@@ -3,6 +3,10 @@
 # loads upaa-integration.zsh.
 #
 # This file can be read with aliases on, so the builtins are quoted.
+
+# The key for upaa-integration.zsh's reports, which goes no further than this shell.
+'builtin' 'typeset' -g _upaa_key="$UPAA_REPORT_KEY"
+'builtin' 'unset' UPAA_REPORT_KEY
 if [[ -n ${UPAA_ZDOTDIR+x} ]]; then
   'builtin' 'export' ZDOTDIR="$UPAA_ZDOTDIR"
   'builtin' 'unset' UPAA_ZDOTDIR

@@ -456,7 +456,8 @@ jobs:
             pid=$!
             swift "$dir/window.swift" "$pid" wait > /dev/null
             sleep 1
-            sudo dscl . -create "/Users/$USER" UserShell "$login"
+            # ended's other tabs open in zsh too, before this.
+            [ "$name" = ended ] || sudo dscl . -create "/Users/$USER" UserShell "$login"
             kill -0 "$pid" || { echo "upaa exited during launch ($name)"; exit 1; }
             # How many seconds the screen may still change once a shot's keys are pressed, for shoot.sh to wait out: the
             # tab list, the panels and Claude Code are read every 3 seconds.
@@ -617,7 +618,9 @@ jobs:
                 -e "tell application \"System Events\" to keystroke \"$PWD/$dir/ended/zig\"" \
                 -e 'tell application "System Events" to key code 36' \
                 -e 'delay 0.5' \
-                -e 'tell application "System Events" to keystroke "t" using command down' || echo "could not type the commands, press Cmd-T"
+                -e 'tell application "System Events" to keystroke "t" using command down' \
+                -e 'delay 1' || echo "could not type the commands, press Cmd-T"
+              sudo dscl . -create "/Users/$USER" UserShell "$login"
               settle=14
             fi
             if [ "$name" = waiting ]; then
