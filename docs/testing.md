@@ -12,7 +12,7 @@ Check a thing in the lowest layer that can catch it, and do not check it again i
 | 2. C boundary (`tests/zig/`, through `upaa_core.h`) | Layout and size of the structs, enum values, functions given empty, largest and cut-off input | What layer 1 already checked |
 | 3. Swift unit tests (`tests/swift/`) | Decisions and conversions: reading text and JSON, the order and selection of tabs, choosing a state, permissions, VoiceOver text | AppKit itself, how it looks, the middle of an animation |
 | 4. Screens (`tests/fixtures/*.vt`) | One drawn frame: text, colors, cursor, underlines | Operating the app, window parts |
-| 5. The app on the CI Mac (`.github/workflows/test.yml`, `screens` and the end of `unit`) | That the parts are connected: launch, menus and keys, windows opening and closing, the state macOS was told | Each case of a decision (layer 3) |
+| 5. The app on the CI Mac (`tests/screens/`, run by `screens` and the end of `unit` in `.github/workflows/test.yml`) | That the parts are connected: launch, menus and keys, windows opening and closing, the state macOS was told | Each case of a decision (layer 3) |
 | `tests/*.py`, `tests/*.sh` | What no build catches between files (`localized-strings.py`), and the scripts and commands around the app | What a unit test can reach |
 
 ## What one test covers

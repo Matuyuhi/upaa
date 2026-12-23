@@ -6,7 +6,7 @@
 # typed into it and runs what this script tells it to on its own terminal, as Claude Code's plugins do; ssh is the real one,
 # with a key and a server made for this. Also takes the picture of the box.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
-# its pictures (which has window.swift and shoot.sh, from the steps Prepare the launches and Launch screenshots).
+# its pictures.
 set -euo pipefail
 
 pictures="$PWD/$1"
@@ -96,7 +96,7 @@ run "$ssh known true"
 reached field || stop 'no box for the passphrase'
 events 'keystroke "hello"'
 reached typed hello || stop "Claude Code got: $(cat -v "$work/typed")"
-bash "$pictures/shoot.sh" "$pictures/ssh-question.png" 1 -x -o -l "$(swift "$pictures/window.swift" "$pid")"
+bash tests/screens/shoot.sh "$pictures/ssh-question.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
 field && click
 events 'keystroke "wrong"' && events 'key code 36'
 reached box 'That was not accepted. Try again.' || stop 'the box does not say that the passphrase was wrong'

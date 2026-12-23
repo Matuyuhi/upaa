@@ -3,7 +3,7 @@
 # with one left, a launch says it of the second window that the system would bring back (#586). Fails if a tab opens or the
 # reason is another, or if none opens again once that program has ended.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
-# its pictures (which has window.swift and shoot.sh, from the steps Prepare the launches and Launch screenshots).
+# its pictures.
 set -euo pipefail
 
 pictures="$PWD/$1"
@@ -70,7 +70,7 @@ reached has_sheet || stop 'Cmd-T showed no sheet'
 [[ "$(sheet_says)" = *"Could not open a new tab"* && "$(sheet_says)" = *"$reason"* ]] || stop "the sheet says: $(sheet_says)"
 buttons="$(events "get name of buttons of sheet 1 of window 1 of $process")"
 [ "$buttons" = OK ] || stop "the sheet's buttons: $buttons"
-bash "$pictures/shoot.sh" "$pictures/no-terminals-left.png" 2 -x -o -l "$(swift "$pictures/window.swift" "$pid" wait)"
+bash tests/screens/shoot.sh "$pictures/no-terminals-left.png" 2 -x -o -l "$(swift tests/screens/window.swift "$pid" wait)"
 give_back
 events 'key code 36'
 press 'keystroke "t" using command down'

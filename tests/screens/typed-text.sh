@@ -4,8 +4,8 @@
 # denies it. Fails if a question does not show, if End does not scroll the box, if something ran before the answer or
 # without a yes, or if the paste did not run after it.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
-# its pictures (which has shoot.sh, from the step Launch screenshots). The account's shell is the runner's bash, which
-# takes a paste as if it were typed: upaa does not ask in a shell that takes it as one text.
+# its pictures. The account's shell is the runner's bash, which takes a paste as if it were typed: upaa does not ask in a
+# shell that takes it as one text.
 set -euo pipefail
 
 pictures="$PWD/$1"
@@ -46,7 +46,7 @@ reached in_front || { echo 'upaa did not come to the front'; exit 1; }
 events 'keystroke "v" using command down'
 reached asks || { echo 'upaa did not ask before the paste'; exit 1; }
 frame="$(events "get {position, size} of $question")"
-bash "$pictures/shoot.sh" "$pictures/paste.png" 2 -x -R "${frame// /}"
+bash tests/screens/shoot.sh "$pictures/paste.png" 2 -x -R "${frame// /}"
 [ ! -e "$ran" ] || { echo 'the text ran before the answer'; exit 1; }
 in_front || { echo 'upaa is no longer in front'; exit 1; }
 events 'key code 119'
@@ -64,7 +64,7 @@ reached has_sheet || { echo 'upaa send did not ask'; exit 1; }
 texts="$(events "get value of static texts of sheet 1 of window 1 of $process")"
 [[ "$texts" = *$'\t1\tcd /tmp'*'^J'*$'\t2\ttouch '"$ran"*'^J'* && "$texts" = *'Lines not shown: 34. Then presses Return.'* ]] ||
   { echo "the question of upaa send does not show the lines: $texts"; exit 1; }
-bash "$pictures/shoot.sh" "$pictures/send.png" 2 -x -o -l "$(swift "$pictures/window.swift" "$pid")"
+bash tests/screens/shoot.sh "$pictures/send.png" 2 -x -o -l "$(swift tests/screens/window.swift "$pid")"
 in_front || { echo 'upaa is no longer in front'; exit 1; }
 events 'key code 36'
 if wait "$sending" || [ -e "$ran" ]; then echo 'Return did not deny upaa send'; exit 1; fi

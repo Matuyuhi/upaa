@@ -3,7 +3,7 @@
 # heading puts its tabs away and Cmd-1 to Cmd-9 pass over them, a heading dragged takes its tabs along, and with the tabs
 # along the top there is a line between the repositories. Fails if the tabs are not in the order that says so.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
-# its pictures (which has window.swift and shoot.sh, from the steps Prepare the launches and Launch screenshots).
+# its pictures.
 set -euo pipefail
 
 pictures="$PWD/$1"
@@ -53,12 +53,12 @@ tabs_are() { [ "$(tabs)" = "$1" ]; }
 expect() { reached tabs_are "$1" || stop "$2: the tabs are $(tabs), not $1"; echo "ok: $2"; }
 pane_in() { upaa list | awk -F '\t' -v folder="$work/$1" '$5 == folder { print $1 }'; }
 heading() { swift tests/screens/heading.swift "$pid" "$@"; }
-picture() { bash "$pictures/shoot.sh" "$pictures/$1.png" 1 -x -o -l "$id"; }
+picture() { bash tests/screens/shoot.sh "$pictures/$1.png" 1 -x -o -l "$id"; }
 
 defaults delete "$domain" 2>/dev/null || true
 # Without a window that macOS kept from an earlier step, whose size the pictures would have (#594).
 start -ApplePersistenceIgnoreState YES
-id="$(swift "$pictures/window.swift" "$pid" wait)"
+id="$(swift tests/screens/window.swift "$pid" wait)"
 type_line ". $work/open"
 expect 'app* tree site plain' 'the worktree is with its repository, and the folder outside last'
 upaa focus --pane "$(pane_in site)"

@@ -9,7 +9,7 @@
 # update. Fails if upaa does not ask, does not say so, does not quit or does not come back. Also takes pictures of the
 # notice: with the footer while the version is being installed, and once only the restart is left.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
-# its pictures (which has bounds.swift, from the step Launch screenshots).
+# its pictures.
 set -euo pipefail
 
 pictures="$PWD/$1"
@@ -81,7 +81,7 @@ update() {
 }
 photograph() {
   reached settled || stop 'the notice did not come to rest'
-  screencapture -x -R "$(swift "$pictures/bounds.swift" "$pid")" "$pictures/$1.png"
+  screencapture -x -R "$(swift tests/screens/bounds.swift "$pid")" "$pictures/$1.png"
 }
 
 # Has the installer put a newer app in place, which upaa reads from the disk.
