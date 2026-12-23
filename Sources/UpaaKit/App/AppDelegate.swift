@@ -265,7 +265,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard new.text != config.text else { return }
         // A size chosen in the settings or written in the file is the size to show, not one to add Cmd-+/- to.
         if new.fontSize != config.fontSize { zoom = 0 }
-        // The check turned on in Settings shows only the toolbar's button; turned off, no window tells of an update.
+        // The check turned on in Settings shows only the toolbar's button; turned off, no window tells of an
+        // update, but for one being installed, whose notice stays for another try if it fails.
         let checkNow = new.autoUpdate && !config.autoUpdate
         config = new
         NSApp.appearance = config.appearance.flatMap(NSAppearance.init(named:))

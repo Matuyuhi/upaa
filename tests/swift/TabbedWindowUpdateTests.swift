@@ -23,7 +23,7 @@ final class TabbedWindowUpdateTests: XCTestCase {
         return update
     }
 
-    func testTheFooterSaysItUntilTheUpdateIsInstalledOrFails() throws {
+    func testTheFooterSaysItUntilTheUpdateEnds() throws {
         let window = try WindowOfNumberedPanes()
         XCTAssertNil(updating(in: window))
         window.tabs.update = installing()
@@ -31,12 +31,7 @@ final class TabbedWindowUpdateTests: XCTestCase {
         window.tabs.update.hideNotice()
         XCTAssertNotNil(updating(in: window), "after Later")
         window.tabs.update.installing = false
-        XCTAssertNil(updating(in: window), "failed")
-
-        window.tabs.update = installing()
-        XCTAssertNotNil(updating(in: window))
-        window.tabs.update = UpdateState(canInstall: true)
-        XCTAssertNil(updating(in: window), "installed")
+        XCTAssertNil(updating(in: window))
     }
 
     func testItShowsWholeBesideAProblemTooLongForTheFooter() throws {

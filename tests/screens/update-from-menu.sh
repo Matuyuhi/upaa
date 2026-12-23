@@ -1,6 +1,8 @@
 #!/bin/bash
 # upaa > Update and Restart… asks, installs the newer version and opens upaa again, whatever sheet the window shows:
-# the update's own notice, or another one after Later took the notice away. The installer is a stand-in that only
+# the update's own notice, or another one after Later took the notice away. Escape closes the notice and leaves its
+# button in the toolbar. A quit kept back once the version is installed leaves it too, for another try (#579), which is
+# the third round. The installer is a stand-in that only
 # writes down what it was asked for and waits, so that the toolbar's button can be seen to say Updating…, also after
 # Later. So does the footer, which opens the notice again after a Later during the update. Fails if upaa does not ask,
 # does not say so, does not quit or does not come back. Also takes the picture of the notice and the footer.
@@ -29,9 +31,7 @@ codesign --force --sign - "$app"
 mkdir -p "$work/config/upaa"
 echo 'mascot = false' > "$work/config/upaa/config"
 
-# Waits up to 15 seconds for the command to succeed.
-reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; return 1; }
-events() { osascript -e "tell application \"System Events\" to $1"; }
+. "$(dirname "$0")/keys.sh"
 shows() { [ "$(events "exists $1 of $process" 2>/dev/null)" = true ]; }
 # Whether the sheet has come down: it stays where it is.
 settled() { local at; at="$(sheet_place)" && sleep 0.2 && [ "$at" = "$(sheet_place)" ]; }
@@ -57,7 +57,25 @@ stop() {
   exit 1
 }
 
-for sheet in 'the notice' 'another sheet'; do
+open_notice() {
+  reached button 'toolbar 1 of window 1' 'Update Available' 'click candidate' 2> /dev/null || stop 'the toolbar has no button for the update'
+  reached shows 'sheet 1 of window 1' || stop 'the notice did not open'
+}
+later() {
+  button 'sheet 1 of window 1' 'Later' 'click candidate' || stop 'the notice has no Later'
+  reached has_no_sheet || stop 'Later did not close the notice'
+}
+# Chooses the menu's Update and Restart, and says yes.
+update() {
+  # The click may return only once the alert it opens is answered.
+  click_menu 'Update and Restart…' 2 > /dev/null 2>&1 &
+  click=$!
+  reached shows 'button "Update and Restart" of window 1' || stop 'the menu item did not ask'
+  # upaa may be gone before it answers this one.
+  events "click button \"Update and Restart\" of window 1 of $process" > /dev/null 2>&1 || true
+}
+
+for sheet in 'the notice' 'another sheet' 'no sheet'; do
   rm -f "$work/asked" "$work/go"
   defaults delete "$domain" 2>/dev/null || true
   # The version that an earlier check found, which a launch tells of at once.
@@ -67,29 +85,38 @@ for sheet in 'the notice' 'another sheet'; do
   process="(first process whose unix id is $pid)"
   reached shows 'window 1' || stop 'upaa showed no window'
   events "set frontmost of $process to true"
-  reached button 'toolbar 1 of window 1' 'Update Available' 'click candidate' 2> /dev/null || stop 'the toolbar has no button for the update'
-  reached shows 'sheet 1 of window 1' || stop 'the notice did not open'
-  if [ "$sheet" = 'another sheet' ]; then
+  open_notice
+  if [ "$sheet" != 'the notice' ]; then
     events 'key code 53'
-    reached has_no_sheet || stop 'Later did not close the notice'
+    reached has_no_sheet || stop 'Escape did not close the notice'
+  fi
+  if [ "$sheet" = 'another sheet' ]; then
+    # Fails if Escape took the button away.
+    open_notice
+    later
     click_menu 'Open Past Claude Session…' '"File"' > /dev/null
     reached shows 'sheet 1 of window 1' || stop 'the past sessions did not open'
   fi
-  # The click may return only once the alert it opens is answered.
-  click_menu 'Update and Restart…' 2 > /dev/null 2>&1 &
-  click=$!
-  reached shows 'button "Update and Restart" of window 1' || stop 'the menu item did not ask'
-  # upaa may be gone before it answers this one.
-  events "click button \"Update and Restart\" of window 1 of $process" > /dev/null 2>&1 || true
+  update
   reached button 'toolbar 1 of window 1' 'Updating…' 'role of candidate' 2> /dev/null || wrong 'the toolbar does not say Updating…'
   if [ "$sheet" = 'the notice' ]; then
     # After Later, the footer is all that says it.
-    events 'key code 53'
-    reached has_no_sheet || stop 'Later did not close the notice during the update'
+    later
     reached button 'window 1' 'Updating…' 'click candidate' 2> /dev/null || stop 'the footer does not say Updating…'
     reached shows 'sheet 1 of window 1' || stop 'the footer did not open the notice'
     reached settled || stop 'the notice did not come to rest'
     screencapture -x -R "$(swift "$pictures/bounds.swift" "$pid")" "$pictures/updating.png"
+  fi
+  if [ "$sheet" = 'no sheet' ]; then
+    # A program that was not there when upaa asked, so it asks again before it quits.
+    type_line 'sleep 600'
+    sleep_runs() { pgrep -P "$(pgrep -P "$pid" | tr '\n' ',' | sed 's/,$//')" -x sleep > /dev/null; }
+    reached sleep_runs || stop 'the program did not start'
+    touch "$work/go"
+    reached shows 'button "Quit" of window 1' || stop 'upaa did not ask before it quit'
+    events "click button \"Cancel\" of window 1 of $process" > /dev/null
+    reached button 'toolbar 1 of window 1' 'Update Available' 'role of candidate' 2> /dev/null || stop 'the kept back quit took the button away'
+    update
   fi
   touch "$work/go"
   if reached ended; then
