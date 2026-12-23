@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         didSet { windows.forEach { $0.lastTabs = lastTabs } }
     }
     private var lastTabs: Int { LastPane.byTab(lastPanes).count }
+    /// When their Claude Codes start.
+    private(set) lazy var resumeTurns = ResumeTurns(gap: AppDelegate.claudeSessionGap) { [weak self] in self?.resumeNext() }
     /// Set once the sessions are kept at quit: AppKit closes the windows after that, which is not closing them by hand.
     private(set) var quitting = false
     /// The update is installed and upaa is quitting to open again: the programs that the restart was asked about.
@@ -180,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// window used was (the first launch: in the middle), and brings it to the front.
     func show(_ window: NSWindow) {
         if let current = NSApp.keyWindow ?? NSApp.orderedWindows.first(where: { $0 !== window && $0.delegate is TabbedWindow }) {
-            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: current.frame.minX, y: current.frame.maxY)))
+            window.cascade(from: current)
         } else if window.setFrameUsingName(TabbedWindow.frameName) {
             TabbedWindow.keepOnScreen(window)
         } else {
@@ -359,6 +361,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tabs.onNotice = { [weak self] tab, words, pane in
             if self?.config.notifications == true { self?.notifications.post(title: tab, body: words, pane: pane.session.pid) }
         }
+        tabs.onResume = { [weak self] in self?.resumeTurns.started() }
+        // One that the system brings back takes the number it had after this (didDecodeRestorableState).
+        let taken = Set(windows.map(\.number))
+        tabs.number = (0...taken.count).first { !taken.contains($0) }!
         tabs.problems = problems.map(\.text)
         tabs.update = update
         tabs.lastTabs = lastTabs

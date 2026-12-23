@@ -7,13 +7,15 @@ import XCTest
 final class LastPaneTests: XCTestCase {
     private let size = NSSize(width: 1000, height: 600)
 
-    private func session(_ name: String, tab: String? = "t", index: Int = 0, _ places: [PanePlace] = []) -> LastPane {
-        LastPane(session: name, cwd: "/tmp/\(name)", colors: TabColors(text: .red), tab: tab, index: index, places: places)
+    private func session(_ name: String, window: Int = 0, tab: String? = "t", index: Int = 0,
+                         _ places: [PanePlace] = []) -> LastPane {
+        LastPane(session: name, cwd: "/tmp/\(name)", colors: TabColors(text: .red), window: window, tab: tab, index: index,
+                 places: places)
     }
 
     /// A shell in the folder, which its tab is named after unless it is beside another pane.
     private func shell(_ folder: String, tab: String? = nil, _ places: [PanePlace] = []) -> LastPane {
-        LastPane(session: nil, cwd: folder, colors: TabColors(), tab: tab ?? folder, index: 0, places: places)
+        LastPane(session: nil, cwd: folder, colors: TabColors(), window: 0, tab: tab ?? folder, index: 0, places: places)
     }
 
     private func place(_ vertical: Bool, _ index: Int, _ share: Double) -> PanePlace {
@@ -46,11 +48,12 @@ final class LastPaneTests: XCTestCase {
     // MARK: The record
 
     func testAnEntryComesBackAsItWasKept() throws {
-        let kept = session("a", index: 2, [place(true, 1, 0.25), place(false, 0, 0.5)])
+        let kept = session("a", window: 1, index: 2, [place(true, 1, 0.25), place(false, 0, 0.5)])
         let back = try XCTUnwrap(LastPane(entries: kept.entries))
         XCTAssertEqual(back.session, "a")
         XCTAssertEqual(back.cwd, "/tmp/a")
         XCTAssertEqual(back.colors, TabColors(text: .red))
+        XCTAssertEqual(back.window, 1)
         XCTAssertEqual(back.tab, "t")
         XCTAssertEqual(back.index, 2)
         XCTAssertEqual(back.places, kept.places)
@@ -78,8 +81,10 @@ final class LastPaneTests: XCTestCase {
             let back = LastPane(entries: ["session": "a", "cwd": "/a", "tab": "t", "places": places])
             XCTAssertEqual(back?.places, [], places)
         }
-        for index in ["", "one", "1.5"] {
-            XCTAssertEqual(LastPane(entries: ["cwd": "/a", "tab": "t", "index": index])?.index, 0, index)
+        for number in ["", "one", "1.5"] {
+            let back = LastPane(entries: ["cwd": "/a", "tab": "t", "index": number, "window": number])
+            XCTAssertEqual(back?.index, 0, number)
+            XCTAssertEqual(back?.window, 0, number)
         }
     }
 
@@ -124,7 +129,7 @@ final class LastPaneTests: XCTestCase {
     func testAPaneOpenedFromRecentTabsIsNotOfferedAndThoseBesideItAre() {
         let id = UUID()
         func pane(_ folder: String, _ index: Int, tab: UUID) -> LastPane {
-            LastPane(session: nil, cwd: folder, colors: TabColors(), tab: tab.uuidString, index: index, places: [])
+            LastPane(session: nil, cwd: folder, colors: TabColors(), window: 0, tab: tab.uuidString, index: index, places: [])
         }
         let opened = ClosedTabs.Tab(id: id, title: "", cwd: "/b", closed: Date(), index: 0, claude: nil, colors: nil,
                                     lengths: nil, pane: 1)
