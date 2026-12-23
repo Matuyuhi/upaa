@@ -85,8 +85,8 @@ test "editor names an app, and the last line wins" {
 }
 
 test "a switch keeps its default unless the file sets it, and a value it cannot read leaves it as it was" {
-    const switches = [_]struct { key: []const u8, field: []const u8, default: bool, on: []const u8 = "true", off: []const u8 = "false" }{
-        .{ .key = "auto-update", .field = "auto_update", .default = true, .on = "check", .off = "off" },
+    const switches = [_]struct { key: []const u8, field: []const u8, default: bool, on: []const u8 = "true", off: []const u8 = "false", unread: []const u8 = "maybe" }{
+        .{ .key = "auto-update", .field = "auto_update", .default = true, .on = "check", .off = "off", .unread = "download" },
         .{ .key = "remote-control", .field = "remote_control", .default = false },
         .{ .key = "claude", .field = "claude", .default = true },
         .{ .key = "claude-plugin", .field = "claude_plugin", .default = true },
@@ -103,15 +103,17 @@ test "a switch keeps its default unless the file sets it, and a value it cannot 
     inline for (switches) |s| {
         errdefer std.debug.print("{s}\n", .{s.key});
         try std.testing.expectEqual(s.default, @field(none.values(), s.field));
-        const set = parse(s.key ++ " = " ++ if (s.default) s.off else s.on);
-        try std.testing.expectEqual(!s.default, @field(set.values(), s.field));
-        try std.testing.expectEqual(@as(usize, 0), set.values().problem_count);
-        const back = parse(s.key ++ " = " ++ s.off ++ "\n" ++ s.key ++ " = " ++ s.on ++ "\n" ++ s.key ++ " = maybe");
-        try std.testing.expect(@field(back.values(), s.field));
-        const problem = back.problems[0];
-        try std.testing.expectEqual(@as(u8, 1), back.problem_count);
+        const other = s.key ++ " = " ++ (if (s.default) s.off else s.on);
+        // Kept at the value that is not the default, so that going back to the default would show.
+        const kept = parse(other ++ "\n" ++ s.key ++ " = " ++ s.unread);
+        try std.testing.expectEqual(!s.default, @field(kept.values(), s.field));
+        const problem = kept.problems[0];
+        try std.testing.expectEqual(@as(u8, 1), kept.problem_count);
         try std.testing.expectEqual(Problem.Kind.invalid_value, problem.kind);
-        try std.testing.expectEqual(@as(@TypeOf(problem.line), 3), problem.line);
+        try std.testing.expectEqual(@as(@TypeOf(problem.line), 2), problem.line);
+        const back = parse(other ++ "\n" ++ s.key ++ " = " ++ (if (s.default) s.on else s.off));
+        try std.testing.expectEqual(s.default, @field(back.values(), s.field));
+        try std.testing.expectEqual(@as(u8, 0), back.problem_count);
     }
 }
 
