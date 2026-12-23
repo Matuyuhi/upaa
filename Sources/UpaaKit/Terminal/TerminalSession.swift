@@ -461,9 +461,10 @@ final class TerminalSession {
     /// The screen and the scrollback above it as VT sequences, with colors, to show again in a closed tab opened again.
     /// It takes milliseconds for a long one, and may be called off the main thread.
     func history() -> [UInt8] {
-        var out = [UInt8](repeating: 0, count: Room.history)
-        let n = upaa_session_history(handle, &out, out.count)
-        return Array(out.prefix(n))
+        // Most are far shorter than the room, so it is not filled in beforehand.
+        [UInt8](unsafeUninitializedCapacity: Room.history) { room, count in
+            count = upaa_session_history(handle, room.baseAddress!, room.count)
+        }
     }
 
     /// Where the addresses are looked for in what the sessions printed: tens of milliseconds for a long log, which would

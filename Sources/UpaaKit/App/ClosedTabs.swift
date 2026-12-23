@@ -157,7 +157,7 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
     }
 
     /// Writes a file for the tab, readable only by the user, under a name of its own (put). nil if it could not.
-    nonisolated static func write(_ tab: Tab, screens: [[UInt8]], in folder: URL) -> URL? {
+    private static func write(_ tab: Tab, screens: [[UInt8]], in folder: URL) -> URL? {
         let manager = FileManager.default
         guard (try? manager.createDirectory(at: folder, withIntermediateDirectories: true,
                                              attributes: [.posixPermissions: folderMode])) != nil,
@@ -172,7 +172,7 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
 
     /// Puts a new file in the place of the tab's last one, in one step, so that one of them is there whole however upaa ends.
     /// false if it could not.
-    func put(_ new: URL?, for id: UUID) -> Bool {
+    private func put(_ new: URL?, for id: UUID) -> Bool {
         guard let new else { return false }
         return rename(new.path, file(of: id).path) == 0
     }
