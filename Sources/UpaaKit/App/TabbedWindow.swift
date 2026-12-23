@@ -1465,8 +1465,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if naming { window.title = titles[selected] }
         header.show(name: titles[selected], place: place(of: tab), branch: tab.checkout?.branch, waiting: waiting(in: tab))
         tabList.show(zip(titles, tabs).map {
-            let (lead, rest) = detail(of: $1, grouped: !groups.isEmpty)
-            return TabList.Item(id: $1.id, title: $0, lead: lead, detail: rest, dot: dot(of: $1),
+            let detail = detail(of: $1, grouped: !groups.isEmpty)
+            return TabList.Item(id: $1.id, title: $0, lead: detail.lead, detail: detail.rest, dot: dot(of: $1),
                                 waiting: $1.claude == .asking, bell: $1.rings, colors: $1.colors, notice: $1.notice,
                                 ended: $1.ended?.command, progress: $1.progress, opening: $1.opening != nil)
         }, groups: groups, selected: selected)
@@ -1524,28 +1524,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             ?? tab.focus.session.title ?? tab.focus.session.running.flatMap { $0.isEmpty ? nil : $0 } ?? "upaa"
     }
 
-    /// The tab list's second line: the focused pane's directory and the program running in it, or its shell while
-    /// the shell waits for input. With Claude Code in the tab, what it is doing and then the directory (A3, 2); what it
-    /// is doing is the lead, which the list shortens last (#235). With the tabs grouped by project (#489), the branch is in
-    /// the directory's place, unless the pane is in another repository or on no branch. While the tab waits to open a
-    /// session from last time, that it opens soon and the session's folder.
-    private func detail(of tab: Tab, grouped: Bool) -> (lead: String, rest: String) {
-        let separator = " · "
-        if let folder = tab.opening { return (String(localized: "Opens soon") + separator, Chrome.place(folder)) }
+    /// The tab list's second line: the focused pane's directory, and its shell while that waits for input. With the tabs
+    /// grouped by project (#489), the branch is in the directory's place, unless the pane is in another repository or on no
+    /// branch.
+    private func detail(of tab: Tab, grouped: Bool) -> TabDetail {
+        if let folder = tab.opening { return TabDetail(openingIn: folder) }
         // Under its project's heading the branch says more than the folder.
         let branch = grouped && tab.checkout?.project == tab.project ? tab.checkout?.branch : nil
-        let folder = branch ?? place(of: tab)
-        let claude: String? = switch tab.claude {
-        case .working?: String(localized: "Claude is working")
-        case .asking?: Self.asking(tab.asking?.need)
-        case .idle?: "Claude"
-        case nil: nil
-        }
-        guard let claude else {
-            let parts = [folder, tab.focus.session.running ?? Self.shell]
-            return ("", parts.filter { !$0.isEmpty }.joined(separator: separator))
-        }
-        return (folder.isEmpty ? claude : claude + separator, folder)
+        return TabDetail(place: branch ?? place(of: tab), program: tab.focus.session.running ?? Self.shell, claude: tab.claude,
+                         need: tab.asking?.need)
     }
 
     /// The focused pane's directory, with ~ for home.
