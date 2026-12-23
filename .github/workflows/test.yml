@@ -1291,6 +1291,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/update-from-menu.sh
 
+      # The dot of a tab where Claude Code finished, in the window looked at and in one behind it (#514).
+      - name: The dot when Claude Code finishes
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/dot-when-claude-finishes.sh
+
       # What was open comes back, however upaa ended (#422).
       - name: Reopen the tabs from last time
         if: matrix.part == 'screens'
