@@ -151,11 +151,12 @@ final class RemoteControlPanesTests: XCTestCase {
         for (tab, access, code) in [(0, RemoteAccess.allow, 0), (1, .deny, 1)] {
             try choose(access, tab: tab)
             let other = id(2 - tab)
-            window[tab + 1].session.write("'\(Self.command.path)' new-tab --pane \(other) --run 'echo typed'; echo \"code$?\"\n")
+            window[tab + 1].session.write("'\(Self.command.path)' new-tab --pane \(other) --run 'echo r\"\"an'; echo \"code$?\"\n")
             wait(for: "answer in pane \(tab + 1)") { window[tab + 1].session.plainText().contains("code\(code)") }
         }
         XCTAssertEqual(window.order, "1 2 3*", "only pane 1 may")
-        wait(for: "command") { window[3].session.plainText().contains("typed") }
+        // Not in the line as it was typed, which the pane shows too.
+        wait(for: "command") { window[3].session.plainText().contains("ran") }
     }
 
     /// A tab asks until it is set otherwise.

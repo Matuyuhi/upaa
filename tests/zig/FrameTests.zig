@@ -250,7 +250,7 @@ test "a composing string is cut at the end of the line" {
     try std.testing.expectEqual(bg, cells[2].bg);
 }
 
-test "a match that is not on the screen marks nothing" {
+test "a match that is not all on the screen marks nothing" {
     var screen = try Screen.init(4);
     defer screen.deinit();
     try screen.write("abc\x1b[?25l");
@@ -259,7 +259,7 @@ test "a match that is not on the screen marks nothing" {
 
     const matches = [_]Session.Match{
         .{ .start = .{ .x = 0, .y = 1 }, .end = .{ .x = 1, .y = 1 }, .selected = true },
-        .{ .start = .{ .x = 2, .y = 0 }, .end = .{ .x = 1, .y = 0 } },
+        .{ .start = .{ .x = 3, .y = 0 }, .end = .{ .x = 0, .y = 1 } },
     };
     _ = screen.build("", &matches, true);
     for (screen.cells[0..4]) |cell| try std.testing.expectEqual(bg, cell.bg);
