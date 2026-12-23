@@ -99,11 +99,11 @@ jobs:
             if [ "$draft" = true ]; then
               leave_out='["screens"]'
             elif [ "$ACTION" = ready_for_review ]; then
-              # The jobs of this workflow that passed on this commit the last time they ran there.
-              runs="repos/$GITHUB_REPOSITORY/actions"
-              leave_out="$(for run in $(gh api "$runs/workflows/test.yml/runs?head_sha=$HEAD" --jq '.workflow_runs[].id'); do
-                gh api "$runs/runs/$run/jobs" --jq '.jobs[]'
-              done | jq -cs 'group_by(.name) | map(max_by(.started_at) | select(.conclusion == "success") | .name)')"
+              # The jobs that passed the last time this workflow ran them for this commit.
+              actions="repos/$GITHUB_REPOSITORY/actions"
+              runs="$(gh api "$actions/workflows/test.yml/runs?head_sha=$HEAD&event=pull_request" --jq '.workflow_runs[].id')"
+              for run in $runs; do gh api "$actions/runs/$run/jobs" --jq '.jobs[]'; done > "$RUNNER_TEMP/jobs"
+              leave_out="$(jq -cs 'group_by(.name) | map(max_by(.started_at) | select(.conclusion == "success") | .name)' "$RUNNER_TEMP/jobs")"
             fi
           fi
           parts="$(jq -cn --argjson parts "$parts" --argjson leave_out "$leave_out" '$parts - $leave_out')"
