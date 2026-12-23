@@ -359,13 +359,14 @@ jobs:
           mkdir -p "$sessions/22222222-2222-4222-8222-222222222222"
           echo '{"customTitle":"Docs for 1.0"}' > "$sessions/22222222-2222-4222-8222-222222222222/custom-title.json"
           past 33333333-3333-4333-8333-333333333333 'Look at the tab list' 'Tab list spacing' '' 3
-          # For the waiting shot: a stand-in Claude Code that waits for a permission, as Claude Code marks it in its
-          # status file per process and says it (OSC 7501, with its line "Run zig build test?" in base64), and then stays
-          # in the foreground.
+          # For the waiting shot: a stand-in Claude Code with a long title that waits for a permission, as Claude Code marks
+          # it in its status file per process and says it (OSC 7501, with its line "Run zig build test?" in base64), and
+          # then stays in the foreground.
           mkdir -p "$claude/sessions"
           cat > "$dir/waiting.sh" <<SH
           echo '{"status":"waiting","waitingFor":"permission prompt"}' > "$claude/sessions/\$\$.json"
           clear
+          printf '\033]0;Fix the redirect after login that happens twice, and add a test for it\a'
           printf '\033]7501;state=blocked:kind=permission:app=claude-code:msg=UnVuIHppZyBidWlsZCB0ZXN0Pw==\a'
           exec sleep 600
           SH
@@ -1553,7 +1554,7 @@ jobs:
           ended|A long command that succeeded and one that failed, in tabs not looked at, in Japanese
           ended-dark|The same once the Mac is in dark mode
           update|A newer version published, in Japanese
-          waiting|Claude Code waiting for a permission, with its line, in a folder with a long path, shown again from a second tab (Shift-Cmd-A)
+          waiting|Claude Code waiting for a permission, with its line, a long title and a long path, shown again from a second tab (Shift-Cmd-A)
           colors-dark|The colored tabs in dark mode
           close-zsh|Cmd-W in zsh with nothing running left the window open
           close-bash|Cmd-W in bash with nothing running left the window open
