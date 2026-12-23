@@ -21,3 +21,17 @@ test "only a shell known to show what is typed itself is taken for one, wherever
     for ([_][]const u8{ "/bin/zsh", "/opt/homebrew/bin/fish", "bash" }) |shell| try std.testing.expect(Pty.editsLines(shell));
     for ([_][]const u8{ "/bin/dash", "/bin/ksh", "/opt/zsh/bin/other", "" }) |shell| try std.testing.expect(!Pty.editsLines(shell));
 }
+
+test "a terminal opens while another closes, however many are open (#527)" {
+    // macOS makes room for 16 terminals at a time, so this fills that room a few times.
+    const most_open = 64;
+    const closed_at_each = 40;
+    const size: Pty.Size = .{ .cols = 80, .rows = 24 };
+    var open: [most_open]Pty = undefined;
+    for (&open, 0..) |*held, n| {
+        errdefer for (open[0..n]) |pty| pty.deinit();
+        for (0..closed_at_each) |_| (try Pty.spawn("exec cat", null, size, null, "")).deinit();
+        held.* = try Pty.spawn("exec cat", null, size, null, "");
+    }
+    for (open) |pty| pty.deinit();
+}
