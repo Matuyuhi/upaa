@@ -63,7 +63,7 @@ claude_keep_awake: bool = false,
 auto_update: bool = true,
 /// How many days a closed tab's screen is kept on disk for File > Recent Tabs (closed-tab-retention = 7d); 0 keeps none
 /// on disk (none), and the tabs are listed only until upaa quits.
-closed_tab_days: u16 = 1,
+closed_tab_days: u16 = 7,
 /// The bundle identifier of the app the Changes panel opens files in (editor = dev.zed.Zed), NUL-terminated; empty when
 /// none is chosen (DefaultOpening.swift). The last byte is never written.
 editor: [text_capacity]u8 = @splat(0),

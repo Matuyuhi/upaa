@@ -141,12 +141,12 @@ test "Option types characters unless the file makes one or both of the keys Alt"
     try std.testing.expectEqual(@as(usize, 1), bad.values().problem_count);
 }
 
-test "closed tabs are kept a day unless the file says how many days, or none" {
-    try std.testing.expectEqual(@as(u16, 1), parse("").values().closed_tab_days);
-    try std.testing.expectEqual(@as(u16, 7), parse("closed-tab-retention = 7d").values().closed_tab_days);
+test "closed tabs are kept seven days unless the file says how many days, or none" {
+    try std.testing.expectEqual(@as(u16, 7), parse("").values().closed_tab_days);
+    try std.testing.expectEqual(@as(u16, 1), parse("closed-tab-retention = 1d").values().closed_tab_days);
     try std.testing.expectEqual(@as(u16, 0), parse("closed-tab-retention = none").values().closed_tab_days);
-    const bad = parse("closed-tab-retention = 7d\nclosed-tab-retention = 7\nclosed-tab-retention = 0d\nclosed-tab-retention = 366d");
-    try std.testing.expectEqual(@as(u16, 7), bad.values().closed_tab_days);
+    const bad = parse("closed-tab-retention = 1d\nclosed-tab-retention = 1\nclosed-tab-retention = 0d\nclosed-tab-retention = 366d");
+    try std.testing.expectEqual(@as(u16, 1), bad.values().closed_tab_days);
     try std.testing.expectEqual(@as(usize, 3), bad.values().problem_count);
 }
 
