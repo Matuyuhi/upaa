@@ -1,7 +1,7 @@
 import XCTest
 @testable import UpaaKit
 
-/// What VoiceOver reads for each tab along the top.
+/// The tabs along the top: what VoiceOver reads for each, and their width as they come into the toolbar.
 @MainActor
 final class TabStripTests: XCTestCase {
     private let ids = [NSObject(), NSObject()]
@@ -23,5 +23,19 @@ final class TabStripTests: XCTestCase {
     func testTheDotIsReadBeforeThatTheTabOpensSoon() {
         XCTAssertEqual(labels(of: TabStrip(), dots: ["New output", "New output"], opening: [false, true]),
                        ["tab0, New output", "tab1, New output, Opens soon"])
+    }
+
+    /// The toolbar measures them as they start to widen from nothing (#516).
+    func testTheTabsHaveAWidthAsTheyComeIntoAWindow() {
+        let strip = TabStrip()
+        strip.room = 400
+        _ = labels(of: strip, dots: [nil, nil], opening: [false, false])
+        let whole = strip.intrinsicContentSize.width
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 100), styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView?.addSubview(strip)
+        XCTAssertGreaterThan(strip.intrinsicContentSize.width, 0)
+        XCTAssertLessThan(strip.intrinsicContentSize.width, whole)
     }
 }

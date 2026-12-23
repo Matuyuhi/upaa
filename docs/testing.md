@@ -66,4 +66,4 @@ Go through these in order, and ask only when none can do it. The issue that asks
 3. Use a stand-in: a fake Claude Code, a temporary git repository, a local server.
 4. A picture or a short clip from CI.
 
-What is expected to remain: how VoiceOver sounds, Siri, sleeping on battery, and how something feels to use.
+What is expected to remain: how VoiceOver sounds, what Ask Siri does with the selected text, sleeping on battery, and how something feels to use.

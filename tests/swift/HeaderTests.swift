@@ -27,6 +27,14 @@ final class HeaderTests: XCTestCase {
         return (label, min(1, (label.frame.width + 1) / label.intrinsicContentSize.width))
     }
 
+    /// The toolbar measures it before the window shows its first tab (#516).
+    func testItHasAWidthBeforeItIsFirstShown() {
+        let header = Header()
+        header.room = little
+        XCTAssertGreaterThan(header.fittingSize.width, 0)
+        XCTAssertGreaterThan(header.fittingSize.height, 0)
+    }
+
     func testWhileClaudeWaitsThePlaceGivesWayBeforeClaudesLine() throws {
         let header = header(room: little)
         let line = try label(line, in: header), place = try label(place, in: header)

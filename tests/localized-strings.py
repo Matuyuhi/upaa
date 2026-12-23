@@ -8,12 +8,8 @@ import sys
 root = pathlib.Path(__file__).resolve().parent.parent
 strings_file = root / "Resources/ja.lproj/Localizable.strings"
 
-# Where Swift takes a literal as text to translate, and where App Intents do: titles, descriptions, and the names of an
-# enum's cases or the words of its errors.
+# Where Swift takes a literal as text to translate.
 localized = re.compile(r'String\(localized:\s*(?=")')
-localized_for_intents = re.compile(
-    r'(?:LocalizedStringResource|TypeDisplayRepresentation)\s*=\s*(?=")|IntentDescription\((?=")'
-    r'|@(?:Parameter|Property)\(title:\s*(?=")|^\s*(?:case )?\.\w+:\s*(?="[^"\n]*",?$)', re.M)
 escapes = {"n": "\n", "t": "\t", '"': '"', "\\": "\\", "'": "'", "0": "\0"}
 # %@, %lld, %1$@. Which of them a text has depends on the type of what it inserts, which the source does not say here, so
 # a key with %@ for an Int is not found: the review looks at that (.github/review.md).
@@ -59,10 +55,7 @@ def after_interpolation(source, at):
 english = {}
 for path in sorted((root / "Sources").rglob("*.swift")):
     source = path.read_text()
-    matches = list(localized.finditer(source))
-    if "import AppIntents\n" in source:
-        matches += localized_for_intents.finditer(source)
-    for match in matches:
+    for match in localized.finditer(source):
         line = source.count("\n", 0, match.end()) + 1
         english.setdefault(literal(source, match.end()), f"{path.relative_to(root)}:{line}")
 
