@@ -47,6 +47,19 @@ final class ProcessesTests: XCTestCase {
         XCTAssertNil(Processes.readers(ofOutputOf: other.processIdentifier), "no pipe")
     }
 
+    /// A name is kept in the defaults, and its number is another process's later.
+    func testAProcessRunsUntilItEnds() throws {
+        let sleep = try sleep(from: nil, to: nil)
+        let name = try XCTUnwrap(Processes.name(of: sleep.processIdentifier))
+        XCTAssertTrue(Processes.runs(name))
+        for other in ["\(sleep.processIdentifier) 1.1", "\(sleep.processIdentifier)", "quit \(name)", "-1 1.1", ""] {
+            XCTAssertFalse(Processes.runs(other), other)
+        }
+        sleep.terminate()
+        sleep.waitUntilExit()
+        XCTAssertFalse(Processes.runs(name))
+    }
+
     func testAProcessIsReadFromTheKernel() throws {
         let sleep = try sleep(from: nil, to: nil)
         XCTAssertEqual(Processes.path(of: sleep.processIdentifier), "/bin/sleep")

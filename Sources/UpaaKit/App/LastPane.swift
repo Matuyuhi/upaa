@@ -9,7 +9,7 @@ struct LastPane {
     let colors: TabColors
     /// Its window's number (TabbedWindow.number): 0, the first one's, in an entry from before the windows were kept, whose
     /// tabs all open in one window as they did then (#436).
-    let window: Int
+    var window: Int
     /// Names the tab, as its entry in File > Recent Tabs does (ClosedTabs.Tab.id); nil in an entry from before the splits
     /// were kept.
     let tab: String?

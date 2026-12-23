@@ -9,9 +9,9 @@ app="$PWD/build/upaa.app"
 domain=com.matuyuhi.upaa
 closed="$HOME/Library/Caches/$domain/closed-tabs"
 work="$(mktemp -d)"
-quits=
+started=
 pid=
-trap 'for one in $quits $pid; do kill "$one" 2>/dev/null || true; done; defaults delete "$domain" 2>/dev/null || true; rm -rf "$work" "$closed"' EXIT
+trap 'for one in $started $pid; do kill "$one" 2>/dev/null || true; done; defaults delete "$domain" 2>/dev/null || true; rm -rf "$work" "$closed"' EXIT
 
 mkdir -p "$work/upaa"
 printf '%s\n' 'remote-control = true' 'mascot = false' 'notifications = false' > "$work/upaa/config"
@@ -37,16 +37,17 @@ defaults delete "$domain" 2>/dev/null || true
 rm -rf "$closed"
 defaults write "$domain" NSQuitAlwaysKeepsWindows -bool false
 start
-go_to /usr/bin
 quits="$pid"
+started="$quits"
+go_to /usr/bin
 start
-go_to /usr/lib
 goes_on="$pid"
+started="$quits $goes_on"
+go_to /usr/lib
 
 pid="$quits"
 events "click menu item \"Quit upaa\" of menu 1 of menu bar item 2 of menu bar 1 of (first process whose unix id is $pid)" > /dev/null
 reached ended || stop 'the first upaa did not quit'
-quits=
 # The other keeps its panes again after that.
 pid="$goes_on"
 process="(first process whose unix id is $pid)"
@@ -54,6 +55,7 @@ go_to /usr/share
 kill -9 "$pid"
 wait "$pid" || true
 
+started=
 start
 press "click (first menu item of menu 1 of menu bar item \"File\" of menu bar 1 of $process whose name contains \"from Last Time\")" > /dev/null
 reached folders_are "$(printf '%s \n' /usr/bin /usr/share)" || stop "the tabs of both did not come back: $(folders)"

@@ -33,7 +33,8 @@ final class WindowOfNumberedPanes {
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         let first = try XCTUnwrap(makePane(in: folder, below: []))
         // With 0 days, closed tabs are only kept in memory.
-        let closed = ClosedTabs(days: 0, folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let closed = ClosedTabs(days: 0, folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                                openElsewhere: [])
         tabs = TabbedWindow(window: window, first: first, config: { [weak self] in self?.config ?? config }, closed: closed) { [weak self] folder, screen in
             self?.makePane(in: folder, below: screen)
         }

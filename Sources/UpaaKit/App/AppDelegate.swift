@@ -36,7 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let notifications = Notifications()
     private let keepAwake = KeepAwake()
     /// Tabs closed in any window, for Cmd-Shift-T and File > Recent Tabs, whose menu it fills.
-    private(set) lazy var closedTabs = ClosedTabs(days: config.closedTabDays, folder: ClosedTabs.folder)
+    private(set) lazy var closedTabs = ClosedTabs(days: config.closedTabDays, folder: ClosedTabs.folder,
+                                                  openElsewhere: AppDelegate.keptPanes.tabsOfOthers)
     private(set) lazy var openScreens = OpenScreens(in: closedTabs)
     /// Points Cmd-+ and Cmd-− added to the config's size.
     private var zoom = 0.0
@@ -46,8 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     /// The panes open when upaa last quit (or stopped), also by its last window closing (#422), and the Claude Code
     /// sessions not opened again before it (#147), until they are opened again: the button for them shows in every
-    /// window's toolbar meanwhile.
-    var lastPanes = AppDelegate.loadPanes() {
+    /// window's toolbar meanwhile. Each session is typed into a shell when opened, which lets only a session ID's own shape
+    /// through (ClaudeCode.command).
+    var lastPanes = AppDelegate.keptPanes.takeOver() {
         didSet { windows.forEach { $0.lastTabs = lastTabs } }
     }
     private var lastTabs: Int { LastPane.byTab(lastPanes).count }
@@ -124,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         askpass.enabled = false
         windows.forEach { $0.keepTabs() }
         closedTabs.follow(open: [])
-        keepPanes()
+        Self.keptPanes.keep(panesToKeep(in: windows), quitting: true)
         quitting = true
         if let window = NSApp.orderedWindows.first(where: { $0.delegate is TabbedWindow }) { TabbedWindow.saveFrame(of: window) }
         if restartingWith != nil { UpdateCheck.relaunch() }
