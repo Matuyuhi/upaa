@@ -69,18 +69,6 @@ kept_for_next_launch() { defaults export "$domain" - | grep -q "$1"; }
 screens_kept() { [ "$(find "$closed" -type f 2>/dev/null | wc -l)" -eq "$1" ] && grep -qrF "$2" "$closed"; }
 wrong() { echo "wrong: $way: $1"; failed=1; }
 stop() { echo "$way: $1"; exit 1; }
-# A shell has the screen from before, and Claude Code's the line that resumes it, not twice (#483).
-each_has_its_screen() {
-  for pane in $(upaa list | cut -f 1); do
-    upaa read --pane "$pane" > "$work/screen" &
-    reached has_sheet || stop 'upaa read did not ask'
-    events "click button \"Allow\" of sheet 1 of window 1 of $process" > /dev/null
-    wait $!
-    # Joined, as a narrow pane wraps the line.
-    [ "$(tr -d '\n' < "$work/screen" | grep -oE 'Restored from |claude ?--resume' | grep -c .)" = 1 ] ||
-      { cat "$work/screen"; wrong "pane $pane does not show it once"; }
-  done
-}
 
 quit() {
   press 'keystroke "q" using command down'
@@ -180,7 +168,16 @@ for way in close quit kill; do
   [ "$recent" = "$by_hand" ] || wrong "File > Recent Tabs has $recent tabs, not $by_hand"
   if [ "$way" = close ]; then
     screencapture -x -o -l "$id" "$pictures/last-tabs-reopened.png"
-    each_has_its_screen
+    # A shell has the screen from before, and Claude Code's the line that resumes it, not twice (#483).
+    for pane in $(upaa list | cut -f 1); do
+      upaa read --pane "$pane" > "$work/screen" &
+      reached has_sheet || stop 'upaa read did not ask'
+      events "click button \"Allow\" of sheet 1 of window 1 of $process" > /dev/null
+      wait $!
+      # Joined, as a narrow pane wraps the line.
+      [ "$(tr -d '\n' < "$work/screen" | grep -oE 'Restored from |claude ?--resume' | grep -c .)" = 1 ] ||
+        { cat "$work/screen"; wrong "pane $pane does not show it once"; }
+    done
     # Two of the tabs, closed now, and the one of the window closed by hand before, by keys alone.
     for tab in 3 2; do
       press "keystroke \"$tab\" using command down"
@@ -212,12 +209,19 @@ for way in close quit kill; do
     # The front window with the edges of the one behind it.
     IFS=', ' read -r x y width height <<< "$(frame_of 1)"
     screencapture -x -R "$x,$y,$((width + 40)),$((height + 40))" "$pictures/last-tabs-windows.png"
-    each_has_its_screen
   fi
   # Each window with its own tabs, brought back by the system or not.
   [ "$way" = close ] || reached is_at /usr/libexec "$second_frame" ||
     wrong "the second window is not where it was ($second_frame): $(frame_of 1)"
   reached is_at /usr/lib "$first_frame" || wrong "the first window is not where it was ($first_frame): $(frame_of 1)"
+  if [ "$way" = kill ]; then
+    # Each of the 7 shells has its screen from before the kill, which can be in the scrollback of a small pane, so it is
+    # looked for in the files that a quit writes.
+    quit
+    restored="$(cat "$closed"/* | grep -ao 'Restored from ' | wc -l || true)"
+    [ "$restored" -eq 7 ] || wrong "$restored shells have the screen from before, not 7"
+    grep -qrF 'stty size' "$closed" || wrong 'the last line typed before the kill is gone'
+  fi
   if [ "$way" = quit ]; then
     # The empty tab of a new window would come back with them, one more at each launch.
     press 'keystroke "n" using command down'
