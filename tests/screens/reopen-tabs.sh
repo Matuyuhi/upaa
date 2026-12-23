@@ -41,10 +41,8 @@ SH
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="$work/claude" PATH="$work/bin:$PATH"
 
 . "$(dirname "$0")/keys.sh"
-has_sheet() { [ "$(events "exists sheet 1 of window 1 of $process" 2>/dev/null)" = true ]; }
 asks_to_quit() { [ "$(events "exists button \"Quit\" of window 1 of $process" 2>/dev/null)" = true ]; }
 ended() { ! kill -0 "$pid" 2>/dev/null; }
-upaa() { UPAA_SOCKET="${TMPDIR%/}/upaa-$pid.sock" "$app/Contents/Resources/bin/upaa" "$@"; }
 # A line per window, in the order of the text: for each pane its tab, its folder, and what its Claude Code does.
 tabs() {
   upaa list | awk -F '\t' '{ windows[$2] = windows[$2] $3 " " $5 " " $9 "; " } END { for (window in windows) print windows[window] }' | sort

@@ -1,7 +1,7 @@
 import XCTest
 @testable import UpaaKit
 
-/// How the question before a paste divides the text into lines, and how much of a long one it shows.
+/// How the question before a text is typed divides the text into lines, and how much of a long one it shows.
 @MainActor
 final class TypedLinesTests: XCTestCase {
     /// The lines as one string each, with ↵ where Return is pressed.

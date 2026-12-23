@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 @testable import UpaaKit
 
-/// The box with the lines of a text, in the question before a paste.
+/// The box with the lines of a text, in the question before it is typed.
 @MainActor
 final class TypedLinesViewTests: XCTestCase {
     private func descendants(_ view: NSView) -> [NSView] {

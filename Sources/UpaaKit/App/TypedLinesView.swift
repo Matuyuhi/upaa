@@ -1,7 +1,8 @@
 import AppKit
 
-/// The lines of a text that would be pasted, in a box under the question before that (#506): each with its number, and with
-/// ↵ where it presses Return. A long line wraps, and a long text scrolls. What the box leaves out is said below it.
+/// The lines of a text that would be typed into a pane, in a box under the question before that (#506): each with its
+/// number, and with ↵ where it presses Return. A long line wraps, and a long text scrolls. What the box leaves out is said
+/// below it.
 final class TypedLinesView: NSView {
     /// The sizes of the picture the user chose (#506).
     private static let width: CGFloat = 332

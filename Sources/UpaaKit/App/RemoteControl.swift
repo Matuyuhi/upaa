@@ -286,12 +286,12 @@ final class RemoteControl {
             detail += caller.map {
                 String(localized: "Asked by pane \(String($0.session.pid)) in “\($0.session.title ?? "upaa")”.")
             } ?? String(localized: "Asked by an unknown process.")
-            if command == "send" { detail += "\n\n" + TypedText.start(of: enter ? words[0] + TabbedWindow.enter : words[0]) }
             // Whole, since it runs once allowed.
             if let run = new.run { detail += "\n\n" + TypedText.visible(run) }
             if command == "close", !pane.session.programs.isEmpty { detail += "\n\n" + TabbedWindow.ending(pane.session.programs) }
+            let typed = command == "send" ? words[0] + (enter ? TabbedWindow.enter : "") : nil
             let asked = new.run == nil ? pane : PaneStart.asked(from: caller, opening: pane)
-            let withdraw = (windows.first { $0.contains(asked) } ?? window).allow(asked, question, detail: detail) { allowed in
+            let withdraw = (windows.first { $0.contains(asked) } ?? window).allow(asked, question, detail: detail, typing: typed) { allowed in
                 connection.withdraw = nil
                 guard connection.isOpen else { return }
                 guard let allowed else {

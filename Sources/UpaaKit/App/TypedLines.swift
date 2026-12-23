@@ -1,8 +1,8 @@
 import Foundation
 
-/// A text that would be pasted, by its lines, for the question before that (TypedLinesView). A paste sends each newline and
-/// each carriage return as a Return, so either ends a line. The two together are one line's end, as in a file from
-/// Windows, with the carriage return shown as ^M.
+/// A text that would be typed into a pane, by its lines, for the question before that (TypedLinesView). A paste sends each
+/// newline and each carriage return as a Return, and a shell runs a line at either when upaa send types it, so either ends
+/// a line. The two together are one line's end, as in a file from Windows, with the carriage return shown as ^M.
 struct TypedLines {
     /// How many lines of a long text are shown.
     private static let mostLines = 200
