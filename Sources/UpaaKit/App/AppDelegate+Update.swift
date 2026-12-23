@@ -8,7 +8,8 @@ extension AppDelegate {
         UpdateCheck.start { [weak self] in self?.update.tag = $0 }
     }
 
-    /// Later, in the update notice: no window shows it again until the next launch. The app menu still installs it.
+    /// Later, in the update notice: no window shows it again until the next launch. The app menu still installs it,
+    /// which brings the toolbar's button back.
     @objc func hideUpdate(_ sender: Any?) {
         update.hideNotice()
     }

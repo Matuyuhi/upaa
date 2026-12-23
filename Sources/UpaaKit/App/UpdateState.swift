@@ -4,8 +4,11 @@ struct UpdateState {
     var tag: String? {
         didSet { hidden = false }
     }
-    /// The release is being installed; another press waits for it.
-    var installing = false
+    /// The release is being installed; another press waits for it. One started from the app menu after Later has the
+    /// notice again, which says so, and keeps it if the install fails, as one started from the notice does.
+    var installing = false {
+        didSet { if installing { hidden = false } }
+    }
     private var hidden = false
     private let canInstall: Bool
 
@@ -19,7 +22,7 @@ struct UpdateState {
     /// The version that Update and Restart installs: also after Later, which takes only the notice away.
     var installable: String? { canInstall && !installing ? tag : nil }
 
-    /// Later, in the notice: it does not show again until the next launch or a newer version.
+    /// Later, in the notice: it does not show again until the next launch, a newer version or an install.
     mutating func hideNotice() {
         hidden = true
     }

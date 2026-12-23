@@ -184,13 +184,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// its own after the title, apart from the buttons that act on the panes.
     var update = UpdateState(canInstall: false) {
         didSet {
-            guard update.noticed != oldValue.noticed else {
-                updateNotice?.installing = update.installing
-                return
-            }
+            updateNotice?.installing = update.installing
+            rename(Self.updateButton, updateName)
+            guard update.noticed != oldValue.noticed else { return }
             if let notice = updateNotice { window.contentViewController?.dismiss(notice) }
             show(Self.updateButton, update.noticed != nil)
         }
+    }
+    private var updateName: String {
+        update.installing ? String(localized: "Updating…") : String(localized: "Update Available")
     }
     /// How many tabs the last quit left to open again (#147, #422). The toolbar has a button that opens them while there
     /// are any, beside the update's.
@@ -198,12 +200,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         didSet {
             guard lastTabs != oldValue else { return }
             show(Self.lastTabsButton, lastTabs > 0)
-            let item = window.toolbar?.items.first { $0.itemIdentifier == Self.lastTabsButton }
-            item?.label = lastTabsName
-            item?.toolTip = lastTabsName
+            rename(Self.lastTabsButton, lastTabsName)
         }
     }
     private var lastTabsName: String { String(localized: "Reopen Tabs from Last Time (\(lastTabs))") }
+
+    private func rename(_ button: NSToolbarItem.Identifier, _ name: String) {
+        let item = window.toolbar?.items.first { $0.itemIdentifier == button }
+        item?.label = name
+        item?.toolTip = name
+    }
 
     /// Puts a button of its own after the header into the toolbar, or takes it out.
     private func show(_ button: NSToolbarItem.Identifier, _ shown: Bool) {
@@ -641,7 +647,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             item.selectedIndex = panelSwitchIndex
             return item
         case Self.updateButton:
-            return button(identifier, "arrow.down.circle", String(localized: "Update Available"), #selector(showUpdate(_:)))
+            return button(identifier, "arrow.down.circle", updateName, #selector(showUpdate(_:)))
         case Self.lastTabsButton:
             // Its action goes to the app, which keeps the tabs; the window pressed is the key one.
             let item = button(identifier, "arrow.counterclockwise.circle", lastTabsName, #selector(AppDelegate.reopenLastTabs(_:)))

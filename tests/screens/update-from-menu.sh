@@ -1,7 +1,8 @@
 #!/bin/bash
 # upaa > Update and Restart… asks, installs the newer version and opens upaa again, whatever sheet the window shows:
 # the update's own notice, or another one after Later took the notice away. The installer is a stand-in that only
-# writes down what it was asked for. Fails if upaa does not ask, does not quit or does not come back.
+# writes down what it was asked for and waits, so that the toolbar's button can be seen to say Updating…, also after
+# Later. Fails if upaa does not ask, does not say so, does not quit or does not come back.
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build.
 set -euo pipefail
 
@@ -19,6 +20,7 @@ ditto build/upaa.app "$app"
 cat > "$app/Contents/Resources/bin/upaa" <<SH
 #!/bin/sh
 echo "\$@" > "$work/asked"
+until [ -e "$work/go" ] || [ ! -d "$work" ]; do sleep 0.1; done
 SH
 codesign --force --sign - "$app"
 
@@ -32,11 +34,12 @@ again() { pgrep -f "$executable" | grep -vx "$pid"; }
 opened_again() { process="(first process whose unix id is $(again))" && shows 'window 1'; }
 gone() { ! pgrep -f "$executable" > /dev/null; }
 click_menu() { events "click menu item \"$1\" of menu 1 of menu bar item $2 of menu bar 1 of $process"; }
-open_notice() {
+# Does $2 with the toolbar's button for the update, and fails while there is none that says $1.
+update_button() {
   osascript -e "tell application \"System Events\" to tell $process" \
     -e 'repeat with candidate in (get entire contents of toolbar 1 of window 1)' -e 'try' \
     -e 'set texts to {name of candidate, description of candidate, help of candidate}' \
-    -e 'if role of candidate is "AXButton" and texts contains "Update Available" then return click candidate' \
+    -e 'if role of candidate is "AXButton" and texts contains "'"$1"'" then return '"$2" \
     -e 'end try' -e 'end repeat' -e 'error "no button"' -e 'end tell' > /dev/null
 }
 wrong() { echo "wrong: with $sheet open: $1"; failed=1; }
@@ -47,7 +50,7 @@ stop() {
 }
 
 for sheet in 'the notice' 'another sheet'; do
-  rm -f "$work/asked"
+  rm -f "$work/asked" "$work/go"
   defaults delete "$domain" 2>/dev/null || true
   # The version that an earlier check found, which a launch tells of at once.
   defaults write "$domain" updateCheck.latestTag "$newer"
@@ -56,7 +59,7 @@ for sheet in 'the notice' 'another sheet'; do
   process="(first process whose unix id is $pid)"
   reached shows 'window 1' || stop 'upaa showed no window'
   events "set frontmost of $process to true"
-  reached open_notice 2> /dev/null || stop 'the toolbar has no button for the update'
+  reached update_button 'Update Available' 'click candidate' 2> /dev/null || stop 'the toolbar has no button for the update'
   reached shows 'sheet 1 of window 1' || stop 'the notice did not open'
   if [ "$sheet" = 'another sheet' ]; then
     events 'key code 53'
@@ -70,6 +73,8 @@ for sheet in 'the notice' 'another sheet'; do
   reached shows 'button "Update and Restart" of window 1' || stop 'the menu item did not ask'
   # upaa may be gone before it answers this one.
   events "click button \"Update and Restart\" of window 1 of $process" > /dev/null 2>&1 || true
+  reached update_button 'Updating…' 'role of candidate' 2> /dev/null || wrong 'the toolbar does not say Updating…'
+  touch "$work/go"
   if reached ended; then
     reached opened_again || wrong 'upaa did not open again'
   else
