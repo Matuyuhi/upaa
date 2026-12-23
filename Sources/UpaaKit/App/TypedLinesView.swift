@@ -1,0 +1,102 @@
+import AppKit
+
+/// The lines of a text that would be pasted, in a box under the question before that (#506): each with its number, and with
+/// ↵ where it presses Return. A long line wraps, and a long text scrolls. What the box leaves out is said below it.
+final class TypedLinesView: NSView {
+    /// The sizes of the picture the user chose (#506).
+    private static let width: CGFloat = 332
+    private static let rowHeight: CGFloat = 18
+    /// How many rows the box grows to before it scrolls.
+    private static let mostRows: CGFloat = 10
+    /// The space over the first row and under the last one.
+    private static let padding: CGFloat = 6
+    /// Where the numbers end, where the text begins, and how far from the box's end it wraps, clear of the scroller.
+    private static let numberEnd: CGFloat = 24
+    private static let textStart: CGFloat = 34
+    private static let textEnd: CGFloat = 16
+    private static let noteGap: CGFloat = 6
+    private static let returnMark = "\u{2009}↵"
+
+    init(_ lines: TypedLines) {
+        super.init(frame: .zero)
+        // With the older of AppKit's two layouts, which gives the whole text's height at once.
+        let text = NSTextView(usingTextLayoutManager: false)
+        text.isEditable = false
+        // A text that can be selected would take the keyboard from the buttons.
+        text.isSelectable = false
+        text.drawsBackground = false
+        text.textContainerInset = NSSize(width: 0, height: Self.padding)
+        text.textContainer?.lineFragmentPadding = 0
+        text.autoresizingMask = .width
+        text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        text.setFrameSize(NSSize(width: Self.width, height: 0))
+        text.textStorage?.setAttributedString(Self.numbered(lines))
+        text.sizeToFit()
+
+        let height = min(text.frame.height, Self.mostRows * Self.rowHeight + 2 * Self.padding)
+        var bottom: CGFloat = 0
+        if let note = Self.note(lines, scrolls: text.frame.height > height) {
+            let label = Chrome.label(note, size: Chrome.smallText, color: .secondaryLabelColor)
+            label.setFrameSize(NSSize(width: Self.width, height: label.fittingSize.height))
+            addSubview(label)
+            bottom = label.frame.height + Self.noteGap
+        }
+        let box = Fill(.textBackgroundColor, cornerRadius: Chrome.rowRadius)
+        box.edge = Chrome.line
+        box.frame = NSRect(x: 0, y: bottom, width: Self.width, height: height)
+        let scroll = NSScrollView(frame: box.bounds)
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.documentView = text
+        // VoiceOver reads a question's own texts as it opens, but none inside a scroll area. This makes the text one of
+        // the question's, whose lines VoiceOver also goes through one by one.
+        scroll.setAccessibilityElement(false)
+        text.setAccessibilityRole(.staticText)
+        box.addSubview(scroll)
+        addSubview(box)
+        setFrameSize(NSSize(width: Self.width, height: box.frame.maxY))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    private static func note(_ lines: TypedLines, scrolls: Bool) -> String? {
+        if lines.charactersLeft > 0 { return String(localized: "Characters not shown: \(lines.charactersLeft)") }
+        if lines.linesLeft > 0 { return String(localized: "Lines not shown: \(lines.linesLeft)") }
+        return scrolls ? String(localized: "Lines in all: \(lines.shown.count). Scroll to see the rest.") : nil
+    }
+
+    /// The lines with their numbers and marks, one paragraph each.
+    private static func numbered(_ lines: TypedLines) -> NSAttributedString {
+        let font = NSFont.monospacedSystemFont(ofSize: Chrome.smallText, weight: .regular)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.tabStops = [NSTextTab(textAlignment: .right, location: numberEnd), NSTextTab(textAlignment: .left, location: textStart)]
+        paragraph.headIndent = textStart
+        paragraph.tailIndent = -textEnd
+        paragraph.lineBreakMode = .byCharWrapping
+        // Or a line that begins in Arabic or Hebrew would have its number on the right.
+        paragraph.baseWritingDirection = .leftToRight
+        paragraph.minimumLineHeight = rowHeight
+        paragraph.maximumLineHeight = rowHeight
+        let faint: [NSAttributedString.Key: Any] = [
+            .font: font, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: paragraph,
+            // A row's extra height goes over its text, which this puts in the middle.
+            .baselineOffset: (rowHeight - font.ascender + font.descender) / 2,
+        ]
+        let plain = faint.merging([.foregroundColor: NSColor.labelColor]) { $1 }
+
+        let all = NSMutableAttributedString()
+        for (index, line) in lines.shown.enumerated() {
+            all.append(NSAttributedString(string: (index > 0 ? "\n" : "") + "\t\(index + 1)\t", attributes: faint))
+            let text = NSMutableAttributedString(string: line.text, attributes: plain)
+            for range in line.unseen { text.addAttribute(.foregroundColor, value: Chrome.warning, range: range) }
+            all.append(text)
+            if line.pressesReturn { all.append(NSAttributedString(string: returnMark, attributes: faint)) }
+        }
+        if lines.charactersLeft > 0 { all.append(NSAttributedString(string: "…", attributes: faint)) }
+        return all
+    }
+}

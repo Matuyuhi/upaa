@@ -95,6 +95,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let config: () -> Config
     private(set) var tabs: [Tab] = []
     private var selected = 0
+    /// Tells the window from the others open, and the system keeps it with the window: the tabs from last time open in the
+    /// window that has their number (LastPane.windows).
+    var number = 0 {
+        didSet { window.invalidateRestorableState() }
+    }
     /// Closed tabs of every window, for Cmd-Shift-T and File > Recent Tabs.
     private let closed: ClosedTabs
     /// The window closed (its last tab closed, or the window itself).
@@ -107,6 +112,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// A program's notification arrived, or a long command ended, while upaa is behind other apps (#314): its tab's name,
     /// its words and its pane.
     var onNotice: ((_ tab: String, _ words: String, _ pane: TerminalView) -> Void)?
+    /// The Claude Code of a tab from last time started, at its turn or before it (ResumeTurns).
+    var onResume: (() -> Void)?
     /// The tabs where Claude Code waits for an answer.
     var waitingTabs: Int { tabs.filter { $0.claude == .asking }.count }
     /// What the Claude Code in each pane is doing, also those a tab does not show: it shows the one that needs the user
@@ -118,12 +125,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         for tab in tabs { tab.panes.forEach { $0.say(words) } }
     }
     private var timer: Timer?
-    /// Until the next tab from last time starts its Claude Code (resume).
-    private var resumeTimer: Timer?
-    /// Between two of those tabs starting their Claude Codes. Started together, their Claude Codes start their MCP
-    /// servers at once, and an app that several of them launch (Xcode, for xcrun mcpbridge) answers all but the first
-    /// with a "not responding" dialog.
-    private static let claudeSessionGap: TimeInterval = 5
 
     /// The tab list, the selected tab and the right panel, side by side.
     private let columns = NSSplitViewController()
@@ -398,10 +399,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         columns.splitViewItems[0].allowsFullHeightLayout = false
     }
 
-    /// A notification that came to the selected tab while another of upaa's windows was the key one is seen (#314).
+    /// A notification that came to the selected tab while another of upaa's windows was the key one is seen (#314), and its
+    /// Claude Code from last time does not wait for its turn, whose command would go into what is typed.
     func windowDidBecomeKey(_ notification: Notification) {
         seeBell()
+        resumeShown()
     }
+
+    private static let numberKey = "number"
 
     /// The frame kept for the system's saved window (willEncodeRestorableState) is kept again after a move or a resize.
     func windowDidMove(_ notification: Notification) {
@@ -411,11 +416,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The system's saved window comes back at the frame it had when it was made, so the frame is kept here as well
     /// and put back once the system has restored the window. A full-screen window is left to the system.
     func window(_ window: NSWindow, willEncodeRestorableState state: NSCoder) {
+        state.encode(number, forKey: Self.numberKey)
         guard !window.styleMask.contains(.fullScreen) else { return }
         state.encode(window.frameDescriptor, forKey: "frame")
     }
 
     func window(_ window: NSWindow, didDecodeRestorableState state: NSCoder) {
+        if state.containsValue(forKey: Self.numberKey) { number = state.decodeInteger(forKey: Self.numberKey) }
         guard let frame = state.decodeObject(of: NSString.self, forKey: "frame") else { return }
         window.setFrame(from: frame as String)
         Self.keepOnScreen(window)
@@ -481,7 +488,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     func windowWillClose(_ notification: Notification) {
         Self.saveFrame(of: window)
         timer?.invalidate()
-        resumeTimer?.invalidate()
         onClose?()
     }
 
@@ -780,13 +786,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Opens the tabs from last time, in order after the selected tab, or in place of the only one while nothing was done
     /// in it (#422), each pane in its folder and each tab with its colors and splits (#383), and selects the first. A
     /// pane without a session gets a new shell below the screen it had, in which nothing is run. The tabs all show at
-    /// once, but their Claude Codes start one at a time (resume), the selected tab's first; tabs with none started yet
-    /// show faded (#382). With claude = false, their panes are shells too.
+    /// once, but their Claude Codes wait for their turns (AppDelegate.resumeNext); tabs with none started yet show faded
+    /// (#382). With claude = false, their panes are shells too.
     func reopenTabs(_ kept: [[LastPane]]) {
         let claude = config().claude
         let replacing = isBlank
         var first = selected + 1
         var next = first
+        var waiting: [(tab: Tab, pane: ObjectIdentifier, resuming: (session: String, cwd: String))] = []
         for tabPanes in kept {
             let tree = PaneTree(tabPanes)
             var panes: [(terminal: TerminalView, kept: LastPane)] = []
@@ -804,7 +811,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             select(next)
             tree.size(top)
             for (terminal, pane) in panes {
-                if claude, let session = pane.session { tab.resuming[ObjectIdentifier(terminal)] = (session, pane.cwd) }
+                if claude, let session = pane.session { waiting.append((tab, ObjectIdentifier(terminal), (session, pane.cwd))) }
             }
             next += 1
         }
@@ -815,30 +822,45 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             selected = first
         }
         select(first)
-        // The tab selected may have no session to start with.
-        if resumeTimer?.isValid != true { resumeNext() }
+        // Not before, as a tab selected starts its own at once, and other windows' may be starting.
+        for (tab, pane, resuming) in waiting { tab.resuming[pane] = resuming }
+        refresh()
     }
 
-    /// Types the command that resumes the pane's session from last time into its shell, if it still waits for its turn,
-    /// and starts the next pane that waits claudeSessionGap from now, also when this one was picked before its turn.
+    /// Types the command that resumes the pane's session from last time into its shell, if it still waits for its turn.
     private func resume(_ pane: TerminalView) {
         guard let resuming = tab(of: pane)?.resuming.removeValue(forKey: ObjectIdentifier(pane)) else { return }
         pane.session.write(ClaudeCode.command(resuming: resuming.session) + Self.enter)
-        resumeTimer?.invalidate()
-        resumeTimer = nil
-        guard tabs.contains(where: { !$0.resuming.isEmpty }) else { return }
-        resumeTimer = Timer.scheduledTimer(withTimeInterval: Self.claudeSessionGap, repeats: false) { [weak self] _ in
-            self?.resumeNext()
-        }
+        onResume?()
+        refresh()
     }
 
-    /// Resumes the first pane that waits for its turn, the selected tab's before the others'.
-    private func resumeNext() {
-        guard let next = ([tabs[selected]] + tabs).lazy.compactMap({ tab in
+    /// Resumes the session of the pane that has the window's keyboard, not waiting for its turn.
+    private func resumeShown() {
+        if selected < tabs.count { resume(tabs[selected].focus) }
+    }
+
+    /// Resumes the session of the first pane that waits for its turn, in the selected tab or else among all of them; false
+    /// with none there.
+    func resumeNext(inSelected: Bool) -> Bool {
+        guard let next = (inSelected ? [tabs[selected]] : tabs).lazy.compactMap({ tab in
             tab.panes.first { tab.resuming[ObjectIdentifier($0)] != nil }
-        }).first else { return }
+        }).first else { return false }
         resume(next)
-        refresh()
+        return true
+    }
+
+    /// Shows the window behind the other, slightly below and to the right of it, without giving it the keyboard.
+    func show(behind other: TabbedWindow) {
+        window.cascade(from: other.window)
+        window.order(.below, relativeTo: other.window.windowNumber)
+    }
+
+    /// Gives the window the keyboard, in front of the others.
+    func bringForward() {
+        window.makeKeyAndOrderFront(nil)
+        // It may have had the keyboard before.
+        resumeShown()
     }
 
     /// The panes to keep for the next launch, with their Claude Code sessions, running, as last read, or waiting for
@@ -853,7 +875,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                 // A zoomed pane's place is among the others.
                 let view: NSView = tab.zoom.flatMap { $0.pane === pane ? $0 : nil } ?? pane
                 return LastPane(session: tab.resuming[id]?.session ?? running, cwd: cwd, colors: tab.colors,
-                                tab: tab.id.uuidString, index: index, places: PanePlace.way(to: view, in: tab.top))
+                                window: number, tab: tab.id.uuidString, index: index,
+                                places: PanePlace.way(to: view, in: tab.top))
             }
         }
     }
@@ -1629,6 +1652,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             showLinks()
         }
         guard window.occlusionState.contains(.visible) else { return }
+        if !panel.isCollapsed, !links.isHidden { links.readPullRequests() }
         changes.refresh(directory: tabs[selected].directory(of: tabs[selected].focus), full: !panel.isCollapsed && !changes.isHidden)
         tabList.readUsage()
         usageInPopover?.refresh()

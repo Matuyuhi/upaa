@@ -17,6 +17,7 @@ pub const Outbox = @import("term/Outbox.zig");
 pub const Pty = @import("term/Pty.zig");
 pub const ShellCommand = @import("term/ShellCommand.zig");
 pub const keymap = @import("term/keymap.zig");
+pub const typed_name = @import("term/typed_name.zig");
 
 comptime {
     _ = @import("term/Pty.zig");
