@@ -220,7 +220,7 @@
 "%@ failed (%lld) after %@" = "%1$@ が失敗しました (%2$lld) · %3$@";
 "Passwords" = "パスワード";
 "Secure Keyboard Entry for passwords" = "パスワードの入力を自動で保護する";
-"On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work." = "プログラムに聞かれている間だけ、セキュリティ保護されたキーボード入力にします。その間はほかのアプリがキー入力を読めないので、スニペット展開も効きません。";
+"On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work, and input switches to plain letters." = "プログラムに聞かれている間だけ、セキュリティ保護されたキーボード入力にします。その間はほかのアプリがキー入力を読めないので、スニペット展開も効きません。日本語入力も英字に切り替わります。";
 "It's %@." = "%@だよ";
 "It's %@. Claude is waiting in a tab." = "%@だよ。Claudeが1タブで返事待ち";
 "It's %@. Claude is waiting in %lld tabs." = "%@だよ。Claudeが%lldタブで返事待ち";
