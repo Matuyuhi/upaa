@@ -6,6 +6,8 @@ extension AppDelegate {
     /// terminal from the keyboard until it is answered (#187).
     func checkForUpdate() {
         UpdateCheck.start { [weak self] in self?.update.tag = $0 }
+        guard UpdateCheck.enabled, UpdateCheck.canInstall else { return }
+        installedVersion = InstalledVersion(of: Bundle.main.bundleURL) { [weak self] in self?.update.found(installed: $0) }
     }
 
     /// Later, in the update notice: no window shows it again until the next launch. The app menu still installs it,

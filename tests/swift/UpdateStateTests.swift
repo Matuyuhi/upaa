@@ -86,6 +86,61 @@ final class UpdateStateTests: XCTestCase {
         XCTAssertFalse(update.needsOnlyRestart)
     }
 
+    func testAVersionInstalledInATerminalHasTheNoticeAlsoAfterLaterAndBeforeTheCheckFindsIt() {
+        for known in ["v2.0.0", "v1.9.0", nil] {
+            var update = found(known)
+            update.hideNotice()
+            update.found(installed: "v2.0.0")
+            XCTAssertEqual(update.noticed, "v2.0.0", "\(known ?? "none") known")
+            XCTAssertTrue(update.needsOnlyRestart)
+        }
+    }
+
+    func testLaterStaysWhenTheInstalledVersionIsFoundAgain() {
+        var update = found("v2.0.0")
+        update.found(installed: "v2.0.0")
+        update.hideNotice()
+        update.found(installed: "v2.0.0")
+        update.tag = "v2.0.0"
+        XCTAssertNil(update.noticed)
+    }
+
+    func testNothingAsksForARestartWithoutAVersionToRestartInto() {
+        // Older than the one that is out, by number and not by letter.
+        var older = found("v2.10.0")
+        older.found(installed: "v2.9.0")
+        XCTAssertEqual(older.noticed, "v2.10.0")
+        XCTAssertFalse(older.needsOnlyRestart)
+        // The version that runs, put back.
+        var back = found("v2.0.0")
+        back.found(installed: "v2.0.0")
+        back.found(installed: nil)
+        XCTAssertEqual(back.noticed, "v2.0.0")
+        XCTAssertFalse(back.needsOnlyRestart)
+        var none = found(nil)
+        none.found(installed: nil)
+        XCTAssertNil(none.noticed)
+    }
+
+    func testLaterDuringAnInstallFromTheMenuStaysOnceItIsInstalled() {
+        var update = found("v2.0.0")
+        update.installing = true
+        update.hideNotice()
+        update.found(installed: "v2.0.0")
+        update.installing = false
+        XCTAssertNil(update.noticed)
+        XCTAssertTrue(update.needsOnlyRestart)
+    }
+
+    func testTheCheckTurnedOffAndOnAgainTellsOfTheInstalledVersion() {
+        var update = found("v2.0.0")
+        update.found(installed: "v2.0.0")
+        update.forget()
+        XCTAssertNil(update.noticed)
+        update.found(installed: "v2.0.0")
+        XCTAssertEqual(update.noticed, "v2.0.0")
+    }
+
     func testThereIsNoRestartWithoutANewerVersion() {
         XCTAssertFalse(found(nil).needsOnlyRestart)
     }
