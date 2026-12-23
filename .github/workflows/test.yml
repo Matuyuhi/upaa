@@ -226,13 +226,6 @@ jobs:
           }
           SWIFT
 
-      # TEMPORARY, taken out before the review.
-      - name: Temporary check of the waiting tabs
-        if: matrix.part == 'screens'
-        continue-on-error: true
-        timeout-minutes: 8
-        run: bash .github/tmp-mac/waiting.sh
-
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
       # Only a launch failure, a crash, a missing window or an upaa command that does not return (#387) fails here;

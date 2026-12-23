@@ -1,0 +1,22 @@
+# TEMPORARY, taken out before the review: the pictures of a run, in the log.
+name: tmp-shots
+on:
+  push:
+    branches: [claude/next-waiting-tab-1gwnop]
+permissions:
+  actions: read
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          gh run download 51207826366 -R "$GITHUB_REPOSITORY" -n launch-screenshots -D shots
+          ls -la shots
+          for name in tmp-badge tmp-list tmp-list-dark tmp-finished waiting settings; do
+            file="$(find shots -name "$name.png" | head -n 1)"
+            [ -n "$file" ] || continue
+            echo "BEGIN $name"; base64 -w 3000 "$file"; echo "END $name"
+          done

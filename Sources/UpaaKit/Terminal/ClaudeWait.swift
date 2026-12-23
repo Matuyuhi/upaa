@@ -8,7 +8,7 @@ struct ClaudeWait {
 
     /// nil unless status, what the pane's Claude Code is doing, is that it asks. said is what it says of it, if it says,
     /// and last the wait as of the last look, which goes on. With another line it asks something else, so the user has
-    /// answered in between, and it waits from now.
+    /// answered in between, and it waits from now: its work between two questions can be too short for a look to see.
     init?(_ status: ClaudeStatus?, said: ClaudeReport?, after last: ClaudeWait?, now: Date) {
         guard status == .asking else { return nil }
         need = said?.need ?? .unsaid
