@@ -44,7 +44,7 @@ export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="
 . tests/screens/app.sh
 
 # The tabs' folders by name in order, with * after the one that has the keyboard.
-tabs() { upaa list | awk -F '\t' '{ sub(".*/", "", $5); printf "%s%s%s", sep, $5, $4 == "*" ? "*" : ""; sep = " " }'; }
+tabs() { upaa list | awk -F '\t' '{ sub(".*/", "", $5); printf "%s%s%s", sep, $5, ($4 == "*" ? "*" : ""); sep = " " }'; }
 tabs_are() { [ "$(tabs)" = "$1" ]; }
 expect() { reached tabs_are "$1" || stop "$2: the tabs are $(tabs), not $1"; echo "ok: $2"; }
 pane_in() { upaa list | awk -F '\t' -v folder="$work/$1" '$5 == folder { print $1 }'; }

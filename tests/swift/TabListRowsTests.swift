@@ -5,12 +5,13 @@ import XCTest
 final class TabListRowsTests: XCTestCase {
     private let a = Project(path: "/a/.git", name: "a"), b = Project(path: "/b/.git", name: "b")
 
+    private let items = (0..<5).map {
+        TabList.Item(id: UUID(), title: "\($0)", lead: "", detail: "", dot: nil, waiting: $0 == 3, bell: false, colors: TabColors())
+    }
+
     /// Two tabs in a, two in b, of which the last waits, and one outside a repository.
     private func rows(folded: Set<Project?> = []) -> TabListRows {
-        let items = (0..<5).map {
-            TabList.Item(id: UUID(), title: "\($0)", lead: "", detail: "", dot: nil, waiting: $0 == 3, bell: false, colors: TabColors())
-        }
-        return TabListRows(items, groups: TabGroups([a, a, b, b, nil], folded: folded).groups)
+        TabListRows(items, groups: TabGroups([a, a, b, b, nil], folded: folded).groups)
     }
 
     /// Each row as a tab's title, or a heading's name and how many tabs it has, with ! when it says that one waits.
@@ -42,7 +43,6 @@ final class TabListRowsTests: XCTestCase {
         XCTAssertEqual(rows.places(for: 3), [0..<3, 3..<6])
         XCTAssertEqual(rows.places(for: 6), [], "the tabs outside a repository stay last")
         // Without headings, among all.
-        XCTAssertEqual(TabListRows(rows.all.compactMap { if case .tab(_, let item) = $0 { item } else { nil } }, groups: [])
-            .places(for: 2), [0..<1, 1..<2, 2..<3, 3..<4, 4..<5])
+        XCTAssertEqual(TabListRows(items, groups: []).places(for: 2), [0..<1, 1..<2, 2..<3, 3..<4, 4..<5])
     }
 }
