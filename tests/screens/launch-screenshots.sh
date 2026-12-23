@@ -185,8 +185,11 @@ for name in default config plain clear panels top top-many tabs colors split reo
       go hidden ;;
     top-many)
       press 'keystroke "b" using command down'
-      press 'repeat 11 times' 'keystroke "t" using command down' 'end repeat'
-      reached prompted 12 ;;
+      # A tab left before its shell has started gets the dot for new output.
+      for tabs in $(seq 2 12); do
+        press 'keystroke "t" using command down'
+        reached prompted "$tabs"
+      done ;;
     tabs)
       type_line "($(gate hidden); echo done) &"
       reached prompted 2

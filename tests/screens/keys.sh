@@ -2,8 +2,8 @@
 # launched as $process (a System Events reference to it), and the upaa command of the app $app, which runs with the ID $pid.
 # Read with ".".
 
-# Waits up to 15 seconds for the command to succeed, and says so when it does not.
-reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; echo "waited in vain for: $*" >&2; return 1; }
+# Waits up to 15 seconds for the command to succeed, and says so when it does not. The caller may go on or wait again.
+reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; echo "not so after 15 seconds: $*" >&2; return 1; }
 events() { osascript -e "tell application \"System Events\" to $1"; }
 # Follows the shells of the upaa launched next, through files in a new folder. Each prompt adds a line to one: bash runs
 # PROMPT_COMMAND by itself, and zsh with a startup file that does (prepare.sh). $shells is the folder, for them too.
@@ -12,8 +12,7 @@ follow_shells() {
   : > "$shells/prompts"
   export shells PROMPT_COMMAND="echo >> '$shells/prompts'"
 }
-# Whether there have been this many prompts, so that the shell with the last one takes what is typed. One that is still
-# starting can lose a letter.
+# Whether there have been this many prompts, so that the shell with the last one takes what is typed.
 prompted() { [ "$(wc -l < "$shells/prompts")" -ge "$1" ]; }
 # In a line typed into a shell, "$(gate name)" waits until this script has come to "go name".
 gate() { echo "until test -e $shells/$1; do sleep 0.1; done"; }
