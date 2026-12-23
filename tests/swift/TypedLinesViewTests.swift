@@ -15,7 +15,7 @@ final class TypedLinesViewTests: XCTestCase {
         let view = try XCTUnwrap(views.compactMap { $0 as? NSTextView }.first)
         let scroll = try XCTUnwrap(view.enclosingScrollView)
         let note = views.compactMap { $0 as? NSTextField }.first
-        if let note { XCTAssertLessThanOrEqual(note.fittingSize.width, note.frame.width, note.stringValue) }
+        if let note { XCTAssertLessThanOrEqual(note.intrinsicContentSize.width, note.frame.width, note.stringValue) }
         return (view, view.frame.height > scroll.contentSize.height, note?.stringValue)
     }
 
@@ -56,6 +56,19 @@ final class TypedLinesViewTests: XCTestCase {
         let left = String(localized: "Characters not shown: \(1_000_001)")
         XCTAssertEqual(try parts(String(repeating: "a", count: 1_020_000) + "\r", keepsNewlines: true).note,
                        String(localized: "\(left). Then presses Return."))
+    }
+
+    /// The tests run in English, so the longest note in Japanese is put together from the app's file.
+    func testTheNoteFitsInJapaneseToo() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let japanese = try XCTUnwrap(Bundle(url: root.appendingPathComponent("Resources/ja.lproj")))
+        func text(_ key: String, _ value: CVarArg) -> String {
+            String.localizedStringWithFormat(japanese.localizedString(forKey: key, value: nil, table: nil), value)
+        }
+        let note = text("%@. Then presses Return.", text("Characters not shown: %lld", 1_000_001))
+        XCTAssertTrue(note.hasSuffix("最後に Return を押します。"), note)
+        XCTAssertLessThanOrEqual(Chrome.label(note, size: Chrome.smallText).intrinsicContentSize.width,
+                                 TypedLinesView(TypedLines("ls")).frame.width)
     }
 
     /// As it opens a question, VoiceOver reads the texts it finds right in it, not those in a scroll area.

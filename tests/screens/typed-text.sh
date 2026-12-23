@@ -53,16 +53,15 @@ events 'key code 36'
 reached test -e "$ran" || { echo 'Return did not paste the text'; exit 1; }
 echo 'ok: upaa asked, and Return pasted the text'
 
-# The text's last line has no line break: --enter presses Return after it.
+# 34 lines more than the question shows, so the line below the box says that --enter presses Return after them (#561).
 rm -f "$ran"
-upaa send --pane "$(upaa list | cut -f 1)" --enter "$(printf 'cd /tmp\ntouch %s' "$ran")" 2> "$work/answer" &
+text="$(printf 'cd /tmp\ntouch %s' "$ran"; printf '\necho %s' $(seq 3 234))"
+upaa send --pane "$(upaa list | cut -f 1)" --enter "$text" 2> "$work/answer" &
 sending=$!
 reached has_sheet || { echo 'upaa send did not ask'; exit 1; }
 texts="$(events "get value of static texts of sheet 1 of window 1 of $process")"
-case "$texts" in
-  *$'\t1\tcd /tmp'*'^J'*$'\t2\ttouch '"$ran"*'↵'*) ;;
-  *) echo "the question of upaa send does not show the lines: $texts"; exit 1 ;;
-esac
+[[ "$texts" = *$'\t1\tcd /tmp'*'^J'*$'\t2\ttouch '"$ran"*'^J'* && "$texts" = *'Lines not shown: 34. Then presses Return.'* ]] ||
+  { echo "the question of upaa send does not show the lines: $texts"; exit 1; }
 bash "$pictures/shoot.sh" "$pictures/send.png" 2 -x -o -l "$(swift "$pictures/window.swift" "$pid")"
 in_front || { echo 'upaa is no longer in front'; exit 1; }
 events 'key code 36'
