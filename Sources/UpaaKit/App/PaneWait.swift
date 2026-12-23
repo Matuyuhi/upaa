@@ -14,11 +14,11 @@ final class PaneWait {
     private var ended: (word: String, at: Date)?
 
     /// How the pane ended, for the command to print, or nil while it goes on: done with its shell at the prompt, or with a
-    /// Claude Code in it idle or asking (ClaudeState).
+    /// Claude Code in it idle or asking (ClaudeStatus.word).
     func look(claude: ClaudeStatus?, atPrompt: Bool, now: Date) -> String? {
         let word: String?
         if let claude {
-            word = claude == .working ? nil : ClaudeState(claude).rawValue
+            word = claude == .working ? nil : claude.word
         } else {
             word = atPrompt ? "done" : nil
         }

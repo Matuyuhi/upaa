@@ -10,6 +10,15 @@ enum ClaudeStatus: Comparable {
     /// It asks for a permission or an answer.
     case asking
 
+    /// The word for it that upaa list and upaa wait print, which 1.0 keeps.
+    var word: String {
+        switch self {
+        case .idle: "idle"
+        case .working: "working"
+        case .asking: "asking"
+        }
+    }
+
     /// Whether a tab that is not looked at gets the dot for it: its turn is over or it asks, and was not before. last is what
     /// the pane's Claude Code said before, also when its silence since had it no longer shown (#410), and file what its
     /// status file said. One that just started has not ended a turn.

@@ -48,6 +48,8 @@ final class TabStrip: NSView {
 
     private static let height: CGFloat = 28
     private static let gap: CGFloat = 2
+    /// Before the tabs widen from nothing: AppKit logs a warning for an item it measures with no width (#516).
+    private static let leastWidth: CGFloat = 1
     private static let widest: CGFloat = 200
     /// A tab narrows no further than this, where about four letters of its name still show; a shorter name's tab keeps
     /// its own width.
@@ -188,7 +190,7 @@ final class TabStrip: NSView {
     private func ease(_ t: CGFloat) -> CGFloat { t * t * (3 - 2 * t) }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: min(room, content), height: Self.height)
+        NSSize(width: min(room, max(Self.leastWidth, content)), height: Self.height)
     }
 
     override func layout() {

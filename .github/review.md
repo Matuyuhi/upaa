@@ -33,7 +33,7 @@ Be strict. Most pull requests here are written by Claude and merged by Claude wi
   - The title is Japanese, and the description is short, plain English.
   - Claims in the description that the diff does not back: something said to work that was not run, wrong line counts, or a missing `Closes #N` (or `Part of #N` when the issue stays open on purpose).
   - A change users can see with no milestone on the pull request or its issue, or in a milestone other than the next one, the open one with the lowest version (see "Version and release" in `CLAUDE.md`).
-  - Something new that people do in the app (a feature, a menu item, an action for the Shortcuts app) with no line in the description that says whether the `upaa` command needs it too, tagged 要修正. Also a new or changed `upaa` command with `--help`, `README.md` or the skill in `Resources/claude-plugin/` left as it was.
+  - Something new that people do in the app (a feature, a menu item) with no line in the description that says whether the `upaa` command needs it too, tagged 要修正. Also a new or changed `upaa` command with `--help`, `README.md` or the skill in `Resources/claude-plugin/` left as it was.
   - `README.md` is in English and does not list languages the app supports. Pictures in it show the app, not the Settings window.
 
 Skip style, naming taste, and formatting.
