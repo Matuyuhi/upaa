@@ -172,7 +172,9 @@ for way in close quit kill; do
       reached has_sheet || stop 'upaa read did not ask'
       events "click button \"Allow\" of sheet 1 of window 1 of $process" > /dev/null
       wait $!
-      [ "$(grep -cE '^Restored from |claude --resume' "$work/screen")" = 1 ] || { cat "$work/screen"; wrong "pane $pane does not show it once"; }
+      # Joined, as a narrow pane wraps the line.
+      [ "$(tr -d '\n' < "$work/screen" | grep -oE 'Restored from |claude ?--resume' | grep -c .)" = 1 ] ||
+        { cat "$work/screen"; wrong "pane $pane does not show it once"; }
     done
     # Two of the tabs, closed now, and the one of the window closed by hand before, by keys alone.
     for tab in 3 2; do
