@@ -25,3 +25,11 @@ extension ClosedTabs {
         let panes: [[String: String]]?
     }
 }
+
+extension ClosedTabs.Tab {
+    /// A tab with a screen for each of its panes; pane is the one that gets the keyboard when it opens again.
+    init(id: UUID, title: String, index: Int, closed: Date, screens: [[UInt8]], panes: [LastPane], pane: LastPane) {
+        self.init(id: id, title: title, cwd: pane.cwd, closed: closed, index: index, claude: pane.session, colors: pane.colors,
+                  lengths: screens.map(\.count), pane: pane.index, panes: panes.map(\.entries))
+    }
+}

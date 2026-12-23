@@ -2,9 +2,9 @@
 # The tabs open when upaa ends come back with File > Reopen Tabs from Last Time (#422), however it ends: its last window
 # is closed, it quits, or it is killed. Tabs with shells only, splits, a Claude Code (a stand-in) and a second window
 # with a split inside a split (#466) are open. Fails if a pane is missing, is there twice, has moved, is in another window
-# (#436) or in another folder, if a shell comes back without the screen it had, if an empty tab of the new launch stays, or
-# if the windows are not where they were or another pane has the keyboard (#511). Then closed tabs chosen from the list of
-# them, narrowed by typing, open together, split and in the order they had (#512).
+# (#436) or in another folder, if a shell comes back without the screen it had, killed or not (#511), if an empty tab of the
+# new launch stays, or if the windows are not where they were or another pane has the keyboard (#511). Then closed tabs
+# chosen from the list of them, narrowed by typing, open together, split and in the order they had (#512).
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures (which has window.swift, from the step Prepare the launches).
 set -euo pipefail
@@ -64,6 +64,9 @@ has_tab_in() { upaa list | cut -f 5 | grep -qxF "$1"; }
 runs_only_its_panes() { [ "$(pgrep -P "$pid" | sort)" = "$(upaa list | cut -f 1 | sort)" ]; }
 panes_kept() { [ "$(defaults export "$domain" - | grep -cF "<string>$1</string>")" = "$2" ]; }
 kept_for_next_launch() { defaults export "$domain" - | grep -q "$1"; }
+# Whether so many open tabs have their screens on the disk, one of them with this text. They are written every 30 seconds,
+# so it takes more than one wait.
+screens_kept() { [ "$(find "$closed" -type f 2>/dev/null | wc -l)" -eq "$1" ] && grep -qrF "$2" "$closed"; }
 wrong() { echo "wrong: $way: $1"; failed=1; }
 stop() { echo "$way: $1"; exit 1; }
 
@@ -136,10 +139,15 @@ for way in close quit kill; do
       # With its size, which was set last: the panes are kept every few seconds, also between the lines that set the frames.
       reached kept_for_next_launch "{{${second_frame%%,*}, .*}, {${second_frame#*, *, }}}" ||
         wrong 'where the second window is was not kept while upaa ran'
+      # The last line typed is in the second window.
+      reached screens_kept 4 'stty size' || reached screens_kept 4 'stty size' || reached screens_kept 4 'stty size' ||
+        wrong 'the screens were not kept while upaa ran'
       kill -9 "$pid" ;;
   esac
   reached ended || stop 'upaa did not end'
   wait "$pid" || true
+  mkdir -p "$closed"
+  kept="$(ls "$closed")"
 
   start
   if [ "$way" = close ]; then
@@ -157,9 +165,8 @@ for way in close quit kill; do
     wrong 'the panes are not as they were (< then, > now)'
     diff <(echo "$expected") <(tabs) || true
   fi
-  # A tab opened again is not offered a second time.
-  mkdir -p "$closed"
-  recent="$(find "$closed" -type f | wc -l | tr -d ' ')"
+  # A tab opened again is not offered a second time. The files of the tabs open now have other names.
+  recent="$(ls "$closed" | grep -cxF "$kept" || true)"
   [ "$recent" = "$by_hand" ] || wrong "File > Recent Tabs has $recent tabs, not $by_hand"
   if [ "$way" = close ]; then
     screencapture -x -o -l "$id" "$pictures/last-tabs-reopened.png"
@@ -209,6 +216,14 @@ for way in close quit kill; do
   [ "$way" = close ] || reached is_at /usr/libexec "$second_frame" ||
     wrong "the second window is not where it was ($second_frame): $(frame_of 1)"
   reached is_at /usr/lib "$first_frame" || wrong "the first window is not where it was ($first_frame): $(frame_of 1)"
+  if [ "$way" = kill ]; then
+    # Each of the 7 shells has its screen from before the kill, which can be in the scrollback of a small pane, so it is
+    # looked for in the files that a quit writes.
+    quit
+    restored="$(cat "$closed"/* | grep -ao 'Restored from ' | wc -l || true)"
+    [ "$restored" -eq 7 ] || wrong "$restored shells have the screen from before, not 7"
+    grep -qrF 'stty size' "$closed" || wrong 'the last line typed before the kill is gone'
+  fi
   if [ "$way" = quit ]; then
     # The empty tab of a new window would come back with them, one more at each launch.
     press 'keystroke "n" using command down'

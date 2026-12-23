@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let keepAwake = KeepAwake()
     /// Tabs closed in any window, for Cmd-Shift-T and File > Recent Tabs, whose menu it fills.
     private(set) lazy var closedTabs = ClosedTabs(days: config.closedTabDays, folder: ClosedTabs.folder)
+    private(set) lazy var openScreens = OpenScreens(in: closedTabs)
     /// Points Cmd-+ and Cmd-− added to the config's size.
     private var zoom = 0.0
     /// The newer version, if there is one: its notice shows in every window's toolbar, and the app menu installs it.
@@ -82,6 +83,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Timer.scheduledTimer(withTimeInterval: TabbedWindow.readInterval, repeats: true) { [weak self] _ in
             self?.keepPanes()
         }
+        Timer.scheduledTimer(withTimeInterval: OpenScreens.interval, repeats: true) { [weak self] _ in
+            self?.keepScreens()
+        }
         // A font installed or removed while upaa runs can change the fallbacks, so the glyphs are drawn again.
         NotificationCenter.default.addObserver(
             forName: NSNotification.Name(kCTFontManagerRegisteredFontsChangedNotification as String), object: nil,
@@ -119,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         remote.enabled = false
         askpass.enabled = false
         windows.forEach { $0.keepTabs() }
+        closedTabs.follow(open: [])
         keepPanes()
         quitting = true
         if let window = NSApp.orderedWindows.first(where: { $0.delegate is TabbedWindow }) { TabbedWindow.saveFrame(of: window) }

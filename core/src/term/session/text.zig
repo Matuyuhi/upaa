@@ -54,6 +54,8 @@ const history_rows = 5000;
 /// sequences with their styles and hyperlinks and wrapped lines joined, for a closed tab opened again (Options.screen).
 /// Of the last history_rows rows, as many whole lines from the end as fit in out. Returns how much it wrote.
 pub fn history(self: *Session, out: []u8) usize {
+    // Reading the scrollback undoes its compression.
+    defer self.wake(Session.wake_read);
     self.lock();
     defer self.unlock();
     const total = self.get(usize, vt.GHOSTTY_TERMINAL_DATA_TOTAL_ROWS);
