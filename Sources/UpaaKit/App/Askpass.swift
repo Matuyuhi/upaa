@@ -19,7 +19,6 @@ enum Askpass {
         guard let question = arguments.first, let path = environment[socketVariable],
               let answer = try? RemoteControl.exchange([question, environment[hintVariable] ?? ""], at: path), answer.code == 0
         else { return 1 }
-        FileHandle.standardOutput.write(Data(answer.text + Array("\n".utf8)))
-        return 0
+        return RemoteControl.writeAll(STDOUT_FILENO, answer.text + Array("\n".utf8)) ? 0 : 1
     }
 }

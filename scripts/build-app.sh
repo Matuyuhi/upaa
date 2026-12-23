@@ -16,19 +16,8 @@ zig build -Doptimize="$ZIG_OPT"
 # SDKROOT. xcrun sets SDKROOT; SwiftPM runs the toolchain directly without it, so the executable would record
 # the SDK version as the minimum OS (13.0). AppKit changes behavior based on that value, so pass -isysroot.
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
-# The actions for the Shortcuts app and Siri (Sources/UpaaKit/Shortcuts, #363): macOS finds them only in
-# Metadata.appintents in the app, which Xcode writes and SwiftPM does not. The compiler writes the literal values of the
-# types that conform to these protocols (.swiftconstvalues), and appintentsmetadataprocessor below makes the metadata
-# from them.
-INTENTS=build/app-intents
-mkdir -p "$INTENTS"
-printf '%s\n' '["AppIntent", "EntityQuery", "AppEntity", "TransientEntity", "AppEnum", "AppShortcutProviding",' \
-  '"AppShortcutsProvider", "AnyResolverProviding", "AppIntentsPackage", "DynamicOptionsProvider",' \
-  '"_IntentValueRepresentable", "_AssistantIntentsProvider", "_GenerativeFunctionExtractable"]' > "$INTENTS/protocols.json"
 set -- -c "$CONFIG" --arch arm64 \
-  -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$SDK" \
-  -Xswiftc -emit-const-values -Xswiftc -Xfrontend -Xswiftc -const-gather-protocols-file \
-  -Xswiftc -Xfrontend -Xswiftc "$PWD/$INTENTS/protocols.json"
+  -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$SDK"
 BIN_DIR="$(swift build "$@" --show-bin-path)"
 # libupaacore.a reaches the linker only through flags, so SwiftPM does not see it change. Remove the executable so a new
 # Zig core is always linked in.
@@ -71,35 +60,6 @@ ln -s ../../MacOS/upaa "$APP/Contents/Resources/bin/upaa-askpass"
 mkdir -p "$APP/Contents/Resources" build/shaders
 xcrun -sdk macosx metal -c Shaders/terminal.metal -mmacosx-version-min=13.0 -o build/shaders/terminal.air
 xcrun -sdk macosx metallib build/shaders/terminal.air -o "$APP/Contents/Resources/default.metallib"
-# The actions' metadata, from the sources and the values the compiler wrote. --force: the app is made anew each time, so
-# what the processor wrote before is gone. The build stops without it, as the actions would be missing without a word.
-MIN_OS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")"
-find "$PWD/Sources/UpaaKit" -name '*.swift' > "$INTENTS/sources"
-# Swift Build writes them under the configuration's name, capitalized (Release/UpaaKit-t.build/...): one for the module
-# (-primary) or one per source file. .build is kept between builds, so a file left from a source since removed is skipped.
-CONFIG_DIR="$(printf '%s' "$CONFIG" | awk '{ print toupper(substr($0, 1, 1)) substr($0, 2) }')"
-find "$PWD/.build" -name '*.swiftconstvalues' -path "*/$CONFIG_DIR/UpaaKit*" | while read -r file; do
-  name="$(basename "$file" .swiftconstvalues)"
-  case "$name" in
-    *-primary) echo "$file" ;;
-    *) if grep -q "/$name\.swift\$" "$INTENTS/sources"; then echo "$file"; fi ;;
-  esac
-done > "$INTENTS/constvalues"
-: > "$INTENTS/metadata"
-xcrun appintentsmetadataprocessor \
-  --toolchain-dir "$(dirname "$(dirname "$(dirname "$(xcrun --find swift)")")")" \
-  --module-name UpaaKit --sdk-root "$SDK" --xcode-version "$(xcodebuild -version | awk 'NR == 2 { print $3 }')" \
-  --platform-family macOS --deployment-target "$MIN_OS" --target-triple "arm64-apple-macos$MIN_OS" \
-  --output "$APP/Contents/Resources" --force \
-  --dependency-file "$INTENTS/dependencies" --stringsdata-file "$INTENTS/stringsdata" \
-  --source-file-list "$INTENTS/sources" --swift-const-vals-list "$INTENTS/constvalues" \
-  --metadata-file-list "$INTENTS/metadata" --static-metadata-file-list "$INTENTS/metadata" \
-  --deployment-aware-processing
-[ -f "$APP/Contents/Resources/Metadata.appintents/extract.actionsdata" ] || {
-  echo "appintentsmetadataprocessor wrote no Metadata.appintents" >&2
-  exit 1
-}
-
 # A release binary leaves out its local symbols, which makes it about a quarter smaller (#97). A crash report then shows
 # fewer function names. The linker's -x leaves much more in, so strip it here, before it is signed.
 [ "$CONFIG" = debug ] || strip -x "$APP/Contents/MacOS/upaa"
