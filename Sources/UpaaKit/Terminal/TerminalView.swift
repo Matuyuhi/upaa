@@ -11,8 +11,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     private(set) var gridSize: (cols: Int, rows: Int) = (0, 0)
     /// The cursor cell from the last frame. The IME candidate window is placed below it.
     private var cursor: (col: Int, row: Int)?
-    /// Scroll amount (in rows) not applied yet, since trackpads scroll by less than a row at a time.
-    private var pendingScroll: CGFloat = 0
+    private var wheelSteps = WheelSteps()
     /// Runs while a selection drag is past the top or bottom edge, scrolling one row per tick.
     private var autoscrollTimer: Timer?
     private var lastDrag: NSEvent?
@@ -321,21 +320,27 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     // MARK: Scrolling
 
     override func scrollWheel(with event: NSEvent) {
-        // Trackpads report points; mouse wheels report rows. Positive is toward older output.
-        let rows = event.hasPreciseScrollingDeltas
-            ? event.scrollingDeltaY / (CGFloat(renderer.cellSize.height) / scale)
-            : event.scrollingDeltaY
-        pendingScroll += rows
-        let whole = pendingScroll.rounded(.towardZero)
-        guard whole != 0 else { return }
-        pendingScroll -= whole
+        // Trackpads report points; mouse wheels report lines, each as far sideways as it is up and down.
+        let cell = CGSize(width: CGFloat(renderer.cellSize.width) / scale, height: CGFloat(renderer.cellSize.height) / scale)
+        let step = event.hasPreciseScrollingDeltas ? cell : CGSize(width: cell.width / cell.height, height: 1)
+        let (columns, rows) = wheelSteps.turn(
+            by: CGVector(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY), step: step, sideways: session.wantsMouse)
+        if columns != 0 {
+            // Also with Shift, which has nothing to select here: macOS gives a mouse's wheel turned with Shift as one that
+            // goes sideways. The program gets it without the Shift, which has done its part.
+            var turn = pointer(UPAA_POINTER_PRESS, event, button: columns > 0 ? Button.wheelLeft : Button.wheelRight)
+            turn.mods &= ~UInt8(UPAA_MOD_SHIFT)
+            for _ in 0..<abs(columns) { session.reportMouse(turn) }
+            return
+        }
+        guard rows != 0 else { return }
         if reportsMouse(event) {
-            for _ in 0..<Int(abs(whole)) {
-                session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: whole > 0 ? Button.wheelUp : Button.wheelDown))
+            for _ in 0..<abs(rows) {
+                session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: rows > 0 ? Button.wheelUp : Button.wheelDown))
             }
             return
         }
-        session.wheel(rows: -Int(whole))
+        session.wheel(rows: -rows)
         scroller.flashScrollers()
         redraw()
         showLink()
@@ -343,7 +348,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     // MARK: Selection
 
-    /// Programs that ask for the mouse get clicks and the wheel, unless Shift is held to select text instead.
+    /// Programs that ask for the mouse get clicks and the wheel, unless Shift is held to select text instead (but for the
+    /// wheel sideways, see scrollWheel).
     /// Without an event, as the keys are held now.
     private func reportsMouse(_ event: NSEvent? = nil) -> Bool {
         !(event?.modifierFlags ?? NSEvent.modifierFlags).contains(.shift) && session.wantsMouse
@@ -842,9 +848,10 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     private static let autoscrollInterval: TimeInterval = 0.05
     /// The find bar's distance from the pane's bottom.
     private static let findBarInset: CGFloat = 14
-    /// Mouse buttons as libghostty-vt numbers them (GhosttyMouseButton). A wheel step is a press of 4 or 5.
+    /// Mouse buttons as libghostty-vt numbers them (GhosttyMouseButton). A wheel step is a press of 4 to 7.
     private enum Button {
-        static let left: UInt8 = 1, right: UInt8 = 2, middle: UInt8 = 3, wheelUp: UInt8 = 4, wheelDown: UInt8 = 5
+        static let left: UInt8 = 1, right: UInt8 = 2, middle: UInt8 = 3, wheelUp: UInt8 = 4, wheelDown: UInt8 = 5,
+                   wheelLeft: UInt8 = 6, wheelRight: UInt8 = 7
     }
 
     static func mods(_ flags: NSEvent.ModifierFlags) -> UInt8 {
