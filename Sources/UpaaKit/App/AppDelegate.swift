@@ -426,7 +426,7 @@ extension AppDelegate: NSMenuItemValidation {
             item.title = update.installing ? String(localized: "Updating…") : String(localized: "Update and Restart…")
             return update.installable != nil
         }
-        if item.action == #selector(chooseRecentTabs(_:)) { return !closedTabs.tabs.isEmpty }
+        if item.action == #selector(chooseRecentTabs(_:)) { return hasRecentTabs }
         return item.action != #selector(reopenLastTabs(_:)) || !lastPanes.isEmpty
     }
 }
