@@ -1133,6 +1133,15 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/reopen-tabs.sh build/screenshots
 
+      - name: TMP pictures
+        if: always() && matrix.part == 'screens'
+        run: |
+          for name in recent-tabs past recent; do
+            [ -f "build/screenshots/$name.png" ] || continue
+            sips -Z 1400 "build/screenshots/$name.png" --out "/tmp/$name.png" > /dev/null
+            echo "TMP-PNG $name"; base64 -i "/tmp/$name.png" | fold -w 4000 | sed "s/^/TMP-$name /"
+          done
+
       # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
       # window's place on the screen with screencapture -v, so anything over the window would show too.
       # screenshots-comment puts them on the page its comment links to. A clip that could not be made does not fail here.
