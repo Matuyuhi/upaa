@@ -176,7 +176,7 @@ test "the view moves up by prompts that upaa's zsh startup files mark (#265)" {
 }
 
 /// Runs commands in a shell with the test prompt, and checks what upaa hears of them, and that they do not get the key.
-/// unread is the code of a line that the shell cannot read.
+/// unread is what it hears of a line that the shell cannot read.
 fn expectCommandsHeard(command: [*:0]const u8, comptime unread: []const u8) !void {
     var heard: HeardCommands = .{};
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command, .callbacks = heard.callbacks() });
@@ -197,11 +197,11 @@ fn expectCommandsHeard(command: [*:0]const u8, comptime unread: []const u8) !voi
     self.write("\x1a");
     try waitForPrograms(self, "\n");
     self.write("echo )\n");
-    try heard.waitFor(self, second ++ "started\n" ++ unread ++ " \n");
+    try heard.waitFor(self, second ++ "started\n" ++ unread);
 }
 
 test "zsh and fish with upaa's startup files report each command's end, and keep the key to themselves" {
-    try expectCommandsHeard("UPAA_ZDOTDIR=\"$PWD/tests/zsh\" ZDOTDIR=\"$PWD/Resources/shell-integration/zsh\" exec zsh -i", "1");
+    try expectCommandsHeard("UPAA_ZDOTDIR=\"$PWD/tests/zsh\" ZDOTDIR=\"$PWD/Resources/shell-integration/zsh\" exec zsh -i", "1 \n");
     try skipUnless("command -v fish >/dev/null");
-    try expectCommandsHeard("XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i", "127");
+    try expectCommandsHeard("XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i", "started\n127 \n");
 }

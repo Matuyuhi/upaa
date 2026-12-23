@@ -37,12 +37,12 @@ function __upaa_output --on-event fish_preexec
 end
 
 # And the command's exit code as it ends. One that leaves a new job, stopped or in the background, has not ended, and
-# $status is still that of the command before it: upaa gets 146, zsh's code for a stopped one (stopped in
-# ShellCommand.zig).
+# $status is still that of the command before it; after fg it is 0, whether the job failed or stopped again. For these
+# upaa gets 146, zsh's code for a stopped one (stopped in ShellCommand.zig), which gives no result.
 function __upaa_ended --on-event fish_postexec
     set -l code $status
     set -l job (jobs --last --pid 2>/dev/null)
-    if set -q job[1]; and not contains -- $job[1] $__upaa_jobs
+    if set -q job[1]; and not contains -- $job[1] $__upaa_jobs; or string match -qr '^\s*fg\b' -- "$argv[1]"
         set code 146
     end
     printf '\e]7385;end=%s;%s\a' "$__upaa_key" $code
@@ -50,7 +50,7 @@ end
 
 # A line that fish cannot read runs nothing and leaves $status as it was. 127 is what fish -c gives for one.
 function __upaa_unread --on-event fish_posterror
-    printf '\e]7385;end=%s;127\a' "$__upaa_key"
+    printf '\e]7385;run=%s;\a\e]7385;end=%s;127\a' "$__upaa_key" "$__upaa_key"
 end
 
 # claude loads upaa's Claude Code plugin, which tells it about the upaa command, when the app gives its folder (#255).
