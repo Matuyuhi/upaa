@@ -37,9 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var closedTabs = ClosedTabs(days: config.closedTabDays, folder: ClosedTabs.folder)
     /// Points Cmd-+ and Cmd-− added to the config's size.
     private var zoom = 0.0
-    /// A newer version's tag (UpdateCheck), its notice shown in every window's toolbar until Later is pressed or a newer
-    /// one is found.
-    var update: String? {
+    /// The newer version, if there is one: its notice shows in every window's toolbar, and the app menu installs it.
+    var update = UpdateState(canInstall: UpdateCheck.canInstall) {
         didSet { windows.forEach { $0.update = update } }
     }
     /// The panes open when upaa last quit (or stopped), also by its last window closing (#422), and the Claude Code
@@ -53,8 +52,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var resumeTurns = ResumeTurns(gap: AppDelegate.claudeSessionGap) { [weak self] in self?.resumeNext() }
     /// Set once the sessions are kept at quit: AppKit closes the windows after that, which is not closing them by hand.
     private(set) var quitting = false
-    /// Update and Restart is installing the release; another press waits for it.
-    var installingUpdate = false
     /// The update is installed and upaa is quitting to open again: the programs that the restart was asked about.
     /// Quitting asks again only about others started since, and opens upaa again once it has quit.
     var restartingWith: Set<String>?
@@ -270,7 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if checkNow { checkForUpdate() }
         if !config.autoUpdate {
             UpdateCheck.stop()
-            update = nil
+            update.tag = nil
         }
         remote.enabled = config.remoteControl
         SecureInput.shared.automatic = config.autoSecureInput
@@ -416,9 +413,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuItemValidation {
-    /// File > Reopen Tabs from Last Time is off with none, and File > Close with no window to close.
+    /// File > Reopen Tabs from Last Time is off with none, File > Close with no window to close, and Update and Restart
+    /// with no newer version that this copy can install, and while it is being installed, which it says as the notice's
+    /// button does.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(closePane(_:)) { return NSApp.keyWindow?.styleMask.contains(.closable) == true }
+        if item.action == #selector(installUpdate(_:)) {
+            item.title = update.installing ? String(localized: "Updating…") : String(localized: "Update and Restart…")
+            return update.installable != nil
+        }
         return item.action != #selector(reopenLastTabs(_:)) || !lastPanes.isEmpty
     }
 }

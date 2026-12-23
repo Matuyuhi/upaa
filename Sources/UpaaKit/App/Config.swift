@@ -63,8 +63,8 @@ final class Config {
     let trustedDomains: [String]
     /// Which Option keys type as Alt (macos-option-as-alt), as UPAA_OPTION_AS_ALT_*; optionIsAlt reads it.
     let optionAsAlt: Int
-    /// The keys bound to upaa's commands (keybind lines over the defaults in core/src/Config.zig): the command's name,
-    /// and the key as a menu item's key equivalent. A command's first key is the one its menu item shows
+    /// The keys bound to upaa's commands (keybind lines over the defaults in core/src/config/Keybind.zig): the command's
+    /// name, and the key as a menu item's key equivalent. A command's first key is the one its menu item shows
     /// (UpaaApp.bindKeys).
     let keybinds: [(action: String, key: String, modifiers: NSEvent.ModifierFlags)]
 
@@ -179,8 +179,8 @@ final class Config {
     private static let modifierSymbols: [(flag: NSEvent.ModifierFlags, symbol: String)] = [
         (.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘"),
     ]
-    /// The symbols of the keys core/src/Config.zig's key_names gives with no character to show, by the character or
-    /// AppKit's code for the key (NSUpArrowFunctionKey and the like).
+    /// The symbols of the keys core/src/config/Trigger.zig's key_names gives with no character to show, by the character
+    /// or AppKit's code for the key (NSUpArrowFunctionKey and the like).
     private static let keySymbols: [String: String] = [
         "\r": "↩", "\t": "⇥", "\u{8}": "⌫", "\u{1B}": "⎋", " ": String(localized: "Space"),
         "\u{F700}": "↑", "\u{F701}": "↓", "\u{F702}": "←", "\u{F703}": "→",
