@@ -207,15 +207,9 @@ jobs:
       - name: Put Zig on the PATH
         run: echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
 
-      - name: Temporary look at the new tests before the fix
+      - name: Test
         if: matrix.part == 'unit'
-        run: |
-          CONFIG=release sh scripts/build-app.sh
-          swift test --scratch-path .build/tests --filter 'TerminalSessionTests|NSAlertEscapeTests' || true
-          python3 -I tests/remote-answer.py build/upaa.app/Contents/MacOS/upaa || true
-
-      - name: Temporary look at real keys in the questions
-        run: bash tests/screens/tmp-command-period.sh; echo 'This run only looks'; exit 1
+        run: sh scripts/test.sh
 
       # The same build that scripts/test.sh makes.
       - name: Build

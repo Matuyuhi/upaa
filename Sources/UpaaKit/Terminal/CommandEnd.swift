@@ -55,8 +55,6 @@ struct CommandEnd: Equatable {
         let skipped = #/\s*(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+|cd\s[^&;|]*(?:&&|;)\s*|(?:sudo|time)\s+(?=[^\s\-;&|]))*/#
         let rest = typed.trimmingPrefix(skipped)
         let word = rest.prefix { !$0.isWhitespace && !";&|".contains($0) }
-        var name = word.split(separator: "/").last.map(String.init) ?? String(word)
-        name.unicodeScalars.removeAll(where: \.properties.isBidiControl)
-        return name
+        return (word.split(separator: "/").last.map(String.init) ?? String(word)).plainLine
     }
 }
