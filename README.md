@@ -26,7 +26,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 
 - Windows (Cmd-N, Cmd-Shift-W to close) and tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab with its screen (or one from File > Recent Tabs); after a launch, a button in the toolbar opens again every tab that was open when upaa ended; Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9; a color for a tab's name and background from its right-click menu
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
-- A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J)
+- A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J); a button on a line of a diff puts the line into the input of the tab's Claude Code, for you to say what to do with it
 - A links panel with the web addresses the current tab printed, under a heading for each host, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal. Cmd-click on a file link (`file://`, as `ls --hyperlink` prints) opens a folder in Finder and a file in the editor chosen in Settings. The first link to a domain asks whether to trust it, and an address that may not go where it seems to (text before `@`, an international domain name, a name like a trusted domain's) is marked and warned about
 - Control of other tabs and panes from a pane with the `upaa` command (see Usage)
 - 16-color, 256-color and 24-bit color, full-width characters, and input methods
@@ -140,7 +140,7 @@ usage-panel = false
 # whether upaa checks for a newer release: check or off (default check)
 auto-update = off
 # whether upaa works with Claude Code (default true): its state in the tab list and the header, tabs that follow its
-# folder and resume its session, File's Claude items, and the skill below
+# folder and resume its session, File's Claude items, the button on a line of the changes, and the skill below
 claude = false
 # whether the Mac is kept from sleeping by itself while Claude Code works in a pane (default false); the display still
 # turns off, and once Claude Code waits for you or is done, the Mac sleeps as usual

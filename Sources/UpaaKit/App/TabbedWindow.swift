@@ -53,13 +53,18 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         /// The Claude Code that needs the user most, nil without one.
         var claude: ClaudeStatus? { panes.compactMap(status(of:)).max() }
-        /// A pane's directory: where its Claude Code works (a worktree, or a folder it moved to), else the shell's. The
-        /// changes, the branch, the place shown, and new tabs and panes follow it. Claude Code is read every few seconds,
-        /// so one that has since quit no longer counts.
-        func directory(of pane: TerminalView) -> String? {
-            claudes[ObjectIdentifier(pane)].flatMap { $0.pid == pane.session.foreground ? $0.directory : nil }
-                ?? pane.session.cwd
+        /// The Claude Code in a pane, not one on the far side of ssh. It is read every few seconds, so one that has since
+        /// quit no longer counts.
+        func running(in pane: TerminalView) -> ClaudeCode? {
+            claudes[ObjectIdentifier(pane)].flatMap { $0.pid == pane.session.foreground ? $0 : nil }
         }
+        /// A pane's directory: where its Claude Code works (a worktree, or a folder it moved to), else the shell's. The
+        /// changes, the branch, the place shown, and new tabs and panes follow it.
+        func directory(of pane: TerminalView) -> String? {
+            running(in: pane)?.directory ?? pane.session.cwd
+        }
+        /// The pane whose Claude Code gets the lines of the changes (#491): the focused one, or else the first with one.
+        var asked: TerminalView? { ([focus] + panes).first { running(in: $0) != nil } }
         /// Whether the upaa command may read, type into and close its panes, and run a command in a new pane when called
         /// from one of them; set in the tab's menu.
         var access = RemoteAccess.ask
@@ -321,6 +326,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             self.branch = branch
             self.refresh()
         }
+        changes.onAsk = { [weak self] in self?.ask($0) }
 
         window.styleMask.insert(.fullSizeContentView)
         window.titlebarAppearsTransparent = true
@@ -840,7 +846,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tabs.filter { !waitingOnly || !$0.resuming.isEmpty }.flatMap { tab -> [LastPane] in
             tab.panes.enumerated().compactMap { index, pane -> LastPane? in
                 let id = ObjectIdentifier(pane)
-                let running = tab.claudes[id].flatMap { $0.pid == pane.session.foreground ? $0.session : nil }
+                let running = tab.running(in: pane)?.session
                 if waitingOnly, running != nil { return nil }
                 guard let cwd = tab.resuming[id]?.cwd ?? pane.session.cwd else { return nil }
                 // A zoomed pane's place is among the others.
@@ -1608,6 +1614,21 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         usageInPopover?.refresh()
     }
 
+    /// Puts a line of the changes into the input of the tab's Claude Code, and the keyboard with it, for the user to go on
+    /// and send (#491). What Claude Code is doing and its folder are read again first, as the last read may be a few seconds
+    /// old: the line does not go into an answer, nor into the shell of one that has quit.
+    private func ask(_ mention: LineMention) {
+        readClaude()
+        let tab = tabs[selected]
+        guard let pane = tab.asked, tab.status(of: pane) != .asking, let folder = tab.directory(of: pane) else {
+            NSSound.beep()
+            return refresh()
+        }
+        focus(pane)
+        // It has no line break or control character, which a paste asks about (TerminalView.pasteText).
+        _ = pane.session.paste(mention.text(in: folder), allowUnsafe: false)
+    }
+
     /// The selected tab's links, newest first. One printed in two panes is listed once, from when it first came.
     private func showLinks() {
         guard selected < tabs.count else { return }
@@ -1638,6 +1659,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.rings,
              colors: $0.colors, progress: $0.progress, opening: $0.opening != nil)
         }, selected: selected)
+        changes.claude = tab.asked.flatMap(tab.status(of:))
 
         // A split or a closed pane can change which panes are along the top.
         host.needsLayout = true

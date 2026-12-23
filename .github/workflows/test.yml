@@ -1123,6 +1123,11 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/reopen-tabs.sh build/screenshots
 
+      # A line of the changes goes into Claude Code's input (#491).
+      - name: Ask about a line of the changes
+        if: matrix.part == 'screens'
+        run: bash tests/screens/ask-about-a-line.sh build/screenshots
+
       # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
       # window's place on the screen with screencapture -v, so anything over the window would show too.
       # screenshots-comment puts them on the page its comment links to. A clip that could not be made does not fail here.
@@ -1340,6 +1345,7 @@ jobs:
           find|Find (Cmd-F)
           ja|In Japanese, with the config file
           changes|Changes panel with lines wider than it (Cmd-J)
+          ask|The button on the changed line under the pointer, which passes it to the tab's Claude Code
           links|Links panel with addresses printed, wrapped and hyperlinked (Shift-Cmd-J)|0.35
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
           usage-top|The same in a popover, with the tabs along the top (Cmd-B)

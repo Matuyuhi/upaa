@@ -41,15 +41,10 @@ cd "$work" && claude --resume $session
 SH
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="$work/claude" PATH="$work/bin:$PATH"
 
-# Waits up to 15 seconds for the command to succeed.
-reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; return 1; }
-events() { osascript -e "tell application \"System Events\" to $1"; }
-has_window() { [ "$(events "exists window 1 of $process" 2>/dev/null)" = true ]; }
+. "$(dirname "$0")/keys.sh"
 has_sheet() { [ "$(events "exists sheet 1 of window 1 of $process" 2>/dev/null)" = true ]; }
 asks_to_quit() { [ "$(events "exists button \"Quit\" of window 1 of $process" 2>/dev/null)" = true ]; }
 ended() { ! kill -0 "$pid" 2>/dev/null; }
-press() { events "set frontmost of $process to true" && events "$1"; }
-type_line() { press "keystroke \"$1\"" && events 'key code 36'; }
 upaa() { UPAA_SOCKET="${TMPDIR%/}/upaa-$pid.sock" "$app/Contents/Resources/bin/upaa" "$@"; }
 # A line per pane: its tab, counted through the windows, its folder, and what its Claude Code does. The panes in the folder
 # in $skipped are left out.
