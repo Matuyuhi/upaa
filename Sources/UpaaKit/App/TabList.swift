@@ -391,7 +391,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let item = items[row]
-        let title = Chrome.label(item.title, size: Chrome.largeText, color: item.colors.text?.textColor ?? .labelColor)
+        // Under the pointer, what is cut short shows whole (#444).
+        let title = Chrome.label(item.title, size: Chrome.largeText, color: item.colors.text?.textColor ?? .labelColor, expands: true)
         let line = NSStackView(views: [title])
         line.spacing = Chrome.dotGap
         if let description = item.dot {
@@ -411,10 +412,10 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             line.addArrangedSubview(spinner)
         }
         // A program's notification takes the line, in the name's kind of text, until the tab is seen (#314).
-        let notice = item.notice.map { Chrome.label($0, size: Chrome.smallText) }
+        let notice = item.notice.map { Chrome.label($0, size: Chrome.smallText, expands: true) }
         notice?.lineBreakMode = .byTruncatingTail
         let second = NSStackView(views: notice.map { [$0] } ?? [item.lead, item.detail].filter { !$0.isEmpty }.map {
-            Chrome.label($0, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
+            Chrome.label($0, size: Chrome.smallText, mono: true, color: .secondaryLabelColor, expands: true)
         })
         second.spacing = 0
         if notice == nil, !item.lead.isEmpty {

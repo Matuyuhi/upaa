@@ -129,9 +129,11 @@ enum Chrome {
         return view
     }
 
+    /// expands: under the pointer, it shows whole while it is cut short (ExpandingLabel).
     static func label(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, mono: Bool = false,
-                      color: NSColor = .labelColor) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
+                      color: NSColor = .labelColor, expands: Bool = false) -> NSTextField {
+        let label: NSTextField = expands ? ExpandingLabel(labelWithString: text) : NSTextField(labelWithString: text)
+        label.allowsExpansionToolTips = expands
         label.font = mono ? .monospacedSystemFont(ofSize: size, weight: weight) : .systemFont(ofSize: size, weight: weight)
         label.textColor = color
         label.lineBreakMode = .byTruncatingMiddle

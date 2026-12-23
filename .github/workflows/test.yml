@@ -1133,6 +1133,11 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/reopen-tabs.sh build/screenshots
 
+      # A path and a name cut short show whole under the pointer (#444).
+      - name: Whole text under the pointer
+        if: matrix.part == 'screens'
+        run: bash tests/screens/whole-text.sh build/screenshots
+
       # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
       # window's place on the screen with screencapture -v, so anything over the window would show too.
       # screenshots-comment puts them on the page its comment links to. A clip that could not be made does not fail here.
@@ -1362,6 +1367,7 @@ jobs:
           close|Cmd-W in zsh with a job in the background
           close-ja|The same in Japanese
           update|A newer version published, in Japanese
+          whole-path|The header's path cut short, whole under the pointer
           waiting|Claude Code waiting for a permission, with its line, in a folder with a long path
           colors-dark|The colored tabs in dark mode
           close-zsh|Cmd-W in zsh with nothing running left the window open
