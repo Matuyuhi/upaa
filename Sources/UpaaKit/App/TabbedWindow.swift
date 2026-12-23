@@ -80,8 +80,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// The Claude Code session from last time that each of its panes opens again, and its folder, until its turn
         /// comes (#382), the panes' shells started.
         var resuming: [ObjectIdentifier: (session: String, cwd: String)] = [:]
-        /// The focused pane's folder while that pane waits for its turn: the tab shows faded. It is the tab's first with a
-        /// session, so its turn comes before the others'.
+        /// The focused pane's folder while that pane waits for its turn: the tab shows faded. Its turn comes before the
+        /// others' in the tab.
         var opening: String? { resuming[ObjectIdentifier(focus)]?.cwd }
         /// Names the tab in the panes kept for the next launch (LastPane.tab) and among the closed tabs.
         let id = UUID()
@@ -805,10 +805,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// Opens the tabs from last time, in order after the selected tab, or in place of the only one while nothing was done
-    /// in it (#422), each pane in its folder and each tab with its colors and splits (#383), and selects the first. A
-    /// pane without a session gets a new shell below the screen it had, in which nothing is run. The tabs all show at
-    /// once, but their Claude Codes wait for their turns (AppDelegate.resumeNext); tabs with none started yet show faded
-    /// (#382). With claude = false, their panes are shells too.
+    /// in it (#422), each pane in its folder and each tab with its colors and splits (#383), and selects the pane that had
+    /// the keyboard (#511), or else the first tab. A pane without a session gets a new shell below the screen it had, in
+    /// which nothing is run. The tabs all show at once, but their Claude Codes wait for their turns
+    /// (AppDelegate.resumeNext); tabs with none started yet show faded (#382). With claude = false, their panes are shells
+    /// too.
     func reopenTabs(_ kept: [[LastPane]]) {
         let claude = config().claude
         let replacing = isBlank
@@ -823,7 +824,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                 guard let terminal = makeTerminal(pane.cwd, resumes ? [] : pane.screen) else { return nil }
                 panes.append((terminal, pane))
                 return terminal
-            }), let focus = (panes.first { $0.kept.session != nil } ?? panes.first)?.terminal else { break }
+            }), let focus = (panes.first { $0.kept.isShown } ?? panes.first { $0.kept.session != nil } ?? panes.first)?.terminal
+            else { break }
             for pane in panes { watch(pane.terminal) }
             let tab = Tab(focus)
             tab.top = top
@@ -837,12 +839,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             next += 1
         }
         guard next > first else { return NSSound.beep() }
+        let shown = min(kept.firstIndex { $0.contains(where: \.isShown) } ?? 0, next - first - 1)
         if replacing {
             tabs.removeFirst()
             first -= 1
             selected = first
         }
-        select(first)
+        select(first + shown)
         // Not before, as a tab selected starts its own at once, and other windows' may be starting.
         for (tab, pane, resuming) in waiting { tab.resuming[pane] = resuming }
         refresh()
@@ -865,7 +868,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// with none there.
     func resumeNext(inSelected: Bool) -> Bool {
         guard let next = (inSelected ? [tabs[selected]] : tabs).lazy.compactMap({ tab in
-            tab.panes.first { tab.resuming[ObjectIdentifier($0)] != nil }
+            ([tab.focus] + tab.panes).first { tab.resuming[ObjectIdentifier($0)] != nil }
         }).first else { return false }
         resume(next)
         return true
@@ -875,6 +878,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     func show(behind other: TabbedWindow) {
         window.cascade(from: other.window)
         window.order(.below, relativeTo: other.window.windowNumber)
+    }
+
+    /// Where the window is, and its size; nil in full screen, which fills its screen.
+    private var frame: NSRect? { window.styleMask.contains(.fullScreen) ? nil : window.frame }
+
+    /// Moves the window to where one was, with its size, unless it is in full screen.
+    func move(to place: NSRect) {
+        guard frame != nil else { return }
+        window.setFrame(place, display: false)
+        Self.keepOnScreen(window)
     }
 
     /// Gives the window the keyboard, in front of the others.
@@ -895,9 +908,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                 guard let cwd = tab.resuming[id]?.cwd ?? pane.session.cwd else { return nil }
                 // A zoomed pane's place is among the others.
                 let view: NSView = tab.zoom.flatMap { $0.pane === pane ? $0 : nil } ?? pane
-                return LastPane(session: tab.resuming[id]?.session ?? running, cwd: cwd, colors: tab.colors,
-                                window: number, tab: tab.id.uuidString, index: index,
-                                places: PanePlace.way(to: view, in: tab.top))
+                var kept = LastPane(session: tab.resuming[id]?.session ?? running, cwd: cwd, colors: tab.colors,
+                                    window: number, tab: tab.id.uuidString, index: index,
+                                    places: PanePlace.way(to: view, in: tab.top))
+                kept.isShown = pane === tab.focus && tabs.firstIndex { $0 === tab } == selected
+                kept.frame = frame
+                return kept
             }
         }
     }

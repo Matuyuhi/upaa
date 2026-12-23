@@ -31,8 +31,8 @@ extension AppDelegate {
     }
 
     /// The toolbar's button for them, and File > Reopen Tabs from Last Time: they open in windows as they were (#436,
-    /// LastPane.windows), split as they were and with their screens (TabbedWindow.reopenTabs), but for the sessions running
-    /// again already; their Claude Codes start one at a time (ResumeTurns).
+    /// LastPane.windows) and where those were (#511), split as they were and with their screens (TabbedWindow.reopenTabs),
+    /// but for the sessions running again already; their Claude Codes start one at a time (ResumeTurns).
     @objc func reopenLastTabs(_ sender: Any?) {
         guard let key = (NSApp.keyWindow?.delegate as? TabbedWindow) ?? windows.first else { return NSSound.beep() }
         let reopening = LastPane.byWindow(LastPane.left(of: lastPanes, running: runningSessions,
@@ -46,6 +46,8 @@ extension AppDelegate {
         var opened: [TabbedWindow] = []
         for (tabs, place) in zip(reopening, found) {
             let window = place ?? openWindow(behind: opened.last ?? key) ?? key
+            // With several, each goes where it was. The only one stays where it is, and so does one in use.
+            if reopening.count > 1, window.isBlank, let frame = tabs[0][0].frame { window.move(to: frame) }
             window.reopenTabs(tabs.map { panes in
                 // Taken out of File > Recent Tabs with its screens, so that the tab does not open from there as well.
                 guard let id = panes[0].tab.flatMap(UUID.init(uuidString:)), let screens = closedTabs.take(id)?.screens else { return panes }
