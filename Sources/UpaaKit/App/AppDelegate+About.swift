@@ -17,7 +17,7 @@ extension AppDelegate {
             guard let self else { return }
             // As the toolbar's check does: a version already announced is not shown again, so Later keeps it away, and
             // nothing is shown once the check is turned off.
-            if let tag, tag != known, upaa_version_is_newer(tag), config.autoUpdate { update = tag }
+            if let tag, tag != known, upaa_version_is_newer(tag), config.autoUpdate { update.tag = tag }
             guard panel?.isVisible == true else { return }
             switch tag {
             case let tag? where upaa_version_is_newer(tag):

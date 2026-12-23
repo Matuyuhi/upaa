@@ -151,7 +151,7 @@ final class FontPicker: NSPopUpButton, NSTableViewDataSource, NSTableViewDelegat
 
     /// Blue like a menu's highlight, though the search field, not the list, has the keys.
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        Highlight()
+        FontPickerRow()
     }
 
     func controlTextDidChange(_ notification: Notification) {
@@ -171,12 +171,5 @@ final class FontPicker: NSPopUpButton, NSTableViewDataSource, NSTableViewDelegat
         default:
             return false
         }
-    }
-}
-
-private final class Highlight: NSTableRowView {
-    override var isEmphasized: Bool {
-        get { true }
-        set {}
     }
 }

@@ -1,9 +1,13 @@
 //! The Zig core's tests, one file for each type (docs/testing.md). zig build test runs the files listed here, and
 //! scripts/test.sh fails when one in this folder is not.
 comptime {
+    _ = @import("AtlasTests.zig");
     _ = @import("CheckTests.zig");
     _ = @import("ConfigTests.zig");
+    _ = @import("FaceTests.zig");
+    _ = @import("FrameTests.zig");
     _ = @import("KeymapTests.zig");
+    _ = @import("MascotTests.zig");
     _ = @import("OutboxTests.zig");
     _ = @import("SessionCompressionTests.zig");
     _ = @import("SessionHoldTests.zig");
@@ -16,4 +20,5 @@ comptime {
     _ = @import("SessionShellIntegrationTests.zig");
     _ = @import("SessionTests.zig");
     _ = @import("UpaaCoreTests.zig");
+    _ = @import("VersionTests.zig");
 }

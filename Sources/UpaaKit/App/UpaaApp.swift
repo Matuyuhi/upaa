@@ -148,6 +148,8 @@ public enum UpaaApp {
         // The items every Mac app has, in their usual order.
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: String(localized: "About upaa"), action: #selector(AppDelegate.showAbout(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: String(localized: "Update and Restart…"), action: #selector(AppDelegate.installUpdate(_:)),
+                        keyEquivalent: "")
         appMenu.addItem(withTitle: String(localized: "Licenses"), action: #selector(AppDelegate.showLicenses(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         add(appMenu, String(localized: "Settings…"), #selector(AppDelegate.showSettings(_:)), "open_config")
