@@ -53,6 +53,8 @@ final class AskpassServer {
             takeBack()
         }
     }
+
+    /// Refuses what else the ssh asks.
     private func cancel(_ ssh: pid_t) {
         let end = DispatchSource.makeProcessSource(identifier: ssh, eventMask: .exit, queue: .main)
         end.setEventHandler { [weak self] in self?.cancelled[ssh] = nil }

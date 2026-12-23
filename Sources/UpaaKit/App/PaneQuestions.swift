@@ -62,8 +62,8 @@ final class PaneQuestions {
         places = nil
         defer { onChange?() }
         guard let first = asked.first else { return }
-        let place = pane.session.cwd.map(Chrome.place) ?? ""
-        let box = QuestionBox(first.question, by: first.asker, in: place) { [weak self] in self?.end(first.id, with: $0) }
+        let folder = pane.session.cwd.map(Chrome.place) ?? ""
+        let box = QuestionBox(first.question, by: first.asker, in: folder) { [weak self] in self?.end(first.id, with: $0) }
         box.translatesAutoresizingMaskIntoConstraints = false
         pane.addSubview(box)
         let width = box.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -2 * Self.inset)
