@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// window's toolbar meanwhile. Each session is typed into a shell when opened, which lets only a session ID's own shape
     /// through (ClaudeCode.command).
     var lastPanes = AppDelegate.keptPanes.takeOver() {
-        didSet { windows.forEach { $0.lastTabs = lastTabs } }
+        didSet { windows.forEach { $0.toolbar.lastTabs = lastTabs } }
     }
     private var lastTabs: Int { LastPane.byTab(lastPanes).count }
     /// When their Claude Codes start.
@@ -392,7 +392,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tabs.number = (0...taken.count).first { !taken.contains($0) }!
         tabs.footer.problems = problems.map(\.text)
         tabs.update = update
-        tabs.lastTabs = lastTabs
+        tabs.toolbar.lastTabs = lastTabs
         windows.append(tabs)
         return window
     }
