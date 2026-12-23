@@ -32,7 +32,7 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
     private static let pillColor = NSColor(name: nil) {
         $0.isDark ? NSColor(srgbRed: 0x3a / 255, green: 0x3a / 255, blue: 0x42 / 255, alpha: 1) : .white
     }
-    private static let pillShadow = (y: CGFloat(-1), blur: CGFloat(3), alpha: CGFloat(0.2))
+    private static let pillShadow = (y: CGFloat(-1), radius: CGFloat(3), opacity: Float(0.2))
     private static var askTitle: String { String(localized: "Ask Claude About This Line") }
 
     /// row makes a line's view.
@@ -52,11 +52,12 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
         button.action = #selector(askLine)
         pill.addSubview(button)
         button.pin(to: pill)
-        let shadow = NSShadow()
-        shadow.shadowOffset = NSSize(width: 0, height: Self.pillShadow.y)
-        shadow.shadowBlurRadius = Self.pillShadow.blur
-        shadow.shadowColor = NSColor(white: 0, alpha: Self.pillShadow.alpha)
-        pill.shadow = shadow
+        pill.layer?.shadowOffset = CGSize(width: 0, height: Self.pillShadow.y)
+        pill.layer?.shadowRadius = Self.pillShadow.radius
+        pill.layer?.shadowOpacity = Self.pillShadow.opacity
+        // Without the path, the shadow ended in a hard edge below the pill (macOS 27).
+        pill.layer?.shadowPath = CGPath(roundedRect: NSRect(origin: .zero, size: Self.pillShape.size),
+                                        cornerWidth: Self.pillShape.radius, cornerHeight: Self.pillShape.radius, transform: nil)
         // Over the rows, which are not moved for them.
         for view in [mark, pill] {
             view.isHidden = true
