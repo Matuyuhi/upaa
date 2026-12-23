@@ -4,8 +4,8 @@
 # button in the toolbar. A quit kept back once the version is installed leaves it too (#579), and only the restart is
 # left, which the button, the notice and the menu say (#593): the third round. They say it as well once `upaa update` in
 # a pane has replaced the app (#605): the fourth. The installer is a stand-in that writes down what it was asked for and
-# waits, so that the toolbar's button can be seen to say Updating…, also after Later; in the fourth round it puts a newer
-# app in place, as install.sh does. The footer says Updating… too, and opens the notice again after a Later during the
+# waits, so that the toolbar's button can be seen to say Updating…, also after Later; in the last two rounds it then puts a
+# newer app in place, as install.sh does. The footer says Updating… too, and opens the notice again after a Later during the
 # update. Fails if upaa does not ask, does not say so, does not quit or does not come back. Also takes pictures of the
 # notice: with the footer while the version is being installed, and once only the restart is left.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
@@ -27,10 +27,11 @@ ditto build/upaa.app "$app"
 cat > "$app/Contents/Resources/bin/upaa" <<SH
 #!/bin/sh
 echo "\$@" > "$work/asked"
-if [ -d "$work/new" ]; then rm -rf "$app"; mv "$work/new/upaa.app" "$app"; exit; fi
 until [ -e "$work/go" ] || [ ! -d "$work" ]; do sleep 0.1; done
+[ ! -d "$work/new" ] || { rm -rf "$app"; mv "$work/new/upaa.app" "$app"; }
 SH
 codesign --force --sign - "$app"
+ditto "$app" "$work/old/upaa.app"
 mkdir -p "$work/config/upaa"
 echo 'mascot = false' > "$work/config/upaa/config"
 
@@ -83,6 +84,12 @@ photograph() {
   screencapture -x -R "$(swift "$pictures/bounds.swift" "$pid")" "$pictures/$1.png"
 }
 
+# Has the installer put a newer app in place, which upaa reads from the disk.
+newer_app() {
+  ditto "$app" "$work/new/upaa.app"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${newer#v}" "$work/new/upaa.app/Contents/Info.plist"
+  codesign --force --sign - "$work/new/upaa.app"
+}
 # Only the restart is left: the toolbar, the notice and the menu say so, and nothing is installed again.
 restart_only() {
   open_notice 'Restart to Update'
@@ -97,7 +104,8 @@ restart_only() {
 }
 
 for round in 'with the notice open' 'with another sheet open' 'with no sheet open' 'after upaa update in a pane'; do
-  rm -f "$work/asked" "$work/go"
+  rm -rf "$work/asked" "$work/go" "$work/new" "$app"
+  ditto "$work/old/upaa.app" "$app"
   expected="update $newer"
   defaults delete "$domain" 2>/dev/null || true
   # The version that an earlier check found, which a launch tells of at once.
@@ -121,9 +129,8 @@ for round in 'with the notice open' 'with another sheet open' 'with no sheet ope
     reached shows 'sheet 1 of window 1' || stop 'the past sessions did not open'
   fi
   if [ "$round" = 'after upaa update in a pane' ]; then
-    ditto "$app" "$work/new/upaa.app"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${newer#v}" "$work/new/upaa.app/Contents/Info.plist"
-    codesign --force --sign - "$work/new/upaa.app"
+    newer_app
+    touch "$work/go"
     expected=update
     type_line "'$app/Contents/Resources/bin/upaa' update"
     restart_only
@@ -143,6 +150,7 @@ for round in 'with the notice open' 'with another sheet open' 'with no sheet ope
     type_line 'sleep 600'
     sleep_runs() { pgrep -P "$(pgrep -P "$pid" | tr '\n' ',' | sed 's/,$//')" -x sleep > /dev/null; }
     reached sleep_runs || stop 'the program did not start'
+    newer_app
     touch "$work/go"
     reached shows 'button "Quit" of window 1' || stop 'upaa did not ask before it quit'
     events "click button \"Cancel\" of window 1 of $process" > /dev/null
