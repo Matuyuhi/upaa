@@ -1681,8 +1681,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         // Also behind other windows, so that the tabs do not change places once this one comes to the front.
         checkouts.read(Set(tabs.flatMap(\.folders)))
         guard window.occlusionState.contains(.visible) else { return }
-        if !panel.isCollapsed, !changes.isHidden {
-            changes.refresh(directory: tabs[selected].directory(of: tabs[selected].focus))
+        if !panel.isCollapsed {
+            if !links.isHidden { links.readPullRequests() }
+            if !changes.isHidden { changes.refresh(directory: tabs[selected].directory(of: tabs[selected].focus)) }
         }
         tabList.readUsage()
         usageInPopover?.refresh()

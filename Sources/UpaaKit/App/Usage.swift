@@ -123,10 +123,11 @@ enum Usage {
     /// command is never run from them.
     private static let toolPaths = [NSHomeDirectory() + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
 
-    /// Runs a command and returns what it printed, nil if it failed or printed nothing. A command named without a
-    /// path is looked for on toolPaths, then the PATH. With messages, each is written as a line once the answer to
-    /// the one before (the line with its id) came.
-    private static func run(_ command: String, _ arguments: [String], messages: [String] = []) -> String? {
+    /// Runs a command and returns what it printed, nil if it printed nothing: the commands run here print nothing when
+    /// they fail, except gh api, whose answer without a part it could not get still counts (PullRequestReads). A command
+    /// named without a path is looked for on toolPaths, then the PATH. With messages, each is written as a line once the
+    /// answer to the one before (the line with its id) came.
+    static func run(_ command: String, _ arguments: [String], messages: [String] = []) -> String? {
         let process = Process()
         if command.hasPrefix("/") {
             process.executableURL = URL(fileURLWithPath: command)
@@ -164,8 +165,6 @@ enum Usage {
         try? input.fileHandleForWriting.close()
         if messages.isEmpty {
             printed = output.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else { return nil }
         } else if process.isRunning {
             process.terminate()
         }

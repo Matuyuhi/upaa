@@ -263,12 +263,13 @@ jobs:
           # A repository inside it that git does not track, for the heading's repository menu (#259).
           git init -q "$repo/plugin"
           # Addresses for the links shot: in sentences and Markdown (a badge too: an image in a link), one too long for a line, a hyperlink (OSC 8) whose label
-          # is no address, and one printed twice.
+          # is no address, and one printed twice. The pull requests are those the stand-in gh below knows.
           cat > "$dir/links.sh" <<'SH'
           clear
           echo 'Opened https://github.com/Matuyuhi/upaa/pull/70 for review.'
           echo 'It closes [#16](https://github.com/Matuyuhi/upaa/issues/16).'
           echo 'Badge: [![test](https://github.com/Matuyuhi/upaa/actions/workflows/test.yml/badge.svg)](https://github.com/Matuyuhi/upaa/actions/workflows/test.yml)'
+          echo 'Next: https://github.com/Matuyuhi/upaa/pull/71 https://github.com/Matuyuhi/upaa/pull/72'
           echo 'Notes: https://www.notion.so/matuyuhi/upaa-design-notes-0123456789abcdef0123456789abcdef'
           echo 'See https://developer.apple.com/documentation/appkit/nssplitviewitem/inspector-with-view-controller-swift.type.method'
           printf '\033]8;;https://github.com/Matuyuhi/upaa/pull/64\033\\%s\033]8;;\033\\\n' 'a hyperlinked label'
@@ -276,7 +277,7 @@ jobs:
           SH
           # For the usage shots: a codex in the first folder upaa looks in, which answers upaa's two requests as
           # codex app-server does, with a 5-hour and a weekly limit, so the panel has bars. Claude Code and gh are not
-          # signed in on the runner, so their rows show why they could not be read.
+          # signed in, so their rows show why they could not be read.
           mkdir -p "$HOME/.local/bin"
           cat > "$HOME/.local/bin/codex" <<'SH'
           #!/bin/sh
@@ -284,7 +285,28 @@ jobs:
           now=$(date +%s)
           read -r _; echo '{"jsonrpc":"2.0","id":2,"result":{"rateLimits":{"primary":{"usedPercent":42,"windowDurationMins":300,"resetsAt":'$((now + 7800))'},"secondary":{"usedPercent":76,"windowDurationMins":10080,"resetsAt":'$((now + 302400))'}}}}'
           SH
-          chmod +x "$HOME/.local/bin/codex"
+          # For the links shot: a gh there too, which answers only upaa's question about the pull requests (#490), as GitHub
+          # does: one whose CI passed and that waits for a review, one whose CI runs, one whose CI failed, and one merged.
+          cat > "$HOME/.local/bin/gh" <<'SH'
+          #!/bin/sh
+          [ "$1 $2" = "api graphql" ] || exit 1
+          run() { printf '{"name":"%s","conclusion":%s,"detailsUrl":"https://github.com/Matuyuhi/upaa/actions"},' "$1" "$2"; }
+          good='"SUCCESS"'
+          printf '{"data":{"rateLimit":{"limit":5000,"remaining":4999,"resetAt":"2026-12-23T01:00:00Z"}'
+          printf '%s\n' "$*" | sed -n 's/^\(p[0-9]*\): .*number: \([0-9]*\).*/\1 \2/p' | while read -r name number; do
+            state=OPEN asked=0 checks=
+            case "$number" in
+              64) title='Keep the newest link first' state=MERGED ;;
+              70) title='Make the margins of the changes panel even' asked=1 checks="$(run lint "$good")$(run unit "$good")" ;;
+              71) title='Add --enter to send' checks="$(for name in lint docs unit; do run "$name" "$good"; done)$(run screens null)$(run clips null)" ;;
+              72) title='Let About upaa close with Escape, as every other window of its kind does' checks="$(run lint "$good")$(run unit '"FAILURE"')" ;;
+            esac
+            printf ',"%s":{"pullRequest":{"title":"%s","state":"%s","reviewRequests":{"totalCount":%s},' "$name" "$title" "$state" "$asked"
+            printf '"commits":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"nodes":[%s]}}}}]}}}' "${checks%,}"
+          done
+          printf '}}'
+          SH
+          chmod +x "$HOME/.local/bin/codex" "$HOME/.local/bin/gh"
           # For the past shot: three sessions of Claude Code in the repository above, written as Claude Code writes them. The
           # newest was renamed with /rename after it got its title; the next has its name only in the file Claude Code
           # keeps beside the transcript, as when the name is in neither end of a long one; the oldest was not renamed. The
@@ -401,7 +423,8 @@ jobs:
             # past: no config file, with File > Open Past Claude Session showing the sessions above.
             # find: no config file, with a line echoed and the find bar (Cmd-F) looking for a word in it.
             # changes: no config file, in the repository above, with the right panel shown (Cmd-J).
-            # links: no config file, with the script above run and the links panel shown (Shift-Cmd-J).
+            # links: no config file, with the script above run and the links panel shown (Shift-Cmd-J), with how the pull
+            # requests stand (#490).
             # usage: no config file, with the usage shown under the tab list (Option-Cmd-J).
             # usage-top: the same with the tab list hidden (Cmd-B), so the usage shows in a popover under the toolbar's button.
             # copied: no config file, with a program's copy arriving (OSC 52), so the mascot says so in its bubble (#320).
@@ -1153,6 +1176,11 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/tabs-by-project.sh build/screenshots
 
+      # The question before a paste that may run commands, with the text's lines (#506).
+      - name: Ask before a paste
+        if: matrix.part == 'screens'
+        run: bash tests/screens/paste.sh build/screenshots
+
       # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
       # window's place on the screen with screencapture -v, so anything over the window would show too.
       # screenshots-comment puts them on the page its comment links to. A clip that could not be made does not fail here.
@@ -1371,9 +1399,10 @@ jobs:
           projects-top|The same along the top (Cmd-B), the second repository dragged to the first place
           past|File > Open Past Claude Session, with two sessions renamed with /rename
           find|Find (Cmd-F)
+          paste|Cmd-V with a text that may run commands: its lines in the question, one wrapped, and characters that would not be seen
           ja|In Japanese, with the config file
           changes|Changes panel with lines wider than it (Cmd-J)
-          links|Links panel with addresses printed, wrapped and hyperlinked (Shift-Cmd-J)|0.35
+          links|Links panel with addresses printed, wrapped and hyperlinked, and how the pull requests stand (Shift-Cmd-J)|0.35
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
           usage-top|The same in a popover, with the tabs along the top (Cmd-B)
           copied|A program's copy arrived (OSC 52): the mascot says "Copied."

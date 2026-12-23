@@ -80,7 +80,7 @@ final class UsagePanel: NSView {
         // The design's red, orange and green (A3, 7).
         let color = limit.usedPercent >= Self.critical ? Chrome.removed
             : limit.usedPercent >= Self.warning ? Chrome.warning : Chrome.added
-        let line = NSStackView(views: [text, Bar(used: min(max(limit.usedPercent / Self.full, 0), 1), color: color)])
+        let line = NSStackView(views: [text, UsageBar(used: min(max(limit.usedPercent / Self.full, 0), 1), color: color)])
         line.orientation = .vertical
         line.spacing = Self.gap.bar
         for view in line.arrangedSubviews { view.widthAnchor.constraint(equalTo: line.widthAnchor).isActive = true }
@@ -97,37 +97,5 @@ final class UsagePanel: NSView {
     private func add(_ view: NSView, top: CGFloat = 0) {
         rows.addFullWidth(view, inset: Chrome.noteInset)
         if let previous = rows.arrangedSubviews.dropLast().last { rows.setCustomSpacing(top, after: previous) }
-    }
-}
-
-/// A thin capsule, filled from the left as far as a limit is used.
-private final class Bar: NSView {
-    private let used: CGFloat
-    private let color: NSColor
-    private static let height: CGFloat = 4
-
-    init(used: Double, color: NSColor) {
-        self.used = CGFloat(used)
-        self.color = color
-        super.init(frame: .zero)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) is not used")
-    }
-
-    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: Self.height) }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let radius = bounds.height / 2
-        NSColor.quaternaryLabelColor.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
-        guard used > 0 else { return }
-        // At least as wide as it is high, so that a little use is still a round end.
-        var filled = bounds
-        filled.size.width = max(bounds.height, bounds.width * used)
-        color.setFill()
-        NSBezierPath(roundedRect: filled, xRadius: radius, yRadius: radius).fill()
     }
 }
