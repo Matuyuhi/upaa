@@ -18,20 +18,30 @@ struct LineMention {
     /// only after one, and what is typed next is not to run into the number. What would not be seen in it is written out
     /// as in the question before a paste, so that a file's name or text brings no line break or control character along.
     func text(in folder: String) -> String {
-        var place = path(from: folder) + (line.line.map { "#L\($0)" } ?? "")
-        // Without quotes, Claude Code has the path end at a space. The number goes inside them.
-        if place.contains(where: \.isWhitespace) { place = "\"\(place)\"" }
+        let place = path(from: folder) + (line.line.map { "#L\($0)" } ?? "")
+        var mention = "@" + place
+        if place.contains(where: \.isWhitespace) {
+            // Without quotes, Claude Code has the path end at a space. The number goes inside them.
+            mention = "@\"\(place)\""
+            // A quote in the name ends them early: Claude Code would read another file.
+            if place.contains("\"") { mention = Self.namingNoFile(mention) }
+        }
         let text = line.text.hasPrefix("-") || isPast ? ownText : ""
-        return TypedText.visible(" @\(place) " + (text.isEmpty ? "" : "`\(text)` "))
+        return TypedText.visible(" \(mention) " + (text.isEmpty ? "" : "`\(text)` "))
     }
 
-    /// The line's sign and its text without the indentation. An @ in it that Claude Code would take for a file to read,
-    /// which the user did not ask for, has a backslash before it.
+    /// The line's sign and its text without the indentation.
     private var ownText: String {
         let all = line.text.dropFirst().trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\t", with: " ")
         let start = all.count > Self.longestText ? String(all.prefix(Self.longestText)) + "…" : all
-        let text = start.replacingOccurrences(of: #"(?<!\S)@"#, with: #"\\@"#, options: .regularExpression)
-        return [line.text.prefix(1).trimmingCharacters(in: .whitespaces), text].filter { !$0.isEmpty }.joined(separator: " ")
+        return [line.text.prefix(1).trimmingCharacters(in: .whitespaces), Self.namingNoFile(start)].filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    /// The text with a backslash before each @ that Claude Code would take for a file to read, which the user did not ask
+    /// for.
+    private static func namingNoFile(_ text: String) -> String {
+        text.replacingOccurrences(of: #"(?<!\S)@"#, with: #"\\@"#, options: .regularExpression)
     }
 
     /// The file's path from folder, with .. for each folder to go up.
