@@ -14,6 +14,7 @@ pub const Frame = @import("render/Frame.zig");
 pub const Face = @import("font/Face.zig");
 pub const Check = @import("link/Check.zig");
 pub const Outbox = @import("term/Outbox.zig");
+pub const Pty = @import("term/Pty.zig");
 pub const ShellCommand = @import("term/ShellCommand.zig");
 pub const keymap = @import("term/keymap.zig");
 

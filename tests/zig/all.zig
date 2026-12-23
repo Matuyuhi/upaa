@@ -9,6 +9,7 @@ comptime {
     _ = @import("KeymapTests.zig");
     _ = @import("MascotTests.zig");
     _ = @import("OutboxTests.zig");
+    _ = @import("PtyTests.zig");
     _ = @import("SessionCommandTests.zig");
     _ = @import("SessionCompressionTests.zig");
     _ = @import("SessionHoldTests.zig");
