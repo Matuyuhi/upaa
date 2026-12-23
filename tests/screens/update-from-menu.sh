@@ -4,8 +4,8 @@
 # button in the toolbar. A quit kept back once the version is installed leaves it too (#579), and only the restart is
 # left, which the button, the notice and the menu say (#593): the third round. They say it as well once `upaa update` in
 # a pane has replaced the app (#605), and so does About upaa (#612): the fourth. The installer is a stand-in that writes
-# down what it was asked for and waits, so that the toolbar's button can be seen to say Updating…, also after Later; in the
-# last two rounds it then puts a newer app in place, as install.sh does. The footer says Updating… too, and opens the
+# down what it was asked for and waits, so that the toolbar's button can be seen to say Updating…, also after Later; from the
+# third round on it then puts a newer app in place, as install.sh does. The footer says Updating… too, and opens the
 # notice again after a Later during the update. Fails if upaa does not ask, does not say so, does not quit or does not come
 # back. Also takes pictures of the notice: with the footer while the version is being installed, and once only the restart
 # is left. Then two upaas run (#614): one updates and opens again while the other goes on, which then only restarts.
@@ -210,6 +210,9 @@ round='with two upaas running'
 fresh
 launch
 other="$pid"
+# GitHub's answer to this one replaces the version in the settings. Let it come before the other launch.
+answered() { [ "$(defaults read "$domain" updateCheck.latestTag)" != "$newer" ]; }
+reached answered || true
 launch
 newer_app
 touch "$work/go"

@@ -5,6 +5,7 @@
 #   1. Zig tests (tests/zig)
 #   2. App build, and the Swift tests (tests/swift)
 #   3. The upaa command against a stand-in for the app's socket (tests/remote-answer.py), and its update (tests/update.sh)
+#      install.sh, with a release of its own (tests/install.sh)
 #      The same for upaa-askpass, which ssh runs (tests/askpass-answer.py)
 #      Where macOS and other apps find the app as a terminal (tests/launch-services.sh)
 #   4. Compare exported screens with the baseline images (tests/snapshots/)

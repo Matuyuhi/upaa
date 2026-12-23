@@ -113,12 +113,13 @@ enum UpdateCheck {
         }
     }
 
-    /// Opens this app again once this process has quit, from a shell that outlives it.
+    /// Opens this app again once this process has quit, from a shell that outlives it. As a new one (-n), since open would
+    /// only bring another upaa that runs to the front (#614).
     static func relaunch() {
         let shell = Process()
         shell.executableURL = URL(fileURLWithPath: "/bin/sh")
         shell.arguments = [
-            "-c", "while kill -0 \"$1\" 2> /dev/null; do sleep \"$2\"; done; open \"$3\"", "sh",
+            "-c", "while kill -0 \"$1\" 2> /dev/null; do sleep \"$2\"; done; open -n \"$3\"", "sh",
             String(ProcessInfo.processInfo.processIdentifier), String(relaunchPoll), Bundle.main.bundlePath,
         ]
         try? shell.run()
