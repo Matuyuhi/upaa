@@ -14,6 +14,11 @@ extension SettingsWindow {
                 Self.row(String(localized: "Width"), [widthField, widthStepper, NSTextField(labelWithString: String(localized: "columns"))]),
                 Self.row(String(localized: "Height"), [heightField, heightStepper, NSTextField(labelWithString: String(localized: "rows"))]),
             ], note: String(localized: "The size of windows opened from now on. Open windows keep theirs.")),
+            Self.group(String(localized: "Tabs"), [
+                Self.row(String(localized: "Group tabs by project"),
+                         detail: String(localized: "When they are in two git repositories or more. The tab list has a heading for each."),
+                         [featureSwitch("tabs-by-project")]),
+            ]),
         ])
     }
 

@@ -56,7 +56,7 @@ final class TabbedWindowTabsTests: XCTestCase {
     func testATabMovedLeavesTheOneThatShowsSelected() throws {
         let window = try makeWindow(tabs: 3, selected: 2)
         for (from, to, order) in [(0, 2, "2* 3 1"), (0, 2, "3 1 2*"), (1, 0, "1 3 2*")] {
-            window.tabs.moveTab(from: from, to: to)
+            window.drag(row: from, to: to)
             XCTAssertEqual(window.order, order, "\(from) to \(to)")
         }
     }

@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 @testable import UpaaKit
 
-/// The box with the lines of a text, in the question before a paste.
+/// The box with the lines of a text, in the question before it is typed.
 @MainActor
 final class TypedLinesViewTests: XCTestCase {
     private func descendants(_ view: NSView) -> [NSView] {
@@ -56,5 +56,34 @@ final class TypedLinesViewTests: XCTestCase {
     func testVoiceOverFindsTheTextRightInTheQuestion() {
         let found = NSAccessibility.unignoredChildren(from: [TypedLinesView(TypedLines("cd ~/web\nnpm ci"))])
         XCTAssertEqual(found.compactMap { $0 as? NSTextView }.map { $0.accessibilityRole() }, [.staticText])
+    }
+
+    /// That the window gives the box these keys is in tests/screens/typed-text.sh (#526).
+    func testTheKeysThatMoveThroughATextScrollTheBox() throws {
+        let view = TypedLinesView(TypedLines(String(repeating: "ls\n", count: 40)))
+        let text = try XCTUnwrap(descendants(view).compactMap { $0 as? NSTextView }.first)
+        let scroll = try XCTUnwrap(text.enclosingScrollView)
+        let (height, bottom) = (scroll.contentSize.height, text.frame.height - scroll.contentSize.height)
+        func press(_ key: NSEvent.SpecialKey, _ modifiers: NSEvent.ModifierFlags = []) throws -> Bool {
+            let character = String(key.unicodeScalar)
+            return view.performKeyEquivalent(with: try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers.union(.function), timestamp: 0, windowNumber: 0, context: nil,
+                characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: 0)))
+        }
+        // Where each key leaves the text, and the next one begins. The scrolling may be animated.
+        let moves: [(NSEvent.SpecialKey, ClosedRange<CGFloat>)] = [
+            (.downArrow, 1 ... height / 2), (.upArrow, 0 ... 0), (.pageDown, height / 2 ... height), (.pageUp, 0 ... 0),
+            (.end, bottom - 1 ... bottom), (.home, 0 ... 0),
+        ]
+        for (index, (key, place)) in moves.enumerated() {
+            XCTAssertTrue(try press(key))
+            let end = Date(timeIntervalSinceNow: 5)
+            while !place.contains(scroll.contentView.bounds.minY), Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+            XCTAssertTrue(place.contains(scroll.contentView.bounds.minY), "move \(index) went to \(scroll.contentView.bounds.minY)")
+        }
+        // Return and Escape are the buttons', and a key with Command is the menus'.
+        XCTAssertFalse(try press(.carriageReturn))
+        XCTAssertFalse(try press(.init(rawValue: 0x1b)))
+        XCTAssertFalse(try press(.home, .command))
     }
 }

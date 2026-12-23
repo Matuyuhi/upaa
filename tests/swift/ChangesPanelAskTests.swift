@@ -15,16 +15,10 @@ final class ChangesPanelAskTests: XCTestCase {
 
     override func tearDown() async throws { try folder.remove() }
 
-    /// Waits for the read that the action starts.
-    private func read(_ action: () throws -> Void) async throws {
-        let read = expectation(description: "read")
-        panel.onUpdate = { [weak panel] _ in
-            panel?.onUpdate = nil
-            // The rows are made after this.
-            DispatchQueue.main.async { read.fulfill() }
-        }
+    /// Does the action, and waits until the panel shows the text, or no longer does.
+    private func read(_ text: String, shows: Bool, _ action: () throws -> Void) rethrows {
         try action()
-        await fulfillment(of: [read], timeout: 10)
+        wait(for: "change of \(text)") { panel.words.contains(text) == shows }
     }
 
     /// The label with the text, and the views it is in, from the inside out.
@@ -39,7 +33,7 @@ final class ChangesPanelAskTests: XCTestCase {
         return try XCTUnwrap(nil, "no label \(text)")
     }
 
-    func testALineOfACommitGoesWithItsTextAndOneOfTheWorkingTreeWithout() async throws {
+    func testALineOfACommitGoesWithItsTextAndOneOfTheWorkingTreeWithout() throws {
         try folder.repository("repo")
         try folder.write("after\n", to: "repo/note.txt")
         var asked: [String] = []
@@ -47,9 +41,9 @@ final class ChangesPanelAskTests: XCTestCase {
         panel.onAsk = { [folder] in asked.append($0.text(in: folder!.path(""))) }
         func ask(_ text: String) throws { _ = try label(text)[0].accessibilityCustomActions()?.first?.handler?() }
 
-        try await read { panel.refresh(directory: folder.path("repo")) }
+        read("after", shows: true) { panel.refresh(directory: folder.path("repo")) }
         try ask("after")
-        try await read { try label("first").lazy.compactMap { $0 as? Clickable }.first?.onClick?() }
+        try read("after", shows: false) { try label("first").lazy.compactMap { $0 as? Clickable }.first?.onClick?() }
         try ask("before")
         XCTAssertEqual(asked, [" @repo/note.txt#L1 ", " @repo/note.txt#L1 `+ before` "])
     }
