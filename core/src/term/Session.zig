@@ -9,6 +9,7 @@ const c = @import("posix");
 const vt = @import("ghostty");
 const Pty = @import("Pty.zig");
 const Outbox = @import("Outbox.zig");
+const TypedEcho = @import("TypedEcho.zig");
 const ShellCommand = @import("ShellCommand.zig");
 const keymap = @import("keymap.zig");
 const Config = @import("../Config.zig");
@@ -19,6 +20,8 @@ const alloc = std.heap.c_allocator;
 
 pty: Pty,
 outbox: Outbox = .{},
+/// The last line typed for the user, while the terminal shows it too. Read and written with the mutex held.
+typed_echo: TypedEcho = .{},
 /// Whose what the library writes to the program now is: its own answers, or a paste. Read and written with the mutex held.
 sender: Outbox.Sender = .terminal,
 terminal: vt.GhosttyTerminal,
@@ -277,6 +280,7 @@ pub fn destroy(self: *Session) void {
     self.thread.join();
     self.pty.deinit();
     self.outbox.deinit();
+    self.typed_echo.deinit();
     for (self.wake_pipe) |fd| _ = c.close(fd);
     vt.ghostty_search_free(self.search);
     vt.ghostty_tracked_grid_ref_free(self.link_mark);
@@ -294,6 +298,14 @@ pub fn destroy(self: *Session) void {
 pub fn write(self: *Session, bytes: []const u8) void {
     // Typing brings the view back to the live screen if it was scrolled into the scrollback.
     self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM, .value = .{ .delta = 0 } });
+    // A whole line for the shell is typed for the user, who types a key at a time.
+    if (self.pty.edits_lines and bytes.len > 1 and bytes[bytes.len - 1] == '\r' and
+        self.pty.foreground() == null and self.pty.echoes())
+    {
+        self.lock();
+        defer self.unlock();
+        self.typed_echo.expect(bytes);
+    }
     self.send(.user, bytes);
 }
 
@@ -1191,6 +1203,14 @@ fn compress(self: *Session) bool {
     return result == vt.GHOSTTY_TERMINAL_COMPRESSION_RESULT_PENDING;
 }
 
+/// The output without a line typed for the user that the terminal showed.
+fn withoutTypedEcho(self: *Session, output: []u8) []u8 {
+    self.lock();
+    defer self.unlock();
+    if (self.typed_echo.shown.len == 0) return output;
+    return self.typed_echo.takeFrom(output, self.pty.echoes());
+}
+
 fn readLoop(self: *Session) void {
     var buf: [64 * 1024]u8 = undefined;
     var fds = [_]c.struct_pollfd{
@@ -1223,7 +1243,7 @@ fn readLoop(self: *Session) void {
         if (n <= 0) break;
 
         _ = self.received.fetchAdd(@intCast(n), .monotonic);
-        self.feed(buf[0..@intCast(n)]);
+        self.feed(self.withoutTypedEcho(buf[0..@intCast(n)]));
         wait_ms = compress_after_ms;
     }
     if (self.callbacks.on_exit) |f| f(self.callbacks.userdata);
