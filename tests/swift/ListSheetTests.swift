@@ -102,6 +102,8 @@ final class ListSheetTests: XCTestCase {
         }
         list.table.deselectAll(nil)
         XCTAssertEqual(list.said?.words, "Nothing Selected")
+        type("nothing", in: list)
+        XCTAssertEqual(list.said?.words, "No Matches")
     }
 
     /// Two closed shells in one folder read the same, and moving from one to the other is still said.

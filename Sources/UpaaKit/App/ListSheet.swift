@@ -129,7 +129,6 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// field: what the row shows, and the open button's title for several. Not what the list opens with, which would talk
     /// over the field's name.
     private func sayChosen() {
-        guard said?.rows != chosen else { return }
         var words: [String]
         if shown.indices.contains(table.selectedRow) {
             let row = rows[shown[table.selectedRow]]
@@ -138,12 +137,13 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         } else {
             words = [shown.isEmpty ? String(localized: "No Matches") : String(localized: "Nothing Selected")]
         }
-        let opens = said == nil, now = words.joined(separator: ", ")
+        let now = words.joined(separator: ", ")
+        if let said, said != (chosen, now) {
+            NSAccessibility.post(element: sheet, notification: .announcementRequested, userInfo: [
+                .announcement: now, .priority: NSAccessibilityPriorityLevel.high.rawValue,
+            ])
+        }
         said = (chosen, now)
-        guard !opens else { return }
-        NSAccessibility.post(element: sheet, notification: .announcementRequested, userInfo: [
-            .announcement: now, .priority: NSAccessibilityPriorityLevel.high.rawValue,
-        ])
     }
 
     /// The texts in a view, and the names of its symbols.
