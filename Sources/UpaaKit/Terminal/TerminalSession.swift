@@ -92,6 +92,13 @@ final class TerminalSession {
         set { events.onStatus = newValue }
     }
 
+    /// A command typed at the shell's prompt ended, in zsh and fish; nil when one started. Called on the main thread for
+    /// each: only the shell can send these, one command after another, so they do not pile up there.
+    var onCommand: ((CommandEnd?) -> Void)? {
+        get { events.onCommand }
+        set { events.onCommand = newValue }
+    }
+
     /// If command is nil, starts the login shell; otherwise starts /bin/sh -c command. cwd nil starts in the home directory
     /// (or the current one for a command). screen is shown before the shell's output: history() of a closed tab opened again.
     /// The colors are libghostty-vt's until setColors; config gives the ones it names.
@@ -135,6 +142,14 @@ final class TerminalSession {
                 let text = { String(decoding: UnsafeBufferPointer(start: $0, count: $1), as: UTF8.self) }
                 Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue().said(
                     Status(status: status, need: need, app: text(app, appLen), message: text(message, messageLen)))
+            },
+            on_command: { userdata, typed, typedLen, code, ranMs in
+                let events = Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
+                let end = typed.map {
+                    CommandEnd(typed: String(decoding: UnsafeBufferPointer(start: $0, count: typedLen), as: UTF8.self),
+                               code: Int(code), ran: TimeInterval(ranMs) / TimeInterval(MSEC_PER_SEC))
+                }
+                DispatchQueue.main.async { events.onCommand?(end) }
             }
         )
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
@@ -477,6 +492,7 @@ final class TerminalSession {
         var onNotify: ((_ title: String, _ body: String) -> Void)?
         var onProgress: (() -> Void)?
         var onStatus: ((Status) -> Void)?
+        var onCommand: ((CommandEnd?) -> Void)?
         /// As the last report has it, also before onProgress is called for that one. The main thread sets it too.
         var progress: Progress? {
             get { lock.withLock { latest } }

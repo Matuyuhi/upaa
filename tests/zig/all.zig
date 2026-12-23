@@ -5,6 +5,7 @@ comptime {
     _ = @import("ConfigTests.zig");
     _ = @import("KeymapTests.zig");
     _ = @import("OutboxTests.zig");
+    _ = @import("SessionCommandTests.zig");
     _ = @import("SessionHoldTests.zig");
     _ = @import("SessionInputTests.zig");
     _ = @import("SessionPointerTests.zig");
@@ -14,5 +15,6 @@ comptime {
     _ = @import("SessionSearchTests.zig");
     _ = @import("SessionShellIntegrationTests.zig");
     _ = @import("SessionTests.zig");
+    _ = @import("ShellCommandTests.zig");
     _ = @import("UpaaCoreTests.zig");
 }

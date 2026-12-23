@@ -9,6 +9,7 @@ const c = @import("posix");
 const vt = @import("ghostty");
 const Pty = @import("Pty.zig");
 const Outbox = @import("Outbox.zig");
+const ShellCommand = @import("ShellCommand.zig");
 const keymap = @import("keymap.zig");
 const Config = @import("../Config.zig");
 const clock = @import("../clock.zig");
@@ -70,6 +71,8 @@ pasted: ?[]u8 = null,
 /// A program reported what it is doing (OSC 7501) since the shell's last prompt, so the next prompt takes the report
 /// off (onSemanticPrompt). Written from inside libghostty-vt, with the mutex held.
 reported: bool = false,
+/// The command the shell runs, with zsh and fish. Read and written with the mutex held.
+command: ShellCommand,
 
 pub const Callbacks = extern struct {
     userdata: ?*anyopaque = null,
@@ -97,6 +100,10 @@ pub const Callbacks = extern struct {
     /// blocked, its name and its one line for people (each len 0 without one), valid only during the call. clear takes
     /// the report off: the program's own, or the shell's next prompt. Called from the read thread with the lock held.
     on_status: ?*const fn (userdata: ?*anyopaque, status: Status, need: Need, app_ptr: ?[*]const u8, app_len: usize, message_ptr: ?[*]const u8, message_len: usize) callconv(.c) void = null,
+    /// A command typed at the shell's prompt ended, in zsh and fish: what was typed (UTF-8, its start when it is long),
+    /// valid only during the call, its exit code and how long it ran. Or one started: typed_ptr is null then. Called
+    /// from the read thread with the lock held.
+    on_command: ?*const fn (userdata: ?*anyopaque, typed_ptr: ?[*]const u8, typed_len: usize, code: i32, ran_ms: u64) callconv(.c) void = null,
 };
 
 /// What a program reports of its progress. Same values as UPAA_PROGRESS_* in Sources/CUpaaCore.
@@ -205,7 +212,7 @@ pub fn create(opts: Options) !*Session {
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_RENDER_HOLD, @ptrCast(&onRenderHold));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS, @ptrCast(&onProgramStatus));
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, @ptrCast(&onSemanticPrompt));
-    var unknown_max: usize = jobs_sequence_max;
+    var unknown_max: usize = @max(jobs_sequence_max, ShellCommand.sequence_max);
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_UNKNOWN_MAX_BYTES, &unknown_max);
     // The library default (10,000 bytes) keeps only a few hundred lines of scrollback.
     var scrollback: usize = 10 * 1024 * 1024;
@@ -244,7 +251,8 @@ pub fn create(opts: Options) !*Session {
         _ = c.close(fd);
     };
 
-    const pty = try Pty.spawn(opts.command, opts.cwd, opts.size, opts.integration_dir);
+    const command: ShellCommand = .{ .key = ShellCommand.newKey() };
+    const pty = try Pty.spawn(opts.command, opts.cwd, opts.size, opts.integration_dir, &command.key);
     errdefer pty.deinit();
 
     self.* = .{
@@ -258,6 +266,7 @@ pub fn create(opts: Options) !*Session {
         .thread = undefined,
         .wake_pipe = wake_pipe,
         .callbacks = opts.callbacks,
+        .command = command,
     };
     self.thread = try std.Thread.spawn(.{}, readLoop, .{self});
     return self;
@@ -1453,20 +1462,29 @@ const max_job_pids = 32;
 const jobs_prefix = "7385;jobs=";
 /// The most digits of a process ID on macOS (its PID_MAX is 99999).
 const pid_digits = 5;
-/// The longest sequence the terminal keeps (OSC 7385;jobs=pid,pid,...), room for max_job_pids process IDs and their
-/// commas. A longer one comes cut, and counts as no report.
+/// The longest report of jobs (OSC 7385;jobs=pid,pid,...), room for max_job_pids process IDs and their commas. One that
+/// is longer than the terminal keeps comes cut, and counts as no report.
 const jobs_sequence_max = jobs_prefix.len + max_job_pids * (pid_digits + 1);
 
-/// Takes the process IDs of the jobs from upaa's zsh and fish startup files (OSC 7385;jobs=pid,pid,...) and ignores
-/// any other sequence. Called from inside ghostty_terminal_vt_write, so the mutex is already held.
+/// Takes the process IDs of the jobs (OSC 7385;jobs=pid,pid,...) and what the shell runs (ShellCommand) from upaa's zsh
+/// and fish startup files, and ignores any other sequence. Called from inside ghostty_terminal_vt_write, so the mutex is
+/// already held.
 fn onUnknownSequence(_: vt.GhosttyTerminal, userdata: ?*anyopaque, sequence: [*c]const vt.GhosttyTerminalUnknownSequence) callconv(.c) void {
     const self: *Session = @ptrCast(@alignCast(userdata orelse return));
     if (sequence.*.tag != vt.GHOSTTY_TERMINAL_UNKNOWN_SEQUENCE_OSC) return;
     const osc = sequence.*.value.osc;
-    if (osc.content.len < jobs_prefix.len) return;
+    if (osc.content.len == 0) return;
     const content = osc.content.ptr[0..osc.content.len];
-    if (!std.mem.startsWith(u8, content, jobs_prefix)) return;
-    self.job_count = if (osc.truncated) -1 else parseJobs(content[jobs_prefix.len..], &self.job_pids);
+    if (std.mem.startsWith(u8, content, jobs_prefix)) {
+        self.job_count = if (osc.truncated) -1 else parseJobs(content[jobs_prefix.len..], &self.job_pids);
+        return;
+    }
+    const report = self.command.take(content, clock.nowMs()) orelse return;
+    const tell = self.callbacks.on_command orelse return;
+    switch (report) {
+        .started => tell(self.callbacks.userdata, null, 0, 0, 0),
+        .ended => |end| tell(self.callbacks.userdata, end.typed.ptr, end.typed.len, end.code, end.ran_ms),
+    }
 }
 
 /// Writes the process IDs in a list separated by commas into pids, leaving out 0, which fish gives a job's functions

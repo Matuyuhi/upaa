@@ -72,6 +72,14 @@ enum Chrome {
         $0.isDark ? NSColor(srgbRed: 1, green: 0x7b / 255, blue: 0x72 / 255, alpha: 1)
             : NSColor(srgbRed: 0xb3 / 255, green: 0x1d / 255, blue: 0x28 / 255, alpha: 1)
     }
+    /// The mark of a command that succeeded or failed, under a white check or cross: added's and removed's, and in dark
+    /// mode darker than those, so that the white shows on them.
+    static let succeeded = NSColor(name: nil) {
+        $0.isDark ? NSColor(srgbRed: 0x3f / 255, green: 0x9a / 255, blue: 0x4a / 255, alpha: 1) : added
+    }
+    static let failed = NSColor(name: nil) {
+        $0.isDark ? NSColor(srgbRed: 0xd9 / 255, green: 0x54 / 255, blue: 0x4c / 255, alpha: 1) : removed
+    }
     static let addedLine = NSColor(name: nil) {
         NSColor(srgbRed: 46 / 255, green: 160 / 255, blue: 67 / 255, alpha: $0.isDark ? 0.22 : 0.14)
     }
