@@ -32,6 +32,7 @@ const values = .{
     .{ "UPAA_PROGRESS_", core.Session.Progress },
     .{ "UPAA_STATUS_", core.Session.Status },
     .{ "UPAA_NEED_", core.Session.Need },
+    .{ "UPAA_START_", core.Session.StartFailure },
     .{ "UPAA_KEY_", core.Session.KeyEvent.Action },
     .{ "UPAA_MOD_", core.Session.KeyEvent.Mods },
     .{ "UPAA_POINTER_", core.Session.Pointer.Kind },
@@ -131,7 +132,7 @@ test "no text is a config with nothing set, and a link that is refused" {
 
 test "text longer than the room for it is cut, and its whole length returned" {
     const screen = "hello";
-    const session = header.upaa_session_new(20, 3, "read _", null, null, screen, screen.len, null) orelse
+    const session = header.upaa_session_new(20, 3, "read _", null, null, screen, screen.len, null, null) orelse
         return error.NoSession;
     defer header.upaa_session_free(session);
     var out: [screen.len]u8 = @splat('-');

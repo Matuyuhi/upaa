@@ -15,7 +15,7 @@ final class TabbedWindowTabsTests: XCTestCase {
     func testANewTabOpensAfterTheSelectedOneInItsFolder() throws {
         let window = try makeWindow(tabs: 2, selected: 1)
         XCTAssertEqual(window.order, "1* 2")
-        XCTAssertTrue(window.tabs.openTab(after: window[1], in: "/usr") === window[3])
+        XCTAssertTrue(try window.tabs.openTab(after: window[1], in: "/usr") === window[3])
         XCTAssertEqual(window.order, "1 3* 2")
         window.tabs.newTab(nil)
         XCTAssertEqual(window.order, "1 3 4* 2")
@@ -53,6 +53,21 @@ final class TabbedWindowTabsTests: XCTestCase {
         XCTAssertEqual(window.order, "1 2* 3")
     }
 
+    /// But not when the upaa command asked for it, whose answer says so (#586).
+    func testTheUserIsToldWhyNoPaneOpens() throws {
+        let window = try WindowOfNumberedPanes()
+        window.most = 1
+        window.tabs.newTab(nil)
+        window.tabs.splitRight(nil)
+        window.tabs.splitDown(nil)
+        let told = ["Could not open a new tab: noTerminals", "Could not split the pane: noTerminals", "Could not split the pane: noTerminals"]
+        XCTAssertEqual(window.failures, told)
+        XCTAssertThrowsError(try window.tabs.openTab(after: window[1]))
+        XCTAssertThrowsError(try window.tabs.split(window[1], vertical: true))
+        XCTAssertEqual(window.failures, told)
+        XCTAssertEqual(window.order, "1*")
+    }
+
     func testATabMovedLeavesTheOneThatShowsSelected() throws {
         let window = try makeWindow(tabs: 3, selected: 2)
         for (from, to, order) in [(0, 2, "2* 3 1"), (0, 2, "3 1 2*"), (1, 0, "1 3 2*")] {
@@ -63,8 +78,8 @@ final class TabbedWindowTabsTests: XCTestCase {
 
     func testAClosedTabOpensAgainAtItsPlaceAndInItsFolder() throws {
         let window = try WindowOfNumberedPanes()
-        _ = window.tabs.openTab(after: window[1], in: "/usr")
-        _ = window.tabs.openTab(after: window[2], in: "/bin")
+        _ = try window.tabs.openTab(after: window[1], in: "/usr")
+        _ = try window.tabs.openTab(after: window[2], in: "/bin")
         window.tabs.close(window[2])
         window.tabs.close(window[1])
         XCTAssertEqual(window.order, "3*")

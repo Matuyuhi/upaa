@@ -25,7 +25,7 @@ final class TabbedWindowPanesTests: XCTestCase {
         // A pane of a tab that does not show brings its tab to the front.
         window.tabs.newTab(nil)
         XCTAssertEqual(window.order, "1+2+3 4*")
-        XCTAssertNotNil(window.tabs.split(window[1], vertical: true))
+        _ = try window.tabs.split(window[1], vertical: true)
         XCTAssertEqual(window.order, "1+5*+2+3 4")
     }
 

@@ -4,7 +4,7 @@ import XCTest
 /// Whether a launch's tab is still as it opened, so that the tabs from last time take its place (#422).
 final class TerminalSessionBlankTests: XCTestCase {
     private func session(cwd: String? = nil, screen: String = "") throws -> TerminalSession {
-        try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: "exec cat", cwd: cwd, screen: Array(screen.utf8)))
+        try TerminalSession(cols: 80, rows: 24, command: "exec cat", cwd: cwd, screen: Array(screen.utf8))
     }
 
     func testOnlyOneStartedAtHomeWithNoScreenIsBlank() throws {

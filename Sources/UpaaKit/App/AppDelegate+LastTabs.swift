@@ -52,11 +52,12 @@ extension AppDelegate {
             let frame = LastPane.frame(for: tabs, inUse: place?.isBlank == false)
             if let frame { place?.move(to: frame) }
             let window = place ?? openWindow(behind: opened.last ?? key, at: frame) ?? key
-            window.reopenTabs(tabs.map { panes in
-                // Taken out of File > Recent Tabs with its screens, so that the tab does not open from there as well.
-                guard let id = panes[0].tab.flatMap(UUID.init(uuidString:)), let screens = closedTabs.take(id)?.screens else { return panes }
+            let count = window.reopenTabs(tabs.lazy.map { [self] panes -> [LastPane] in
+                guard let id = panes[0].tab.flatMap(UUID.init(uuidString:)), let screens = closedTabs.read(id)?.screens else { return panes }
                 return panes.map { config.claude && $0.session != nil ? $0 : $0.with(screens) }
             })
+            // Those that could not open are still offered (#587).
+            lastPanes += tabs.dropFirst(count).joined()
             opened.append(window)
         }
         // The key window stays in front, unless they all opened in others.
@@ -67,7 +68,7 @@ extension AppDelegate {
 
     /// A new window with its empty tab, behind the other, where one was if given; nil if its terminal could not start.
     private func openWindow(behind other: TabbedWindow, at frame: NSRect?) -> TabbedWindow? {
-        let window = makeWindow()?.delegate as? TabbedWindow
+        let window = (try? makeWindow())?.delegate as? TabbedWindow
         window?.show(behind: other, at: frame)
         return window
     }

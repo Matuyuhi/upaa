@@ -42,12 +42,14 @@ extension AppDelegate {
     private func openTerminal(in folder: String, newWindow: Bool) -> TerminalView? {
         NSApp.activate(ignoringOtherApps: true)
         if !newWindow, let front { return front.openTab(in: folder) }
-        guard let terminal = makeTerminal(cwd: folder), let window = makeWindow(first: terminal) else {
-            NSSound.beep()
+        do {
+            let terminal = try makeTerminal(cwd: folder)
+            show(try makeWindow(first: terminal))
+            return terminal
+        } catch {
+            say(StartFailure.newWindow, because: error, on: front?.window)
             return nil
         }
-        show(window)
-        return terminal
     }
 
     /// Runs the file in a new tab in its folder, once the user agrees: its path is typed into the shell, as Terminal runs a

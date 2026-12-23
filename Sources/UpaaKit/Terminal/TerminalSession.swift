@@ -106,7 +106,8 @@ final class TerminalSession {
     /// If command is nil, starts the login shell; otherwise starts /bin/sh -c command. cwd nil starts in the home directory
     /// (or the current one for a command). screen is shown before the shell's output: history() of a closed tab opened again.
     /// The colors are libghostty-vt's until setColors; config gives the ones it names.
-    init?(cols: UInt16, rows: UInt16, command: String? = nil, cwd: String? = nil, screen: [UInt8] = [], config: Config? = nil) {
+    /// Throws a StartFailure.
+    init(cols: UInt16, rows: UInt16, command: String? = nil, cwd: String? = nil, screen: [UInt8] = [], config: Config? = nil) throws {
         let events = Events()
         var callbacks = UpaaSessionCallbacks(
             userdata: Unmanaged.passUnretained(events).toOpaque(),
@@ -162,8 +163,9 @@ final class TerminalSession {
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
         // it (#59, #69). nil outside the .app, where the files are not, so the shell starts as usual.
         let integrationDir = Bundle.main.path(forResource: "shell-integration", ofType: nil)
-        guard let handle = upaa_session_new(cols, rows, command, cwd, integrationDir, screen, screen.count, &callbacks)
-        else { return nil }
+        var failure = UInt8(UPAA_START_OTHER)
+        guard let handle = upaa_session_new(cols, rows, command, cwd, integrationDir, screen, screen.count, &callbacks, &failure)
+        else { throw StartFailure(failure) }
         self.handle = handle
         self.events = events
         self.config = config

@@ -27,7 +27,9 @@ asks() { [ "$(events "exists $question" 2>/dev/null)" = true ]; }
 # 0.0 at the first line, 1.0 at the last one.
 at_the_end() { [ "$(events "get value of scroll bar 1 of $question" 2>/dev/null)" = 1.0 ]; }
 
-UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work" "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' &
+# Without a window that macOS kept from an earlier step, whose size send.png would have (#594).
+UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work" "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' \
+  -ApplePersistenceIgnoreState YES &
 pid=$!
 process="(first process whose unix id is $pid)"
 question="(first window of $process whose subrole is \"AXDialog\")"

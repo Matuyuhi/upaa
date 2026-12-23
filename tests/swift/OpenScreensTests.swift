@@ -17,7 +17,7 @@ final class OpenScreensTests: XCTestCase {
     private func open(_ scripts: String...) throws -> OpenTab {
         let id = UUID()
         let sessions = try scripts.map { script in
-            let session = try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: script))
+            let session = try TerminalSession(cols: 80, rows: 24, command: script)
             XCTAssertTrue(session.waitForText("ready"), script)
             return session
         }

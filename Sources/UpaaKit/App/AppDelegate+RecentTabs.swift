@@ -12,7 +12,7 @@ extension AppDelegate {
         window.chooseRecentTabs(recentTabs) { [weak self, weak window] ids in
             guard let self, let window else { return }
             // Read again: one may have opened in another window while the sheet showed.
-            window.reopenTabs(closedTabs.take(ids, running: runningSessions))
+            window.reopenTabs(closedTabs.read(ids, running: runningSessions))
             // The tab that shows does not wait for its turn, whose command would go into what is typed there.
             window.bringForward()
             resumeTurns.begin()

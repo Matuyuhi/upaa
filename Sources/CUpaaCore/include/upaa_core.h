@@ -227,14 +227,19 @@ enum {
     UPAA_NEED_LOGIN = 3,
 };
 
+// Why a session could not start: as many terminals are open, in all apps together, as macOS allows, or upaa has as many
+// files open as it may. Same values as StartFailure in core/src/term/StartFailure.zig.
+enum { UPAA_START_OTHER = 0, UPAA_START_NO_TERMINALS = 1, UPAA_START_TOO_MANY_FILES = 2 };
+
 // If command is NULL, starts the login shell; otherwise starts /bin/sh -c command. cwd NULL starts in the home
 // directory (login shell) or the current one (command). integration_dir is the directory with upaa's startup files for
 // zsh and fish (Resources/shell-integration), used when the login shell is one of them; NULL starts it as it is.
 // screen is output shown before the shell's, as VT sequences (upaa_session_history's, for a closed tab opened again),
-// screen_len bytes; NULL for none. Returns NULL on failure.
+// screen_len bytes; NULL for none. Returns NULL on failure, with the reason (UPAA_START_*) in failure, which can be NULL.
 // The colors are libghostty-vt's until upaa_session_set_colors.
 UpaaSession *upaa_session_new(uint16_t cols, uint16_t rows, const char *command, const char *cwd, const char *integration_dir,
-                              const uint8_t *screen, size_t screen_len, const UpaaSessionCallbacks *callbacks);
+                              const uint8_t *screen, size_t screen_len, const UpaaSessionCallbacks *callbacks,
+                              uint8_t *failure);
 // Sets the default colors for light or dark mode: config's, and design A3's where it names none (config NULL: all A3's).
 // config can be freed afterwards.
 void upaa_session_set_colors(UpaaSession *session, const UpaaConfig *config, bool dark);

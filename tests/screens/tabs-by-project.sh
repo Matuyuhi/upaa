@@ -56,8 +56,8 @@ heading() { swift tests/screens/heading.swift "$pid" "$@"; }
 picture() { bash "$pictures/shoot.sh" "$pictures/$1.png" 1 -x -o -l "$id"; }
 
 defaults delete "$domain" 2>/dev/null || true
-defaults write "$domain" NSQuitAlwaysKeepsWindows -bool false
-start
+# Without a window that macOS kept from an earlier step, whose size the pictures would have (#594).
+start -ApplePersistenceIgnoreState YES
 id="$(swift "$pictures/window.swift" "$pid" wait)"
 type_line ". $work/open"
 expect 'app* tree site plain' 'the worktree is with its repository, and the folder outside last'

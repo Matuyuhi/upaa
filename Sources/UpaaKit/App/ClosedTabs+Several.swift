@@ -14,12 +14,12 @@ extension ClosedTabs {
         }
     }
 
-    /// Takes the tabs with these ids out of the list, in the order they had in their windows, each only when it is asked for
+    /// The panes of the tabs with these ids, in the order the tabs had in their windows, each read only when it is asked for
     /// (TabbedWindow.reopenTabs). Those that are not there any more, or cannot open now, are left out.
-    func take(_ ids: Set<UUID>, running: Set<String>) -> some Sequence<[LastPane]> {
+    func read(_ ids: Set<UUID>, running: Set<String>) -> some Sequence<[LastPane]> {
         let chosen = Set(openable(running: running).map(\.id)).intersection(ids)
         return Self.inOrder(tabs).filter { chosen.contains($0.id) }.lazy.compactMap { [self] tab in
-            take(tab.id).map { $0.tab.panesToOpen(with: $0.screens) }
+            read(tab.id).map { $0.tab.panesToOpen(with: $0.screens) }
         }
     }
 
@@ -37,7 +37,7 @@ extension ClosedTabs {
 }
 
 extension ClosedTabs.Tab {
-    /// Its panes as they open again, with their screens (ClosedTabs.take).
+    /// Its panes as they open again, with their screens (ClosedTabs.read).
     func panesToOpen(with screens: [[UInt8]]) -> [LastPane] {
         var kept = (panes ?? []).compactMap(LastPane.init(entries:))
         if kept.isEmpty {

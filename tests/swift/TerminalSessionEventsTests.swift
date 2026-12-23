@@ -6,7 +6,7 @@ import XCTest
 final class TerminalSessionEventsTests: XCTestCase {
     /// The session of a script that then waits, so that it does not end before the test.
     private func run(_ script: String) throws -> TerminalSession {
-        try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: script + "\nread _"))
+        try TerminalSession(cols: 80, rows: 24, command: script + "\nread _")
     }
 
     /// Runs what waits for the main thread, in its order.
@@ -136,7 +136,7 @@ final class TerminalSessionEventsTests: XCTestCase {
     }
 
     func testTheShellsEndIsHeard() throws {
-        let session = try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: "exit 3"))
+        let session = try TerminalSession(cols: 80, rows: 24, command: "exit 3")
         let ended = expectation(description: "the shell ended")
         session.onExit = { ended.fulfill() }
         wait(for: [ended], timeout: 5)
