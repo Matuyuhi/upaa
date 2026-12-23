@@ -63,22 +63,24 @@ enum Chrome {
         $0.isDark ? NSColor(srgbRed: 1, green: 0x9f / 255, blue: 0x0a / 255, alpha: 1)
             : NSColor(srgbRed: 0xc4 / 255, green: 0x55 / 255, blue: 0, alpha: 1)
     }
+    private static let lightGreen = NSColor(srgbRed: 0x1a / 255, green: 0x7f / 255, blue: 0x1a / 255, alpha: 1)
+    private static let lightRed = NSColor(srgbRed: 0xb3 / 255, green: 0x1d / 255, blue: 0x28 / 255, alpha: 1)
     /// Added and removed: the + and - in front of a diff line, and the lines' backgrounds.
     static let added = NSColor(name: nil) {
         $0.isDark ? NSColor(srgbRed: 0x7c / 255, green: 0xcf / 255, blue: 0x7c / 255, alpha: 1)
-            : NSColor(srgbRed: 0x1a / 255, green: 0x7f / 255, blue: 0x1a / 255, alpha: 1)
+            : lightGreen
     }
     static let removed = NSColor(name: nil) {
         $0.isDark ? NSColor(srgbRed: 1, green: 0x7b / 255, blue: 0x72 / 255, alpha: 1)
-            : NSColor(srgbRed: 0xb3 / 255, green: 0x1d / 255, blue: 0x28 / 255, alpha: 1)
+            : lightRed
     }
-    /// The mark of a command that succeeded or failed, under a white check or cross: added's and removed's, and in dark
-    /// mode darker than those, so that the white shows on them.
+    /// The mark of a command that succeeded or failed, under a white check or cross: in dark mode darker than added's
+    /// and removed's, so that the white shows on them.
     static let succeeded = NSColor(name: nil) {
-        $0.isDark ? NSColor(srgbRed: 0x3f / 255, green: 0x9a / 255, blue: 0x4a / 255, alpha: 1) : added
+        $0.isDark ? NSColor(srgbRed: 0x3f / 255, green: 0x9a / 255, blue: 0x4a / 255, alpha: 1) : lightGreen
     }
     static let failed = NSColor(name: nil) {
-        $0.isDark ? NSColor(srgbRed: 0xd9 / 255, green: 0x54 / 255, blue: 0x4c / 255, alpha: 1) : removed
+        $0.isDark ? NSColor(srgbRed: 0xd9 / 255, green: 0x54 / 255, blue: 0x4c / 255, alpha: 1) : lightRed
     }
     static let addedLine = NSColor(name: nil) {
         NSColor(srgbRed: 46 / 255, green: 160 / 255, blue: 67 / 255, alpha: $0.isDark ? 0.22 : 0.14)

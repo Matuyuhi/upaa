@@ -229,7 +229,8 @@ jobs:
 
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
-      # Only a launch failure, a crash, a missing window or an upaa command that does not return (#387) fails here;
+      # Only a launch failure, a crash, a missing window, an upaa command that does not return (#387) or a tab that does not
+      # say how its command ended (#496) fails here;
       # screenshots-comment compares the pictures with main's.
       - name: Launch screenshots
         if: matrix.part == 'screens'
@@ -679,6 +680,22 @@ jobs:
               settle=4
               bash "$dir/shoot.sh" "$dir/ended-dark.png" "$settle" -x -o -l "$id"
               osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
+              # The tabs say so, as VoiceOver reads them, until they are looked at.
+              texts() {
+                osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid)" -e 'set found to ""' \
+                  -e 'repeat with part in (get entire contents of window 1)' \
+                  -e 'try' -e 'if role of part is "AXStaticText" then set found to found & (value of part) & linefeed' -e 'end try' \
+                  -e 'end repeat' -e 'return found' -e 'end tell'
+              }
+              before="$(texts)"
+              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+                -e 'tell application "System Events" to keystroke "1" using command down' -e 'delay 1' \
+                -e 'tell application "System Events" to keystroke "2" using command down' -e 'delay 1'
+              after="$(texts)"
+              for line in 'gradle 成功 · ' 'zig 失敗 (1) · '; do
+                case "$before" in *"$line"*) ;; *) printf 'no tab says "%s":\n%s\n' "$line" "$before"; exit 1 ;; esac
+                case "$after" in *"$line"*) printf 'a tab looked at still says "%s":\n%s\n' "$line" "$after"; exit 1 ;; esac
+              done
             fi
             if [ "$name" = ja ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -876,10 +893,11 @@ jobs:
           }
           front
           # Settings shows every General switch as the defaults have it, from the top: the mascot, its chime, notifications,
-          # passwords, the three panels, Claude Code, keeping the Mac awake (off) and the check for a new version.
+          # how a long command ended (off), passwords, the three panels, Claude Code, keeping the Mac awake (off) and the
+          # check for a new version.
           # Looks again for a while, since a busy runner takes its time to open the window.
           events 'keystroke "," using command down'
-          default='1 1 1 1 1 1 1 1 0 1 '
+          default='1 1 1 0 1 1 1 1 1 0 1 '
           for _ in $(seq 10); do
             sleep 1
             switches="$(osascript -e "tell application \"System Events\" to tell $process" -e 'set found to ""' \
