@@ -1176,17 +1176,39 @@ fn changed(self: *Session) void {
     }
 }
 
+/// How long after the last output the scrollback is compressed. Longer than the pauses of a program that is still
+/// printing, so that it does not wait for the lock.
+const compress_after_ms = 5_000;
+/// The pause between two parts, so that a key or a frame that waits for the lock gets it.
+const compress_pause_ms = 1;
+
+/// Compresses a part of the scrollback, which reading it undoes. Returns whether there is more to do.
+fn compress(self: *Session) bool {
+    self.lock();
+    defer self.unlock();
+    var result: vt.GhosttyTerminalCompressionResult = undefined;
+    if (vt.ghostty_terminal_compress(self.terminal, vt.GHOSTTY_TERMINAL_COMPRESSION_MODE_INCREMENTAL, &result) != vt.GHOSTTY_SUCCESS) return false;
+    return result == vt.GHOSTTY_TERMINAL_COMPRESSION_RESULT_PENDING;
+}
+
 fn readLoop(self: *Session) void {
     var buf: [64 * 1024]u8 = undefined;
     var fds = [_]c.struct_pollfd{
         .{ .fd = self.pty.master, .events = c.POLLIN, .revents = 0 },
         .{ .fd = self.wake_pipe[0], .events = c.POLLIN, .revents = 0 },
     };
+    // Until the next part of the scrollback is compressed; forever once all of it is.
+    var wait_ms: c_int = compress_after_ms;
     while (true) {
         fds[0].events = if (self.outbox.waiting() > 0) c.POLLIN | c.POLLOUT else c.POLLIN;
-        if (c.poll(&fds, fds.len, -1) < 0) {
+        const ready = c.poll(&fds, fds.len, wait_ms);
+        if (ready < 0) {
             if (std.c._errno().* == c.EINTR) continue;
             break;
+        }
+        if (ready == 0) {
+            wait_ms = if (self.compress()) compress_pause_ms else -1;
+            continue;
         }
         if (fds[1].revents != 0) {
             const woken = c.read(self.wake_pipe[0], &buf, buf.len);
@@ -1202,6 +1224,7 @@ fn readLoop(self: *Session) void {
 
         _ = self.received.fetchAdd(@intCast(n), .monotonic);
         self.feed(buf[0..@intCast(n)]);
+        wait_ms = compress_after_ms;
     }
     if (self.callbacks.on_exit) |f| f(self.callbacks.userdata);
 }
