@@ -74,8 +74,8 @@ extension SettingsWindow {
                          [featureSwitch("claude-keep-awake")]),
             ], note: String(localized: """
                 With “Work with Claude Code” off, the tabs do not show what Claude Code does or follow its folder, a closed \
-                tab does not resume its session, File has no Claude items, Claude Code started in a pane does not get the \
-                skill for the upaa command, and the Mac is not kept awake.
+                tab does not resume its session, the menus have no Claude items, Claude Code started in a pane does not \
+                get the skill for the upaa command, and the Mac is not kept awake.
                 """)),
             Self.group(String(localized: "Updates"), [
                 Self.row(String(localized: "Check for a new version every hour"),

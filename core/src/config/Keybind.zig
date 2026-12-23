@@ -67,6 +67,7 @@ pub const Keybind = extern struct {
         "cmd+ctrl+right=resize_split:right,10",
         "cmd+{=previous_tab",
         "cmd+}=next_tab",
+        "cmd+shift+a=next_waiting_tab",
         "cmd+1=goto_tab:1",
         "cmd+2=goto_tab:2",
         "cmd+3=goto_tab:3",
