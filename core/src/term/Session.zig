@@ -18,6 +18,7 @@ pub const Callbacks = @import("Callbacks.zig").Callbacks;
 pub const KeyEvent = @import("KeyEvent.zig").KeyEvent;
 pub const Match = @import("Match.zig").Match;
 pub const Need = @import("Need.zig").Need;
+pub const StartFailure = @import("StartFailure.zig").StartFailure;
 pub const PasteResult = @import("PasteResult.zig").PasteResult;
 pub const Pointer = @import("Pointer.zig").Pointer;
 pub const Progress = @import("Progress.zig").Progress;
@@ -198,7 +199,7 @@ pub fn create(opts: Options) !*Session {
     errdefer vt.ghostty_mouse_event_free(mouse_event);
 
     var wake_pipe: [2]c_int = undefined;
-    if (c.pipe(&wake_pipe) != 0) return error.PipeFailed;
+    if (c.pipe(&wake_pipe) != 0) return if (std.c._errno().* == c.EMFILE) error.TooManyFiles else error.PipeFailed;
     errdefer for (wake_pipe) |fd| {
         _ = c.close(fd);
     };

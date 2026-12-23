@@ -191,11 +191,15 @@ final class RemoteControl {
         let start: () -> Void = {
             // The folder may have gone while the sheet asked.
             if let problem = new.problem { return connection.answer(1, "upaa: \(problem)\n") }
-            let opened = command == "new-tab" ? window.openTab(after: pane, in: new.folder)
-                : window.split(pane, vertical: !down, in: new.folder)
-            guard let opened else { return connection.answer(1, "upaa: " + String(localized: "Could not start a shell.") + "\n") }
-            if let line = new.line { opened.session.write(line + TabbedWindow.enter) }
-            connection.answer(0, "\(opened.session.pid)\n")
+            do {
+                let opened = try command == "new-tab" ? window.openTab(after: pane, in: new.folder)
+                    : window.split(pane, vertical: !down, in: new.folder)
+                if let line = new.line { opened.session.write(line + TabbedWindow.enter) }
+                connection.answer(0, "\(opened.session.pid)\n")
+            } catch {
+                let title = command == "new-tab" ? StartFailure.newTab : StartFailure.split
+                connection.answer(1, "upaa: " + String(localized: "\(title). \(AppDelegate.reason(for: error, in: windows))") + "\n")
+            }
         }
 
         switch command {

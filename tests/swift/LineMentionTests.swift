@@ -70,7 +70,7 @@ final class LineMentionTests: XCTestCase {
         let mention = text("-a\r\u{1B}[201~\u{202E}b", file: "c\r\n\u{1B}[201~\u{3}d")
         XCTAssertEqual(mention, " @\"c^M^J^[[201~^Cd#L12\" `- a^M^[[201~<U+202E>b` ")
         // Into a program that does not ask for pastes to be marked, where a line break would be a Return.
-        let session = try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: "exec sleep 600"))
+        let session = try TerminalSession(cols: 80, rows: 24, command: "exec sleep 600")
         XCTAssertEqual(session.paste(mention, allowUnsafe: false), .pasted, "no question before it")
     }
 }

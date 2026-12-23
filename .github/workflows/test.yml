@@ -1394,6 +1394,11 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/typed-text.sh build/screenshots
 
+      # Why no tab opens, on a sheet and as the upaa command's answer, while another program has every terminal (#586).
+      - name: Say that no terminals are left
+        if: matrix.part == 'screens'
+        run: bash tests/screens/no-terminals-left.sh build/screenshots
+
       # The newer version installed from the app menu, with a sheet open in the window.
       - name: Update and Restart from the menu
         if: matrix.part == 'screens'

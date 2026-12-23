@@ -108,9 +108,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         var panes: [TerminalView] { terminals(in: top) }
     }
 
-    private let window: NSWindow
+    let window: NSWindow
     /// Makes a terminal whose shell starts in the given directory, below the given screen (VT sequences).
-    private let makeTerminal: (String?, [UInt8]) -> TerminalView?
+    private let makeTerminal: (String?, [UInt8]) throws -> TerminalView
     /// The app's config, as it is now: which panels the window has (applyPanels).
     private let config: () -> Config
     private(set) var tabs: [Tab] = []
@@ -144,6 +144,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     var onNotice: ((_ tab: String, _ words: String, _ pane: TerminalView) -> Void)?
     /// The Claude Code of a tab from last time started, at its turn or before it (ResumeTurns).
     var onResume: (() -> Void)?
+    /// A pane that the user asked for could not open: what could not be done, and why (StartFailure).
+    var onStartFailure: ((_ title: String, _ error: Error) -> Void)?
     /// The tabs where Claude Code waits for an answer.
     var waitingTabs: [WaitingTab] {
         tabs.compactMap { tab in
@@ -312,7 +314,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// config is the config the window's ground is drawn with, read each time it is drawn.
     init(window: NSWindow, first: TerminalView, config: @escaping () -> Config, closed: ClosedTabs,
-         makeTerminal: @escaping (String?, [UInt8]) -> TerminalView?) {
+         makeTerminal: @escaping (String?, [UInt8]) throws -> TerminalView) {
         self.window = window
         self.closed = closed
         self.makeTerminal = makeTerminal
@@ -817,13 +819,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Opens a tab to the right of the selected one, in the focused pane's directory.
     @objc func newTab(_ sender: Any?) {
-        if openTab(after: tabs[selected].focus) == nil { NSSound.beep() }
+        attempt(StartFailure.newTab) { try openTab(after: tabs[selected].focus) }
     }
 
     /// Opens a tab as newTab does, but in the folder, and brings the window to the front (a folder opened with upaa).
     func openTab(in folder: String) -> TerminalView? {
         window.makeKeyAndOrderFront(nil)
-        return openTab(after: tabs[selected].focus, in: folder)
+        return attempt(StartFailure.newTab) { try openTab(after: tabs[selected].focus, in: folder) }
     }
 
     /// Opens a tab as newTab does, or in the folder of an item of File > New Claude Tab In, and starts Claude Code in it
@@ -858,7 +860,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Opens a tab in the folder, or else the focused pane's, and starts Claude Code in it, resuming the session if given.
     func openClaudeTab(in folder: String?, resuming session: String? = nil) {
-        guard let terminal = openTab(after: tabs[selected].focus, in: folder) else { return NSSound.beep() }
+        guard let terminal = attempt(StartFailure.newTab, { try openTab(after: tabs[selected].focus, in: folder) }) else { return }
         terminal.session.write(ClaudeCode.command(resuming: session) + Self.enter)
     }
 
@@ -876,13 +878,19 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         var opened: [Tab] = []
         var shown: Tab?
         var waiting: [(tab: Tab, pane: ObjectIdentifier, resuming: (session: String, cwd: String))] = []
+        var failure: Error?
         for tabPanes in kept {
             let tree = PaneTree(tabPanes)
             var panes: [(terminal: TerminalView, kept: LastPane)] = []
             guard let top = tree.view({ pane in
-                guard let terminal = makeTerminal(pane.cwd, pane.screen) else { return nil }
-                panes.append((terminal, pane))
-                return terminal
+                do {
+                    let terminal = try makeTerminal(pane.cwd, pane.screen)
+                    panes.append((terminal, pane))
+                    return terminal
+                } catch {
+                    failure = error
+                    return nil
+                }
             }), let focus = (panes.first { $0.kept.focused } ?? panes.first { $0.kept.session != nil } ?? panes.first)?.terminal
             else { break }
             for pane in panes { watch(pane.terminal) }
@@ -905,10 +913,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             }
             if shown == nil, tabPanes.contains(where: \.focused) { shown = tab }
         }
-        guard let first = opened.first else {
-            NSSound.beep()
-            return 0
-        }
+        if let failure { onStartFailure?(StartFailure.reopen, failure) } else if opened.isEmpty { NSSound.beep() }
+        guard let first = opened.first else { return 0 }
         tabs.removeAll { $0 === blank }
         select(shown ?? first)
         // Not before, as a tab selected starts its own at once, and other windows' may be starting.
@@ -1050,12 +1056,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// Puts a new pane to the right of the focused one.
     @objc func splitRight(_ sender: Any?) {
-        if split(tabs[selected].focus, vertical: true) == nil { NSSound.beep() }
+        attempt(StartFailure.split) { try split(tabs[selected].focus, vertical: true) }
     }
 
     /// Puts a new pane below the focused one.
     @objc func splitDown(_ sender: Any?) {
-        if split(tabs[selected].focus, vertical: false) == nil { NSSound.beep() }
+        attempt(StartFailure.split) { try split(tabs[selected].focus, vertical: false) }
     }
 
     @objc func showNextPane(_ sender: Any?) {
@@ -1451,10 +1457,22 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         NSApp.isActive && window.isKeyWindow && selected < tabs.count && tab === tabs[selected]
     }
 
-    /// Opens a tab to the right of the pane's, in the given directory or else the pane's, and returns its pane.
-    func openTab(after pane: TerminalView, in directory: String? = nil) -> TerminalView? {
-        guard let index = tabs.firstIndex(where: { $0.panes.contains(pane) }),
-              let terminal = makeTerminal(directory ?? tabs[index].directory(of: pane), []) else { return nil }
+    /// What open returns, or nil once the user is told why no pane opened (#586).
+    @discardableResult
+    private func attempt(_ title: String, _ open: () throws -> TerminalView) -> TerminalView? {
+        do {
+            return try open()
+        } catch {
+            onStartFailure?(title, error)
+            return nil
+        }
+    }
+
+    /// Opens a tab to the right of the pane's, in the given directory or else the pane's, and returns its pane. Throws a
+    /// StartFailure.
+    func openTab(after pane: TerminalView, in directory: String? = nil) throws -> TerminalView {
+        guard let index = tabs.firstIndex(where: { $0.panes.contains(pane) }) else { throw StartFailure.other }
+        let terminal = try makeTerminal(directory ?? tabs[index].directory(of: pane), [])
         watch(terminal)
         let tab = Tab(terminal)
         // Until its folder is read (project(of:)): most often it is this one's.
@@ -1465,10 +1483,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// Puts a new pane to the right of the pane (or below it), in the given directory or else the pane's, selecting its tab
-    /// first, and returns the new pane.
-    func split(_ pane: TerminalView, vertical: Bool, in directory: String? = nil) -> TerminalView? {
-        guard let index = tabs.firstIndex(where: { $0.panes.contains(pane) }),
-              let terminal = makeTerminal(directory ?? tabs[index].directory(of: pane), []) else { return nil }
+    /// first, and returns the new pane. Throws a StartFailure.
+    func split(_ pane: TerminalView, vertical: Bool, in directory: String? = nil) throws -> TerminalView {
+        guard let index = tabs.firstIndex(where: { $0.panes.contains(pane) }) else { throw StartFailure.other }
+        let terminal = try makeTerminal(directory ?? tabs[index].directory(of: pane), [])
         let tab = tabs[index]
         if index != selected { select(index) }
         unzoom(tab)

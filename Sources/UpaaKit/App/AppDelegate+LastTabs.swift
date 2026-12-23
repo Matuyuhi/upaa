@@ -68,7 +68,7 @@ extension AppDelegate {
 
     /// A new window with its empty tab, behind the other, where one was if given; nil if its terminal could not start.
     private func openWindow(behind other: TabbedWindow, at frame: NSRect?) -> TabbedWindow? {
-        let window = makeWindow()?.delegate as? TabbedWindow
+        let window = (try? makeWindow())?.delegate as? TabbedWindow
         window?.show(behind: other, at: frame)
         return window
     }

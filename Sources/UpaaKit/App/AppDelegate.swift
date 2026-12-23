@@ -52,6 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastTabs: Int { LastPane.byTab(lastPanes).count }
     /// When their Claude Codes start.
     private(set) lazy var resumeTurns = ResumeTurns(gap: AppDelegate.claudeSessionGap) { [weak self] in self?.resumeNext() }
+    /// The alert that says why a pane could not open, while it shows (say).
+    weak var startFailure: NSAlert?
     /// Set once the sessions are kept at quit: AppKit closes the windows after that, which is not closing them by hand.
     private(set) var quitting = false
     /// The update is installed and upaa is quitting to open again: the programs that the restart was asked about.
@@ -66,12 +68,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // windows on quit. Otherwise one window opens where the last one used was; the config's size is for the first
         // launch and for new windows. A folder opened with upaa at launch has its window by now (application(_:open:)).
         if windows.isEmpty {
-            guard let window = makeWindow() else {
-                NSLog("upaa: failed to start the terminal")
+            do {
+                show(try makeWindow())
+            } catch {
+                say(StartFailure.newWindow, because: error, on: nil)
                 NSApp.terminate(nil)
                 return
             }
-            show(window)
         }
         NSApp.servicesProvider = self
         // The other apps' services that take text get the selection (TerminalView.writeSelection).
@@ -177,8 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Cmd-N. Opens a window slightly below and to the right of the current one.
     @objc func newWindow(_ sender: Any?) {
-        guard let window = makeWindow() else { return NSSound.beep() }
-        show(window)
+        do { show(try makeWindow()) } catch { say(StartFailure.newWindow, because: error, on: front?.window) }
     }
 
     /// Puts a new window slightly below and to the right of the current one, or, with none (at launch), where the last
@@ -318,8 +320,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// A window sized for the config's columns and rows, with one tab: the terminal given, or else a new one.
-    func makeWindow(first: TerminalView? = nil) -> NSWindow? {
-        guard let terminal = first ?? makeTerminal() else { return nil }
+    /// Throws a StartFailure.
+    func makeWindow(first: TerminalView? = nil) throws -> NSWindow {
+        let terminal = try first ?? makeTerminal()
         let renderer = terminal.renderer
         let pixels = renderer.pixelSize(cols: config.cols, rows: config.rows)
         let scale = renderer.cache.scale
@@ -344,8 +347,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.backgroundColor = .clear
         let tabs = TabbedWindow(window: window, first: terminal, config: { [weak self] in self?.config ?? Config() },
                                 closed: closedTabs) {
-            [weak self] cwd, screen in self?.makeTerminal(cwd: cwd, screen: screen)
+            [weak self] cwd, screen in
+            guard let self else { throw StartFailure.other }
+            return try makeTerminal(cwd: cwd, screen: screen)
         }
+        tabs.onStartFailure = { [weak self, weak window] title, error in self?.say(title, because: error, on: window) }
         // The last window closing ends upaa, so its tabs are kept as at a quit (#422); if upaa stays, for Settings that is
         // still open, the next window offers them. Those of another window were closed by hand, but the sessions from last
         // time that they had not opened yet are offered again.
@@ -388,14 +394,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A terminal view with its own shell, started in cwd (nil for the home directory) below screen (VT sequences).
     /// It draws at the main screen's scale until it is in a window, then at that window's (TerminalView.cacheForScale).
-    func makeTerminal(cwd: String? = nil, screen: [UInt8] = []) -> TerminalView? {
+    /// Throws a StartFailure.
+    func makeTerminal(cwd: String? = nil, screen: [UInt8] = []) throws -> TerminalView {
         guard let cache = cache(scale: Double(NSScreen.main?.backingScaleFactor ?? 2)),
               // The window's card behind the terminal has its default background, so the terminal draws none. The
               // window turns the mascot on in one of its panes (TabbedWindow.refresh).
-              let renderer = Renderer(cache: cache, backgroundOpacity: 0),
-              let session = TerminalSession(
-                  cols: UInt16(config.cols), rows: UInt16(config.rows), cwd: cwd, screen: screen, config: config)
-        else { return nil }
+              let renderer = Renderer(cache: cache, backgroundOpacity: 0)
+        else { throw StartFailure.other }
+        let session = try TerminalSession(
+            cols: UInt16(config.cols), rows: UInt16(config.rows), cwd: cwd, screen: screen, config: config)
         let view = TerminalView(session: session, renderer: renderer)
         view.cacheForScale = { [weak self] in self?.cache(scale: $0) }
         terminals.add(view)
@@ -441,6 +448,6 @@ extension AppDelegate: NSWindowRestoration {
     /// where that window was, at its size, and full screen if it was (didDecodeRestorableState).
     static func restoreWindow(withIdentifier identifier: NSUserInterfaceItemIdentifier, state: NSCoder,
                               completionHandler: @escaping (NSWindow?, Error?) -> Void) {
-        completionHandler((NSApp.delegate as? AppDelegate)?.makeWindow(), nil)
+        completionHandler(try? (NSApp.delegate as? AppDelegate)?.makeWindow(), nil)
     }
 }
