@@ -57,11 +57,15 @@ final class ListSheetTests: XCTestCase {
         XCTAssertFalse(list.openButton.isEnabled)
     }
 
-    /// A click on a row leaves the keyboard there too.
-    func testTheSearchFieldHasTheKeyboardInAListToOpenSeveral() {
-        let list = makeList(["a", "b"], several: true)
-        XCTAssertIdentical(window.attachedSheet?.initialFirstResponder, list.search)
-        XCTAssertFalse(list.table.acceptsFirstResponder)
+    /// Also after a click on a row (#549, #564).
+    func testTheSearchFieldKeepsTheKeyboard() throws {
+        for several in [true, false] {
+            let list = makeList(["a", "b"], several: several)
+            let sheet = try XCTUnwrap(window.attachedSheet)
+            XCTAssertIdentical(sheet.initialFirstResponder, list.search)
+            XCTAssertFalse(list.table.acceptsFirstResponder, several ? "several open" : "one opens")
+            window.endSheet(sheet)
+        }
     }
 
     func testTheRowsChosenOpenTogether() {
