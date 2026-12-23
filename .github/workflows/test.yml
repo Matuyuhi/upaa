@@ -1382,6 +1382,11 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/reopen-tabs.sh build/screenshots
 
+      # And those of two that ran at the same time (#589).
+      - name: Reopen the tabs of two upaas
+        if: matrix.part == 'screens'
+        run: bash tests/screens/two-upaas.sh
+
       # A line of the changes goes into Claude Code's input (#491).
       - name: Ask about a line of the changes
         if: matrix.part == 'screens'
