@@ -1,0 +1,180 @@
+import AppKit
+import CUpaaCore
+
+/// The mouse: scrolling, selecting, the links under the pointer, and the events programs get.
+extension TerminalView {
+    override func scrollWheel(with event: NSEvent) {
+        // Trackpads report points; mouse wheels report rows. Positive is toward older output.
+        let rows = event.hasPreciseScrollingDeltas
+            ? event.scrollingDeltaY / (CGFloat(renderer.cellSize.height) / scale)
+            : event.scrollingDeltaY
+        pendingScroll += rows
+        let whole = pendingScroll.rounded(.towardZero)
+        guard whole != 0 else { return }
+        pendingScroll -= whole
+        if reportsMouse(event) {
+            for _ in 0..<Int(abs(whole)) {
+                session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: whole > 0 ? Button.wheelUp : Button.wheelDown))
+            }
+            return
+        }
+        session.wheel(rows: -Int(whole))
+        scroller.flashScrollers()
+        redraw()
+        showLink()
+    }
+
+    /// Programs that ask for the mouse get clicks and the wheel, unless Shift is held to select text instead.
+    /// Without an event, as the keys are held now.
+    func reportsMouse(_ event: NSEvent? = nil) -> Bool {
+        !(event?.modifierFlags ?? NSEvent.modifierFlags).contains(.shift) && session.wantsMouse
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        // Before a program that asks for the mouse, which cannot be told of Cmd and so would take it as a plain click.
+        if event.modifierFlags.contains(.command), let address = session.address(at: pointer(UPAA_POINTER_PRESS, event)) {
+            openedLink = true
+            // Once, not again for the second press of a double click.
+            if event.clickCount == 1 { LinkOpener.open(address, config: session.config ?? Config(), window: window) }
+            return
+        }
+        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.left)) }
+        let press = pointer(UPAA_POINTER_PRESS, event)
+        renderer.pokeMascot(x: press.x, y: press.y)
+        _ = session.select(press)
+        redraw()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        if openedLink { return }
+        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_DRAG, event, button: Button.left)) }
+        lastDrag = event
+        let wantsAutoscroll = session.select(pointer(UPAA_POINTER_DRAG, event))
+        redraw()
+        if wantsAutoscroll, autoscrollTimer == nil {
+            autoscrollTimer = Timer.scheduledTimer(withTimeInterval: Self.autoscrollInterval, repeats: true) { [weak self] _ in
+                guard let self, let drag = self.lastDrag else { return }
+                if !self.session.select(self.pointer(UPAA_POINTER_AUTOSCROLL, drag)) { self.stopAutoscroll() }
+                self.redraw()
+            }
+        } else if !wantsAutoscroll {
+            stopAutoscroll()
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        stopAutoscroll()
+        if openedLink {
+            openedLink = false
+            return
+        }
+        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.left)) }
+        _ = session.select(pointer(UPAA_POINTER_RELEASE, event))
+        if let text = session.selectionText() { Self.lastSelection = text }
+        redraw()
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.right)) }
+        super.rightMouseDown(with: event)
+    }
+
+    /// The menu of a right click or a Control-click (#267), for this pane: it takes the keyboard first. None for a program
+    /// that asks for the mouse, which gets the click instead (AppKit asks for the menu before mouseDown on a Control-click).
+    override func menu(for event: NSEvent) -> NSMenu? {
+        if reportsMouse(event) { return nil }
+        window?.makeFirstResponder(self)
+        let menu = NSMenu()
+        menu.addItem(withTitle: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: String(localized: "Paste"), action: #selector(paste(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: String(localized: "Split Right"), action: #selector(TabbedWindow.splitRight(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: String(localized: "Split Down"), action: #selector(TabbedWindow.splitDown(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: String(localized: "Clear Screen"), action: #selector(clearScreen(_:)), keyEquivalent: "")
+        return menu
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.right)) }
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.middle)) }
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.middle)) }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        showLink()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        showLink()
+    }
+
+    /// While Cmd is held in the key window, underlines the link under the pointer and shows the pointing hand over it, as
+    /// Cmd-click opens it. Not for Cmd held in another app, whose release does not come here.
+    /// Elsewhere over the pane the pointer is an I-beam, for selecting text, or an arrow where the program takes the
+    /// mouse (#316). Over what floats above the pane (the tab bar, the find bar) it is left to them, as an arrow.
+    func showLink() {
+        let key = window?.isKeyWindow == true
+        let command = NSEvent.modifierFlags.contains(.command) && key
+        let location = window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }.flatMap { bounds.contains($0) ? $0 : nil }
+        if command || overLink {
+            let (link, changed) = session.underlineLink(at: (command ? location : nil).map {
+                pointer(UPAA_POINTER_PRESS, at: $0, flags: .command, time: ProcessInfo.processInfo.systemUptime)
+            })
+            if changed { redraw() }
+            overLink = link != nil
+        }
+        let wasOver = overPane
+        overPane = key && location.map { window?.contentView?.hitTest(convert($0, to: nil)) === self } == true
+        if overPane {
+            (overLink ? NSCursor.pointingHand : reportsMouse() ? NSCursor.arrow : NSCursor.iBeam).set()
+        } else if wasOver {
+            NSCursor.arrow.set()
+        }
+    }
+
+    private func stopAutoscroll() {
+        autoscrollTimer?.invalidate()
+        autoscrollTimer = nil
+    }
+
+    /// The event as a pointer in drawable pixels from the top-left. button is only used when reporting to the program.
+    func pointer(_ kind: Int, _ event: NSEvent, button: UInt8 = 0) -> UpaaPointer {
+        pointer(kind, at: convert(event.locationInWindow, from: nil), flags: event.modifierFlags, time: event.timestamp, button: button)
+    }
+
+    /// A pointer at a location in the view, as pointer(_:_:button:) makes one from an event.
+    func pointer(_ kind: Int, at location: NSPoint, flags: NSEvent.ModifierFlags, time: TimeInterval,
+                 button: UInt8 = 0) -> UpaaPointer {
+        let cell = renderer.cellSize
+        return UpaaPointer(
+            kind: UInt8(kind),
+            button: button,
+            mods: Self.mods(flags),
+            rectangle: flags.contains(.option),
+            x: location.x * scale,
+            y: (bounds.height - location.y) * scale,
+            time_ns: UInt64(time * Double(NSEC_PER_SEC)),
+            repeat_interval_ns: UInt64(NSEvent.doubleClickInterval * Double(NSEC_PER_SEC)),
+            repeat_distance: Double(cell.width),
+            cols: UInt32(gridSize.cols), rows: UInt32(gridSize.rows),
+            cell_width: UInt32(cell.width), cell_height: UInt32(cell.height),
+            padding_left: UInt32(renderer.padding.horizontal), padding_top: UInt32(renderer.padding.top),
+            padding_right: UInt32(renderer.padding.horizontal), padding_bottom: UInt32(renderer.padding.bottom),
+            screen_width: UInt32(drawableSize.width), screen_height: UInt32(drawableSize.height))
+    }
+
+    /// How often a selection dragged past the edge scrolls.
+    private static let autoscrollInterval: TimeInterval = 0.05
+
+    /// Mouse buttons as libghostty-vt numbers them (GhosttyMouseButton). A wheel step is a press of 4 or 5.
+    private enum Button {
+        static let left: UInt8 = 1, right: UInt8 = 2, middle: UInt8 = 3, wheelUp: UInt8 = 4, wheelDown: UInt8 = 5
+    }
+}

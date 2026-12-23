@@ -11,16 +11,16 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// The cursor cell from the last frame. The IME candidate window is placed below it.
     private var cursor: (col: Int, row: Int)?
     /// Scroll amount (in rows) not applied yet, since trackpads scroll by less than a row at a time.
-    private var pendingScroll: CGFloat = 0
+    var pendingScroll: CGFloat = 0
     /// Runs while a selection drag is past the top or bottom edge, scrolling one row per tick.
-    private var autoscrollTimer: Timer?
-    private var lastDrag: NSEvent?
+    var autoscrollTimer: Timer?
+    var lastDrag: NSEvent?
     /// The click under way opened a link (Cmd-click), so its drag and release go nowhere.
-    private var openedLink = false
+    var openedLink = false
     /// Cmd is held over a link, which is underlined, with the pointing hand over it (showLink).
-    private var overLink = false
+    var overLink = false
     /// The pointer is over the pane itself, where showLink gives it its shape.
-    private var overPane = false
+    var overPane = false
     /// The view has the keyboard in the key window. The program is told of each change, if it asked to be
     /// (TerminalSession.reportFocus), and without the keyboard the cursor is a hollow box (#313).
     private var focused = false {
@@ -45,12 +45,12 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// A grid resize is waiting to follow the drawable's size.
     private var resizeQueued = false
     /// The view's place in the scrollback, along the right edge (#315).
-    private let scroller = TerminalScroller()
+    let scroller = TerminalScroller()
     /// Keeps the scroller below the chrome that floats over the top of the pane (topInset).
     private var scrollerTop: NSLayoutConstraint?
     /// The find bar (Cmd-F), floating over the bottom of the pane. Made the first time it opens.
-    private var findBar: FindBar?
-    private var finding = false
+    var findBar: FindBar?
+    var finding = false
     /// The shared font at a screen scale (RenderCache), for when the view moves to a screen of another scale.
     var cacheForScale: ((Double) -> RenderCache?)?
     /// This view took the keyboard (a click on it, or the window choosing it).
@@ -64,7 +64,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     /// Drawable pixels per view point (2 on Retina). Not from the sizes of the two: a pane squeezed to no width between
     /// others is drawn too (#466).
-    private var scale: CGFloat { window?.backingScaleFactor ?? CGFloat(renderer.cache.scale) }
+    var scale: CGFloat { window?.backingScaleFactor ?? CGFloat(renderer.cache.scale) }
 
     /// Text being composed with IME. Passed to Zig when drawing and overlaid with an underline at the cursor position.
     private var markedText = NSMutableAttributedString()
@@ -184,7 +184,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     /// Draws once the current event has been handled. Requests made while handling one event share a frame.
     /// Every request but redrawTimer's is something happening in the view, which wakes the mascot.
-    private func redraw(wakingMascot: Bool = true) {
+    func redraw(wakingMascot: Bool = true) {
         wakesMascot = wakesMascot || wakingMascot
         guard !redrawQueued else { return }
         redrawQueued = true
@@ -311,121 +311,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         redraw()
     }
 
-    // MARK: Scrolling
-
-    override func scrollWheel(with event: NSEvent) {
-        // Trackpads report points; mouse wheels report rows. Positive is toward older output.
-        let rows = event.hasPreciseScrollingDeltas
-            ? event.scrollingDeltaY / (CGFloat(renderer.cellSize.height) / scale)
-            : event.scrollingDeltaY
-        pendingScroll += rows
-        let whole = pendingScroll.rounded(.towardZero)
-        guard whole != 0 else { return }
-        pendingScroll -= whole
-        if reportsMouse(event) {
-            for _ in 0..<Int(abs(whole)) {
-                session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: whole > 0 ? Button.wheelUp : Button.wheelDown))
-            }
-            return
-        }
-        session.wheel(rows: -Int(whole))
-        scroller.flashScrollers()
-        redraw()
-        showLink()
-    }
-
     // MARK: Selection
-
-    /// Programs that ask for the mouse get clicks and the wheel, unless Shift is held to select text instead.
-    /// Without an event, as the keys are held now.
-    private func reportsMouse(_ event: NSEvent? = nil) -> Bool {
-        !(event?.modifierFlags ?? NSEvent.modifierFlags).contains(.shift) && session.wantsMouse
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        // Before a program that asks for the mouse, which cannot be told of Cmd and so would take it as a plain click.
-        if event.modifierFlags.contains(.command), let address = session.address(at: pointer(UPAA_POINTER_PRESS, event)) {
-            openedLink = true
-            // Once, not again for the second press of a double click.
-            if event.clickCount == 1 { LinkOpener.open(address, config: session.config ?? Config(), window: window) }
-            return
-        }
-        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.left)) }
-        let press = pointer(UPAA_POINTER_PRESS, event)
-        renderer.pokeMascot(x: press.x, y: press.y)
-        _ = session.select(press)
-        redraw()
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        if openedLink { return }
-        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_DRAG, event, button: Button.left)) }
-        lastDrag = event
-        let wantsAutoscroll = session.select(pointer(UPAA_POINTER_DRAG, event))
-        redraw()
-        if wantsAutoscroll, autoscrollTimer == nil {
-            autoscrollTimer = Timer.scheduledTimer(withTimeInterval: Self.autoscrollInterval, repeats: true) { [weak self] _ in
-                guard let self, let drag = self.lastDrag else { return }
-                if !self.session.select(self.pointer(UPAA_POINTER_AUTOSCROLL, drag)) { self.stopAutoscroll() }
-                self.redraw()
-            }
-        } else if !wantsAutoscroll {
-            stopAutoscroll()
-        }
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        stopAutoscroll()
-        if openedLink {
-            openedLink = false
-            return
-        }
-        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.left)) }
-        _ = session.select(pointer(UPAA_POINTER_RELEASE, event))
-        if let text = session.selectionText() { Self.lastSelection = text }
-        redraw()
-    }
-
-    override func rightMouseDown(with event: NSEvent) {
-        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.right)) }
-        super.rightMouseDown(with: event)
-    }
-
-    /// The menu of a right click or a Control-click (#267), for this pane: it takes the keyboard first. None for a program
-    /// that asks for the mouse, which gets the click instead (AppKit asks for the menu before mouseDown on a Control-click).
-    override func menu(for event: NSEvent) -> NSMenu? {
-        if reportsMouse(event) { return nil }
-        window?.makeFirstResponder(self)
-        let menu = NSMenu()
-        menu.addItem(withTitle: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: String(localized: "Paste"), action: #selector(paste(_:)), keyEquivalent: "")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: String(localized: "Split Right"), action: #selector(TabbedWindow.splitRight(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: String(localized: "Split Down"), action: #selector(TabbedWindow.splitDown(_:)), keyEquivalent: "")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: String(localized: "Clear Screen"), action: #selector(clearScreen(_:)), keyEquivalent: "")
-        return menu
-    }
-
-    override func rightMouseUp(with event: NSEvent) {
-        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.right)) }
-    }
-
-    override func otherMouseDown(with event: NSEvent) {
-        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.middle)) }
-    }
-
-    override func otherMouseUp(with event: NSEvent) {
-        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.middle)) }
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        showLink()
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        showLink()
-    }
 
     /// The window becoming the key window and no longer being it.
     private static let keyChanges = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification]
@@ -440,61 +326,6 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// The view is the one typing goes to: the first responder of the key window.
     private var hasKeyboard: Bool { window?.isKeyWindow == true && window?.firstResponder === self }
 
-    /// While Cmd is held in the key window, underlines the link under the pointer and shows the pointing hand over it, as
-    /// Cmd-click opens it. Not for Cmd held in another app, whose release does not come here.
-    /// Elsewhere over the pane the pointer is an I-beam, for selecting text, or an arrow where the program takes the
-    /// mouse (#316). Over what floats above the pane (the tab bar, the find bar) it is left to them, as an arrow.
-    private func showLink() {
-        let key = window?.isKeyWindow == true
-        let command = NSEvent.modifierFlags.contains(.command) && key
-        let location = window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }.flatMap { bounds.contains($0) ? $0 : nil }
-        if command || overLink {
-            let (link, changed) = session.underlineLink(at: (command ? location : nil).map {
-                pointer(UPAA_POINTER_PRESS, at: $0, flags: .command, time: ProcessInfo.processInfo.systemUptime)
-            })
-            if changed { redraw() }
-            overLink = link != nil
-        }
-        let wasOver = overPane
-        overPane = key && location.map { window?.contentView?.hitTest(convert($0, to: nil)) === self } == true
-        if overPane {
-            (overLink ? NSCursor.pointingHand : reportsMouse() ? NSCursor.arrow : NSCursor.iBeam).set()
-        } else if wasOver {
-            NSCursor.arrow.set()
-        }
-    }
-
-    private func stopAutoscroll() {
-        autoscrollTimer?.invalidate()
-        autoscrollTimer = nil
-    }
-
-    /// The event as a pointer in drawable pixels from the top-left. button is only used when reporting to the program.
-    private func pointer(_ kind: Int, _ event: NSEvent, button: UInt8 = 0) -> UpaaPointer {
-        pointer(kind, at: convert(event.locationInWindow, from: nil), flags: event.modifierFlags, time: event.timestamp, button: button)
-    }
-
-    /// A pointer at a location in the view, as pointer(_:_:button:) makes one from an event.
-    private func pointer(_ kind: Int, at location: NSPoint, flags: NSEvent.ModifierFlags, time: TimeInterval,
-                         button: UInt8 = 0) -> UpaaPointer {
-        let cell = renderer.cellSize
-        return UpaaPointer(
-            kind: UInt8(kind),
-            button: button,
-            mods: Self.mods(flags),
-            rectangle: flags.contains(.option),
-            x: location.x * scale,
-            y: (bounds.height - location.y) * scale,
-            time_ns: UInt64(time * Double(NSEC_PER_SEC)),
-            repeat_interval_ns: UInt64(NSEvent.doubleClickInterval * Double(NSEC_PER_SEC)),
-            repeat_distance: Double(cell.width),
-            cols: UInt32(gridSize.cols), rows: UInt32(gridSize.rows),
-            cell_width: UInt32(cell.width), cell_height: UInt32(cell.height),
-            padding_left: UInt32(renderer.padding.horizontal), padding_top: UInt32(renderer.padding.top),
-            padding_right: UInt32(renderer.padding.horizontal), padding_bottom: UInt32(renderer.padding.bottom),
-            screen_width: UInt32(drawableSize.width), screen_height: UInt32(drawableSize.height))
-    }
-
     @objc func copy(_ sender: Any?) {
         _ = writeSelection(to: .general, types: [.string])
     }
@@ -506,7 +337,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     /// The text last selected with the mouse in any pane, for Edit > Paste Selection. As Ghostty's copy-on-select does on
     /// macOS, selecting keeps it here and leaves the clipboard as it is.
-    private static var lastSelection: String?
+    static var lastSelection: String?
 
     /// Shift-Cmd-V, as in Ghostty: pastes the text last selected.
     @objc func pasteSelection(_ sender: Any?) {
@@ -619,92 +450,6 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             escaped.append(scalar)
         }
         return String(escaped)
-    }
-
-    // MARK: Find
-
-    /// Cmd-F. Opens the find bar with the text it had, or takes the keyboard back to it, the text selected so that
-    /// typing replaces it.
-    @objc func showFindBar(_ sender: Any?) {
-        let bar = findBar ?? makeFindBar()
-        if !finding {
-            finding = true
-            session.find(bar.field.stringValue)
-            bar.isHidden = false
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = Chrome.animation
-                bar.animator().alphaValue = 1
-            }
-            redraw()
-        }
-        window?.makeFirstResponder(bar.field)
-        bar.field.selectText(nil)
-    }
-
-    /// Cmd-E, Use Selection for Find (#352): searches for the selected text, as Ghostty's search_selection does. The
-    /// text also goes to the find pasteboard, which Cmd-G in other Mac apps searches for.
-    @objc func useSelectionForFind(_ sender: Any?) {
-        guard let text = session.selectionText() else { return }
-        let found = NSPasteboard(name: .find)
-        found.clearContents()
-        found.setString(text, forType: .string)
-        (findBar ?? makeFindBar()).field.stringValue = text
-        // showFindBar searches only as it opens the bar.
-        if finding {
-            session.find(text)
-            redraw()
-        }
-        showFindBar(sender)
-    }
-
-    /// Cmd-G, and Return in the find bar: the next older match. Opens the find bar while it is closed.
-    @objc func findNextMatch(_ sender: Any?) {
-        moveMatch(back: false)
-    }
-
-    /// Shift-Cmd-G, and Shift-Return in the find bar: the next newer match.
-    @objc func findPreviousMatch(_ sender: Any?) {
-        moveMatch(back: true)
-    }
-
-    private func moveMatch(back: Bool) {
-        guard finding else { return showFindBar(nil) }
-        session.findNext(back: back)
-        redraw()
-    }
-
-    /// Escape or the close button. The matches are no longer marked, and the keyboard goes back to the terminal.
-    private func closeFindBar() {
-        guard finding, let bar = findBar else { return }
-        finding = false
-        session.find("")
-        window?.makeFirstResponder(self)
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = Chrome.animation
-            bar.animator().alphaValue = 0
-        }) { [weak self] in
-            if self?.finding == false { bar.isHidden = true }
-        }
-        redraw()
-    }
-
-    private func makeFindBar() -> FindBar {
-        let bar = FindBar()
-        bar.onChange = { [weak self] text in
-            self?.session.find(text)
-            self?.redraw()
-        }
-        bar.onMove = { [weak self] back in self?.moveMatch(back: back) }
-        bar.onClose = { [weak self] in self?.closeFindBar() }
-        bar.alphaValue = 0
-        bar.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(bar)
-        NSLayoutConstraint.activate([
-            bar.centerXAnchor.constraint(equalTo: centerXAnchor),
-            bar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.findBarInset),
-        ])
-        findBar = bar
-        return bar
     }
 
     // MARK: Look Up and Services (#352)
@@ -831,14 +576,6 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     private static let resizeDelay: TimeInterval = 0.025
     /// How long a view that is not shown waits before it hears of the next output (draw(in:)).
     private static let hiddenWakeDelay: TimeInterval = 0.25
-    /// How often a selection dragged past the edge scrolls.
-    private static let autoscrollInterval: TimeInterval = 0.05
-    /// The find bar's distance from the pane's bottom.
-    private static let findBarInset: CGFloat = 14
-    /// Mouse buttons as libghostty-vt numbers them (GhosttyMouseButton). A wheel step is a press of 4 or 5.
-    private enum Button {
-        static let left: UInt8 = 1, right: UInt8 = 2, middle: UInt8 = 3, wheelUp: UInt8 = 4, wheelDown: UInt8 = 5
-    }
 
     static func mods(_ flags: NSEvent.ModifierFlags) -> UInt8 {
         var mods = 0
