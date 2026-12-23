@@ -38,6 +38,7 @@ final class DiffRowsTests: XCTestCase {
         rows.mouseMoved(with: try XCTUnwrap(NSEvent.mouseEvent(
             with: .mouseMoved, location: rows.convert(NSPoint(x: frame.midX, y: frame.midY), to: nil), modifierFlags: [],
             timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)))
+        window.layoutIfNeeded()
     }
 
     /// The button, nil while it does not show.
