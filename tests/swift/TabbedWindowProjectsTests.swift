@@ -49,10 +49,10 @@ final class TabbedWindowProjectsTests: XCTestCase {
 
     func testUnderItsProjectATabSaysItsBranchAsItChanges() async throws {
         let window = try makeWindow("one", "tree", "two")
-        try await expect(Array(places(in: window)[..<3]), toBecome: ["main", "side", "main"])
+        try await expect(Array(places(in: window).prefix(3)), toBecome: ["main", "side", "main"])
         try folder.git("checkout", "-q", "-b", "other", in: "two")
         window.tabs.showTab(window.item(1))
-        try await expect(Array(places(in: window)[..<3]), toBecome: ["main", "side", "other"])
+        try await expect(Array(places(in: window).prefix(3)), toBecome: ["main", "side", "other"])
     }
 
     func testTheKeysPassOverAProjectPutAwayUntilOneOfItsTabsIsShown() async throws {
