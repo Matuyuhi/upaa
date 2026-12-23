@@ -106,6 +106,17 @@ final class TerminalSessionEventsTests: XCTestCase {
         XCTAssertTrue(session.waitForText("done"))
         runWhatWaits()
         XCTAssertEqual(heard.map { $0.map { "\($0.name) \($0.code)" } }, [nil, "make 0", nil, "make 2"])
+        XCTAssertEqual(session.lastCommand?.code, 2)
+    }
+
+    func testACommandThatRunsHasNoResultOfTheOneBeforeIt() throws {
+        let session = try run(#"""
+            printf '\033]7385;run=%s;make\007\033]7385;end=%s;2\007' "$UPAA_REPORT_KEY" "$UPAA_REPORT_KEY"
+            printf '\033]7385;run=%s;make\007done' "$UPAA_REPORT_KEY"
+            """#)
+        XCTAssertTrue(session.waitForText("done"))
+        runWhatWaits()
+        XCTAssertNil(session.lastCommand)
     }
 
     func testTheShellsEndIsHeard() throws {

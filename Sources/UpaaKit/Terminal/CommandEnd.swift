@@ -28,6 +28,9 @@ struct CommandEnd: Equatable {
         ran > Self.long && claude == nil && !isLookedAt
     }
 
+    /// What upaa wait --result prints.
+    var result: String { succeeded ? "succeeded" : "failed \(code)" }
+
     /// What the tab says: "zig failed (1) · 48s".
     var line: String {
         succeeded ? String(localized: "\(name) succeeded · \(time)") : String(localized: "\(name) failed (\(code)) · \(time)")
