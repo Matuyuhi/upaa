@@ -150,8 +150,8 @@ extension TerminalView {
     }
 
     /// A pointer at a location in the view, as pointer(_:_:button:) makes one from an event.
-    func pointer(_ kind: Int, at location: NSPoint, flags: NSEvent.ModifierFlags, time: TimeInterval,
-                 button: UInt8 = 0) -> UpaaPointer {
+    private func pointer(_ kind: Int, at location: NSPoint, flags: NSEvent.ModifierFlags, time: TimeInterval,
+                         button: UInt8 = 0) -> UpaaPointer {
         let cell = renderer.cellSize
         return UpaaPointer(
             kind: UInt8(kind),
