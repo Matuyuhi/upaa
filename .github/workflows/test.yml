@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # release.yml runs it on its version commit, which must pass before it goes to main.
   workflow_dispatch:
 
@@ -41,7 +41,8 @@ jobs:
   # those between them may have been cancelled. A run by hand, a commit older than that one (its run started again), or a
   # diff that cannot be made (a force push) runs both.
   # A draft gets no screens, so that a push to it takes one Mac, not two. Marking it ready runs what has not passed on its
-  # commit yet. Whether it is a draft is read now, not taken from the event, for the reason in review.yml.
+  # commit yet. Making it a draft again runs nothing, and the new run cancels the one before it, which frees its Macs.
+  # Whether it is a draft is read now, not taken from the event, for the reason in review.yml.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -96,9 +97,11 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             draft="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft)"
             echo "draft=$draft" | tee -a "$GITHUB_OUTPUT"
-            if [ "$draft" = true ]; then
+            if [ "$draft" = true ] && [ "$ACTION" = converted_to_draft ]; then
+              leave_out="$parts"
+            elif [ "$draft" = true ]; then
               leave_out='["screens"]'
-            elif [ "$ACTION" = ready_for_review ]; then
+            elif [ "$ACTION" = ready_for_review ] || [ "$ACTION" = converted_to_draft ]; then
               # The jobs that passed the last time this workflow ran them for this commit.
               actions="repos/$GITHUB_REPOSITORY/actions"
               runs="$(gh api "$actions/workflows/test.yml/runs?head_sha=$HEAD&event=pull_request" --jq '.workflow_runs[].id')"
