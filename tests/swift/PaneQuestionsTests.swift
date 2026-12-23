@@ -47,6 +47,21 @@ final class PaneQuestionsTests: XCTestCase {
         XCTAssertEqual(window.order, "1*+2")
     }
 
+    func testEachQuestionThatShowsCallsForTheUserInTheDock() throws {
+        let window = try WindowOfNumberedPanes(config: "")
+        var calls = 0
+        window.tabs.onBells = { if $0 { calls += 1 } }
+        let takeBackFirst = ask("a@first's password: ", in: window[1])
+        XCTAssertEqual(calls, 1)
+        let takeBackSecond = ask("a@second's password: ", in: window[1])
+        XCTAssertEqual(calls, 1, "not while it waits behind the first")
+        takeBackFirst()
+        XCTAssertEqual(calls, 2)
+        takeBackSecond()
+        XCTAssertEqual(calls, 2, "nor when one goes away")
+        XCTAssertEqual(window.tabs.bells, 0, "the badge counts bells only")
+    }
+
     func testAWrongAnswerIsToldWhenSshAsksAgain() throws {
         let window = try WindowOfNumberedPanes(config: "")
         let wrong = String(localized: "That was not accepted. Try again.")
