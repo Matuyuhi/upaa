@@ -125,11 +125,12 @@ fresh() {
   ditto "$work/old/upaa.app" "$app"
   expected="update $newer"
   defaults delete "$domain" 2>/dev/null || true
-  # The version that an earlier check found, which a launch tells of at once.
-  defaults write "$domain" updateCheck.latestTag "$newer"
   started=
 }
 launch() {
+  # The version that an earlier check found, which a launch tells of at once. Each time, since an upaa that runs
+  # already writes there what GitHub answers it.
+  defaults write "$domain" updateCheck.latestTag "$newer"
   # Without a window that macOS kept from an earlier launch, whose size the pictures would have (#597).
   XDG_CONFIG_HOME="$work/config" "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES &
   pid=$!

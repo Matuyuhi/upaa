@@ -60,8 +60,10 @@ ditto -x -k "$tmp/$ZIP" "$tmp/unpacked"
 version="$("$tmp/unpacked/upaa.app/Contents/MacOS/upaa" --version)"
 
 mkdir -p "$APP_DIR" "$BIN_DIR"
-rm -rf "$APP_DIR/upaa.app"
-mv "$tmp/unpacked/upaa.app" "$APP_DIR/upaa.app"
+# mv into the folder fails when another install, of a second upaa that updates, has put its app there since; to the app's own
+# path, it would put this app inside that one. Then once more.
+place() { rm -rf "$APP_DIR/upaa.app" && mv "$tmp/unpacked/upaa.app" "$APP_DIR/"; }
+place || place || fail "could not put upaa.app in $APP_DIR"
 ln -sf "$APP_DIR/upaa.app/Contents/Resources/bin/upaa" "$BIN_DIR/upaa"
 
 echo "Installed upaa $version at $APP_DIR/upaa.app"
