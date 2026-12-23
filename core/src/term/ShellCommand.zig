@@ -53,8 +53,8 @@ pub fn take(self: *ShellCommand, sequence: []const u8, now_ms: u64) ?Report {
     return .{ .ended = .{ .typed = self.typed[0..self.typed_len], .code = code, .ran_ms = now_ms -| started_ms } };
 }
 
-/// What follows the prefix, the key and a semicolon.
-fn value(self: *const ShellCommand, sequence: []const u8, prefix: []const u8) ?[]const u8 {
+/// What follows the prefix, the key and a semicolon. null without the prefix or with another key.
+pub fn value(self: *const ShellCommand, sequence: []const u8, prefix: []const u8) ?[]const u8 {
     if (!std.mem.startsWith(u8, sequence, prefix)) return null;
     const rest = sequence[prefix.len..];
     if (rest.len <= self.key.len or rest[self.key.len] != ';' or !std.mem.startsWith(u8, rest, &self.key)) return null;

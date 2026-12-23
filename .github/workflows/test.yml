@@ -461,7 +461,8 @@ jobs:
             # close, close-ja: no config file, in zsh with upaa's startup files, with a job left in the background and
             # Cmd-W pressed, so the sheet asking whether to close the window shows over it, in English and in Japanese.
             # waiting: no config file, in English, with the stand-in Claude Code above waiting in the repository above,
-            # for the tab list's second line and the header, which show what for and its line (#350).
+            # for the tab list's second line and the header, which show what for and its line (#350), and the count beside
+            # the list's heading; shown again with Shift-Cmd-A from a second tab (Cmd-T) (#488).
             # colors, colors-dark: remote control on, with the script above coloring the tabs (#302); colors-dark in dark
             # mode, as every shot after dark is. After colors, colors-top, with the tab list hidden (Cmd-B).
             # notice: a program in the first tab sends a notification and its progress at 62% (OSC 9 and
@@ -684,7 +685,12 @@ jobs:
             if [ "$name" = waiting ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e "tell application \"System Events\" to keystroke \"cd $repo && sh $PWD/$dir/waiting.sh\"" \
-                -e 'tell application "System Events" to key code 36' || echo "could not type cd, sh"
+                -e 'tell application "System Events" to key code 36' \
+                -e 'delay 1' \
+                -e 'tell application "System Events" to keystroke "t" using command down' \
+                -e 'delay 1' \
+                -e 'tell application "System Events" to keystroke "a" using {command down, shift down}' ||
+                echo "could not type cd, sh, press Cmd-T, Shift-Cmd-A"
               settle=5
             fi
             case "$name" in close*)
@@ -1539,7 +1545,7 @@ jobs:
           ended|A long command that succeeded and one that failed, in tabs not looked at, in Japanese
           ended-dark|The same once the Mac is in dark mode
           update|A newer version published, in Japanese
-          waiting|Claude Code waiting for a permission, with its line, in a folder with a long path
+          waiting|Claude Code waiting for a permission, with its line, in a folder with a long path, shown again from a second tab (Shift-Cmd-A)
           colors-dark|The colored tabs in dark mode
           close-zsh|Cmd-W in zsh with nothing running left the window open
           close-bash|Cmd-W in bash with nothing running left the window open

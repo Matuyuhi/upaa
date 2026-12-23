@@ -44,6 +44,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// What the Claude Code in each of its panes says it is doing (OSC 7501, #350), as soon as it says, also on the
         /// far side of ssh, where there is no status file to read.
         var said: [ObjectIdentifier: ClaudeReport] = [:]
+        /// The Claude Codes in its panes that wait for the user, as of the last refresh.
+        var waits: [ObjectIdentifier: ClaudeWait] = [:]
         /// What a pane's Claude Code is doing: what it says, or else what its status file says; nil without one.
         func status(of pane: TerminalView) -> ClaudeStatus? {
             let id = ObjectIdentifier(pane)
@@ -110,7 +112,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The window closed (its last tab closed, or the window itself).
     var onClose: (() -> Void)?
     /// A bell rang (rang), or the tabs were brought up to date, which a bell seen or a tab closed changes: the app
-    /// counts the tabs with a bell in the Dock (bells), and keeps the Mac awake or lets it sleep (claudeStatuses).
+    /// counts the tabs with a bell in the Dock (bells) and those where Claude Code waits (waitingTabs), and keeps the
+    /// Mac awake or lets it sleep (claudeStatuses).
     var onBells: ((_ rang: Bool) -> Void)?
     /// How many of its tabs have a bell not seen yet, or a question about the clipboard that shows.
     var bells: Int { tabs.filter(\.rings).count }
@@ -120,7 +123,19 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The Claude Code of a tab from last time started, at its turn or before it (ResumeTurns).
     var onResume: (() -> Void)?
     /// The tabs where Claude Code waits for an answer.
-    var waitingTabs: Int { tabs.filter { $0.claude == .asking }.count }
+    var waitingTabs: [WaitingTab] {
+        tabs.compactMap { tab in
+            WaitingTab.order(tab.panes.compactMap { pane in
+                tab.waits[ObjectIdentifier(pane)].map { WaitingTab(pane: pane.session.pid, title: name(of: tab), wait: $0) }
+            }).first
+        }
+    }
+    /// The panes to show, by their shells' process IDs, of the tabs whose Claude Code finished and that were not shown since.
+    var finishedPanes: [Int32] { tabs.filter { $0.unseen == .finished }.map(\.focus.session.pid) }
+    /// How many tabs Claude Code waits in, in every window, for the tab list.
+    var waitingCount = 0 {
+        didSet { tabList.waiting.count = waitingCount }
+    }
     /// What the Claude Code in each pane is doing, also those a tab does not show: it shows the one that needs the user
     /// most.
     var claudeStatuses: [ClaudeStatus] { tabs.flatMap { tab in tab.panes.compactMap(tab.status(of:)) } }
@@ -1694,6 +1709,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// (naming) to the next one, readInterval later at most: setting it took over a third of the CPU a title cost, and
     /// Claude Code changes its title several times a second as it works (#377).
     func refresh(naming: Bool = true) {
+        followWaits(now: Date())
         let tab = tabs[selected]
         let titles = tabs.map(name(of:))
         // The title still names the window in the Window menu and Mission Control; the header shows it.
@@ -1726,6 +1742,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         applyPanels()
         showSize()
         onBells?(false)
+    }
+
+    /// Keeps since when each pane's Claude Code has waited for the user. A refresh follows every change of what one does.
+    private func followWaits(now: Date) {
+        for tab in tabs {
+            tab.waits = Dictionary(uniqueKeysWithValues: tab.panes.compactMap { pane in
+                let id = ObjectIdentifier(pane)
+                return ClaudeWait(tab.status(of: pane), said: tab.said[id], after: tab.waits[id], now: now).map { (id, $0) }
+            })
+        }
     }
 
     private func showSize() {
@@ -1781,13 +1807,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private func waiting(in tab: Tab) -> (words: String, line: String)? {
         guard tab.claude == .asking else { return nil }
         guard let said = tab.asking, !said.message.isEmpty else { return (Self.asking(tab.asking?.need), "") }
-        let words = switch said.need {
-        case .permission: String(localized: "Waiting for permission")
-        case .answer: String(localized: "Question")
-        case .login: String(localized: "Waiting for login")
-        case .unsaid: String(localized: "Waiting")
-        }
-        return (words, said.message)
+        return (said.need.words, said.message)
     }
 
     /// What the tab list's dot says to VoiceOver: why the tab has it (#169), nil without one. A Claude Code that waits

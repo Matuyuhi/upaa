@@ -214,15 +214,16 @@ final class RemoteControl {
         let windows = self.windows()
         if command == "list" { return connection.answer(0, list(windows)) }
 
+        if waiting {
+            guard let longest = WaitingTab.order(windows.flatMap(\.waitingTabs)).first else {
+                return connection.answer(1, "upaa: " + String(localized: "Claude is not waiting in any tab.") + "\n")
+            }
+            id = String(longest.pane)
+        }
         let pane: TerminalView
         if let id {
             guard let found = windows.flatMap(\.panes).first(where: { String($0.pane.session.pid) == id })?.pane else {
                 return connection.answer(1, "upaa: " + String(localized: "No pane \(id).") + "\n")
-            }
-            pane = found
-        } else if waiting {
-            guard let found = windows.flatMap(\.panes).first(where: { $0.claude == .asking })?.pane else {
-                return connection.answer(1, "upaa: " + String(localized: "Claude is not waiting in any tab.") + "\n")
             }
             pane = found
         } else if let caller {

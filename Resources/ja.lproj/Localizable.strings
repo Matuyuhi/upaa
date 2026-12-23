@@ -65,6 +65,7 @@
 "Show Pane Right" = "右のペインを表示";
 "Show Previous Tab" = "前のタブを表示";
 "Show Next Tab" = "次のタブを表示";
+"Show Next Waiting Tab" = "次の返事待ちのタブを表示";
 
 /* Window, tabs and toolbar */
 "Tabs" = "タブ";
@@ -82,6 +83,7 @@
 "Question" = "質問";
 "Waiting for login" = "ログイン待ち";
 "Waiting" = "返事待ち";
+"Tabs where Claude is waiting: %lld" = "返事待ちのタブ: %lld";
 "Claude finished" = "Claude 完了";
 "Bell" = "ベル";
 "Space" = "スペース";
@@ -231,7 +233,7 @@
 "Work with Claude Code" = "Claude Code と連携する";
 "Keep the Mac awake while Claude Code works" = "Claude Code の作業中は Mac をスリープさせない";
 "The display still turns off. Closing the lid still puts the Mac to sleep." = "画面はいつもどおり消えます。ふたを閉じたときはスリープします。";
-"With “Work with Claude Code” off, the tabs do not show what Claude Code does or follow its folder, a closed tab does not resume its session, File has no Claude items, Claude Code started in a pane does not get the skill for the upaa command, and the Mac is not kept awake." = "「Claude Code と連携する」をオフにすると、タブに Claude Code の状態を出さず、作業フォルダーにも合わせません。閉じたタブを開き直してもセッションを再開せず、ファイルメニューから Claude の項目がなくなり、ペインで起動した Claude Code に upaa コマンドの skill を渡しません。Mac のスリープも止めません。";
+"With “Work with Claude Code” off, the tabs do not show what Claude Code does or follow its folder, a closed tab does not resume its session, the menus have no Claude items, Claude Code started in a pane does not get the skill for the upaa command, and the Mac is not kept awake." = "「Claude Code と連携する」をオフにすると、タブに Claude Code の状態を出さず、作業フォルダーにも合わせません。閉じたタブを開き直してもセッションを再開せず、メニューから Claude の項目がなくなり、ペインで起動した Claude Code に upaa コマンドの skill を渡しません。Mac のスリープも止めません。";
 "Updates" = "アップデート";
 "Check for a new version every hour" = "新しい版を1時間ごとに確かめる";
 "When there is one, upaa tells you; it does not update by itself." = "見つけたら知らせるだけで、自分では更新しません。";
