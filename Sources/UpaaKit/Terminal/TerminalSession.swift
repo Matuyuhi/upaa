@@ -99,6 +99,10 @@ final class TerminalSession {
         set { events.onCommand = newValue }
     }
 
+    /// How the last such command ended; nil while one runs or is stopped, once submit types the next, before the first,
+    /// and in a shell that does not report them.
+    var lastCommand: CommandEnd? { events.lastCommand }
+
     /// If command is nil, starts the login shell; otherwise starts /bin/sh -c command. cwd nil starts in the home directory
     /// (or the current one for a command). screen is shown before the shell's output: history() of a closed tab opened again.
     /// The colors are libghostty-vt's until setColors; config gives the ones it names.
@@ -149,7 +153,10 @@ final class TerminalSession {
                     CommandEnd(typed: String(decoding: UnsafeBufferPointer(start: $0, count: typedLen), as: UTF8.self),
                                code: Int(code), ran: TimeInterval(ranMs) / TimeInterval(MSEC_PER_SEC))
                 }
-                DispatchQueue.main.async { events.onCommand?(end) }
+                DispatchQueue.main.async {
+                    events.lastCommand = end
+                    events.onCommand?(end)
+                }
             }
         )
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
@@ -196,6 +203,8 @@ final class TerminalSession {
             _ = await lastSubmit?.value
             for part in [text, TabbedWindow.enter] {
                 guard let self, isOpen() else { return false }
+                // The shell may take a moment to start it, and until then the one before it is not its result.
+                self.events.lastCommand = nil
                 self.write(part)
                 try? await Task.sleep(for: Self.returnDelay)
             }
@@ -491,6 +500,8 @@ final class TerminalSession {
         var onProgress: (() -> Void)?
         var onStatus: ((Status) -> Void)?
         var onCommand: ((CommandEnd?) -> Void)?
+        /// On the main thread only.
+        var lastCommand: CommandEnd?
         /// As the last report has it, also before onProgress is called for that one. The main thread sets it too.
         var progress: Progress? {
             get { lock.withLock { latest } }

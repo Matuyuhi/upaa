@@ -240,7 +240,7 @@ jobs:
           # For the notice shots: no macOS notification, which would ask the runner for permission if upaa were not in front.
           echo 'notifications = false' > "$dir/quiet/upaa/config"
           printf '%s\n' 'notifications = false' 'mascot = false' > "$dir/alone/upaa/config"
-          printf '%s\n' 'notifications = false' 'notify-on-command-finish = unfocused' > "$dir/ended/upaa/config"
+          printf '%s\n' 'remote-control = true' 'notifications = false' 'notify-on-command-finish = unfocused' > "$dir/ended/upaa/config"
           # Prints the id of the window owned by the given process, to photograph that window alone.
           # With "wait", it first waits up to 15 seconds for the window to show, for a launch to go on as soon as it has,
           # and fails if none shows, so a launch with no window stops the step instead of passing a later check.
@@ -264,8 +264,8 @@ jobs:
 
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
-      # Only a launch failure, a crash, a missing window, an upaa command that does not return (#387) or a tab that does not
-      # say how its command ended (#496) fails here;
+      # Only a launch failure, a crash, a missing window, an upaa command that does not return (#387) or a tab, or upaa
+      # wait, that does not say how a command ended (#496) fails here;
       # screenshots-comment compares the pictures with main's.
       - name: Launch screenshots
         if: matrix.part == 'screens'
@@ -764,6 +764,10 @@ jobs:
                 case "$before" in *"$line"*) ;; *) printf 'no tab says "%s":\n%s\n' "$line" "$before"; exit 1 ;; esac
                 case "$after" in *"$line"*) printf 'a tab looked at still says "%s":\n%s\n' "$line" "$after"; exit 1 ;; esac
               done
+              # And so does upaa wait, whether they were looked at or not.
+              ask() { UPAA_SOCKET="${TMPDIR%/}/upaa-$pid.sock" build/upaa.app/Contents/Resources/bin/upaa "$@"; }
+              results="$(for pane in $(ask list | cut -f 1 | head -2); do ask wait --pane "$pane" --result --timeout 10; done)"
+              [ "$results" = "$(printf 'succeeded\nfailed 1')" ] || { printf 'upaa wait --result says:\n%s\n' "$results"; exit 1; }
             fi
             if [ "$name" = ja ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \

@@ -94,6 +94,8 @@ upaa notify "The build is done"    # shown as a program's notification (see Feat
 upaa wait --pane 4321              # until its command ends (prints done), its Claude Code finishes (idle) or waits
                                    # for you (asking; with claude = false, until it quits), or it is closed (closed);
                                    # --timeout 60 gives up after a minute
+upaa wait --pane 4321 --result     # and prints succeeded, or failed 1 with the exit code, in place of done;
+                                   # still done in bash, which does not report it
 upaa read --pane 4321              # the screen's text, without the scrollback
 upaa send --pane 4321 --enter ls   # types the text and presses Return; without --enter, only the text
 upaa close --pane 4321
