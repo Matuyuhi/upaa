@@ -34,6 +34,14 @@ test "the line is waited for only until the shell shows what is typed itself" {
     try expectLeft(&.{ .{ .output = "$ ", .echoes = false, .left = "$ " }, .{ .output = "ls -l\r\n", .left = "ls -l\r\n" } });
 }
 
+test "several lines go together" {
+    var echo: TypedEcho = .{};
+    defer echo.deinit();
+    echo.expect("cd /\nls\r");
+    var output = "hello\r\ncd /\r\nls\r\nbye".*;
+    try std.testing.expectEqualStrings("hello\r\nbye", echo.takeFrom(&output, true));
+}
+
 test "output that has only a part of the line stays" {
     try expectLeft(&.{ .{ .output = "", .left = "" }, .{ .output = "ls", .left = "ls" }, .{ .output = " -l\r\n", .left = " -l\r\n" } });
 }

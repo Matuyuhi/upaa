@@ -16,3 +16,8 @@ test "a login shell without upaa's startup files, which would not take the key f
         try std.testing.expectEqual(case.given, given);
     }
 }
+
+test "only a shell known to show what is typed itself is taken for one, wherever it is installed" {
+    for ([_][]const u8{ "/bin/zsh", "/opt/homebrew/bin/fish", "bash" }) |shell| try std.testing.expect(Pty.editsLines(shell));
+    for ([_][]const u8{ "/bin/dash", "/bin/ksh", "/opt/zsh/bin/other", "" }) |shell| try std.testing.expect(!Pty.editsLines(shell));
+}

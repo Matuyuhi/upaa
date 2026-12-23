@@ -299,7 +299,9 @@ pub fn write(self: *Session, bytes: []const u8) void {
     // Typing brings the view back to the live screen if it was scrolled into the scrollback.
     self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM, .value = .{ .delta = 0 } });
     // A whole line for the shell is typed for the user, who types a key at a time.
-    if (bytes.len > 1 and bytes[bytes.len - 1] == '\r' and self.pty.foreground() == null and self.pty.echoes()) {
+    if (self.pty.edits_lines and bytes.len > 1 and bytes[bytes.len - 1] == '\r' and
+        self.pty.foreground() == null and self.pty.echoes())
+    {
         self.lock();
         defer self.unlock();
         self.typed_echo.expect(bytes);
