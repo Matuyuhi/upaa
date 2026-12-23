@@ -28,7 +28,13 @@ struct UpdateState {
     var installable: String? { canInstall && !installing ? tag : nil }
 
     /// Whether the version is installed, so that only the restart is left. A newer one found since is not.
-    var needsOnlyRestart: Bool { tag != nil && tag == installed }
+    var needsOnlyRestart: Bool { restartTitle != nil }
+    /// What the notice and About upaa (#612) say then.
+    var restartTitle: String? {
+        guard !installing, let tag, tag == installed else { return nil }
+        let version = String(tag.trimmingPrefix("v"))
+        return String(localized: "Restart to use \(version)")
+    }
 
     /// Later, in the notice: it does not show again until the next launch, a newer version or an install.
     mutating func hideNotice() {
