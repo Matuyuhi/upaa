@@ -30,6 +30,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate, NSTableViewDat
     /// What the hourly bubble says, which leaves out Claude while upaa does not work with it.
     let chimeDetail = NSTextField(wrappingLabelWithString: "")
     let updateSwitch = NSSwitch()
+    let commandFinishSwitch = NSSwitch()
     /// The panels a window has, whether upaa works with Claude Code and keeps the Mac awake while it works, whether it
     /// uses macOS's notifications, and whether a password asked for turns on Secure Keyboard Entry: each switch's key in
     /// the file, and the setting it shows.

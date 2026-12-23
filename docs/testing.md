@@ -50,7 +50,7 @@ Check a thing in the lowest layer that can catch it, and do not check it again i
 | Change | Tests |
 |---|---|
 | New feature | Layer 1 or 3 for each behavior. When it is on screen, one path or one picture in layer 5 |
-| Bug fix | A test that fails first. Push the test alone, see it fail in CI, then push the fix, and link the failed run in the pull request. When there cannot be one, the pull request says why |
+| Bug fix | A test that fails first. Push the test alone, see it fail in CI (a draft runs no `screens`, so mark it ready for a test there), then push the fix, and link the failed run in the pull request. When there cannot be one, the pull request says why |
 | Fix of a weakness that someone could use against the user | The test and the fix in the same push. The pull request says that it is one and not how to reproduce it, so that it is not public before the fix |
 | Anything between Zig and Swift | Layer 2 |
 | Drawing | Layer 4 |
