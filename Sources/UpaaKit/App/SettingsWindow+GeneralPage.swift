@@ -56,7 +56,7 @@ extension SettingsWindow {
             ]),
             Self.group(String(localized: "Passwords"), [
                 Self.row(String(localized: "Secure Keyboard Entry for passwords"),
-                         detail: String(localized: "On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work."),
+                         detail: String(localized: "On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work, and input switches to plain letters."),
                          [featureSwitch("macos-auto-secure-input")]),
             ]),
             Self.group(String(localized: "Panels"), zip([String(localized: "Changes"), String(localized: "Links"), String(localized: "Usage")],

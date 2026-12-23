@@ -931,11 +931,14 @@ jobs:
           events 'key code 40'
           events 'key code 0'
           expect letters "letters while su asks"
+          events 'set frontmost of process "Finder" to true'
+          expect Japanese "Japanese input in another app"
+          front
+          expect letters "letters again back in upaa"
           events 'key code 36'
           expect Japanese "Japanese input again after the password"
           "$dir/input" com.apple.keylayout.US
           looks=holder
-          sleep 4
           ask
           expect "$pid" "on before upaa is killed"
           kill "$pid"
