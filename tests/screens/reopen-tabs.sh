@@ -96,6 +96,7 @@ for way in close quit kill; do
   type_line ". $work/open"
   expected="1 $work idle; 1 /usr/share -; 2 /usr/lib -; 2 /usr/lib -; 3 /usr/bin -; "
   reached tabs_are "$expected" || { tabs; stop 'the tabs did not open'; }
+  first_frame="$(frame_of 1)"
   press 'keystroke "n" using command down'
   reached has_tab_in "$HOME" || stop 'no second window'
   type_line 'cd /usr/libexec'
@@ -147,6 +148,8 @@ for way in close quit kill; do
   if [ "$way" = close ]; then
     id="$(swift "$pictures/window.swift" "$pid" wait)"
     screencapture -x -o -l "$id" "$pictures/last-tabs.png"
+    # Not where it was, as after a crash, since only a close or a quit keeps where a launch opens its window.
+    events "set position of window 1 of $process to {60, 60}" > /dev/null
   elif [ "$way" = quit ]; then
     reached tabs_are "$(printf '1 %s -; \n' "$HOME" "$HOME")" || { tabs; wrong 'the system did not bring both windows back'; }
   fi
@@ -199,11 +202,10 @@ for way in close quit kill; do
     IFS=', ' read -r x y width height <<< "$(frame_of 1)"
     screencapture -x -R "$x,$y,$((width + 40)),$((height + 40))" "$pictures/last-tabs-windows.png"
   fi
-  if [ "$way" != close ]; then
-    # Each window with its own tabs, brought back by the system or not.
-    reached is_at /usr/libexec "$second_frame" || wrong "the second window is not where it was ($second_frame): $(frame_of 1)"
-    reached is_at /usr/lib "$first_frame" || wrong "the first window is not where it was ($first_frame): $(frame_of 1)"
-  fi
+  # Each window with its own tabs, brought back by the system or not.
+  [ "$way" = close ] || reached is_at /usr/libexec "$second_frame" ||
+    wrong "the second window is not where it was ($second_frame): $(frame_of 1)"
+  reached is_at /usr/lib "$first_frame" || wrong "the first window is not where it was ($first_frame): $(frame_of 1)"
   if [ "$way" = quit ]; then
     # The empty tab of a new window would come back with them, one more at each launch.
     press 'keystroke "n" using command down'

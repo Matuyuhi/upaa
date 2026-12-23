@@ -53,19 +53,17 @@ final class LastPaneWindowsTests: XCTestCase {
         }
     }
 
-    /// Only a window that nothing was done in, and that opens beside another (#511).
-    func testAWindowGoesWhereTheTabsWereOnlyWithSeveral() {
+    func testAWindowGoesWhereTheTabsWereUnlessItIsInUse() {
         let was = NSRect(x: 100, y: 50, width: 900, height: 600)
-        let cases: [(frame: NSRect?, windows: Int, inUse: Bool, goes: NSRect?, when: String)] = [
-            (was, 2, false, was, "an empty window, or a new one"),
-            (was, 1, false, nil, "the only one, which the launch put where the last one was"),
-            (was, 2, true, nil, "one in use"),
-            (nil, 2, false, nil, "it was in full screen, or an older upaa kept it"),
+        let cases: [(frame: NSRect?, inUse: Bool, goes: NSRect?, when: String)] = [
+            (was, false, was, "an empty window, or a new one"),
+            (was, true, nil, "one in use"),
+            (nil, false, nil, "it was in full screen, or an older upaa kept it"),
         ]
-        for (frame, windows, inUse, goes, when) in cases {
+        for (frame, inUse, goes, when) in cases {
             var first = shell("/a", window: 1)
             first.frame = frame
-            XCTAssertEqual(LastPane.frame(for: [[first], [shell("/b", window: 1)]], of: windows, inUse: inUse), goes, when)
+            XCTAssertEqual(LastPane.frame(for: [[first], [shell("/b", window: 1)]], inUse: inUse), goes, when)
         }
     }
 }

@@ -49,7 +49,7 @@ extension AppDelegate {
         let found = numbers.map { number in windows.first { $0.number == number } }
         var opened: [TabbedWindow] = []
         for (tabs, place) in zip(reopening, found) {
-            let frame = LastPane.frame(for: tabs, of: reopening.count, inUse: place?.isBlank == false)
+            let frame = LastPane.frame(for: tabs, inUse: place?.isBlank == false)
             if let frame { place?.move(to: frame) }
             let window = place ?? openWindow(behind: opened.last ?? key, at: frame) ?? key
             window.reopenTabs(tabs.map { panes in
