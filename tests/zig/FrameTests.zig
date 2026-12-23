@@ -10,6 +10,47 @@ const Frame = core.Frame;
 const blink_interval_ms = Frame.blink_interval_ms;
 const blink = Frame.blink;
 
+/// A terminal with one line, and what its cells are drawn as.
+const Screen = struct {
+    terminal: vt.GhosttyTerminal,
+    state: vt.GhosttyRenderState,
+    face: Face,
+    atlas: Atlas,
+    frame: Frame,
+    cells: [16]Cell = undefined,
+
+    fn init(cols: u16) !Screen {
+        var terminal: vt.GhosttyTerminal = null;
+        try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_terminal_new(null, &terminal, cols, 1));
+        errdefer vt.ghostty_terminal_free(terminal);
+        var state: vt.GhosttyRenderState = null;
+        try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_new(null, &state));
+        errdefer vt.ghostty_render_state_free(state);
+        const face = try Face.init("Menlo", 26);
+        errdefer face.deinit();
+        var atlas = try Atlas.init();
+        errdefer atlas.deinit();
+        return .{ .terminal = terminal, .state = state, .face = face, .atlas = atlas, .frame = try Frame.init() };
+    }
+
+    fn deinit(screen: *Screen) void {
+        screen.frame.deinit();
+        screen.atlas.deinit();
+        screen.face.deinit();
+        vt.ghostty_render_state_free(screen.state);
+        vt.ghostty_terminal_free(screen.terminal);
+    }
+
+    fn write(screen: *Screen, output: []const u8) !void {
+        vt.ghostty_terminal_vt_write(screen.terminal, output.ptr, output.len);
+        try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(screen.state, screen.terminal));
+    }
+
+    fn build(screen: *Screen, preedit: []const u8, matches: []const Session.Match, focused: bool) Frame.Info {
+        return screen.frame.build(screen.state, screen.face, &screen.atlas, preedit, matches, null, focused, &screen.cells);
+    }
+};
+
 test "cells carry glyphs, colors and the cursor" {
     var terminal: vt.GhosttyTerminal = null;
     try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_terminal_new(null, &terminal, 10, 3));
@@ -107,26 +148,13 @@ test "cells carry glyphs, colors and the cursor" {
 }
 
 test "the cursor covers both halves of a wide character" {
-    var terminal: vt.GhosttyTerminal = null;
-    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_terminal_new(null, &terminal, 6, 1));
-    defer vt.ghostty_terminal_free(terminal);
-    var state: vt.GhosttyRenderState = null;
-    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_new(null, &state));
-    defer vt.ghostty_render_state_free(state);
-
-    const face = try Face.init("Menlo", 26);
-    defer face.deinit();
-    var atlas = try Atlas.init();
-    defer atlas.deinit();
-    var frame = try Frame.init();
-    defer frame.deinit();
-    var cells: [6]Cell = undefined;
+    var screen = try Screen.init(6);
+    defer screen.deinit();
+    const cells = &screen.cells;
 
     // "aあb", then the cursor back onto あ (columns 1 and 2), as an input line does on the left arrow key.
-    const input = "aあb\x1b[3D";
-    vt.ghostty_terminal_vt_write(terminal, input.ptr, input.len);
-    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
-    var info = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
+    try screen.write("aあb\x1b[3D");
+    var info = screen.build("", &.{}, true);
     const fg = cells[0].fg;
     const bg = cells[0].bg;
     try std.testing.expectEqual(@as(u16, 1), info.cursor_col);
@@ -136,57 +164,38 @@ test "the cursor covers both halves of a wide character" {
     try std.testing.expectEqual(bg, cells[3].bg);
 
     // A cursor put on the right half covers the whole character, and the candidate window starts at its left half.
-    const tail = "\x1b[3G";
-    vt.ghostty_terminal_vt_write(terminal, tail.ptr, tail.len);
-    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
-    info = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
+    try screen.write("\x1b[3G");
+    info = screen.build("", &.{}, true);
     try std.testing.expectEqual(@as(u16, 1), info.cursor_col);
     try std.testing.expectEqual(fg, cells[1].bg);
     try std.testing.expectEqual(fg, cells[2].bg);
     try std.testing.expectEqual(bg, cells[0].bg);
 
     // While composing at column 0, the cursor after the composing string lands on あ and covers it whole.
-    const home = "\r";
-    vt.ghostty_terminal_vt_write(terminal, home.ptr, home.len);
-    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
-    _ = frame.build(state, face, &atlas, "x", &.{}, null, true, &cells);
+    try screen.write("\r");
+    _ = screen.build("x", &.{}, true);
     try std.testing.expectEqual(Cell.Flags.underline, cells[0].flags);
     try std.testing.expectEqual(fg, cells[1].bg);
     try std.testing.expectEqual(fg, cells[2].bg);
     try std.testing.expectEqual(bg, cells[3].bg);
 
     // On a narrow character, the cursor stays one cell wide.
-    const narrow = "\x1b[4G";
-    vt.ghostty_terminal_vt_write(terminal, narrow.ptr, narrow.len);
-    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
-    _ = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
+    try screen.write("\x1b[4G");
+    _ = screen.build("", &.{}, true);
     try std.testing.expectEqual(fg, cells[3].bg);
     try std.testing.expectEqual(bg, cells[2].bg);
     try std.testing.expectEqual(bg, cells[4].bg);
 }
 
 test "the cursor takes the shape and color the program asks for, and is hollow where typing does not go" {
-    var terminal: vt.GhosttyTerminal = null;
-    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_terminal_new(null, &terminal, 4, 1));
-    defer vt.ghostty_terminal_free(terminal);
-    var state: vt.GhosttyRenderState = null;
-    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_new(null, &state));
-    defer vt.ghostty_render_state_free(state);
-
-    const face = try Face.init("Menlo", 26);
-    defer face.deinit();
-    var atlas = try Atlas.init();
-    defer atlas.deinit();
-    var frame = try Frame.init();
-    defer frame.deinit();
-    var cells: [4]Cell = undefined;
+    var screen = try Screen.init(4);
+    defer screen.deinit();
+    const cells = &screen.cells;
     const flags = Cell.Flags;
 
     // A bar (DECSCUSR 6) on あ: the left edge of its left half in the default foreground, the cells' colors as they were.
-    const bar = "あ\r\x1b[6 q";
-    vt.ghostty_terminal_vt_write(terminal, bar.ptr, bar.len);
-    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
-    var info = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
+    try screen.write("あ\r\x1b[6 q");
+    var info = screen.build("", &.{}, true);
     const fg = cells[2].fg;
     const bg = cells[2].bg;
     try std.testing.expectEqual(flags.cursor_left, cells[0].flags);
@@ -195,29 +204,65 @@ test "the cursor takes the shape and color the program asks for, and is hollow w
     try std.testing.expectEqual(fg, info.cursor_color);
 
     // An underline (DECSCUSR 4) under both halves.
-    const underline = "\x1b[4 q";
-    vt.ghostty_terminal_vt_write(terminal, underline.ptr, underline.len);
-    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
-    _ = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
+    try screen.write("\x1b[4 q");
+    _ = screen.build("", &.{}, true);
     try std.testing.expectEqual(flags.cursor_bottom, cells[0].flags);
     try std.testing.expectEqual(flags.wide_tail | flags.cursor_bottom, cells[1].flags);
 
     // Where typing does not go, a hollow box around the whole character, whatever the shape.
-    _ = frame.build(state, face, &atlas, "", &.{}, null, false, &cells);
+    _ = screen.build("", &.{}, false);
     try std.testing.expectEqual(flags.cursor_left | flags.cursor_top | flags.cursor_bottom, cells[0].flags);
     try std.testing.expectEqual(flags.wide_tail | flags.cursor_top | flags.cursor_bottom | flags.cursor_right, cells[1].flags);
     try std.testing.expectEqual(bg, cells[0].bg);
 
     // A block (DECSCUSR 2) in the color the program set (OSC 12), the character in the default background.
-    const red = "\x1b[2 q\x1b]12;#ff0000\x07";
-    vt.ghostty_terminal_vt_write(terminal, red.ptr, red.len);
-    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
-    info = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
+    try screen.write("\x1b[2 q\x1b]12;#ff0000\x07");
+    info = screen.build("", &.{}, true);
     try std.testing.expectEqual([4]u8{ 0xff, 0, 0, 0xff }, info.cursor_color);
     try std.testing.expectEqual(info.cursor_color, cells[0].bg);
     try std.testing.expectEqual(info.cursor_color, cells[1].bg);
     try std.testing.expectEqual(bg, cells[0].fg);
     try std.testing.expectEqual(flags.wide_tail, cells[1].flags);
+}
+
+test "a composing string is cut at the end of the line" {
+    var screen = try Screen.init(4);
+    defer screen.deinit();
+    const cells = &screen.cells;
+
+    // The cursor is in the last column, which has room for one narrow character.
+    try screen.write("abc");
+    _ = screen.build("", &.{}, true);
+    const fg = cells[0].fg;
+    const bg = cells[0].bg;
+    try std.testing.expectEqual(fg, cells[3].bg);
+
+    _ = screen.build("xy", &.{}, true);
+    try std.testing.expect(cells[3].glyph.width > 0);
+    try std.testing.expectEqual(Cell.Flags.underline, cells[3].flags);
+    try std.testing.expectEqual(bg, cells[3].bg);
+
+    // A wide one does not fit, so the cursor stays.
+    _ = screen.build("あ", &.{}, true);
+    try std.testing.expectEqual(@as(u16, 0), cells[3].glyph.width);
+    try std.testing.expectEqual(@as(u32, 0), cells[3].flags);
+    try std.testing.expectEqual(fg, cells[3].bg);
+    try std.testing.expectEqual(bg, cells[2].bg);
+}
+
+test "a match that is not on the screen marks nothing" {
+    var screen = try Screen.init(4);
+    defer screen.deinit();
+    try screen.write("abc\x1b[?25l");
+    _ = screen.build("", &.{}, true);
+    const bg = screen.cells[0].bg;
+
+    const matches = [_]Session.Match{
+        .{ .start = .{ .x = 0, .y = 1 }, .end = .{ .x = 1, .y = 1 }, .selected = true },
+        .{ .start = .{ .x = 2, .y = 0 }, .end = .{ .x = 1, .y = 0 } },
+    };
+    _ = screen.build("", &matches, true);
+    for (screen.cells[0..4]) |cell| try std.testing.expectEqual(bg, cell.bg);
 }
 
 test "bold and italic glyphs, faint text, the lines, and text that blinks" {

@@ -70,14 +70,6 @@ final class RemoteControlPanesTests: XCTestCase {
         XCTAssertTrue(NSApp.sendAction(action, to: item.target, from: item))
     }
 
-    private func wait(for what: String, until isTrue: () -> Bool) {
-        let end = Date(timeIntervalSinceNow: Self.limit)
-        while !isTrue() {
-            guard Date() < end else { return XCTFail("no \(what)") }
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
-        }
-    }
-
     /// Answers the question on the window with the button of this title.
     private func press(_ title: String) throws {
         func buttons(in view: NSView) -> [NSButton] {
@@ -120,8 +112,13 @@ final class RemoteControlPanesTests: XCTestCase {
         XCTAssertFalse(window[1].session.plainText().contains("typed"))
     }
 
+    /// Panes that run each line typed into them.
+    private func windowWithShells() throws -> WindowOfNumberedPanes {
+        try WindowOfNumberedPanes(script: #"printf ready; while read -r line; do eval "$line"; done"#)
+    }
+
     func testInAPaneItIsForThatPaneUnlessItNamesAnother() throws {
-        window = try WindowOfNumberedPanes(script: #"printf ready; while read -r line; do eval "$line"; done"#)
+        window = try windowWithShells()
         window.tabs.newTab(nil)
         window.tabs.newTab(nil)
         window.tabs.showTab(window.item(1))
@@ -145,6 +142,20 @@ final class RemoteControlPanesTests: XCTestCase {
         XCTAssertEqual(try upaa("close", "--pane", id(2)).code, 1)
         XCTAssertEqual(window.order, "1 2*")
         XCTAssertFalse(window[2].session.plainText().contains("typed"))
+    }
+
+    /// Whichever tab the new pane opens from.
+    func testTheTabItRunsInSaysWhetherItRunsACommandInANewPane() throws {
+        window = try windowWithShells()
+        window.tabs.newTab(nil)
+        for (tab, access, code) in [(0, RemoteAccess.allow, 0), (1, .deny, 1)] {
+            try choose(access, tab: tab)
+            let other = id(2 - tab)
+            window[tab + 1].session.write("'\(Self.command.path)' new-tab --pane \(other) --run 'echo typed'; echo \"code$?\"\n")
+            wait(for: "answer in pane \(tab + 1)") { window[tab + 1].session.plainText().contains("code\(code)") }
+        }
+        XCTAssertEqual(window.order, "1 2 3*", "only pane 1 may")
+        wait(for: "command") { window[3].session.plainText().contains("typed") }
     }
 
     /// A tab asks until it is set otherwise.
