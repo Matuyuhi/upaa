@@ -86,7 +86,8 @@ extension SettingsWindow {
             ], note: String(localized: """
                 File > Recent Tabs lists them, with those open when upaa quit, and opening one again shows its screen and \
                 scrollback above a new shell. \
-                The screens are saved in your Caches folder, readable only by you; Until upaa Quits saves nothing.
+                The screens are saved in your Caches folder, readable only by you. Those of open tabs are saved too, every \
+                30 seconds, in case upaa crashes. Until upaa Quits saves nothing.
                 """)),
             Self.group(String(localized: "Changes"), [
                 Self.row(String(localized: "Open files in"), [editorButton]),
