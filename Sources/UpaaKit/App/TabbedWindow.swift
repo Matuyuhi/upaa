@@ -155,13 +155,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         keysLabel.stringValue = commands.compactMap { command, name in config.keys(for: command).map { "\($0) \(name)" } }
             .joined(separator: " · ")
     }
-    /// A newer version's tag (UpdateCheck). The toolbar has a button that opens its notice while it is set, in a capsule
-    /// of its own after the title, apart from the buttons that act on the panes.
-    var update: String? {
+    /// The newer version, if there is one. The toolbar has a button that opens its notice, until Later, in a capsule of
+    /// its own after the title, apart from the buttons that act on the panes.
+    var update = UpdateState(canInstall: false) {
         didSet {
-            guard update != oldValue else { return }
+            guard update.noticed != oldValue.noticed else {
+                updateNotice?.installing = update.installing
+                return
+            }
             if let notice = updateNotice { window.contentViewController?.dismiss(notice) }
-            show(Self.updateButton, update != nil)
+            show(Self.updateButton, update.noticed != nil)
         }
     }
     /// How many tabs the last quit left to open again (#147, #422). The toolbar has a button that opens them while there
@@ -696,8 +699,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The toolbar's update button: the notice, in a sheet under the title bar (#187), the same with the tabs on the side
     /// or along the top. Its Later closes it.
     @objc func showUpdate(_ sender: Any?) {
-        guard let update, updateNotice == nil else { return }
-        window.contentViewController?.presentAsSheet(UpdateNotice(tag: update))
+        guard let tag = update.noticed, updateNotice == nil else { return }
+        window.contentViewController?.presentAsSheet(UpdateNotice(tag: tag, installing: update.installing))
     }
 
     /// Shows a popover under the toolbar button (on macOS 13, under the toolbar), or closes the one shown.
@@ -1431,7 +1434,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// A tab dragged to another place, in the tab list or along the top.
-    private func moveTab(from: Int, to: Int) {
+    func moveTab(from: Int, to: Int) {
         let current = tabs[selected]
         tabs.insert(tabs.remove(at: from), at: to)
         selected = tabs.firstIndex { $0 === current }!
