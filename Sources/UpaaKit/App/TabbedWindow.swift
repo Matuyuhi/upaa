@@ -1614,7 +1614,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The tab's menu, in the tab list and along the top: the tab's colors (#302), a row of swatches for the name and
     /// one for the background, and whether the upaa command may read, type into and close the tab's panes, which starts
     /// at Ask Each Time and is not kept.
-    private func fillMenu(_ menu: NSMenu, tab index: Int) {
+    func fillMenu(_ menu: NSMenu, tab index: Int) {
         let tab = tabs[index]
         let colors = NSMenu()
         let parts: [(String, WritableKeyPath<TabColors, TabColor?>)] = [
