@@ -18,7 +18,7 @@ Progress, remaining work, and unconfirmed items are tracked in GitHub Issues (la
 ## Layout
 
 - `core/src/` — Zig core. Functions exported to C (`export fn`) go only in `root.zig`. The implementation goes in folders by role.
-  - `c/` headers imported with translate-c, `term/` terminal session (PTY, read thread, libghostty-vt), `font/` font and glyph atlas, `render/` building cell data for Metal.
+  - `c/` headers imported with translate-c, `term/` terminal session (PTY, read thread, libghostty-vt; what a session does, by role, in `term/session/`), `font/` font and glyph atlas, `render/` building cell data for Metal.
 - `Sources/CUpaaCore/` — C headers for the Zig functions. Edit them together with `root.zig`.
 - Swift and Zig cross per frame or per chunk read from the PTY, never per cell. Zig writes the cell data straight into the Metal buffer Swift passes in. Callbacks from Zig to Swift are only for rare events (title, bell, redraw request).
 - `Sources/UpaaKit/` — Swift implementation (`App/`, `Terminal/`, `Render/`). `Sources/upaa/` only launches the app.

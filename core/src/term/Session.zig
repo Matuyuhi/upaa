@@ -14,7 +14,15 @@ const ShellCommand = @import("ShellCommand.zig");
 const keymap = @import("keymap.zig");
 const Config = @import("../Config.zig");
 const clock = @import("../clock.zig");
-const version = @import("../version.zig");
+pub const Callbacks = @import("Callbacks.zig").Callbacks;
+pub const KeyEvent = @import("KeyEvent.zig").KeyEvent;
+pub const Match = @import("Match.zig").Match;
+pub const Need = @import("Need.zig").Need;
+pub const PasteResult = @import("PasteResult.zig").PasteResult;
+pub const Pointer = @import("Pointer.zig").Pointer;
+pub const Progress = @import("Progress.zig").Progress;
+pub const Status = @import("Status.zig").Status;
+pub const Update = @import("Update.zig").Update;
 
 const alloc = std.heap.c_allocator;
 
@@ -77,104 +85,6 @@ reported: bool = false,
 /// The command the shell runs, with zsh and fish. Read and written with the mutex held.
 command: ShellCommand,
 
-pub const Callbacks = extern struct {
-    userdata: ?*anyopaque = null,
-    /// The screen changed. Called from the read thread.
-    on_wakeup: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
-    /// The child process exited. Called from the read thread.
-    on_exit: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
-    /// The program set the title (OSC 0 or 2). Called from the read thread with the lock held; read it with title().
-    on_title: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
-    /// The program rang the bell (BEL). Called from the read thread with the lock held.
-    on_bell: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
-    /// The program copied text (UTF-8) for the system clipboard, as onClipboardWrite tells. text is valid only during
-    /// the call. Called from the read thread with the lock held.
-    on_copy: ?*const fn (userdata: ?*anyopaque, text: [*]const u8, len: usize) callconv(.c) void = null,
-    /// The program sent a notification (OSC 9, or OSC 777 with a title): its title, title_len 0 without one, and its
-    /// body, in UTF-8, valid only during the call. Called from the read thread with the lock held.
-    on_notify: ?*const fn (userdata: ?*anyopaque, title_ptr: ?[*]const u8, title_len: usize, body_ptr: ?[*]const u8, body_len: usize) callconv(.c) void = null,
-    /// The program reported how far along it is (OSC 9;4): percent is 0 to 100, or -1 when it gave none. Called from the
-    /// read thread with the lock held.
-    on_progress: ?*const fn (userdata: ?*anyopaque, progress: Progress, percent: i8) callconv(.c) void = null,
-    /// The program asks what the clipboard holds and waits (onClipboardRead): ask the user, then call
-    /// answerClipboardRead. The next call comes only after that answer. Called from the read thread with the lock held.
-    on_clipboard_read: ?*const fn (userdata: ?*anyopaque) callconv(.c) void = null,
-    /// The program said what it is doing (OSC 7501), as Claude Code does (#350): its state, what it needs while
-    /// blocked, its name and its one line for people (each len 0 without one), valid only during the call. clear takes
-    /// the report off: the program's own, or the shell's next prompt. Called from the read thread with the lock held.
-    on_status: ?*const fn (userdata: ?*anyopaque, status: Status, need: Need, app_ptr: ?[*]const u8, app_len: usize, message_ptr: ?[*]const u8, message_len: usize) callconv(.c) void = null,
-    /// A command typed at the shell's prompt ended, in zsh and fish: what was typed (UTF-8, its start when it is long),
-    /// valid only during the call, its exit code and how long it ran. Or one started: typed_ptr is null then. Called
-    /// from the read thread with the lock held.
-    on_command: ?*const fn (userdata: ?*anyopaque, typed_ptr: ?[*]const u8, typed_len: usize, code: i32, ran_ms: u64) callconv(.c) void = null,
-};
-
-/// What a program reports of its progress. Same values as UPAA_PROGRESS_* in Sources/CUpaaCore.
-pub const Progress = enum(u8) { none, percent, failed, busy, paused };
-
-/// What a program says it is doing (OSC 7501). Same values as UPAA_STATUS_* in Sources/CUpaaCore.
-pub const Status = enum(u8) { idle, working, done, blocked, failed, clear };
-
-/// What a blocked program needs from the user (OSC 7501). Same values as UPAA_NEED_* in Sources/CUpaaCore.
-pub const Need = enum(u8) { unsaid, permission, answer, login };
-
-/// One key press (release). Same layout as UpaaKeyEvent in Sources/CUpaaCore.
-pub const KeyEvent = extern struct {
-    /// macOS virtual key code.
-    key_code: u16,
-    action: Action,
-    /// The sum of the Mods values.
-    mods: u8 = 0,
-    /// Character for the same key pressed without modifiers. 0 if unknown.
-    unshifted_codepoint: u32 = 0,
-    /// Text this key produces (UTF-8). null if none.
-    text: ?[*]const u8 = null,
-    text_len: usize = 0,
-    /// Option types as Alt in this press (macos-option-as-alt, which Swift reads with the side of the Option key): text
-    /// is the key's without Option, and the encoder puts ESC before it.
-    option_as_alt: bool = false,
-
-    pub const Action = enum(u8) { release = 0, press = 1, repeat = 2 };
-
-    pub const Mods = struct {
-        pub const shift = 1 << 0;
-        pub const ctrl = 1 << 1;
-        pub const alt = 1 << 2;
-        pub const super = 1 << 3;
-    };
-};
-
-/// A mouse event, for selecting text or for reporting to the program. Same layout as UpaaPointer in Sources/CUpaaCore.
-pub const Pointer = extern struct {
-    kind: Kind,
-    /// GhosttyMouseButton (1 left, 2 right, 3 middle, 4 to 7 wheel up, down, left, right). Only used for reporting.
-    button: u8 = 0,
-    /// KeyEvent.Mods values added together. Only used for reporting.
-    mods: u8 = 0,
-    /// Option held: select a rectangle instead of running text.
-    rectangle: bool = false,
-    /// Position in drawable pixels from the top-left of the view.
-    x: f64,
-    y: f64,
-    /// Monotonic event time, and the longest gap and distance between clicks that still count as a double or triple click.
-    time_ns: u64 = 0,
-    repeat_interval_ns: u64 = 0,
-    repeat_distance: f64 = 0,
-    cols: u32,
-    rows: u32,
-    cell_width: u32,
-    cell_height: u32,
-    padding_left: u32 = 0,
-    padding_top: u32 = 0,
-    padding_right: u32 = 0,
-    padding_bottom: u32 = 0,
-    /// Size of the whole view in pixels. Dragging past the top or bottom asks for autoscroll.
-    screen_width: u32 = 0,
-    screen_height: u32,
-
-    pub const Kind = enum(u8) { press = 0, drag = 1, release = 2, autoscroll = 3 };
-};
-
 pub const Options = struct {
     size: Pty.Size,
     /// null means the login shell.
@@ -187,6 +97,45 @@ pub const Options = struct {
     screen: []const u8 = "",
     callbacks: Callbacks = .{},
 };
+
+// Its methods and callbacks, by role in files of their own.
+pub const find = @import("session/search.zig").find;
+pub const findNext = @import("session/search.zig").findNext;
+pub const findCount = @import("session/search.zig").findCount;
+pub const matchesInView = @import("session/search.zig").matchesInView;
+pub const searchScrollback = @import("session/search.zig").searchScrollback;
+pub const plainText = @import("session/text.zig").plainText;
+pub const newText = @import("session/text.zig").newText;
+pub const history = @import("session/text.zig").history;
+pub const format = @import("session/text.zig").format;
+pub const selectionText = @import("session/selection.zig").selectionText;
+pub const selectAll = @import("session/selection.zig").selectAll;
+pub const hasSelection = @import("session/selection.zig").hasSelection;
+pub const lookUpAt = @import("session/selection.zig").lookUpAt;
+pub const wordAt = @import("session/selection.zig").wordAt;
+pub const select = @import("session/selection.zig").select;
+pub const linkAt = @import("session/links.zig").linkAt;
+pub const underlineLink = @import("session/links.zig").underlineLink;
+pub const paste = @import("session/clipboard.zig").paste;
+pub const answerClipboardRead = @import("session/clipboard.zig").answerClipboardRead;
+pub const onClipboardRead = @import("session/clipboard.zig").onClipboardRead;
+const onClipboardWrite = @import("session/clipboard.zig").onClipboardWrite;
+const Refusal = @import("session/clipboard.zig").Refusal;
+pub const xtversion = @import("session/reports.zig").xtversion;
+const onTitleChanged = @import("session/reports.zig").onTitleChanged;
+const onBell = @import("session/reports.zig").onBell;
+const onNotification = @import("session/reports.zig").onNotification;
+const onProgress = @import("session/reports.zig").onProgress;
+const onProgramStatus = @import("session/reports.zig").onProgramStatus;
+const onSemanticPrompt = @import("session/reports.zig").onSemanticPrompt;
+const onDeviceAttributes = @import("session/reports.zig").onDeviceAttributes;
+const onXtversion = @import("session/reports.zig").onXtversion;
+const onColorScheme = @import("session/reports.zig").onColorScheme;
+const onSize = @import("session/reports.zig").onSize;
+pub const parseJobs = @import("session/commands.zig").parseJobs;
+const max_job_pids = @import("session/commands.zig").max_job_pids;
+const jobs_sequence_max = @import("session/commands.zig").jobs_sequence_max;
+const onUnknownSequence = @import("session/commands.zig").onUnknownSequence;
 
 /// A Kitty image storage limit of 0 turns the Kitty graphics protocol off in libghostty-vt.
 const kitty_images_off: u64 = 0;
@@ -310,7 +259,7 @@ pub fn write(self: *Session, bytes: []const u8) void {
 }
 
 /// Sends bytes to the program without waiting for it to read them.
-fn send(self: *Session, sender: Outbox.Sender, bytes: []const u8) void {
+pub fn send(self: *Session, sender: Outbox.Sender, bytes: []const u8) void {
     if (self.outbox.send(self.pty, sender, bytes)) self.wake(wake_send);
 }
 
@@ -353,7 +302,7 @@ fn wheelKeys(self: *Session, keys: *const [2][]const u8) ?[]const u8 {
 }
 
 /// Whether the terminal mode is on. The caller holds the lock.
-fn mode(self: *Session, which: vt.GhosttyMode) bool {
+pub fn mode(self: *Session, which: vt.GhosttyMode) bool {
     var config: vt.GhosttyTerminalModeConfig = .{ .mode = which, .value = false };
     _ = vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_MODE, &config);
     return config.value;
@@ -470,30 +419,6 @@ pub fn takeDirty(self: *Session) bool {
     return self.dirty.swap(false, .acq_rel);
 }
 
-/// A match of the find bar's search in view, from its first cell to its last, in viewport cells.
-/// A match that runs over the top or bottom of the view is cut at the edge.
-pub const Match = struct {
-    start: vt.GhosttyPointCoordinate,
-    end: vt.GhosttyPointCoordinate,
-    /// The match that findNext moved to, which the find bar counts.
-    selected: bool = false,
-};
-
-/// What updateRenderState found besides the screen.
-pub const Update = struct {
-    /// Matches written.
-    matches: usize = 0,
-    /// The web address to underline (underlineLink).
-    link: ?Match = null,
-    /// The search has more of the scrollback to go through, so the screen should be drawn again soon.
-    searching: bool = false,
-    /// The rows there are to scroll through, the row at the top of the view, and the rows in view, for the scroller.
-    scrollbar: vt.GhosttyTerminalScrollbar = .{ .total = 0, .offset = 0, .len = 0 },
-    /// Milliseconds until the program has held the screen for as long as it may (holdLeft), when the screen should be
-    /// drawn again. 0 while it does not hold it.
-    hold_ms: u32 = 0,
-};
-
 /// Syncs the render state with the current screen, and writes the find bar's matches in view to matches (as many as
 /// fit). While the program holds the screen (holdLeft), the render state stays as it is. Holds the lock only while
 /// touching the terminal. null on failure.
@@ -533,98 +458,6 @@ fn holdLeft(self: *Session, state: vt.GhosttyRenderState) u32 {
     _ = vt.ghostty_terminal_set(self.terminal, vt.GHOSTTY_TERMINAL_OPT_MODE, &sync);
     self.hold_started_ms = null;
     return 0;
-}
-
-/// Starts the find bar's search for needle through the screen and the scrollback, and selects the newest match.
-/// ASCII letters match either case. A needle that matches the same way as the last one keeps its results. An empty
-/// needle ends the search.
-pub fn find(self: *Session, needle: []const u8) void {
-    self.lock();
-    defer self.unlock();
-    if (needle.len == 0) {
-        vt.ghostty_search_free(self.search);
-        self.search = null;
-        return;
-    }
-    if (self.search == null and vt.ghostty_search_new(null, &self.search, self.terminal) != vt.GHOSTTY_SUCCESS) return;
-    const value: vt.GhosttyString = .{ .ptr = needle.ptr, .len = needle.len };
-    _ = vt.ghostty_search_set(self.search, vt.GHOSTTY_SEARCH_OPT_NEEDLE, &value);
-    // The search sees the screen only once fed, and only then has a match to select.
-    _ = vt.ghostty_search_feed(self.search);
-    var index: usize = 0;
-    if (vt.ghostty_search_get(self.search, vt.GHOSTTY_SEARCH_DATA_SELECTED_INDEX, &index) != vt.GHOSTTY_SUCCESS)
-        _ = vt.ghostty_search_select_next(self.search);
-}
-
-/// Selects the next older match (the next newer one with back), wrapping around, and scrolls to it if it is out of view.
-pub fn findNext(self: *Session, back: bool) void {
-    self.lock();
-    defer self.unlock();
-    if (self.search == null) return;
-    _ = if (back) vt.ghostty_search_select_prev(self.search) else vt.ghostty_search_select_next(self.search);
-}
-
-/// How many matches the search has found so far. selected is set to the selected one's place, counted from the
-/// newest (1), or 0 if none is selected.
-pub fn findCount(self: *Session, selected: *usize) usize {
-    selected.* = 0;
-    if (self.search == null) return 0;
-    var total: usize = 0;
-    var index: usize = 0;
-    _ = vt.ghostty_search_get(self.search, vt.GHOSTTY_SEARCH_DATA_TOTAL_MATCHES, &total);
-    if (vt.ghostty_search_get(self.search, vt.GHOSTTY_SEARCH_DATA_SELECTED_INDEX, &index) == vt.GHOSTTY_SUCCESS) selected.* = index + 1;
-    return total;
-}
-
-/// Brings the search up to date with the terminal and writes its matches in view to out. The caller holds the lock.
-fn matchesInView(self: *Session, out: []Match) usize {
-    _ = vt.ghostty_search_feed(self.search);
-    var current = std.mem.zeroes(vt.GhosttySelection);
-    const has_current = vt.ghostty_search_get(self.search, vt.GHOSTTY_SEARCH_DATA_SELECTED_MATCH, &current) == vt.GHOSTTY_SUCCESS;
-
-    // Asked once for the count, then for the matches.
-    var found: vt.GhosttySelectionBuffer = .{ .ptr = null, .cap = 0, .len = 0 };
-    if (vt.ghostty_search_get(self.search, vt.GHOSTTY_SEARCH_DATA_VIEWPORT_MATCHES, &found) != vt.GHOSTTY_OUT_OF_SPACE) return 0;
-    const all = alloc.alloc(vt.GhosttySelection, found.len) catch return 0;
-    defer alloc.free(all);
-    found = .{ .ptr = all.ptr, .cap = all.len, .len = 0 };
-    if (vt.ghostty_search_get(self.search, vt.GHOSTTY_SEARCH_DATA_VIEWPORT_MATCHES, &found) != vt.GHOSTTY_SUCCESS) return 0;
-
-    const cols = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_COLS);
-    const rows = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_ROWS);
-    if (cols == 0 or rows == 0) return 0;
-    var n: usize = 0;
-    // The list can hold matches just outside the view, on the same page of the scrollback.
-    for (all[0..found.len]) |match| {
-        if (n == out.len) break;
-        const start = self.inView(&match.start, rows);
-        const end = self.inView(&match.end, rows);
-        if (start == null and end == null) continue;
-        out[n] = .{
-            .start = start orelse .{ .x = 0, .y = 0 },
-            .end = end orelse .{ .x = cols - 1, .y = rows - 1 },
-            .selected = has_current and std.meta.eql(match.start, current.start) and std.meta.eql(match.end, current.end),
-        };
-        n += 1;
-    }
-    return n;
-}
-
-/// The cell in viewport coordinates, or null when it is out of view. The caller holds the lock.
-fn inView(self: *Session, ref: *const vt.GhosttyGridRef, rows: u16) ?vt.GhosttyPointCoordinate {
-    var point: vt.GhosttyPointCoordinate = undefined;
-    if (vt.ghostty_terminal_point_from_grid_ref(self.terminal, ref, vt.GHOSTTY_POINT_TAG_VIEWPORT, &point) != vt.GHOSTTY_SUCCESS) return null;
-    return if (point.y < rows) point else null;
-}
-
-/// Goes through the part of the scrollback that the last feed handed the search. It works on its own copy, so the lock
-/// is not needed. Returns whether more of the scrollback is left for the next feed.
-fn searchScrollback(self: *Session) bool {
-    var status: vt.GhosttySearchStatus = vt.GHOSTTY_SEARCH_STATUS_RUNNING;
-    while (status == vt.GHOSTTY_SEARCH_STATUS_RUNNING) {
-        if (vt.ghostty_search_tick(self.search, &status) != vt.GHOSTTY_SUCCESS) return false;
-    }
-    return status == vt.GHOSTTY_SEARCH_STATUS_FEED_REQUIRED;
 }
 
 /// Whether the program asked for mouse events (vim with mouse=a, htop, ...). If so, clicks and the wheel go to
@@ -734,435 +567,6 @@ pub fn reportFocus(self: *Session, gained: bool) void {
     self.send(.user, buf[0..len]);
 }
 
-pub const PasteResult = enum(u8) { pasted = 0, rejected = 1, failed = 2 };
-
-/// Pastes text into the shell, framed for the terminal's current mode (bracketed paste when the program asks for it).
-/// Text that could run a command by itself (a line break outside bracketed paste, or the end-of-paste sequence) is
-/// rejected unless allow_unsafe is set: ask the user, then call again with allow_unsafe.
-pub fn paste(self: *Session, text: []const u8, allow_unsafe: bool) PasteResult {
-    self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM, .value = .{ .delta = 0 } });
-    self.lock();
-    defer self.unlock();
-
-    // A program that takes pastes as events gets one here in place of the text, and fetches the text afterwards.
-    if (self.mode(vt.GHOSTTY_MODE_KITTY_PASTE_EVENTS)) {
-        if (self.pasted) |old| alloc.free(old);
-        self.pasted = alloc.dupe(u8, text) catch null;
-    }
-    self.sender = .user;
-    defer self.sender = .terminal;
-    var source = text;
-    const mime: vt.GhosttyString = .{ .ptr = text_mime, .len = text_mime.len };
-    const request: vt.GhosttyPaste = .{
-        .size = @sizeOf(vt.GhosttyPaste),
-        .location = vt.GHOSTTY_CLIPBOARD_LOCATION_STANDARD,
-        .source = vt.GHOSTTY_PASTE_SOURCE_CLIPBOARD,
-        .mimes = &mime,
-        .mimes_len = 1,
-        .reader = .{ .read = readPasteText, .userdata = @ptrCast(&source) },
-        .allow_unsafe = allow_unsafe,
-    };
-    // The encoded bytes come back through onWritePty, which writes them to the PTY.
-    return switch (vt.ghostty_terminal_paste(self.terminal, &request, null)) {
-        vt.GHOSTTY_SUCCESS => .pasted,
-        vt.GHOSTTY_REJECTED => .rejected,
-        else => .failed,
-    };
-}
-
-fn readPasteText(userdata: ?*anyopaque, _: vt.GhosttyString, writer: vt.GhosttyWriter) callconv(.c) bool {
-    const text: *const []const u8 = @ptrCast(@alignCast(userdata orelse return false));
-    const writeFn = writer.write orelse return false;
-    return writeFn(writer.userdata, text.*.ptr, text.*.len);
-}
-
-/// The live screen (without the scrollback) as plain text, written to out. Returns the full length.
-pub fn plainText(self: *Session, out: []u8) ?usize {
-    self.lock();
-    defer self.unlock();
-    const screen = self.toScreenEnd(activePoint(0, 0)) orelse return null;
-    return self.format(&screen, out, .plain);
-}
-
-/// The text printed since the last call, for the links panel: as VT sequences, so that hyperlinks (OSC 8) come with
-/// it, with wrapped lines joined. The first call gives the scrollback and the screen; each later one gives what
-/// scrolled up into the scrollback since the call before, and the screen again; nothing if nothing was printed. Of
-/// more than history_rows rows, the last ones, so a pane printing a long log does not hold the lock for all of it
-/// (#88). On the alternate screen (full-screen programs) it is that screen alone. Writes as much of the end of the
-/// text as fits in out; returns how much it wrote.
-pub fn newText(self: *Session, out: []u8) usize {
-    if (!self.printed.load(.acquire)) return 0;
-    self.lock();
-    defer self.unlock();
-    const total = self.get(usize, vt.GHOSTTY_TERMINAL_DATA_TOTAL_ROWS);
-    const primary = self.get(vt.GhosttyTerminalScreen, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN) == vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY;
-
-    // From the mark, or the last history_rows rows if fewer. The mark has no value once its row is dropped from the
-    // scrollback (or cleared).
-    var first = std.math.lossyCast(u32, total -| history_rows);
-    var mark: vt.GhosttyPointCoordinate = undefined;
-    if (primary and self.link_mark != null and vt.ghostty_tracked_grid_ref_point(self.link_mark, vt.GHOSTTY_POINT_TAG_SCREEN, &mark) == vt.GHOSTTY_SUCCESS)
-        first = @max(first, mark.y);
-    const top: vt.GhosttyPoint = if (primary) .{ .tag = vt.GHOSTTY_POINT_TAG_SCREEN, .value = .{ .coordinate = .{ .x = 0, .y = first } } } else activePoint(0, 0);
-    const range = self.toScreenEnd(top) orelse return 0;
-    // Under the lock, so what feed writes after this comes next time; if a step above failed, this time is tried again.
-    self.printed.store(false, .release);
-    const n = self.format(&range, out, .vt) orelse 0;
-
-    if (primary) {
-        if (self.link_mark == null) {
-            _ = vt.ghostty_terminal_grid_ref_track(self.terminal, activePoint(0, 0), &self.link_mark);
-        } else {
-            _ = vt.ghostty_tracked_grid_ref_set(self.link_mark, self.terminal, activePoint(0, 0));
-        }
-    }
-    return @min(n, out.len);
-}
-
-/// The rows that history and newText read at most, from the bottom; with the 10 MiB scrollback that create sets, the
-/// start of a long scrollback is left out without formatting it.
-const history_rows = 5000;
-
-/// The screen and the scrollback above it (the alternate screen alone while a full-screen program shows it), as VT
-/// sequences with their styles and hyperlinks and wrapped lines joined, for a closed tab opened again (Options.screen).
-/// Of the last history_rows rows, as many whole lines from the end as fit in out. Returns how much it wrote.
-pub fn history(self: *Session, out: []u8) usize {
-    self.lock();
-    defer self.unlock();
-    const total = self.get(usize, vt.GHOSTTY_TERMINAL_DATA_TOTAL_ROWS);
-    const first: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_SCREEN, .value = .{ .coordinate = .{ .x = 0, .y = std.math.lossyCast(u32, total -| history_rows) } } };
-    const range = self.toScreenEnd(first) orelse return 0;
-    const n = self.format(&range, out, .vt) orelse return 0;
-    if (n <= out.len) return n;
-    // Cut off at the start: the cut line goes, and each line after it starts with its own style.
-    const line = std.mem.indexOf(u8, out, "\r\n") orelse return 0;
-    const kept = out.len - line - 2;
-    std.mem.copyForwards(u8, out[0..kept], out[line + 2 ..]);
-    return kept;
-}
-
-/// The selected text, written to out. Returns the full length; 0 if nothing is selected.
-pub fn selectionText(self: *Session, out: []u8) ?usize {
-    self.lock();
-    defer self.unlock();
-    var selection: vt.GhosttySelection = undefined;
-    if (vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SELECTION, &selection) != vt.GHOSTTY_SUCCESS) return 0;
-    return self.format(&selection, out, .plain);
-}
-
-pub fn selectAll(self: *Session) void {
-    self.lock();
-    defer self.unlock();
-    var selection: vt.GhosttySelection = undefined;
-    if (vt.ghostty_terminal_select_all(self.terminal, &selection) == vt.GHOSTTY_SUCCESS)
-        _ = vt.ghostty_terminal_set(self.terminal, vt.GHOSTTY_TERMINAL_OPT_SELECTION, &selection);
-}
-
-/// Where a word ends when looking for a web address under the pointer: spaces, and marks that usually stand around an
-/// address in text (quotes, angle brackets, a table's borders). Not those of the default word boundaries, such as
-/// : / [ ] and the parentheses some addresses hold.
-const link_boundaries = [_]u32{ ' ', '\t', '　', '"', '`', '<', '>', '|', '│' };
-/// Also square brackets, for a word that holds a Markdown link such as [![image](address)](address), so that the word
-/// is the address clicked.
-const markdown_link_boundaries = link_boundaries ++ [_]u32{ '[', ']' };
-
-/// What may be a web address under the pointer, for Cmd-click: the target of a hyperlink (OSC 8) there, or else the
-/// word there, wrapped lines joined, for the caller to find an address in. Writes as much as fits in out; returns the
-/// full length, 0 if there is nothing. A word that holds a Markdown link is cut to the part under the pointer only when
-/// out holds it whole, so with a short out the length can be more than the next call writes.
-pub fn linkAt(self: *Session, p: Pointer, out: []u8) usize {
-    self.lock();
-    defer self.unlock();
-
-    var ref: vt.GhosttyGridRef = undefined;
-    const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_VIEWPORT, .value = .{ .coordinate = pointerCell(p) } };
-    if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return 0;
-
-    var n: usize = 0;
-    switch (vt.ghostty_grid_ref_hyperlink_uri(&ref, out.ptr, out.len, &n)) {
-        vt.GHOSTTY_SUCCESS, vt.GHOSTTY_OUT_OF_SPACE => if (n > 0) return n,
-        else => {},
-    }
-    var selection: vt.GhosttySelection = undefined;
-    return self.linkWord(ref, out, &selection);
-}
-
-/// Underlines address, the web address that the caller found in linkAt's text, where it is under the pointer (or the
-/// whole hyperlink there), until the next call. A null pointer, or an address not there, takes the underline off. Returns whether what is
-/// underlined changed.
-pub fn underlineLink(self: *Session, p: ?Pointer, address: []const u8) bool {
-    self.lock();
-    defer self.unlock();
-    const old = self.underlined_link;
-    self.underlined_link = if (p) |pointer| self.linkSpan(pointer, address) else null;
-    return !std.meta.eql(old, self.underlined_link);
-}
-
-/// Where address is under the pointer, in viewport cells: the cells in view of the hyperlink (OSC 8) there, or of the
-/// address's part of the word there. The caller holds the lock.
-fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
-    const cols = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_COLS);
-    const rows = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_ROWS);
-    if (address.len == 0 or cols == 0 or rows == 0) return null;
-    const cell = pointerCell(p);
-    var ref: vt.GhosttyGridRef = undefined;
-    const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_VIEWPORT, .value = .{ .coordinate = cell } };
-    if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return null;
-
-    // A hyperlink: all of it, whatever part of its target the caller took as the address.
-    var uri_len: usize = 0;
-    _ = vt.ghostty_grid_ref_hyperlink_uri(&ref, null, 0, &uri_len);
-    if (uri_len > 0) {
-        // The target, then room to read another cell's, one byte longer so a longer one does not fit and does not
-        // count as the same.
-        const both = alloc.alloc(u8, 2 * uri_len + 1) catch return null;
-        defer alloc.free(both);
-        const target = both[0..uri_len];
-        if (vt.ghostty_grid_ref_hyperlink_uri(&ref, target.ptr, target.len, &uri_len) != vt.GHOSTTY_SUCCESS) return null;
-        const at = @as(usize, cell.y) * cols + cell.x;
-        var first = at;
-        while (first > 0 and self.linksTo(first - 1, cols, target, both[uri_len..])) first -= 1;
-        var last = at;
-        while (last + 1 < @as(usize, cols) * rows and self.linksTo(last + 1, cols, target, both[uri_len..])) last += 1;
-        return cellSpan(first, last, cols);
-    }
-
-    // The word whole, however long, as linkAt gives it to the caller: asked once for the length, then for the text.
-    var selection: vt.GhosttySelection = undefined;
-    var none: [0]u8 = .{};
-    const text = alloc.alloc(u8, self.linkWord(ref, &none, &selection)) catch return null;
-    defer alloc.free(text);
-    const n = self.linkWord(ref, text, &selection);
-    if (n > text.len) return null;
-    const offset = std.mem.indexOf(u8, text[0..n], address) orelse return null;
-    // Counted in cells of the whole screen, as the word can run on into the scrollback above the view or below it,
-    // then cut to the view. Wrapped lines are joined in the text, so the cells run on from row to row.
-    const here = self.onScreen(&ref) orelse return null;
-    const start = self.onScreen(&selection.start) orelse return null;
-    const end = self.onScreen(&selection.end) orelse return null;
-    const top = (@as(usize, here.y) - cell.y) * cols;
-    const first = @max(@as(usize, start.y) * cols + start.x + cellWidth(text[0..offset]), top);
-    const last = @min((@as(usize, end.y) * cols + end.x) -| cellWidth(text[offset + address.len .. n]), top + @as(usize, cols) * rows - 1);
-    return if (first <= last) cellSpan(first - top, last - top, cols) else null;
-}
-
-/// The cell on the whole screen, the scrollback included. The caller holds the lock.
-fn onScreen(self: *Session, ref: *const vt.GhosttyGridRef) ?vt.GhosttyPointCoordinate {
-    var point: vt.GhosttyPointCoordinate = undefined;
-    if (vt.ghostty_terminal_point_from_grid_ref(self.terminal, ref, vt.GHOSTTY_POINT_TAG_SCREEN, &point) != vt.GHOSTTY_SUCCESS) return null;
-    return point;
-}
-
-/// The hyperlink at viewport cell index (counted across the rows) links to target. buf is for reading it, one byte
-/// longer than target. The caller holds the lock.
-fn linksTo(self: *Session, index: usize, cols: u16, target: []const u8, buf: []u8) bool {
-    var ref: vt.GhosttyGridRef = undefined;
-    const coordinate: vt.GhosttyPointCoordinate = .{ .x = @intCast(index % cols), .y = @intCast(index / cols) };
-    const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_VIEWPORT, .value = .{ .coordinate = coordinate } };
-    if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return false;
-    var n: usize = 0;
-    if (vt.ghostty_grid_ref_hyperlink_uri(&ref, buf.ptr, buf.len, &n) != vt.GHOSTTY_SUCCESS) return false;
-    return std.mem.eql(u8, buf[0..n], target);
-}
-
-/// Viewport cells first to last, counted across the rows.
-fn cellSpan(first: usize, last: usize, cols: u16) Match {
-    return .{
-        .start = .{ .x = @intCast(first % cols), .y = @intCast(first / cols) },
-        .end = .{ .x = @intCast(last % cols), .y = @intCast(last / cols) },
-    };
-}
-
-/// How many cells text takes on screen.
-fn cellWidth(text: []const u8) usize {
-    var width: usize = 0;
-    var it = std.unicode.Utf8View.initUnchecked(text).iterator();
-    while (it.nextCodepoint()) |codepoint| width += vt.ghostty_unicode_codepoint_width(codepoint);
-    return width;
-}
-
-/// The word at ref that may hold a web address, written as linkAt writes it, and where it is.
-fn linkWord(self: *Session, ref: vt.GhosttyGridRef, out: []u8, selection: *vt.GhosttySelection) usize {
-    const n = self.wordAt(ref, &link_boundaries, out, selection);
-    if (std.mem.indexOf(u8, out[0..@min(n, out.len)], "](") == null) return n;
-    return self.wordAt(ref, &markdown_link_boundaries, out, selection);
-}
-
-/// The word at ref, ending at the given marks (Ghostty's default ones for null), written as linkAt writes it, and where
-/// it is.
-fn wordAt(self: *Session, ref: vt.GhosttyGridRef, boundaries: ?[]const u32, out: []u8, selection: *vt.GhosttySelection) usize {
-    var word = std.mem.zeroes(vt.GhosttyTerminalSelectWordOptions);
-    word.size = @sizeOf(vt.GhosttyTerminalSelectWordOptions);
-    word.ref = ref;
-    if (boundaries) |marks| {
-        word.boundary_codepoints = marks.ptr;
-        word.boundary_codepoints_len = marks.len;
-    }
-    if (vt.ghostty_terminal_select_word(self.terminal, &word, selection) != vt.GHOSTTY_SUCCESS) return 0;
-    return self.format(selection, out, .joined) orelse 0;
-}
-
-/// Whether any text is selected.
-pub fn hasSelection(self: *Session) bool {
-    self.lock();
-    defer self.unlock();
-    var selection: vt.GhosttySelection = undefined;
-    return vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == vt.GHOSTTY_SUCCESS;
-}
-
-/// What Look Up shows for the pointer (a force click or a three-finger tap): the selected text when the pointer is on
-/// it and it lies on one row in view, as the caller lays a one-line copy of it over the cells, or else the word there,
-/// wrapped lines joined, as a double click selects it. Writes as much as fits in out and returns the full length, 0 for
-/// nothing. start is set to the viewport cell where the text begins; the pointer's cell when a word begins above the
-/// view.
-pub fn lookUpAt(self: *Session, p: Pointer, out: []u8, start: *vt.GhosttyPointCoordinate) usize {
-    self.lock();
-    defer self.unlock();
-
-    const cell = pointerCell(p);
-    const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_VIEWPORT, .value = .{ .coordinate = cell } };
-    var ref: vt.GhosttyGridRef = undefined;
-    if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return 0;
-    var selection: vt.GhosttySelection = undefined;
-    var on_selection = false;
-    if (vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == vt.GHOSTTY_SUCCESS)
-        _ = vt.ghostty_terminal_selection_contains(self.terminal, &selection, point, &on_selection);
-    // A selection dragged backward ends where it begins on screen.
-    var ordered: vt.GhosttySelection = undefined;
-    var first: vt.GhosttyPointCoordinate = undefined;
-    var last: vt.GhosttyPointCoordinate = undefined;
-    if (on_selection and
-        vt.ghostty_terminal_selection_ordered(self.terminal, &selection, vt.GHOSTTY_SELECTION_ORDER_FORWARD, &ordered) == vt.GHOSTTY_SUCCESS and
-        vt.ghostty_terminal_point_from_grid_ref(self.terminal, &ordered.start, vt.GHOSTTY_POINT_TAG_VIEWPORT, &first) == vt.GHOSTTY_SUCCESS and
-        vt.ghostty_terminal_point_from_grid_ref(self.terminal, &ordered.end, vt.GHOSTTY_POINT_TAG_VIEWPORT, &last) == vt.GHOSTTY_SUCCESS and
-        first.y == last.y)
-    {
-        start.* = first;
-        return self.format(&ordered, out, .plain) orelse 0;
-    }
-
-    const n = self.wordAt(ref, null, out, &selection);
-    if (n == 0) return 0;
-    start.* = cell;
-    if (vt.ghostty_terminal_point_from_grid_ref(self.terminal, &selection.start, vt.GHOSTTY_POINT_TAG_VIEWPORT, &first) == vt.GHOSTTY_SUCCESS)
-        start.* = first;
-    return n;
-}
-
-/// Feeds a mouse event to the selection gesture and makes its result the terminal's selection.
-/// Returns the autoscroll direction a drag asks for (GhosttySelectionGestureAutoscroll: 0 none, 1 up, 2 down).
-/// The caller sends autoscroll events from a timer while it is not 0.
-pub fn select(self: *Session, p: Pointer) u8 {
-    self.lock();
-    defer self.unlock();
-
-    const kind: vt.GhosttySelectionGestureEventType = switch (p.kind) {
-        .press => vt.GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_PRESS,
-        .drag => vt.GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_DRAG,
-        .release => vt.GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_RELEASE,
-        .autoscroll => vt.GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_AUTOSCROLL_TICK,
-    };
-    var event: vt.GhosttySelectionGestureEvent = null;
-    if (vt.ghostty_selection_gesture_event_new(null, &event, kind) != vt.GHOSTTY_SUCCESS) return 0;
-    defer vt.ghostty_selection_gesture_event_free(event);
-
-    var cell = pointerCell(p);
-    var ref: vt.GhosttyGridRef = undefined;
-    const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_VIEWPORT, .value = .{ .coordinate = cell } };
-    const has_ref = vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) == vt.GHOSTTY_SUCCESS;
-    var position: vt.GhosttySurfacePosition = .{ .x = p.x, .y = p.y };
-    var geometry: vt.GhosttySelectionGestureGeometry = .{ .columns = p.cols, .cell_width = p.cell_width, .padding_left = p.padding_left, .screen_height = p.screen_height };
-    var time_ns = p.time_ns;
-    var repeat_interval_ns = p.repeat_interval_ns;
-    var repeat_distance = p.repeat_distance;
-    var rectangle = p.rectangle;
-
-    if (has_ref and p.kind != .autoscroll) _ = vt.ghostty_selection_gesture_event_set(event, vt.GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REF, &ref);
-    if (p.kind != .release) _ = vt.ghostty_selection_gesture_event_set(event, vt.GHOSTTY_SELECTION_GESTURE_EVENT_OPT_POSITION, &position);
-    if (p.kind == .press) {
-        _ = vt.ghostty_selection_gesture_event_set(event, vt.GHOSTTY_SELECTION_GESTURE_EVENT_OPT_TIME_NS, &time_ns);
-        _ = vt.ghostty_selection_gesture_event_set(event, vt.GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REPEAT_INTERVAL_NS, &repeat_interval_ns);
-        _ = vt.ghostty_selection_gesture_event_set(event, vt.GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REPEAT_DISTANCE, &repeat_distance);
-    }
-    if (p.kind == .drag or p.kind == .autoscroll) {
-        _ = vt.ghostty_selection_gesture_event_set(event, vt.GHOSTTY_SELECTION_GESTURE_EVENT_OPT_GEOMETRY, &geometry);
-        _ = vt.ghostty_selection_gesture_event_set(event, vt.GHOSTTY_SELECTION_GESTURE_EVENT_OPT_RECTANGLE, &rectangle);
-    }
-    if (p.kind == .autoscroll) _ = vt.ghostty_selection_gesture_event_set(event, vt.GHOSTTY_SELECTION_GESTURE_EVENT_OPT_VIEWPORT, &cell);
-
-    var selection: vt.GhosttySelection = undefined;
-    switch (vt.ghostty_selection_gesture_event(self.gesture, self.terminal, event, &selection)) {
-        vt.GHOSTTY_SUCCESS => _ = vt.ghostty_terminal_set(self.terminal, vt.GHOSTTY_TERMINAL_OPT_SELECTION, &selection),
-        // A plain click selects nothing and clears the old selection.
-        vt.GHOSTTY_NO_VALUE => if (p.kind == .press) {
-            _ = vt.ghostty_terminal_set(self.terminal, vt.GHOSTTY_TERMINAL_OPT_SELECTION, null);
-        },
-        else => {},
-    }
-
-    var autoscroll: vt.GhosttySelectionGestureAutoscroll = vt.GHOSTTY_SELECTION_GESTURE_AUTOSCROLL_NONE;
-    _ = vt.ghostty_selection_gesture_get(self.gesture, self.terminal, vt.GHOSTTY_SELECTION_GESTURE_DATA_AUTOSCROLL, &autoscroll);
-    return @intCast(autoscroll);
-}
-
-/// The cell under the pointer, clamped to the grid.
-fn pointerCell(p: Pointer) vt.GhosttyPointCoordinate {
-    return .{ .x = @intCast(cellIndex(p.x, p.padding_left, p.cell_width, p.cols)), .y = cellIndex(p.y, p.padding_top, p.cell_height, p.rows) };
-}
-
-fn cellIndex(px: f64, padding: u32, cell: u32, count: u32) u32 {
-    const offset = px - @as(f64, @floatFromInt(padding));
-    if (offset <= 0 or cell == 0 or count == 0) return 0;
-    return @min(@as(u32, @intFromFloat(offset / @as(f64, @floatFromInt(cell)))), count - 1);
-}
-
-/// Writes the text inside selection to out, and returns its full length. The caller holds the lock.
-/// plain: each row its own line, and what does not fit in out cut off at the end.
-/// joined: as plain, but wrapped lines joined.
-/// vt: with its styles and hyperlinks, wrapped lines joined, each line ending in \r\n, and what does not fit cut off at the start.
-fn format(self: *Session, selection: *const vt.GhosttySelection, out: []u8, comptime as: enum { plain, joined, vt }) ?usize {
-    var formatter: vt.GhosttyFormatter = null;
-    if (vt.ghostty_formatter_terminal_new(null, &formatter, self.terminal) != vt.GHOSTTY_SUCCESS) return null;
-    defer vt.ghostty_formatter_free(formatter);
-    _ = vt.ghostty_formatter_set(formatter, vt.GHOSTTY_FORMATTER_OPT_SELECTION, selection);
-    if (as != .plain) {
-        var unwrap = true;
-        _ = vt.ghostty_formatter_set(formatter, vt.GHOSTTY_FORMATTER_OPT_UNWRAP, &unwrap);
-    }
-    if (as == .vt) {
-        var emit: vt.GhosttyFormatterFormat = vt.GHOSTTY_FORMATTER_FORMAT_VT;
-        // Not the palette, which the default adds: written into another terminal (history), it would hold that
-        // terminal's colors and leave them out of a switch between light and dark mode.
-        var extras: vt.GhosttyFormatterExtras = vt.GHOSTTY_FORMATTER_EXTRA_STYLE | vt.GHOSTTY_FORMATTER_EXTRA_HYPERLINK;
-        _ = vt.ghostty_formatter_set(formatter, vt.GHOSTTY_FORMATTER_OPT_EMIT, &emit);
-        _ = vt.ghostty_formatter_set(formatter, vt.GHOSTTY_FORMATTER_OPT_EXTRAS, &extras);
-    }
-
-    var buf: [*c]u8 = null;
-    var n: usize = 0;
-    if (vt.ghostty_formatter_format_alloc(formatter, null, &buf, &n) != vt.GHOSTTY_SUCCESS) return null;
-    defer vt.ghostty_free(null, buf, n);
-
-    const m = @min(n, out.len);
-    const from = if (as == .vt) n - m else 0;
-    if (m > 0) @memcpy(out[0..m], buf[from..][0..m]);
-    return n;
-}
-
-/// From top to the last cell of the active screen (the screen without the scrollback), for format. The caller holds
-/// the lock. null on failure.
-fn toScreenEnd(self: *Session, top: vt.GhosttyPoint) ?vt.GhosttySelection {
-    const end = activePoint(self.get(u16, vt.GHOSTTY_TERMINAL_DATA_COLS) - 1, self.get(u16, vt.GHOSTTY_TERMINAL_DATA_ROWS) - 1);
-    var range = std.mem.zeroes(vt.GhosttySelection);
-    if (vt.ghostty_terminal_grid_ref(self.terminal, top, &range.start) != vt.GHOSTTY_SUCCESS) return null;
-    if (vt.ghostty_terminal_grid_ref(self.terminal, end, &range.end) != vt.GHOSTTY_SUCCESS) return null;
-    return range;
-}
-
-fn activePoint(x: u16, y: u16) vt.GhosttyPoint {
-    return .{ .tag = vt.GHOSTTY_POINT_TAG_ACTIVE, .value = .{ .coordinate = .{ .x = x, .y = y } } };
-}
-
 pub fn lock(self: *Session) void {
     _ = std.c.pthread_mutex_lock(&self.mutex);
 }
@@ -1267,282 +671,10 @@ fn onWritePty(_: vt.GhosttyTerminal, userdata: ?*anyopaque, data: [*c]const u8, 
     self.send(self.sender, data[0..len]);
 }
 
-fn onTitleChanged(_: vt.GhosttyTerminal, userdata: ?*anyopaque) callconv(.c) void {
-    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
-    if (self.callbacks.on_title) |f| f(self.callbacks.userdata);
-}
-
-fn onBell(_: vt.GhosttyTerminal, userdata: ?*anyopaque) callconv(.c) void {
-    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
-    if (self.callbacks.on_bell) |f| f(self.callbacks.userdata);
-}
-
-/// A program asks for a notification (OSC 9, as Claude Code sends when it needs the user, or OSC 777 with a title, #314).
-fn onNotification(_: vt.GhosttyTerminal, userdata: ?*anyopaque, notification: [*c]const vt.GhosttyTerminalDesktopNotification) callconv(.c) void {
-    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
-    const notify = self.callbacks.on_notify orelse return;
-    const sent = notification.*;
-    notify(self.callbacks.userdata, sent.title.ptr, sent.title.len, sent.body.ptr, sent.body.len);
-}
-
-/// A program reports how far along it is (OSC 9;4, #314). The library keeps a report until the program removes it or
-/// the terminal is reset, also past the program's end; the app takes it off at the shell's prompt.
-fn onProgress(_: vt.GhosttyTerminal, userdata: ?*anyopaque, report: [*c]const vt.GhosttyTerminalProgressReport) callconv(.c) void {
-    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
-    const progress = self.callbacks.on_progress orelse return;
-    progress(self.callbacks.userdata, switch (report.*.state) {
-        vt.GHOSTTY_TERMINAL_PROGRESS_STATE_SET => .percent,
-        vt.GHOSTTY_TERMINAL_PROGRESS_STATE_ERROR => .failed,
-        vt.GHOSTTY_TERMINAL_PROGRESS_STATE_INDETERMINATE => .busy,
-        vt.GHOSTTY_TERMINAL_PROGRESS_STATE_PAUSE => .paused,
-        else => .none,
-    }, report.*.progress);
-}
-
-/// A program says what it is doing (OSC 7501, #350); setting this also answers a program that asks whether the
-/// terminal takes the reports, as Claude Code does. Only the program's own report (the root record, with no id) is
-/// passed on: one about a part of its work (an id) is left out. Called from inside libghostty-vt, so the mutex is
-/// already held.
-fn onProgramStatus(_: vt.GhosttyTerminal, userdata: ?*anyopaque, report: [*c]const vt.GhosttyTerminalProgramStatus) callconv(.c) void {
-    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
-    if (report.*.id.len != 0) return;
-    const status: Status = switch (report.*.state) {
-        vt.GHOSTTY_PROGRAM_STATUS_STATE_IDLE => .idle,
-        vt.GHOSTTY_PROGRAM_STATUS_STATE_WORKING => .working,
-        vt.GHOSTTY_PROGRAM_STATUS_STATE_DONE => .done,
-        vt.GHOSTTY_PROGRAM_STATUS_STATE_BLOCKED => .blocked,
-        vt.GHOSTTY_PROGRAM_STATUS_STATE_ERROR => .failed,
-        else => .clear,
-    };
-    const need: Need = switch (report.*.kind) {
-        vt.GHOSTTY_PROGRAM_STATUS_KIND_PERMISSION => .permission,
-        vt.GHOSTTY_PROGRAM_STATUS_KIND_QUESTION => .answer,
-        vt.GHOSTTY_PROGRAM_STATUS_KIND_AUTH => .login,
-        else => .unsaid,
-    };
-    self.reported = status != .clear;
-    const tell = self.callbacks.on_status orelse return;
-    tell(self.callbacks.userdata, status, need, report.*.app.ptr, report.*.app.len, report.*.message.ptr, report.*.message.len);
-}
-
-/// The shell starts its prompt (OSC 133, from upaa's zsh and fish startup files): the program that reported what it
-/// was doing has ended, so its report goes, as the protocol asks. A shell without them leaves that to the app, which
-/// looks for the shell back in the foreground. Called from inside libghostty-vt, so the mutex is already held.
-fn onSemanticPrompt(_: vt.GhosttyTerminal, userdata: ?*anyopaque, event: [*c]const vt.GhosttyTerminalSemanticPrompt) callconv(.c) void {
-    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
-    if (event.*.kind != vt.GHOSTTY_SEMANTIC_PROMPT_PROMPT_START or event.*.prompt_kind != vt.GHOSTTY_SEMANTIC_PROMPT_PROMPT_PRIMARY or !self.reported) return;
-    self.reported = false;
-    if (self.callbacks.on_status) |tell| tell(self.callbacks.userdata, .clear, .unsaid, null, 0, null, 0);
-}
-
 /// The program asks that the screen stays as it is (held) until it has drawn the next one, or lets it go: by itself,
 /// with a full reset, or because the terminal was resized (holdLeft). Called from inside libghostty-vt, so the mutex
 /// is already held.
 fn onRenderHold(_: vt.GhosttyTerminal, userdata: ?*anyopaque, held: bool) callconv(.c) void {
     const self: *Session = @ptrCast(@alignCast(userdata orelse return));
     self.hold_started_ms = if (held) clock.nowMs() else null;
-}
-
-/// The kind of data upaa pastes and takes as a copy: plain text.
-const text_mime = "text/plain";
-
-/// A program copies by itself (OSC 52, as tmux, Neovim and Claude Code do on the far side of ssh, where they cannot
-/// reach the Mac's clipboard; also iTerm2's OSC 1337 Copy and Kitty's OSC 5522): gives the text to on_copy, without
-/// asking, as Ghostty does by default (clipboard-write = allow), and refuses what copiedText leaves out (#304). A copy
-/// for the selection or the primary clipboard, which macOS does not have (Neovim's "*y), arrives too (#318).
-/// Called from inside ghostty_terminal_vt_write, so the mutex is already held.
-fn onClipboardWrite(_: vt.GhosttyTerminal, userdata: ?*anyopaque, request: [*c]const vt.GhosttyClipboardWrite) callconv(.c) void {
-    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
-    var reply = std.mem.zeroes(vt.GhosttyClipboardWriteReply);
-    reply.size = @sizeOf(vt.GhosttyClipboardWriteReply);
-    reply.result = vt.GHOSTTY_CLIPBOARD_WRITE_RESULT_UNSUPPORTED;
-    if (self.callbacks.on_copy) |copy| if (copiedText(request)) |text| {
-        copy(self.callbacks.userdata, text.ptr, text.len);
-        reply.result = vt.GHOSTTY_CLIPBOARD_WRITE_RESULT_SUCCESS;
-    };
-    if (request.*.reply) |answer| answer(request, &reply);
-}
-
-/// The plain text of a copy. null for other kinds of data, for no text, and for an order to clear the clipboard.
-fn copiedText(request: [*c]const vt.GhosttyClipboardWrite) ?[]const u8 {
-    var i: usize = 0;
-    while (i < request.*.contents_len) : (i += 1) {
-        const content = request.*.contents[i];
-        if (content.data.len == 0 or content.mime.len < text_mime.len) continue;
-        if (std.mem.startsWith(u8, content.mime.ptr[0..content.mime.len], text_mime)) return content.data.ptr[0..content.data.len];
-    }
-    return null;
-}
-
-/// The library's answer to a refused clipboard read, as onWritePty kept it.
-const Refusal = struct {
-    bytes: [refusal_max]u8 = undefined,
-    len: usize = 0,
-};
-/// Room for the refusals the library writes: an empty OSC 52 answer, or a status of the Kitty protocol (OSC 5522).
-const refusal_max = 64;
-/// How the answer to an OSC 52 read begins, the one kind of read the user is asked about.
-const osc52_answer = "\x1b]52;";
-/// How much text answerClipboardRead encodes at a time; a multiple of 3, so that only the last piece is padded.
-const base64_piece = 3 * 1024;
-
-/// A program asks what the clipboard holds (OSC 52 with "?", as Neovim's "+p and "*p do on the far side of ssh, #318).
-/// The library wants its answer before this returns, and the user's takes longer, so it is told that the read is
-/// refused, its answer (an empty clipboard) is kept back from the program (refusal), and on_clipboard_read has the
-/// user asked; answerClipboardRead sends the kept answer, with the text when the user allows it. One read waits at a
-/// time: the next one, until that answer, gets the empty clipboard at once, and so does every read when nobody
-/// listens. A read of the Kitty protocol (OSC 5522) is refused without asking, but for the one that follows a paste
-/// (granted): that program was given a paste event in place of the text, and gets the text paste() kept.
-/// Called from inside ghostty_terminal_vt_write, so the mutex is already held.
-pub fn onClipboardRead(_: vt.GhosttyTerminal, userdata: ?*anyopaque, request: [*c]const vt.GhosttyClipboardRead) callconv(.c) void {
-    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
-    const answer = request.*.reply orelse return;
-    var reply = std.mem.zeroes(vt.GhosttyClipboardReadReply);
-    reply.size = @sizeOf(vt.GhosttyClipboardReadReply);
-    reply.result = vt.GHOSTTY_CLIPBOARD_READ_RESULT_DENIED;
-    if (request.*.granted) {
-        const text = self.pasted orelse return answer(request, &reply);
-        // The fetch a paste allows is the only one, so the text need not stay.
-        defer {
-            alloc.free(text);
-            self.pasted = null;
-        }
-        const content: vt.GhosttyClipboardContent = .{
-            .mime = .{ .ptr = text_mime, .len = text_mime.len },
-            .data = .{ .ptr = text.ptr, .len = text.len },
-        };
-        reply.result = vt.GHOSTTY_CLIPBOARD_READ_RESULT_SUCCESS;
-        reply.contents = &content;
-        reply.contents_len = 1;
-        self.sender = .user;
-        defer self.sender = .terminal;
-        return answer(request, &reply);
-    }
-    var refusal: Refusal = .{};
-    self.refusal = &refusal;
-    answer(request, &reply);
-    self.refusal = null;
-    const held = refusal.bytes[0..refusal.len];
-    if (self.callbacks.on_clipboard_read) |ask| if (self.unanswered_read == null and std.mem.startsWith(u8, held, osc52_answer)) {
-        self.unanswered_read = refusal;
-        return ask(self.callbacks.userdata);
-    };
-    self.send(.terminal, held);
-}
-
-/// Answers the clipboard read on_clipboard_read asked about: with text when the user lets the program read it, with
-/// the empty clipboard when not (null). The text goes where the kept answer has none, after its last ";"
-/// (OSC 52 ; clipboard ; text in base64).
-pub fn answerClipboardRead(self: *Session, text: ?[]const u8) void {
-    self.lock();
-    defer self.unlock();
-    const refusal = self.unanswered_read orelse return;
-    self.unanswered_read = null;
-    const empty = refusal.bytes[0..refusal.len];
-    const end = (std.mem.lastIndexOfScalar(u8, empty, ';') orelse return) + 1;
-    self.send(.user, empty[0..end]);
-    const encoder = std.base64.standard.Encoder;
-    var encoded: [encoder.calcSize(base64_piece)]u8 = undefined;
-    var rest = text orelse "";
-    while (rest.len > 0) {
-        const piece = rest[0..@min(rest.len, base64_piece)];
-        self.send(.user, encoder.encode(&encoded, piece));
-        rest = rest[piece.len..];
-    }
-    self.send(.user, empty[end..]);
-}
-
-/// Answers what kind of terminal this is (CSI c and its variants) as the library does by default, a VT220 with color,
-/// and adds clipboard access as Ghostty does, so that a program that asks first (Vim's osc52 package, Neovim from 0.12)
-/// knows its copies arrive (onClipboardWrite). Neovim 0.10 and 0.11 ask for the Ms capability instead (XTGETTCAP),
-/// which libghostty-vt answers by itself (#306).
-fn onDeviceAttributes(_: vt.GhosttyTerminal, _: ?*anyopaque, out: [*c]vt.GhosttyDeviceAttributes) callconv(.c) bool {
-    const features = [_]u16{ vt.GHOSTTY_DA_FEATURE_ANSI_COLOR, vt.GHOSTTY_DA_FEATURE_CLIPBOARD };
-    out.*.primary.conformance_level = vt.GHOSTTY_DA_CONFORMANCE_VT220;
-    @memcpy(out.*.primary.features[0..features.len], &features);
-    out.*.primary.num_features = features.len;
-    out.*.secondary.device_type = vt.GHOSTTY_DA_DEVICE_TYPE_VT220;
-    return true;
-}
-
-/// The name and version a program learns when it asks which terminal this is (XTVERSION, CSI > q).
-pub const xtversion: []const u8 = "upaa " ++ version.current;
-
-/// Answers XTVERSION as upaa, in place of the library's "libghostty", so that a program can tell upaa apart (#317).
-fn onXtversion(_: vt.GhosttyTerminal, _: ?*anyopaque) callconv(.c) vt.GhosttyString {
-    return .{ .ptr = xtversion.ptr, .len = xtversion.len };
-}
-
-/// Answers a program that asks whether the colors are light or dark (CSI ? 996 n) with the mode setColors last gave,
-/// and not at all before it. Called from inside ghostty_terminal_vt_write, so the mutex is already held.
-fn onColorScheme(_: vt.GhosttyTerminal, userdata: ?*anyopaque, out: [*c]vt.GhosttyColorScheme) callconv(.c) bool {
-    const self: *Session = @ptrCast(@alignCast(userdata orelse return false));
-    const scheme: vt.GhosttyColorScheme = if (self.dark orelse return false) vt.GHOSTTY_COLOR_SCHEME_DARK else vt.GHOSTTY_COLOR_SCHEME_LIGHT;
-    out.* = scheme;
-    return true;
-}
-
-/// Answers a program that asks how big the terminal is (XTWINOPS, CSI 14, 16, 18 and 19 t), and gives the in-band
-/// size reports of a program that asked for them (mode 2048), from the size resize last gave; image viewers ask for
-/// the cell's size in pixels (#375). Called from inside ghostty_terminal_vt_write or ghostty_terminal_resize, so the
-/// mutex is already held.
-fn onSize(_: vt.GhosttyTerminal, userdata: ?*anyopaque, out: [*c]vt.GhosttySizeReportSize) callconv(.c) bool {
-    const self: *Session = @ptrCast(@alignCast(userdata orelse return false));
-    const cols = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_COLS);
-    const rows = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_ROWS);
-    if (cols == 0 or rows == 0) return false;
-    out.* = .{
-        .rows = rows,
-        .columns = cols,
-        .cell_width = self.get(u32, vt.GHOSTTY_TERMINAL_DATA_WIDTH_PX) / cols,
-        .cell_height = self.get(u32, vt.GHOSTTY_TERMINAL_DATA_HEIGHT_PX) / rows,
-    };
-    return true;
-}
-
-/// The most processes of the shell's jobs that upaa follows. A shell with more counts as one that does not report.
-const max_job_pids = 32;
-const jobs_prefix = "7385;jobs=";
-/// The most digits of a process ID on macOS (its PID_MAX is 99999).
-const pid_digits = 5;
-/// The longest report of jobs, with the shell's key, room for max_job_pids process IDs and their commas. One that is
-/// longer than the terminal keeps comes cut, and counts as no report.
-const jobs_sequence_max = jobs_prefix.len + @sizeOf(ShellCommand.Key) + 1 + max_job_pids * (pid_digits + 1);
-
-/// Takes the process IDs of the jobs (OSC 7385;jobs=key;pid,pid,...) and what the shell runs (ShellCommand) from upaa's
-/// zsh and fish startup files, and ignores any other sequence, as one without the shell's key. Called from inside
-/// ghostty_terminal_vt_write, so the mutex is already held.
-fn onUnknownSequence(_: vt.GhosttyTerminal, userdata: ?*anyopaque, sequence: [*c]const vt.GhosttyTerminalUnknownSequence) callconv(.c) void {
-    const self: *Session = @ptrCast(@alignCast(userdata orelse return));
-    if (sequence.*.tag != vt.GHOSTTY_TERMINAL_UNKNOWN_SEQUENCE_OSC) return;
-    const osc = sequence.*.value.osc;
-    if (osc.content.len == 0) return;
-    const content = osc.content.ptr[0..osc.content.len];
-    if (self.command.value(content, jobs_prefix)) |list| {
-        self.job_count = if (osc.truncated) -1 else parseJobs(list, &self.job_pids);
-        return;
-    }
-    const report = self.command.take(content, clock.nowMs()) orelse return;
-    const tell = self.callbacks.on_command orelse return;
-    switch (report) {
-        .started => tell(self.callbacks.userdata, null, 0, 0, 0),
-        .ended => |end| tell(self.callbacks.userdata, end.typed.ptr, end.typed.len, end.code, end.ran_ms),
-    }
-}
-
-/// Writes the process IDs in a list separated by commas into pids, leaving out 0, which fish gives a job's functions
-/// and builtins. Returns how many, or -1 for "-1", which the startup files send while a command runs, and for a list
-/// that does not parse or fit.
-pub fn parseJobs(list: []const u8, pids: []c.pid_t) i32 {
-    if (std.mem.eql(u8, list, "-1")) return -1;
-    var n: usize = 0;
-    var fields = std.mem.tokenizeScalar(u8, list, ',');
-    while (fields.next()) |field| {
-        const pid = std.fmt.parseInt(c.pid_t, field, 10) catch return -1;
-        if (pid <= 0) continue;
-        if (n == pids.len) return -1;
-        pids[n] = pid;
-        n += 1;
-    }
-    return @intCast(n);
 }

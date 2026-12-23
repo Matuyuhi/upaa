@@ -20,10 +20,6 @@ pub const ShellCommand = @import("term/ShellCommand.zig");
 pub const keymap = @import("term/keymap.zig");
 pub const typed_name = @import("term/typed_name.zig");
 
-comptime {
-    _ = @import("term/Pty.zig");
-}
-
 /// upaa's own version (.version in build.zig.zon).
 export fn upaa_version() [*:0]const u8 {
     return version.current.ptr;
