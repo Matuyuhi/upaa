@@ -58,7 +58,7 @@ final class TypedLinesViewTests: XCTestCase {
         XCTAssertEqual(found.compactMap { $0 as? NSTextView }.map { $0.accessibilityRole() }, [.staticText])
     }
 
-    /// The window gives the box the keys that nothing else takes (#526).
+    /// That the window gives the box these keys is in tests/screens/typed-text.sh (#526).
     func testTheKeysThatMoveThroughATextScrollTheBox() throws {
         let view = TypedLinesView(TypedLines(String(repeating: "ls\n", count: 40)))
         let text = try XCTUnwrap(descendants(view).compactMap { $0 as? NSTextView }.first)

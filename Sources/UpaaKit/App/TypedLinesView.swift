@@ -1,7 +1,7 @@
 import AppKit
 
 /// The lines of a text that would be typed into a pane, in a box under the question before that (#506): each with its
-/// number, and with ↵ where it presses Return. A long line wraps, and a long text scrolls, with the keyboard too (#526).
+/// number and a mark for its line break. A long line wraps, and a long text scrolls, with the keyboard too (#526).
 /// What the box leaves out is said below it.
 final class TypedLinesView: NSView {
     /// The sizes of the picture the user chose (#506).
@@ -16,7 +16,7 @@ final class TypedLinesView: NSView {
     private static let textStart: CGFloat = 34
     private static let textEnd: CGFloat = 16
     private static let noteGap: CGFloat = 6
-    private static let returnMark = "\u{2009}↵"
+    private static let gapBeforeMark = "\u{2009}"
     /// The keys that scroll the box, and what each does, as in a text that macOS only shows.
     private static let keys: [NSEvent.SpecialKey: Selector] = [
         .upArrow: #selector(NSResponder.scrollLineUp(_:)), .downArrow: #selector(NSResponder.scrollLineDown(_:)),
@@ -111,7 +111,7 @@ final class TypedLinesView: NSView {
             let text = NSMutableAttributedString(string: line.text, attributes: plain)
             for range in line.unseen { text.addAttribute(.foregroundColor, value: Chrome.warning, range: range) }
             all.append(text)
-            if line.pressesReturn { all.append(NSAttributedString(string: returnMark, attributes: faint)) }
+            if let end = line.end { all.append(NSAttributedString(string: gapBeforeMark + end, attributes: faint)) }
         }
         if lines.charactersLeft > 0 { all.append(NSAttributedString(string: "…", attributes: faint)) }
         return all

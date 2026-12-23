@@ -4,9 +4,9 @@ import XCTest
 /// How the question before a text is typed divides the text into lines, and how much of a long one it shows.
 @MainActor
 final class TypedLinesTests: XCTestCase {
-    /// The lines as one string each, with ↵ where Return is pressed.
-    private func shown(_ text: String) -> [String] {
-        TypedLines(text).shown.map { $0.text + ($0.pressesReturn ? "↵" : "") }
+    /// The lines as one string each, with the mark of the line break.
+    private func shown(_ text: String, keepsNewlines: Bool = false) -> [String] {
+        TypedLines(text, keepsNewlines: keepsNewlines).shown.map { $0.text + ($0.end ?? "") }
     }
 
     func testEachLineBreakEndsALine() {
@@ -24,6 +24,13 @@ final class TypedLinesTests: XCTestCase {
             ("a\u{2028}b\u{85}c\u{b}d", ["a<U+2028>b<U+85>c^Kd"]),
         ]
         for (text, lines) in texts { XCTAssertEqual(shown(text), lines, text.debugDescription) }
+    }
+
+    /// upaa send types a newline as it is, which does not send a message to Claude Code. A Return does.
+    func testANewlineThatIsKeptIsNotShownAsReturn() {
+        XCTAssertEqual(shown("one\ntwo\n", keepsNewlines: true), ["one^J", "two^J"])
+        XCTAssertEqual(shown("one\n\r", keepsNewlines: true), ["one^J", "↵"])
+        XCTAssertEqual(shown("one\r\ntwo\r", keepsNewlines: true), ["one^M^J", "two↵"])
     }
 
     func testWhatWouldNotBeSeenIsMarkedInItsPlace() throws {

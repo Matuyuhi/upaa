@@ -5,6 +5,6 @@ struct TypedLine: Equatable {
     /// The line, with the characters that would not be seen written out (TypedText), and where in it those are.
     let text: String
     let unseen: [NSRange]
-    /// Whether a line break ends the line. In the pane it presses Return.
-    let pressesReturn: Bool
+    /// What shows the line break after it, if any: ↵ where it presses Return, and ^J for a newline that is typed as one.
+    let end: String?
 }

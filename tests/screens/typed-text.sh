@@ -1,7 +1,8 @@
 #!/bin/bash
 # Before a text is typed into a pane, upaa asks and shows the text's lines in a box. Cmd-V with a text that may run
-# commands asks (#506), and Return in that question pastes it. So does upaa send (#525), where Return denies it. Fails if
-# a question does not show, if something ran before the answer or without a yes, or if the paste did not run after it.
+# commands asks (#506), where End shows the last line (#526) and Return pastes it. So does upaa send (#525), where Return
+# denies it. Fails if a question does not show, if End does not scroll the box, if something ran before the answer or
+# without a yes, or if the paste did not run after it.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures (which has shoot.sh, from the step Launch screenshots). The account's shell is the runner's bash, which
 # takes a paste as if it were typed: upaa does not ask in a shell that takes it as one text.
@@ -23,6 +24,8 @@ rm -f "$ran"
 . "$(dirname "$0")/keys.sh"
 in_front() { [ "$(events "get frontmost of $process" 2>/dev/null)" = true ]; }
 asks() { [ "$(events "exists $question" 2>/dev/null)" = true ]; }
+# 0.0 at the first line, 1.0 at the last one.
+at_the_end() { [ "$(events "get value of scroll bar 1 of $question" 2>/dev/null)" = 1.0 ]; }
 
 UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work" "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' &
 pid=$!
@@ -44,6 +47,8 @@ frame="$(events "get {position, size} of $question")"
 bash "$pictures/shoot.sh" "$pictures/paste.png" 2 -x -R "${frame// /}"
 [ ! -e "$ran" ] || { echo 'the text ran before the answer'; exit 1; }
 in_front || { echo 'upaa is no longer in front'; exit 1; }
+events 'key code 119'
+reached at_the_end || { echo 'End did not scroll the box'; exit 1; }
 events 'key code 36'
 reached test -e "$ran" || { echo 'Return did not paste the text'; exit 1; }
 echo 'ok: upaa asked, and Return pasted the text'
@@ -55,7 +60,7 @@ sending=$!
 reached has_sheet || { echo 'upaa send did not ask'; exit 1; }
 texts="$(events "get value of static texts of sheet 1 of window 1 of $process")"
 case "$texts" in
-  *$'\t1\tcd /tmp'*'↵'*$'\t2\ttouch '"$ran"*'↵'*) ;;
+  *$'\t1\tcd /tmp'*'^J'*$'\t2\ttouch '"$ran"*'↵'*) ;;
   *) echo "the question of upaa send does not show the lines: $texts"; exit 1 ;;
 esac
 bash "$pictures/shoot.sh" "$pictures/send.png" 2 -x -o -l "$(swift "$pictures/window.swift" "$pid")"

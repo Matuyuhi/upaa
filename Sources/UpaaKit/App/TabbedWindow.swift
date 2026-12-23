@@ -1599,7 +1599,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             let alert = NSAlert()
             alert.messageText = question
             alert.informativeText = detail
-            if let text { alert.accessoryView = TypedLinesView(TypedLines(text)) }
+            if let text { alert.accessoryView = TypedLinesView(TypedLines(text, keepsNewlines: true)) }
             alert.addButton(withTitle: String(localized: "Deny"))
             alert.addButton(withTitle: String(localized: "Allow"))
             NSApp.activate(ignoringOtherApps: true)
