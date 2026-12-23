@@ -226,61 +226,6 @@ jobs:
           }
           SWIFT
 
-      - name: Temporary check of Return and Escape in the question before a file runs
-        if: matrix.part == 'screens'
-        env:
-          UPAA_NO_UPDATE_CHECK: "1"
-        run: |
-          dir="$PWD/build/screenshots"
-          files="$RUNNER_TEMP/files"
-          mkdir -p "$files"
-          # check <name> <language> <download|own> <key code, or a button> <ran|not run>
-          check() {
-            file="$files/$1.command"
-            printf '#!/bin/sh\ntouch "%s"\n' "$files/$1.ran" > "$file"
-            chmod +x "$file"
-            # A download that macOS already asked about, so that only upaa's question shows.
-            [ "$3" = own ] || xattr -w com.apple.quarantine '00c3;00000000;Safari;' "$file"
-            defaults delete com.matuyuhi.upaa 2>/dev/null || true
-            ZDOTDIR="$dir/zsh" XDG_CONFIG_HOME="$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages "($2)" &
-            pid=$!
-            swift "$dir/window.swift" "$pid" wait > /dev/null
-            sleep 1
-            process="first process whose unix id is $pid"
-            open -a "$PWD/build/upaa.app" "$file"
-            asked=
-            for _ in $(seq 20); do
-              asked="$(osascript -e "tell application \"System Events\" to tell ($process)" -e 'set found to ""' \
-                -e 'repeat with w in windows' -e 'if subrole of w is "AXDialog" then set found to (name of buttons of w as text) & " / default: " & (title of value of attribute "AXDefaultButton" of w)' \
-                -e 'end repeat' -e 'return found' -e 'end tell' 2>&1)" || true
-              case "$asked" in *default*) break ;; esac
-              sleep 0.5
-            done
-            echo "$1: $asked"
-            screencapture -x "$dir/ask-$1.png" || true
-            osascript -e "tell application \"System Events\" to set frontmost of ($process) to true" || true
-            case "$4" in
-              [0-9]*) osascript -e "tell application \"System Events\" to key code $4" || true ;;
-              *) osascript -e "tell application \"System Events\" to tell ($process) to click button \"$4\" of (first window whose subrole is \"AXDialog\")" || true ;;
-            esac
-            sleep 4
-            result="not run"
-            [ ! -e "$files/$1.ran" ] || result=ran
-            left="$(osascript -e "tell application \"System Events\" to count (windows of ($process) whose subrole is \"AXDialog\")")" || true
-            echo "$1: $result (expected $5), questions left: $left"
-            kill "$pid" 2>/dev/null || true
-            wait "$pid" || true
-          }
-          check download-return-en en download 36 "not run"
-          check download-return-ja ja download 36 "not run"
-          check download-escape-en en download 53 "not run"
-          check download-escape-ja ja download 53 "not run"
-          check download-run-en en download Run ran
-          check own-return-en en own 36 ran
-          check own-escape-en en own 53 "not run"
-          check own-escape-ja ja own 53 "not run"
-          echo "This run only looks"; exit 1
-
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
       # Only a launch failure, a crash, a missing window or an upaa command that does not return (#387) fails here;
