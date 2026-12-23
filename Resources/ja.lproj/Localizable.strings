@@ -323,6 +323,7 @@
 "Name the pane with --pane: this process is not in an upaa pane." = "--pane でペインを指定してください。このプロセスは upaa のペインの中にありません。";
 "Could not start a shell." = "シェルを起動できませんでした。";
 "The tab did not allow this." = "タブがこの操作を許可しませんでした。";
+"Claude is not waiting in any tab." = "返事を待っている Claude はいません。";
 "The window is already asking something. Answer it, then try again." = "ウィンドウがほかのことを確認中です。それに答えてから、もう一度試してください。";
 "Run this in an upaa pane." = "upaa のペインの中で実行してください。";
 "color colors the pane's tab: its name with --text and its background with --background. COLOR is one of %@." = "color はペインのタブに色を付けます。--text で名前、--background で背景の色を指定し、COLOR は %@ のいずれかです。";
@@ -382,26 +383,3 @@
 "Links to it and its subdomains will open without asking." = "このドメインとサブドメインのリンクを、確認なしで開くようになります。";
 "“%@” is not a domain name." = "「%@」はドメイン名ではありません。";
 "Stop trusting every domain?" = "すべてのドメインの信頼をやめますか？";
-
-/* Shortcuts and Siri (Sources/UpaaKit/Shortcuts, #363) */
-"Idle" = "待機中";
-"Working" = "作業中";
-"Tab" = "タブ";
-"Name" = "名前";
-"Claude is not waiting in any tab." = "返事を待っている Claude はいません。";
-"The tab is closed." = "そのタブは閉じられています。";
-"Open Waiting Tab" = "返事待ちのタブを開く";
-"Brings upaa forward with the tab where Claude Code waits for an answer." = "Claude Code が返事を待っているタブを開いて、upaa を前に出します。";
-"Opens a tab in upaa, in a folder, with Claude Code started in it if you like." = "upaa でタブを開きます。フォルダーを選べて、Claude Code を始めることもできます。";
-"Start Claude Code" = "Claude Code を始める";
-"List Tabs" = "タブの一覧";
-"Gives upaa’s tabs, with their folders and what Claude Code is doing in them." = "upaa のタブを、フォルダーと Claude Code の状態つきで返します。";
-"Open Tab" = "タブを開く";
-"Brings upaa forward with the tab." = "そのタブを開いて、upaa を前に出します。";
-"Send Text to Tab" = "タブに文字を送る";
-"Types text into a tab of upaa, if the tab allows it." = "upaa のタブに文字を入力します。タブが許可したときだけです。";
-"Press Return" = "最後に Return を押す";
-"Read Tab’s Screen" = "タブの画面を読む";
-"Gives the text on a tab’s screen in upaa, if the tab allows it." = "upaa のタブの画面の文字を返します。タブが許可したときだけです。";
-"Asked by the Shortcuts app or Siri." = "ショートカット App か Siri からの依頼です。";
-"Could not find where the folder is." = "フォルダーの場所がわかりませんでした。";

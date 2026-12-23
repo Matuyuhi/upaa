@@ -1576,10 +1576,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// Whether the upaa command, the Shortcuts app or Siri may read, type into or close the pane, as its tab is set: at
-    /// once when the tab allows or denies it, otherwise from a sheet that asks, Deny by default, on the window brought to
-    /// the front, as the ask may come from outside upaa. nil when the window already shows a sheet, since a sheet queued
-    /// behind it could not be taken down when the asker goes away. Returns what takes the sheet down.
+    /// Whether the upaa command may read, type into or close the pane, as its tab is set: at once when the tab allows or
+    /// denies it, otherwise from a sheet that asks, Deny by default, on the window brought to the front, as it may be
+    /// behind others. nil when the window already shows a sheet, since a sheet queued behind it could not be taken down
+    /// when the command goes away. Returns what takes the sheet down.
     func allow(_ pane: TerminalView, _ question: String, detail: String, answer: @escaping (Bool?) -> Void)
         -> (() -> Void)?
     {
