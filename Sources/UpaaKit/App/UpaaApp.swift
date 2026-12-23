@@ -94,7 +94,7 @@ public enum UpaaApp {
     private static let claudeFolders = ClaudeFolders()
 
     /// The main menu's items for upaa's commands, by the command's name in a keybind line (Action in
-    /// core/src/Config.zig), and the hidden copies of them that bindKeys made for their other keys.
+    /// core/src/config/Action.zig), and the hidden copies of them that bindKeys made for their other keys.
     static var commands: [String: NSMenuItem] = [:]
     private static var keyCopies: [NSMenuItem] = []
     /// Cmd-1 to Cmd-8 pick a tab, and Cmd-9 the last one, as in Ghostty.
