@@ -408,3 +408,5 @@
 "%@ (tab in %@)" = "%1$@　（%2$@ のタブ）";
 "Continue" = "続ける";
 "Connect" = "接続する";
+"Hide" = "隠す";
+"That was not accepted. Try again." = "違っていたようです。もう一度入力してください。";

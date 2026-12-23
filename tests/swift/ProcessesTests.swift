@@ -22,15 +22,33 @@ final class ProcessesTests: XCTestCase {
         }
     }
 
-    func testAProcessIsReadFromTheKernel() throws {
+    private func sleep(from input: Any?, to output: Any?) throws -> Process {
         let sleep = Process()
         sleep.executableURL = URL(fileURLWithPath: "/bin/sleep")
         sleep.arguments = ["60"]
+        sleep.standardInput = input
+        sleep.standardOutput = output
         try sleep.run()
-        defer {
+        addTeardownBlock {
             sleep.terminate()
             sleep.waitUntilExit()
         }
+        return sleep
+    }
+
+    func testAllThatCanReadAProcesssOutputAreFound() throws {
+        let pipe = Pipe()
+        let writer = try sleep(from: FileHandle.nullDevice, to: pipe)
+        XCTAssertEqual(Processes.readers(ofOutputOf: writer.processIdentifier), [getpid()])
+        XCTAssertTrue(SSHAsker.isHeard(writer.processIdentifier, onlyBy: getpid()))
+        let other = try sleep(from: pipe.fileHandleForReading, to: FileHandle.nullDevice)
+        XCTAssertEqual(Processes.readers(ofOutputOf: writer.processIdentifier), [getpid(), other.processIdentifier])
+        XCTAssertFalse(SSHAsker.isHeard(writer.processIdentifier, onlyBy: getpid()))
+        XCTAssertNil(Processes.readers(ofOutputOf: other.processIdentifier), "no pipe")
+    }
+
+    func testAProcessIsReadFromTheKernel() throws {
+        let sleep = try sleep(from: nil, to: nil)
         XCTAssertEqual(Processes.path(of: sleep.processIdentifier), "/bin/sleep")
         XCTAssertEqual(Processes.arguments(of: sleep.processIdentifier), ["/bin/sleep", "60"])
         XCTAssertEqual(Processes.line(from: sleep.processIdentifier).prefix(2), [sleep.processIdentifier, getpid()])

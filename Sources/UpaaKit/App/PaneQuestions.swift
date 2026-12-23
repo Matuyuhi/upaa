@@ -13,6 +13,8 @@ final class PaneQuestions {
     private unowned let pane: TerminalView
     private var asked: [Asked] = []
     private(set) var box: QuestionBox?
+    /// The last password question that got an answer. ssh asks the same once more when it was wrong.
+    private var answered: (ssh: pid_t, title: String)?
     /// The box's place: under the pane's top, or over its bottom while the cursor is at the top (place).
     private var places: (top: NSLayoutConstraint, bottom: NSLayoutConstraint)?
     /// The question that shows changed.
@@ -47,6 +49,7 @@ final class PaneQuestions {
     private func end(_ id: UUID, with answer: String?) {
         guard let index = asked.firstIndex(where: { $0.id == id }) else { return }
         let ended = asked.remove(at: index)
+        if answer != nil, case .secret = ended.question.kind { answered = (ended.asker.pid, ended.question.title) }
         ended.answer(answer)
         if index == 0 { show() }
     }
@@ -55,7 +58,7 @@ final class PaneQuestions {
     private func show() {
         if let box {
             let hadKeyboard = box.hasKeyboard
-            box.removeFromSuperview()
+            box.leave()
             if hadKeyboard { pane.window?.makeFirstResponder(pane) }
         }
         box = nil
@@ -63,7 +66,10 @@ final class PaneQuestions {
         defer { onChange?() }
         guard let first = asked.first else { return }
         let folder = pane.session.cwd.map(Chrome.place) ?? ""
-        let box = QuestionBox(first.question, by: first.asker, in: folder) { [weak self] in self?.end(first.id, with: $0) }
+        let again = answered.map { $0 == (first.asker.pid, first.question.title) } ?? false
+        let box = QuestionBox(first.question, by: first.asker, in: folder, again: again) { [weak self] in self?.end(first.id, with: $0) }
+        // The pane is then the one that Cmd-W closes and the header names.
+        box.onFocus = { [weak pane = self.pane] in pane?.onFocus?() }
         box.translatesAutoresizingMaskIntoConstraints = false
         pane.addSubview(box)
         let width = box.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -2 * Self.inset)
@@ -79,7 +85,7 @@ final class PaneQuestions {
         self.box = box
         self.places = places
         pane.layoutSubtreeIfNeeded()
-        place()
+        place(animated: false)
         box.alphaValue = 0
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Chrome.animation
@@ -93,15 +99,26 @@ final class PaneQuestions {
     }
 
     /// Moves the box off the rows around the cursor, where Claude Code's input is: at the top of a pane it has just started in.
-    func place() {
+    func place(animated: Bool = true) {
         guard let box, let places, let cursor = pane.cursorFrame else { return }
-        let taken = cursor.insetBy(dx: 0, dy: -cursor.height * Self.freeRows)
-        let reach = box.frame.height + Self.inset
-        let coversAtTop = taken.maxY > pane.bounds.height - pane.topInset - reach
-        let coversAtBottom = taken.minY < reach
-        guard coversAtTop != coversAtBottom, places.top.isActive == coversAtTop else { return }
+        let atTop = places.top.isActive
+        guard Self.isAtTop(now: atTop, height: box.frame.height, over: cursor, top: pane.bounds.height - pane.topInset) != atTop else { return }
         // The one in use goes first, as both at once would stretch the box.
-        (coversAtTop ? places.top : places.bottom).isActive = false
-        (coversAtTop ? places.bottom : places.top).isActive = true
+        (atTop ? places.top : places.bottom).isActive = false
+        (atTop ? places.bottom : places.top).isActive = true
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = animated ? Chrome.animation : 0
+            context.allowsImplicitAnimation = animated
+            pane.layoutSubtreeIfNeeded()
+        }
+    }
+
+    /// Whether a box of this height goes under the pane's top or over its bottom, which is 0: where it leaves the rows
+    /// around the cursor free, and where it is now when both do or neither.
+    static func isAtTop(now: Bool, height: CGFloat, over cursor: NSRect, top: CGFloat) -> Bool {
+        let taken = cursor.insetBy(dx: 0, dy: -cursor.height * freeRows)
+        let coversAtTop = taken.maxY > top - inset - height
+        let coversAtBottom = taken.minY < inset + height
+        return coversAtTop == coversAtBottom ? now : coversAtBottom
     }
 }

@@ -1,6 +1,7 @@
 #!/bin/bash
-# What an ssh asks while Claude Code runs shows in a box over the pane (#540): typing goes on into Claude Code until the
-# field is clicked, the passphrase typed there reaches that ssh and is found nowhere after it, and Cancel makes it fail.
+# What an ssh asks while Claude Code runs shows in a box over the pane (#540), off Claude Code's input: typing goes on into
+# Claude Code until the field is clicked, the passphrase typed there reaches that ssh and is found nowhere after it, a
+# wrong one is asked for again, and Cancel makes ssh fail.
 # Another program that starts upaa-askpass, or is only named ssh, gets no box. Claude Code is a stand-in that keeps what is
 # typed into it and runs what this script tells it to on its own terminal, as Claude Code's plugins do; ssh is the real one,
 # with a key and a server made for this. Also takes the picture of the box.
@@ -44,7 +45,7 @@ cat > "$work/bin/claude" <<SH
 #!/bin/sh
 clear
 stty -icanon -echo
-printf '\\033[16;1H> '
+printf '\\033[16;1H> \\033[?25l'
 (
   n=1
   while :; do
@@ -91,17 +92,23 @@ events 'keystroke "hello"'
 reached typed hello || stop "Claude Code got: $(cat -v "$work/typed")"
 bash "$pictures/shoot.sh" "$pictures/ssh-question.png" 1 -x -o -l "$(swift "$pictures/window.swift" "$pid")"
 field && click
+events 'keystroke "wrong"' && events 'key code 36'
+reached box 'That was not accepted. Try again.' || stop 'the box does not say that the passphrase was wrong'
+field && click
 events "keystroke \"$secret\"" && events 'key code 36'
 reached ended well || stop 'ssh did not get the passphrase'
 reached no_box || stop 'the box stayed after the answer'
 events 'keystroke " again"'
 reached typed 'hello again' || stop "after the answer Claude Code got: $(cat -v "$work/typed")"
 
-run "$ssh new true"
+# With Claude Code's input at the top, as right after it starts, the box goes to the bottom.
+top="${at#* }"
+run "printf '\033[3;1H' > /dev/tty; $ssh new true"
 reached box 'First connection to new' || stop 'no box for a new host'
 box "$(ssh-keygen -lf "$work/host.pub" | awk '{print $2}')" || stop "the box does not show the host's fingerprint"
 button Connect && click
 reached field || stop 'no box for the passphrase after the new host'
+[ "${at#* }" -gt "$top" ] || stop "the box stayed over Claude Code's input"
 # The server takes a password too, which ssh would ask for next.
 button Cancel && click
 reached ended badly || stop 'ssh went on after Cancel'

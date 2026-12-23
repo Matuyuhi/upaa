@@ -2,7 +2,7 @@ import AppKit
 
 /// The app's side of upaa-askpass (#540): a Unix socket of its own (UPAA_ASKPASS_SOCKET, which every pane's shell gets),
 /// where the questions of the ssh's that Claude Code runs arrive. Each shows in a box over the pane its ssh runs in, and
-/// only the answer typed there goes back, to that ssh. It is kept nowhere: not in the config, the logs, the environment
+/// only the answer typed there goes back, while that ssh alone can read it. It is kept nowhere: not in the config, the logs, the environment
 /// or what the upaa command prints. A question that no ssh in a pane asks is refused (SSHAsker).
 final class AskpassServer {
     /// One per app, from its process ID, in the user's own temporary folder.
@@ -40,9 +40,14 @@ final class AskpassServer {
         let panes = Dictionary(windows().flatMap(\.panes).map { ($0.pane.session.pid, $0.pane) }, uniquingKeysWith: { $1 })
         guard words.count == 2, let helper, let asker = SSHAsker(helper: helper, shells: Set(panes.keys)),
               cancelled[asker.pid] == nil, let pane = panes[asker.shell] else { return connection.answer(1, "") }
-        let takeBack = pane.questions.ask(SSHQuestion(words[0], hint: words[1]), by: asker) { [weak self] answer in
-            if answer == nil, connection.isOpen { self?.cancel(asker.pid) }
-            connection.answer(answer == nil ? 1 : 0, answer ?? "")
+        let question = SSHQuestion(words[0], hint: words[1])
+        // ssh reads no answer to a notice.
+        guard question.kind == .notice || SSHAsker.isHeard(helper, onlyBy: asker.pid) else { return connection.answer(1, "") }
+        let takeBack = pane.questions.ask(question, by: asker) { [weak self] answer in
+            // Looked at again, since the question may have waited for long.
+            if let answer, SSHAsker.isHeard(helper, onlyBy: asker.pid) { return connection.answer(0, answer) }
+            if question.kind != .notice, connection.isOpen { self?.cancel(asker.pid) }
+            connection.answer(1, "")
         }
         // An ssh that is killed leaves upaa-askpass behind, so the question goes with it.
         let end = DispatchSource.makeProcessSource(identifier: asker.pid, eventMask: .exit, queue: .main)

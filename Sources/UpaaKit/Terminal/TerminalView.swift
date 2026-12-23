@@ -917,13 +917,14 @@ extension TerminalView: NSTextInputClient {
 
     /// Screen rect of the cursor cell (where composition starts). The input method shows its candidate window below it.
     func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
-        guard let window, let cursorFrame else { return .zero }
-        return window.convertToScreen(convert(cursorFrame, to: nil))
+        guard let window, let cursor else { return .zero }
+        return window.convertToScreen(convert(frame(of: cursor), to: nil))
     }
 
-    /// The cursor's cell in the view, as of the last frame.
-    var cursorFrame: NSRect? {
-        guard let cursor else { return nil }
+    /// The cursor's cell as of the last frame, also while the program hides the cursor.
+    var cursorFrame: NSRect? { renderer.cursorCell.map(frame(of:)) }
+
+    private func frame(of cursor: (col: Int, row: Int)) -> NSRect {
         // Renderer works in drawable pixels from the top-left; the view is in points from the bottom-left.
         let cell = renderer.cellSize
         let x = CGFloat(renderer.padding.horizontal + cursor.col * cell.width) / scale

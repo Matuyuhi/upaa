@@ -34,6 +34,47 @@ final class PaneQuestionsTests: XCTestCase {
         XCTAssertTrue(window.window.firstResponder === window[1], "typing goes on in the terminal")
     }
 
+    func testAPaneThatAsksInASplitTabIsNotFadedAndClickingItsFieldSelectsIt() throws {
+        let window = try WindowOfNumberedPanes(config: "")
+        window.tabs.splitRight(nil)
+        XCTAssertEqual(window.order, "1+2*")
+        XCTAssertEqual(window[1].alphaValue, Chrome.inactivePaneAlpha)
+        let takeBack = ask("a@b's password: ", in: window[1])
+        XCTAssertEqual(window[1].alphaValue, 1)
+        XCTAssertTrue(window.window.makeFirstResponder(window[1].questions.box?.field))
+        XCTAssertEqual(window[2].alphaValue, Chrome.inactivePaneAlpha, "Cmd-W closes the pane that asks, not this one")
+        takeBack()
+        XCTAssertEqual(window.order, "1*+2")
+    }
+
+    func testAWrongAnswerIsToldWhenSshAsksAgain() throws {
+        let window = try WindowOfNumberedPanes(config: "")
+        let wrong = String(localized: "That was not accepted. Try again.")
+        for (words, again) in [("a@b's password: ", false), ("a@b's password: ", true), ("a@c's password: ", false)] {
+            _ = ask(words, in: window[1])
+            let box = try XCTUnwrap(window[1].questions.box)
+            XCTAssertEqual((try? box.label(wrong)) != nil, again, words)
+            try button("Continue", in: box).performClick(nil)
+        }
+    }
+
+    /// The pane is 400 high and the box 100, so it covers 290 to 390 under the top and 10 to 110 over the bottom.
+    func testTheBoxLeavesTheRowsAroundTheCursorFree() {
+        for (y, height, now, isAtTop) in [
+            (200, 20, true, true), (200, 20, false, false),
+            (20, 20, false, true), (20, 20, true, true),
+            (350, 20, true, false), (350, 20, false, false),
+            // Two rows above and below it are kept free as well: up to 290 and down to 110.
+            (230, 20, true, true), (231, 20, true, false),
+            (150, 20, false, false), (149, 20, false, true),
+            // A row so high that the box covers it at either place.
+            (200, 60, true, true), (200, 60, false, false),
+        ] as [(CGFloat, CGFloat, Bool, Bool)] {
+            let cursor = NSRect(x: 0, y: y, width: 10, height: height)
+            XCTAssertEqual(PaneQuestions.isAtTop(now: now, height: 100, over: cursor, top: 400), isAtTop, "\(y) \(height) \(now)")
+        }
+    }
+
     func testCancelGivesNoAnswer() throws {
         let window = try WindowOfNumberedPanes(config: "")
         _ = ask("a@b's password: ", in: window[1])

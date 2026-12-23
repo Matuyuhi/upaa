@@ -7,6 +7,20 @@ final class QuestionBox: NSView, NSTextFieldDelegate {
     /// nil for a question that takes no password.
     private(set) var field: NSSecureTextField?
     private let onAnswer: (String?) -> Void
+    private var leaving = false
+    /// The field took the keyboard.
+    var onFocus: (() -> Void)?
+
+    /// Tells when it takes the keyboard, which its delegate hears of only once something is typed.
+    private final class Field: NSSecureTextField {
+        var onFocus: (() -> Void)?
+
+        override func becomeFirstResponder() -> Bool {
+            guard super.becomeFirstResponder() else { return false }
+            onFocus?()
+            return true
+        }
+    }
 
     /// Sizes from the design: the corner, the insets, the spaces between the lines and before the field and the buttons,
     /// the lock and the space after it, and the shadow.
@@ -18,8 +32,8 @@ final class QuestionBox: NSView, NSTextFieldDelegate {
     private static let lockWidth: CGFloat = 18
     private static let shadow = (opacity: Float(0.25), radius: CGFloat(12), y: CGFloat(-5))
 
-    /// place is the pane's folder.
-    init(_ question: SSHQuestion, by asker: SSHAsker, in place: String, onAnswer: @escaping (String?) -> Void) {
+    /// place is the pane's folder. again is for a question that ssh asks once more, as the answer was wrong.
+    init(_ question: SSHQuestion, by asker: SSHAsker, in place: String, again: Bool, onAnswer: @escaping (String?) -> Void) {
         self.question = question
         self.onAnswer = onAnswer
         super.init(frame: .zero)
@@ -49,6 +63,10 @@ final class QuestionBox: NSView, NSTextFieldDelegate {
         for line in question.lines {
             words.addFullWidth(Self.wrapping(line, .monospacedSystemFont(ofSize: Chrome.smallText, weight: .regular)))
         }
+        if again {
+            words.addFullWidth(Chrome.label(String(localized: "That was not accepted. Try again."), size: Chrome.smallText,
+                                            color: Chrome.warning))
+        }
         let heading = NSStackView(views: [lock, words])
         heading.alignment = .top
         heading.spacing = Self.lineSpacing
@@ -59,11 +77,14 @@ final class QuestionBox: NSView, NSTextFieldDelegate {
         parts.spacing = Self.partSpacing
         parts.edgeInsets = Self.insets
         parts.addFullWidth(heading)
-        let buttons = NSStackView(views: [Chrome.spacer(), NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancel))])
+        // ssh waits for the security key whatever the answer.
+        let refusal = question.kind == .notice ? String(localized: "Hide") : String(localized: "Cancel")
+        let buttons = NSStackView(views: [Chrome.spacer(), NSButton(title: refusal, target: self, action: #selector(cancel))])
         buttons.spacing = Self.buttonSpacing
         switch question.kind {
         case .secret(let placeholder):
-            let field = NSSecureTextField()
+            let field = Field()
+            field.onFocus = { [weak self] in self?.onFocus?() }
             field.placeholderString = placeholder
             field.setAccessibilityLabel(question.title)
             field.bezelStyle = .roundedBezel
@@ -90,8 +111,19 @@ final class QuestionBox: NSView, NSTextFieldDelegate {
         fatalError("init(coder:) is not used")
     }
 
-    /// Whether the user types into the box.
-    var hasKeyboard: Bool { field?.currentEditor() != nil }
+    /// Whether the keyboard is in the box: in the field, or on a button with macOS's Keyboard navigation.
+    var hasKeyboard: Bool { (window?.firstResponder as? NSView)?.isDescendant(of: self) == true }
+
+    /// Fades out and goes. A click goes through it meanwhile, or the keyboard could go to a field that is about to be gone.
+    func leave() {
+        leaving = true
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = Chrome.animation
+            animator().alphaValue = 0
+        }) { [self] in removeFromSuperview() }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { leaving ? nil : super.hitTest(point) }
 
     /// The button that answers. It has no key: Return typed into the terminal is not for it.
     private func mainButton(_ title: String) -> NSButton {

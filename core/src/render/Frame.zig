@@ -21,10 +21,12 @@ pub const Info = extern struct {
     background: [4]u8 = .{ 0, 0, 0, 255 },
     atlas_generation: u64 = 0,
     /// The cell with the cursor, the left half when it is on a wide character. Used as the position for the candidate window.
-    /// Meaningless when cursor_visible is false.
+    /// Meaningless when cursor_in_view is false.
     cursor_col: u16 = 0,
     cursor_row: u16 = 0,
     cursor_visible: bool = false,
+    /// The cell is in view, also while the program hides the cursor, as Claude Code does with it at its input.
+    cursor_in_view: bool = false,
     /// The find bar's search has more of the scrollback to go through: draw again soon.
     searching: bool = false,
     /// Milliseconds until the screen should be drawn again: the mascot changes, blinking text goes on or off, or a
@@ -102,8 +104,9 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
         .shape = Cursor.shapeOf(cursor.visual_style, focused),
     };
     info.cursor_color = look.color;
-    if (cursor_shown) {
-        info.cursor_visible = true;
+    info.cursor_visible = cursor_shown;
+    if (cursor.viewport_has_value) {
+        info.cursor_in_view = true;
         // On the right half of a wide character, the cursor covers the whole character, from its left half.
         info.cursor_col = if (cursor.wide_tail and cursor.viewport_x > 0) cursor.viewport_x - 1 else cursor.viewport_x;
         info.cursor_row = cursor.viewport_y;

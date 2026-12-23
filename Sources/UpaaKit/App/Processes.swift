@@ -8,6 +8,9 @@ enum Processes {
     /// The room proc_pidpath takes for a path (PROC_PIDPATHINFO_MAXSIZE, which Swift does not see).
     private static let pathRoom = 4 * Int(MAXPATHLEN)
 
+    /// The room for processes that start while they are listed.
+    private static let spareRoom = 64
+
     /// The process at the other end of a Unix socket.
     static func peer(of socket: Int32) -> pid_t? {
         var pid: pid_t = 0
@@ -39,6 +42,34 @@ enum Processes {
         var path = [UInt8](repeating: 0, count: pathRoom)
         let length = proc_pidpath(pid, &path, UInt32(path.count))
         return length > 0 ? String(decoding: path[..<Int(length)], as: UTF8.self) : nil
+    }
+
+    /// The processes that can read what the process prints. nil unless that goes into a pipe.
+    static func readers(ofOutputOf pid: pid_t) -> Set<pid_t>? {
+        guard let output = pipe(STDOUT_FILENO, of: pid) else { return nil }
+        var all = [pid_t](repeating: 0, count: Int(proc_listallpids(nil, 0)) + spareRoom)
+        let count = proc_listallpids(&all, Int32(all.count * MemoryLayout<pid_t>.stride))
+        return Set(all.prefix(Int(max(0, count))).filter { other in
+            files(of: other).contains { $0.proc_fdtype == UInt32(PROX_FDTYPE_PIPE) && pipe($0.proc_fd, of: other)?.this == output.other }
+        })
+    }
+
+    /// This end of the pipe that a process has as a file, and the other end; nil when the file is no pipe.
+    private static func pipe(_ file: Int32, of pid: pid_t) -> (this: UInt64, other: UInt64)? {
+        var info = pipe_fdinfo()
+        let size = Int32(MemoryLayout<pipe_fdinfo>.stride)
+        guard proc_pidfdinfo(pid, file, PROC_PIDFDPIPEINFO, &info, size) == size else { return nil }
+        return (info.pipeinfo.pipe_handle, info.pipeinfo.pipe_peerhandle)
+    }
+
+    /// The files a process has open; none for another user's.
+    private static func files(of pid: pid_t) -> [proc_fdinfo] {
+        let size = MemoryLayout<proc_fdinfo>.stride
+        let room = Int(proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)) / size
+        guard room > 0 else { return [] }
+        var files = [proc_fdinfo](repeating: proc_fdinfo(), count: room)
+        let read = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &files, Int32(room * size))
+        return Array(files.prefix(Int(max(0, read)) / size))
     }
 
     /// What the process was started with, its name first; empty when it cannot be read, as of another user's process.

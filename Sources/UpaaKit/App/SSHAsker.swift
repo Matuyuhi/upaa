@@ -1,8 +1,8 @@
 import Foundation
 
 /// The ssh that asks a question through upaa-askpass (#540), and what started it, as the kernel tells. Anything that runs
-/// in a pane can reach upaa's socket, or start upaa-askpass with words of its own, so a question counts only when the
-/// real ssh asks it.
+/// in a pane can reach upaa's socket, or start upaa-askpass with words of its own, so a question counts only when an
+/// installed ssh started upaa-askpass, and is answered only while that ssh alone can read what it prints.
 struct SSHAsker {
     let pid: pid_t
     /// The shell of the pane it runs in.
@@ -22,6 +22,11 @@ struct SSHAsker {
     /// Whether the file is an ssh that the user or macOS installed, not a program that only has its name.
     static func isSSH(_ path: String) -> Bool {
         (path as NSString).lastPathComponent == "ssh" && folders.contains { path.hasPrefix($0) }
+    }
+
+    /// Whether what helper prints reaches ssh and nothing else.
+    static func isHeard(_ helper: pid_t, onlyBy ssh: pid_t) -> Bool {
+        Processes.readers(ofOutputOf: helper) == [ssh]
     }
 
     /// The command lines of ssh, last, and of what started it, in the words for the box: Claude Code, git with its command,
