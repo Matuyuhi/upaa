@@ -133,7 +133,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let closed: ClosedTabs
     /// The window closed (its last tab closed, or the window itself).
     var onClose: (() -> Void)?
-    /// A bell rang (rang), or the tabs were brought up to date, which a bell seen or a tab closed changes: the app
+    /// A bell rang or an ssh asks (rang), or the tabs were brought up to date, which a bell seen or a tab closed changes: the app
     /// counts the tabs with a bell in the Dock (bells) and those where Claude Code waits (waitingTabs), and keeps the
     /// Mac awake or lets it sleep (claudeStatuses).
     var onBells: ((_ rang: Bool) -> Void)?
