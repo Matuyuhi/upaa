@@ -9,10 +9,12 @@ struct UpdateState {
     var installing = false {
         didSet { if installing { showNotice() } }
     }
+    /// The version that was installed while this one runs on, as the restart after it was kept back.
+    var installed: String?
     private var hidden = false
-    private let canInstall: Bool
+    /// Whether this copy can install a release (UpdateCheck.canInstall).
+    let canInstall: Bool
 
-    /// canInstall says whether this copy can install a release (UpdateCheck.canInstall).
     init(canInstall: Bool) {
         self.canInstall = canInstall
     }
@@ -21,6 +23,9 @@ struct UpdateState {
     var noticed: String? { hidden ? nil : tag }
     /// The version that Update and Restart installs: also after Later, which takes only the notice away.
     var installable: String? { canInstall && !installing ? tag : nil }
+
+    /// Whether the version is installed, so that only the restart is left. A newer one found since is not.
+    var needsOnlyRestart: Bool { tag != nil && tag == installed }
 
     /// Later, in the notice: it does not show again until the next launch, a newer version or an install.
     mutating func hideNotice() {

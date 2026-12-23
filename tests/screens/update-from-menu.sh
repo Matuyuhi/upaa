@@ -1,11 +1,12 @@
 #!/bin/bash
 # upaa > Update and Restart… asks, installs the newer version and opens upaa again, whatever sheet the window shows:
 # the update's own notice, or another one after Later took the notice away. Escape closes the notice and leaves its
-# button in the toolbar. A quit kept back once the version is installed leaves it too, for another try (#579), which is
-# the third round. The installer is a stand-in that only
+# button in the toolbar. A quit kept back once the version is installed leaves it too (#579), and only the restart is
+# left, which the button, the notice and the menu say (#593): the third round. The installer is a stand-in that only
 # writes down what it was asked for and waits, so that the toolbar's button can be seen to say Updating…, also after
 # Later. So does the footer, which opens the notice again after a Later during the update. Fails if upaa does not ask,
-# does not say so, does not quit or does not come back. Also takes the picture of the notice and the footer.
+# does not say so, does not quit or does not come back. Also takes pictures of the notice: with the footer while the
+# version is being installed, and once only the restart is left.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures (which has bounds.swift, from the step Launch screenshots).
 set -euo pipefail
@@ -57,26 +58,32 @@ stop() {
   exit 1
 }
 
+# Presses the toolbar's button that says $1.
 open_notice() {
-  reached button 'toolbar 1 of window 1' 'Update Available' 'click candidate' 2> /dev/null || stop 'the toolbar has no button for the update'
+  reached button 'toolbar 1 of window 1' "$1" 'click candidate' 2> /dev/null || stop 'the toolbar has no button for the update'
   reached shows 'sheet 1 of window 1' || stop 'the notice did not open'
 }
 later() {
   button 'sheet 1 of window 1' 'Later' 'click candidate' || stop 'the notice has no Later'
   reached has_no_sheet || stop 'Later did not close the notice'
 }
-# Chooses the menu's Update and Restart, and says yes.
+# Chooses the app menu's $1, and says yes with the button $2.
 update() {
   # The click may return only once the alert it opens is answered.
-  click_menu 'Update and Restart…' 2 > /dev/null 2>&1 &
+  click_menu "$1" 2 > /dev/null 2>&1 &
   click=$!
-  reached shows 'button "Update and Restart" of window 1' || stop 'the menu item did not ask'
+  reached shows "button \"$2\" of window 1" || stop "the menu's $1 did not ask"
   # upaa may be gone before it answers this one.
-  events "click button \"Update and Restart\" of window 1 of $process" > /dev/null 2>&1 || true
+  events "click button \"$2\" of window 1 of $process" > /dev/null 2>&1 || true
+}
+photograph() {
+  reached settled || stop 'the notice did not come to rest'
+  screencapture -x -R "$(swift "$pictures/bounds.swift" "$pid")" "$pictures/$1.png"
 }
 
 for sheet in 'the notice' 'another sheet' 'no sheet'; do
   rm -f "$work/asked" "$work/go"
+  expected="update $newer"
   defaults delete "$domain" 2>/dev/null || true
   # The version that an earlier check found, which a launch tells of at once.
   defaults write "$domain" updateCheck.latestTag "$newer"
@@ -85,27 +92,26 @@ for sheet in 'the notice' 'another sheet' 'no sheet'; do
   process="(first process whose unix id is $pid)"
   reached shows 'window 1' || stop 'upaa showed no window'
   events "set frontmost of $process to true"
-  open_notice
+  open_notice 'Update Available'
   if [ "$sheet" != 'the notice' ]; then
     events 'key code 53'
     reached has_no_sheet || stop 'Escape did not close the notice'
   fi
   if [ "$sheet" = 'another sheet' ]; then
     # Fails if Escape took the button away.
-    open_notice
+    open_notice 'Update Available'
     later
     click_menu 'Open Past Claude Session…' '"File"' > /dev/null
     reached shows 'sheet 1 of window 1' || stop 'the past sessions did not open'
   fi
-  update
+  update 'Update and Restart…' 'Update and Restart'
   reached button 'toolbar 1 of window 1' 'Updating…' 'role of candidate' 2> /dev/null || wrong 'the toolbar does not say Updating…'
   if [ "$sheet" = 'the notice' ]; then
     # After Later, the footer is all that says it.
     later
     reached button 'window 1' 'Updating…' 'click candidate' 2> /dev/null || stop 'the footer does not say Updating…'
     reached shows 'sheet 1 of window 1' || stop 'the footer did not open the notice'
-    reached settled || stop 'the notice did not come to rest'
-    screencapture -x -R "$(swift "$pictures/bounds.swift" "$pid")" "$pictures/updating.png"
+    photograph updating
   fi
   if [ "$sheet" = 'no sheet' ]; then
     # A program that was not there when upaa asked, so it asks again before it quits.
@@ -115,8 +121,16 @@ for sheet in 'the notice' 'another sheet' 'no sheet'; do
     touch "$work/go"
     reached shows 'button "Quit" of window 1' || stop 'upaa did not ask before it quit'
     events "click button \"Cancel\" of window 1 of $process" > /dev/null
-    reached button 'toolbar 1 of window 1' 'Update Available' 'role of candidate' 2> /dev/null || stop 'the kept back quit took the button away'
-    update
+    open_notice 'Restart to Update'
+    button 'sheet 1 of window 1' 'Restart' 'role of candidate' || wrong 'the notice has no Restart'
+    photograph restart
+    events 'key code 53'
+    reached has_no_sheet || stop 'Escape did not close the notice'
+    [ "$(cat "$work/asked")" = "update $newer" ] || wrong "the installer was asked for '$(cat "$work/asked")'"
+    # Nothing is installed again.
+    rm "$work/asked"
+    expected=
+    update 'Restart upaa…' 'Restart'
   fi
   touch "$work/go"
   if reached ended; then
@@ -124,7 +138,8 @@ for sheet in 'the notice' 'another sheet' 'no sheet'; do
   else
     wrong 'upaa did not quit'
   fi
-  [ "$(cat "$work/asked")" = "update $newer" ] || wrong "the installer was asked for '$(cat "$work/asked")'"
+  asked="$(cat "$work/asked" 2> /dev/null || true)"
+  [ "$asked" = "$expected" ] || wrong "the installer was asked for '$asked'"
   pkill -f "$executable" || true
   wait "$click" "$pid" || true
   reached gone || stop 'upaa did not end'
