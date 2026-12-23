@@ -67,7 +67,8 @@ public enum UpaaApp {
             exit(Int32(RemoteControl.usageCode))
         }
 
-        OldIdentifier.copy()
+        OldIdentifier.copy(from: OldIdentifier.identifier, to: Bundle.main.bundleIdentifier,
+                           library: FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0])
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         let delegate = AppDelegate()

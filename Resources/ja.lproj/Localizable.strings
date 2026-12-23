@@ -140,9 +140,9 @@
 "Links in This Session · %lld" = "このセッションに出たリンク · %lld";
 "No links yet" = "まだリンクはありません";
 "Other" = "その他";
-"PR #%lld" = "PR #%lld";
-"Issue #%lld" = "Issue #%lld";
-"Discussion #%lld" = "Discussion #%lld";
+"PR #%@" = "PR #%@";
+"Issue #%@" = "Issue #%@";
+"Discussion #%@" = "Discussion #%@";
 "Notion page" = "Notion のページ";
 "CI passed" = "CI 通過";
 "CI running %lld/%lld" = "CI 実行中 %lld/%lld";
