@@ -177,7 +177,7 @@ final class LinksPanel: NSView {
     }
 
     /// A short name for an address, and, on GitHub, its repository.
-    private static func describe(_ url: URL) -> (title: String, place: String?) {
+    static func describe(_ url: URL) -> (title: String, place: String?) {
         let host = url.host?.lowercased() ?? ""
         let parts = url.path.split(separator: "/").map(String.init)
         if host == "github.com" || host == "www.github.com" {
