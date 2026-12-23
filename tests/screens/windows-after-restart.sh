@@ -8,36 +8,37 @@ set -e
 export UPAA_NO_UPDATE_CHECK=1
 . "$(dirname "$0")/keys.sh"
 
-dir="$1"
 failed=
+frames() { swift tests/screens/window-frames.swift "$pid"; }
+two_windows() { [ "$(events "count windows of $process")" = 2 ]; }
+# Where the windows are, front to back, once that no longer changes.
+steady() { before="$(frames)" && [ "$before" = "$(frames)" ]; }
+back() { after="$(frames)" && [ "$(echo "$before" | sort)" = "$(echo "$after" | sort)" ]; }
 for keep in false true; do
   defaults delete com.matuyuhi.upaa 2>/dev/null || true
   defaults write com.matuyuhi.upaa NSQuitAlwaysKeepsWindows -bool "$keep"
   build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
   pid=$!
-  swift tests/screens/window.swift "$pid" wait > /dev/null
-  sleep 1
   process="(first process whose unix id is $pid)"
+  swift tests/screens/window.swift "$pid" wait > /dev/null
   press 'keystroke "n" using command down'
-  sleep 1
+  reached two_windows
   # Once in some 700 runs System Events did not find the new window for a moment, so it is asked again.
   reached events "set position of window 1 of $process to {120, 90}"
   reached events "set size of window 1 of $process to {900, 560}"
-  sleep 1
-  before="$(swift tests/screens/window-frames.swift "$pid")"
+  reached steady
   [ "$keep" = true ] || before="$(echo "$before" | head -n 1)"
   press 'keystroke "q" using command down'
-  for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-  kill -0 "$pid" 2>/dev/null && { echo "upaa did not quit on Cmd-Q"; kill "$pid"; exit 1; }
+  reached ended || { echo "upaa did not quit on Cmd-Q"; kill "$pid"; exit 1; }
   build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
   pid=$!
-  # Restored windows can come one after another, so this keeps a fixed wait rather than going on at the first.
-  sleep 5
-  after="$(swift tests/screens/window-frames.swift "$pid")"
+  # Restored windows can come one after another, so another second shows whether there is one too many.
+  same=
+  if reached back && sleep 1 && back; then same=1; fi
   kill "$pid"
   wait "$pid" || true
   printf 'keep windows %s\nbefore the quit:\n%s\nafter the launch:\n%s\n' "$keep" "$before" "$after"
-  [ "$(echo "$before" | sort)" = "$(echo "$after" | sort)" ] || { echo "the windows did not come back as they were"; failed=1; }
+  [ -n "$same" ] || { echo "the windows did not come back as they were"; failed=1; }
 done
 defaults delete com.matuyuhi.upaa 2>/dev/null || true
 [ -z "$failed" ]

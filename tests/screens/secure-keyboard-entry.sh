@@ -7,16 +7,18 @@
 # pictures and what else it writes, which has the config files of prepare.sh.
 set -e
 export UPAA_NO_UPDATE_CHECK=1
+. "$(dirname "$0")/keys.sh"
 
 dir="$1"
 defaults delete com.matuyuhi.upaa 2>/dev/null || true
 mkdir -p "$dir/secure/upaa"
 : > "$dir/secure/upaa/config"
 swiftc -o "$dir/input" tests/screens/input-source.swift
+follow_shells
 XDG_CONFIG_HOME="$PWD/$dir/secure" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
 pid=$!
 swift tests/screens/window.swift "$pid" wait > /dev/null
-sleep 1
+reached prompted 1
 failed=
 events() { osascript -e "tell application \"System Events\" to $1" > /dev/null || { echo "could not: $1"; failed=1; }; }
 process="(first process whose unix id is $pid)"
@@ -29,24 +31,22 @@ typing() { case "$("$dir/input")" in *Kotoeri*) echo Japanese ;; *) echo letters
 word() { cat "$dir/word.txt" 2>/dev/null || true; }
 # What expect looks at: holder, typing or word.
 looks=holder
-# Waits up to 10 seconds, since su takes a while to refuse a password.
+looks_like() { [ "$($looks)" = "$1" ]; }
 expect() {
-  for _ in $(seq 50); do
-    [ "$($looks)" != "$1" ] || { echo "ok: $2"; return; }
-    sleep 0.2
-  done
+  if reached looks_like "$1"; then echo "ok: $2"; return; fi
   echo "wrong: $2 ($looks: '$($looks)', expected '$1')"
   failed=1
 }
+no_su() { ! pgrep -x su > /dev/null; }
+# Whether su has asked: it hides what is typed.
+su_asks() { stty -a -f "/dev/$(ps -o tty= -p "$(pgrep -x su)" | tr -d ' ')" 2> /dev/null | grep -q -- '-echo '; }
 front
 # Settings shows every General switch as the defaults have it, from the top: the mascot, its chime, notifications,
 # how a long command ended (off), passwords, the three panels, Claude Code, keeping the Mac awake (off) and the
 # check for a new version.
-# Looks again for a while, since a busy runner takes its time to open the window.
 events 'keystroke "," using command down'
 default='1 1 1 0 1 1 1 1 1 0 1 '
-for _ in $(seq 10); do
-  sleep 1
+as_default() {
   switches="$(osascript -e "tell application \"System Events\" to tell $process" -e 'set found to ""' \
     -e 'repeat with candidate in (get entire contents of window "Settings")' \
     -e 'set theRole to (role of candidate as text) & " " & (subrole of candidate as text)' -e 'set theValue to "?"' \
@@ -54,9 +54,9 @@ for _ in $(seq 10); do
     -e 'if theRole contains "Switch" or theRole contains "CheckBox" or theRole contains "Toggle" then' \
     -e 'set found to found & theValue & " "' -e 'end if' \
     -e 'end repeat' -e 'return found' -e 'end tell' | sed 's/true/1/g; s/false/0/g')"
-  [ "$switches" != "$default" ] || break
-done
-if [ "$switches" = "$default" ]; then
+  [ "$switches" = "$default" ]
+}
+if reached as_default; then
   echo "ok: the switches in Settings"
 else
   echo "wrong: the switches in Settings ($switches)"
@@ -83,16 +83,18 @@ expect "" "off after the password"
 menu
 expect "$pid" "on from the menu"
 # The su before may still be refusing its password, and the menu's one hides when this su asks.
-sleep 4
+reached no_su
 ask
-sleep 2
+reached su_asks
 events 'key code 36'
-sleep 4
+reached no_su
+# Nothing shows that upaa has seen the question go, which it looks for every 0.2 seconds (SecureInput.lookInterval).
+sleep 1
 expect "$pid" "still on from the menu after a password"
 menu
 expect "" "off from the menu"
 # Typed before Japanese input is on, which would compose it.
-events "keystroke \"sleep 5; su root -c true; read word; echo \$word > $PWD/$dir/word.txt\""
+events "keystroke \"$(gate composed); su root -c true; read word; echo \$word > $PWD/$dir/word.txt\""
 events 'key code 36'
 "$dir/input" com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
 looks=typing
@@ -100,6 +102,7 @@ expect Japanese "Japanese input before su asks"
 # か, still being composed when su asks, which does not keep Return from su.
 events 'key code 40'
 events 'key code 0'
+go composed
 expect letters "letters while su asks"
 events 'set frontmost of process "Finder" to true'
 expect Japanese "Japanese input in another app"
@@ -124,10 +127,11 @@ swift tests/screens/input-source-per-document.swift on
 XDG_CONFIG_HOME="$PWD/$dir/secure" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
 other=$!
 swift tests/screens/window.swift "$other" wait > /dev/null
+follow_shells
 XDG_CONFIG_HOME="$PWD/$dir/secure" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
 pid=$!
 swift tests/screens/window.swift "$pid" wait > /dev/null
-sleep 1
+reached prompted 1
 process="(first process whose unix id is $pid)"
 front_other() { events "set frontmost of (first process whose unix id is $other) to true"; }
 tab() { events "keystroke \"$1\" using command down"; }
@@ -140,11 +144,12 @@ tab t
 events 'key code 102'
 tab 1
 # After su, a question that comes up and goes away while the other app is in front.
-hidden="sh -c 'stty -echo; sleep 8; stty echo'"
-events "keystroke \"sleep 5; su root -c true; read word; sleep 3; echo asks > $PWD/$dir/word.txt; $hidden; echo done > $PWD/$dir/word.txt\""
+hidden="sh -c 'stty -echo; $(gate left); stty echo'"
+events "keystroke \"$(gate composed); su root -c true; read word; $(gate away); echo asks > $PWD/$dir/word.txt; $hidden; echo done > $PWD/$dir/word.txt\""
 events 'key code 36'
 events 'key code 104'
 expect Japanese "a source of its own: Japanese input before su asks"
+go composed
 expect letters "a source of its own: letters while su asks"
 # Leaves the tab that asks for the other tab, and then for the other app.
 looks=holder
@@ -166,12 +171,14 @@ expect Japanese "a source of its own: Japanese input still in the tab that asked
 events 'key code 36'
 front_other
 expect letters "a source of its own: letters still in the other app"
+go away
 looks=word
 expect asks "a source of its own: a question while the other app is in front"
 front
 looks=holder
 expect "$pid" "a source of its own: on for it back in upaa"
 front_other
+go left
 looks=word
 expect done "a source of its own: the question gone while the other app is in front"
 front

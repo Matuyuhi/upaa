@@ -6,34 +6,34 @@
 # pictures and what else it writes, which has the config files of prepare.sh.
 set -e
 export UPAA_NO_UPDATE_CHECK=1
+. "$(dirname "$0")/keys.sh"
 
 dir="$1"
 login="$(dscl . -read "/Users/$USER" UserShell | awk '{print $2}')"
 failed=
+closed() { [ -z "$(swift tests/screens/window.swift "$pid")" ]; }
 for shell in zsh bash; do
   typed=
   [ "$shell" = bash ] || typed='sleep 600 &!'
   pkill -x sleep || true
   defaults delete com.matuyuhi.upaa 2>/dev/null || true
   sudo dscl . -create "/Users/$USER" UserShell "/bin/$shell"
+  follow_shells
   SHELL="/bin/$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
   pid=$!
+  process="(first process whose unix id is $pid)"
   swift tests/screens/window.swift "$pid" wait > /dev/null
-  sleep 1
+  reached prompted 1
   sudo dscl . -create "/Users/$USER" UserShell "$login"
-  osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-    -e "tell application \"System Events\" to keystroke \"$typed\"" \
-    -e 'tell application "System Events" to key code 36' \
-    -e 'delay 1' \
-    -e 'tell application "System Events" to keystroke "w" using command down'
-  sleep 2
-  id="$(swift tests/screens/window.swift "$pid")"
-  if [ -n "$id" ]; then
-    echo "the window stayed open after Cmd-W ($shell)"
-    screencapture -x -o -l "$id" "$dir/close-$shell.png"
-    failed=1
-  else
+  type_line "$typed"
+  reached prompted 2
+  press 'keystroke "w" using command down'
+  if reached closed; then
     echo "the window closed without asking ($shell)"
+  else
+    echo "the window stayed open after Cmd-W ($shell)"
+    screencapture -x -o -l "$(swift tests/screens/window.swift "$pid")" "$dir/close-$shell.png"
+    failed=1
   fi
   # The disowned job outlives the window.
   if [ -n "$typed" ] && ! pkill -x sleep; then echo "zsh did not start the job"; failed=1; fi
