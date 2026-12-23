@@ -13,7 +13,7 @@ import AppKit
 /// translucent as the config says; the terminal draws no background of its own and runs up under the toolbar, its
 /// text below it.
 /// The menu actions reach this object through the responder chain, as the window's delegate.
-final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation, NSPopoverDelegate {
+final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation {
     final class Tab {
         /// The terminal, or the split view that holds the tab's panes.
         var top: NSView
@@ -263,8 +263,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         toolbar.insertItem(withItemIdentifier: identifier, at: index)
         return index + 1
     }
-    /// The usage, under its toolbar button.
-    private var popover: NSPopover?
+    /// The usage, while the tabs are along the top.
+    private let usagePopover = UsagePopover()
     /// The update notice's sheet while it shows.
     private var updateNotice: UpdateNotice? {
         window.contentViewController?.presentedViewControllers?.lazy.compactMap { $0 as? UpdateNotice }.first
@@ -272,12 +272,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The sheet of File > Open Past Claude Session or Choose from Recent Tabs while it shows, which goes with the window if
     /// the window closes first. One at a time.
     var listSheet: ListSheet?
-    /// The click whose press closed the popover: it closes on any press outside it, its button's too, and that click's
-    /// release on the button, which runs the button's action, leaves it closed instead of opening it again.
-    private var closingClick: Int?
-    /// The usage's popover, while the tabs are along the top: its width, and the most height it takes before its rows
-    /// scroll. Its height otherwise follows the rows'.
-    private static let usagePopover = (width: CGFloat(260), maxHeight: CGFloat(420))
     private let changes = ChangesPanel()
     private let links = LinksPanel()
     private var panel: NSSplitViewItem!
@@ -716,7 +710,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                 self.tabStrip.animator().alphaValue = 0
             }) { [weak self] in
                 guard let self, !self.columns.splitViewItems[0].isCollapsed else { return }
-                if self.usageInPopover != nil { self.popover?.close() }
+                self.usagePopover.close()
                 for identifier in [Self.tabsItem, Self.newTabButton, Self.usageButton] {
                     if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == identifier }) { toolbar.removeItem(at: index) }
                 }
@@ -743,32 +737,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     @objc func showUpdate(_ sender: Any?) {
         guard update.noticed != nil, updateNotice == nil else { return }
         window.contentViewController?.presentAsSheet(UpdateNotice(update))
-    }
-
-    /// Shows a popover under the toolbar button (on macOS 13, under the toolbar), or closes the one shown.
-    private func togglePopover(under identifier: NSToolbarItem.Identifier, _ content: () -> NSViewController) {
-        if let popover, popover.isShown { return popover.close() }
-        if let event = NSApp.currentEvent, event.type == .leftMouseUp, event.eventNumber == closingClick { return }
-        guard let item = window.toolbar?.items.first(where: { $0.itemIdentifier == identifier }) else { return }
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.delegate = self
-        popover.contentViewController = content()
-        if #available(macOS 14.0, *) {
-            popover.show(relativeTo: item)
-        } else {
-            popover.show(relativeTo: window.contentLayoutRect, of: window.contentView!, preferredEdge: .maxY)
-        }
-        self.popover = popover
-    }
-
-    func popoverWillClose(_ notification: Notification) {
-        closingClick = NSApp.currentEvent.flatMap { $0.type == .leftMouseDown ? $0.eventNumber : nil }
-    }
-
-    /// The usage in the popover, while it shows.
-    private var usageInPopover: UsagePanel? {
-        popover?.isShown == true ? popover?.contentViewController?.view as? UsagePanel : nil
     }
 
     // MARK: Menu actions
@@ -896,20 +864,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// along the top in a popover under the toolbar's button.
     @objc func toggleUsagePanel(_ sender: Any?) {
         if columns.splitViewItems[0].isCollapsed {
-            togglePopover(under: Self.usageButton) {
-                let content = NSViewController()
-                let usage = UsagePanel(frame: NSRect(origin: .zero, size: NSSize(width: Self.usagePopover.width,
-                                                                                  height: Self.usagePopover.maxHeight)),
-                                       closable: false)
-                usage.onResize = { [weak self, weak content] height in
-                    let size = NSSize(width: Self.usagePopover.width, height: min(height, Self.usagePopover.maxHeight))
-                    content?.preferredContentSize = size
-                    if let popover = self?.popover, popover.contentViewController === content { popover.contentSize = size }
-                }
-                content.view = usage
-                usage.onResize?(usage.contentHeight)
-                return content
-            }
+            usagePopover.toggle(under: window.toolbar?.items.first { $0.itemIdentifier == Self.usageButton }, in: window)
         } else {
             tabList.toggleUsage()
         }
@@ -966,7 +921,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             }
         }
         tabList.hasUsage = config.usagePanel
-        if !config.usagePanel, usageInPopover != nil { popover?.close() }
+        if !config.usagePanel { usagePopover.close() }
         guard let toolbar = window.toolbar,
               let find = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.findButton }) else { return }
         let count = toolbar.items.count
@@ -1003,7 +958,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             return isLinks ? config().linksPanel : config().changesPanel
         }
         if item.action == #selector(toggleUsagePanel(_:)) {
-            let shown = columns.splitViewItems[0].isCollapsed ? usageInPopover != nil : tabList.showsUsage
+            let shown = columns.splitViewItems[0].isCollapsed ? usagePopover.isShown : tabList.showsUsage
             item.state = shown ? .on : .off
             return config().usagePanel
         }
@@ -1346,7 +1301,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             if !changes.isHidden { changes.refresh(directory: tabs[selected].directory(of: tabs[selected].focus)) }
         }
         tabList.readUsage()
-        usageInPopover?.refresh()
+        usagePopover.refresh()
     }
 
     /// Puts a line of the changes into the input of the tab's Claude Code, and the keyboard with it, for the user to go on
