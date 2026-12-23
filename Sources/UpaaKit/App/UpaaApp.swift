@@ -58,12 +58,12 @@ public enum UpaaApp {
                 exit(result.megabytesPerSecond >= minSpeed && result.frameMilliseconds <= maxFrame ? 0 : 1)
             }
         } catch {
-            FileHandle.standardError.write(Data("upaa: \(error)\n".utf8))
+            RemoteControl.printError("upaa: \(error)\n")
             exit(1)
         }
         // Anything else on the command line is a mistake, such as a mistyped option, so the app does not start for it.
         if first != nil, !onlyDefaults(arguments.dropFirst().filter { !$0.hasPrefix(processSerialNumber) }) {
-            FileHandle.standardError.write(Data(RemoteControl.help.utf8))
+            RemoteControl.printError(RemoteControl.help)
             exit(Int32(RemoteControl.usageCode))
         }
 
