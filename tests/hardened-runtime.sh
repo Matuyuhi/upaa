@@ -25,5 +25,8 @@ loads "$dir/upaa" || { echo "The library does not load without the hardened runt
 if loads "$app"; then echo "The app loads a library from outside" >&2; exit 1; fi
 echo "The app takes no library from outside"
 
+# GitHub's Macs keep to library validation, but not to the rest of the hardened runtime, so for that only the signature tells.
+codesign -dv build/upaa.app 2>&1 | grep -q 'flags=[^ ]*runtime' ||
+  { echo "The app is not signed with the hardened runtime" >&2; exit 1; }
 codesign -d --entitlements - --xml build/upaa.app 2> /dev/null | grep -qF com.apple.security.automation.apple-events ||
   { echo "The app has no entitlement to control other apps, so macOS refuses that to the programs in its panes" >&2; exit 1; }
