@@ -1395,6 +1395,7 @@ jobs:
           recent|File > Recent Tabs with two closed tabs
           last-tabs|A launch after the last window was closed with its tabs open: the toolbar's button to reopen them
           last-tabs-reopened|The same once it is pressed: the tabs as they were, the shells below their screens|0.35
+          last-tabs-windows|The tabs of two windows reopened after upaa was killed: each in a window of its own again|0.35
           past|File > Open Past Claude Session, with two sessions renamed with /rename
           find|Find (Cmd-F)
           paste|Cmd-V with a text that may run commands: its lines in the question, one wrapped, and characters that would not be seen

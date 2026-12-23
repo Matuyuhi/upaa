@@ -1,12 +1,15 @@
 import AppKit
 
 /// A pane kept for the next launch (AppDelegate.keepPanes): the Claude Code session in it, or none for a shell, its
-/// directory (where the session was started), its tab and the tab's colors, and, when the tab was split, where in it the
-/// pane was (#383). What ran in a shell is not kept: it opens again as a new one.
+/// directory (where the session was started), its window, its tab and the tab's colors, and, when the tab was split, where
+/// in it the pane was (#383). What ran in a shell is not kept: it opens again as a new one.
 struct LastPane {
     let session: String?
     var cwd: String
     let colors: TabColors
+    /// Its window's number (TabbedWindow.number): 0, the first one's, in an entry from before the windows were kept, whose
+    /// tabs all open in one window as they did then (#436).
+    let window: Int
     /// Names the tab, as its entry in File > Recent Tabs does (ClosedTabs.Tab.id); nil in an entry from before the splits
     /// were kept.
     let tab: String?
@@ -19,14 +22,16 @@ struct LastPane {
 
     private static let sessionKey = "session"
     private static let cwdKey = "cwd"
+    private static let windowKey = "window"
     private static let tabKey = "tab"
     private static let indexKey = "index"
     private static let placesKey = "places"
 
-    init(session: String?, cwd: String, colors: TabColors, tab: String?, index: Int, places: [PanePlace]) {
+    init(session: String?, cwd: String, colors: TabColors, window: Int, tab: String?, index: Int, places: [PanePlace]) {
         self.session = session
         self.cwd = cwd
         self.colors = colors
+        self.window = window
         self.tab = tab
         self.index = index
         self.places = places
@@ -36,7 +41,8 @@ struct LastPane {
     init?(entries: [String: String]) {
         guard let cwd = entries[Self.cwdKey] else { return nil }
         let places = entries[Self.placesKey].flatMap { try? JSONDecoder().decode([PanePlace].self, from: Data($0.utf8)) }
-        self.init(session: entries[Self.sessionKey], cwd: cwd, colors: TabColors(entries: entries), tab: entries[Self.tabKey],
+        self.init(session: entries[Self.sessionKey], cwd: cwd, colors: TabColors(entries: entries),
+                  window: entries[Self.windowKey].flatMap(Int.init) ?? 0, tab: entries[Self.tabKey],
                   index: entries[Self.indexKey].flatMap(Int.init) ?? 0, places: places ?? [])
     }
 
@@ -47,6 +53,7 @@ struct LastPane {
         entries[Self.sessionKey] = session
         entries[Self.cwdKey] = cwd
         entries[Self.tabKey] = tab
+        if window > 0 { entries[Self.windowKey] = String(window) }
         if index > 0 { entries[Self.indexKey] = String(index) }
         if !places.isEmpty {
             // Sorted, so that the same places are the same string each time and are not written again.
@@ -84,6 +91,31 @@ struct LastPane {
             }
         }
         return tabs
+    }
+
+    /// The tabs of each window, in the order of the windows' first ones.
+    static func byWindow(_ tabs: [[LastPane]]) -> [[[LastPane]]] {
+        var windows: [[[LastPane]]] = []
+        for tab in tabs {
+            if let index = windows.firstIndex(where: { $0[0][0].window == tab[0].window }) {
+                windows[index].append(tab)
+            } else {
+                windows.append([tab])
+            }
+        }
+        return windows
+    }
+
+    /// The numbers of the open windows that the tabs of the windows with these numbers open in, nil for a new one: the
+    /// empty window with the same number, which upaa opened at launch or the system brought back where it was, or else, for
+    /// the first without one, the key window unless other tabs open there.
+    static func windows(for numbers: [Int], empty: [Int], key: Int) -> [Int?] {
+        var keyIsFree = !(empty.contains(key) && numbers.contains(key))
+        return numbers.map { number in
+            if empty.contains(number) { return number }
+            defer { keyIsFree = false }
+            return keyIsFree ? key : nil
+        }
     }
 
     /// The panes left to open again, by tab, without the sessions that run again already and those whose folder is gone
