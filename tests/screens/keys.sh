@@ -5,9 +5,10 @@
 # Waits up to 15 seconds for the command to succeed.
 reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; return 1; }
 events() { osascript -e "tell application \"System Events\" to $1"; }
-# Launches the app in English, with its first window. A script with this has a function stop, which ends it with a reason.
+# Launches the app in English, with its first window and what else it is given. A script with this has a function stop,
+# which ends it with a reason.
 start() {
-  "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' &
+  "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' "$@" &
   pid=$!
   process="(first process whose unix id is $pid)"
   reached has_window || stop 'upaa showed no window'
