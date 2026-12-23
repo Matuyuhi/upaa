@@ -97,7 +97,7 @@ Each open pull request, and each open issue that is worked on without a pull req
   gh api --paginate 'repos/Matuyuhi/upaa/issues?state=open&per_page=100' --jq '.[] | "\([.labels[].name|select(startswith("status: "))][0] // "not started")\t#\(.number) \(if .pull_request then "PR" else "issue" end) \(.title)"' | sort
   ```
 
-- After a push, wait for CI and the review in the same turn instead of ending it. The runs take a few seconds to appear; run the command again if it times out. Then check that each run's conclusion is `success`; a draft's review is `skipped`.
+- After a push, wait for CI and the review in the same turn instead of ending it. The runs take a few seconds to appear; run the command again if it times out. Then check that each run's conclusion is `success`; a draft's `review` succeeds without a review or a label.
 
   ```
   sha=$(git rev-parse HEAD); sleep 30; while gh run list -c "$sha" --json status --jq '.[].status' | grep -qv completed; do sleep 20; done; gh run list -c "$sha"
