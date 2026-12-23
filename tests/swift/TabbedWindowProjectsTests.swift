@@ -97,6 +97,13 @@ final class TabbedWindowProjectsTests: XCTestCase {
         window.tabs.close(window[3])
         window.tabs.reopenClosedTab(nil)
         XCTAssertEqual(window.order, "2 6* 4 5 1")
+
+        // Also when the project has moved since then, which stays where it is.
+        window.tabs.close(window[2])
+        window.list.onMoved?(try heading("one", in: window), 1)
+        XCTAssertEqual(window.order, "5 6* 4 1")
+        window.tabs.reopenClosedTab(nil)
+        XCTAssertEqual(window.order, "5 7* 6 4 1")
     }
 
     func testTabsFromLastTimeComeBackInTheirProjectsInTheOrderTheyHad() async throws {

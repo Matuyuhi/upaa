@@ -856,7 +856,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             tab.project = tabPanes[0].project
             // Selecting one groups the tabs, which can move those opened before it.
             let next = opened.last.flatMap { last in tabs.firstIndex { $0 === last } }.map { $0 + 1 }
-            tabs.insert(tab, at: next ?? place ?? selected + 1)
+            let wanted = next ?? place ?? selected + 1
+            // Among the tabs of its project, so that the projects keep their order.
+            let own = groups.groups.first { $0.project == tab.project }?.tabs
+            tabs.insert(tab, at: own.map { min(max($0.lowerBound, wanted), $0.upperBound) } ?? wanted)
             opened.append(tab)
             select(tab)
             tree.size(top)
