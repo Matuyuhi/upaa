@@ -18,8 +18,9 @@ final class SecureInput: NSObject, NSMenuItemValidation {
     /// Whether upaa has secure input on with the system now, so each enable is matched by one disable.
     private var enabled = false
     private var timer: Timer?
-    /// The pane that takes only letters now.
-    private weak var limited: TerminalView?
+    /// The pane that takes only letters now, and the input source that was on before, which macOS does not bring back.
+    private var limited: TerminalView?
+    private var sourceBefore: TISInputSource?
 
     /// Follows upaa becoming and leaving the active app from launch.
     func start() {
@@ -64,13 +65,16 @@ final class SecureInput: NSObject, NSMenuItemValidation {
         return asked
     }
 
-    /// Has the pane take only letters, and the one before it anything again. As in macOS's own password fields, an input
-    /// method would show the password while composing it, and the input source that was on comes back after. What it was
-    /// composing before the question is dropped, as sudo and su drop what was typed before they ask.
+    /// Has the pane take only letters, and the one before it anything again, with the input source that was on. As in
+    /// macOS's own password fields, an input method would show the password while composing it. What it was composing before
+    /// the question is dropped, as sudo and su drop what was typed before they ask.
     private func limit(_ pane: TerminalView?) {
         guard pane !== limited else { return }
         limited?.inputContext?.allowedInputSourceLocales = nil
+        if let sourceBefore { TISSelectInputSource(sourceBefore) }
+        sourceBefore = nil
         if let pane {
+            sourceBefore = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
             pane.inputContext?.discardMarkedText()
             pane.unmarkText()
             pane.inputContext?.allowedInputSourceLocales = [NSAllRomanInputSourcesLocaleIdentifier]

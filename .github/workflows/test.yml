@@ -869,7 +869,8 @@ jobs:
           # The process that has secure input on, from the login session's record; none when no one has.
           holder() { ioreg -d 1 -k IOConsoleUsers -w 0 | sed -n 's/.*"kCGSSessionSecureInputPID"=\([0-9]*\).*/\1/p'; }
           typing() { case "$("$dir/input")" in *Kotoeri*) echo Japanese ;; *) echo letters ;; esac; }
-          # What expect looks at: holder or typing.
+          word() { cat "$dir/word.txt" 2>/dev/null || true; }
+          # What expect looks at: holder, typing or word.
           looks=holder
           # Waits up to 10 seconds, since su takes a while to refuse a password.
           expect() {
@@ -933,7 +934,7 @@ jobs:
           menu
           expect "" "off from the menu"
           # Typed before Japanese input is on, which would compose it.
-          events 'keystroke "sleep 5; su root -c true"'
+          events "keystroke \"sleep 5; su root -c true; read word; echo \$word > $PWD/$dir/word.txt\""
           events 'key code 36'
           "$dir/input" com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
           looks=typing
@@ -948,6 +949,10 @@ jobs:
           expect letters "letters again back in upaa"
           events 'key code 36'
           expect Japanese "Japanese input again after the password"
+          # か and Return, which ends composing it, then Return for read.
+          for key in 40 0 36 36; do events "key code $key"; done
+          looks=word
+          expect か "Japanese typed after the password"
           "$dir/input" com.apple.keylayout.US
           looks=holder
           ask
