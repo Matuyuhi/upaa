@@ -10,30 +10,6 @@ import AppKit
 /// when the menu opens, and every `pruneInterval`. With none (0 days), nothing is written, the files there are deleted,
 /// and the tabs are kept in memory until upaa quits.
 final class ClosedTabs: NSObject, NSMenuDelegate {
-    struct Tab: Codable {
-        /// The tab's own (LastPane.tab).
-        let id: UUID
-        /// As the tab list named it.
-        let title: String
-        /// The directory of the pane that gets the keyboard when it opens again (pane).
-        let cwd: String
-        let closed: Date
-        /// Where it opens again in the window's order: where it was in its window, or 0 for a tab of a closed window
-        /// (#224).
-        let index: Int
-        /// The Claude Code session that ran in that pane, resumed when it opens again (#146).
-        let claude: String?
-        /// Its colors, which it takes again (#302); nil in a file from before them.
-        let colors: TabColors?
-        /// How many bytes each pane's screen takes, in the panes' order (LastPane.index), and which of them that pane is;
-        /// nil in a file from before the others were kept.
-        let lengths: [Int]?
-        let pane: Int?
-        /// The panes and their places in its splits (LastPane.entries); nil in a file from before they were kept, whose tab
-        /// opens with that pane alone.
-        let panes: [[String: String]]?
-    }
-
     /// The most tabs kept: those open at a quit, which come with it all at once, leave room for those closed before.
     static let limit = 50
     /// The most tabs in the menu.

@@ -2,7 +2,7 @@
 # Run the same tests locally and in CI.
 #   0. THIRD_PARTY_LICENSES.md lists the libghostty-vt that is fetched
 #      Every text of the app has its Japanese (tests/localized-strings.py)
-#   1. Zig tests (tests/zig, and those still in core/src)
+#   1. Zig tests (tests/zig)
 #   2. App build, and the Swift tests (tests/swift)
 #   3. The upaa command against a stand-in for the app's socket (tests/remote-answer.py), and its update (tests/update.sh)
 #      The same for upaa-askpass, which ssh runs (tests/askpass-answer.py)

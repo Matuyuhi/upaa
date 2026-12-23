@@ -103,7 +103,7 @@ const user_value_prefix = "UPAA_";
 /// zsh reads ZDOTDIR/.zshenv first. fish loads fish/vendor_conf.d from each directory in XDG_DATA_DIRS, so upaa's goes
 /// first, before the user's. Without the user's, it is the only one: fish then adds its own vendor directories, as it
 /// does when XDG_DATA_DIRS is unset. null for other shells.
-fn integrationFor(arena: std.mem.Allocator, shell: [*:0]const u8, dir: []const u8) error{OutOfMemory}!?Integration {
+pub fn integrationFor(arena: std.mem.Allocator, shell: [*:0]const u8, dir: []const u8) error{OutOfMemory}!?Integration {
     const full = std.mem.span(shell);
     const base = if (std.mem.lastIndexOfScalar(u8, full, '/')) |i| full[i + 1 ..] else full;
     if (std.mem.eql(u8, base, "zsh"))
@@ -120,7 +120,7 @@ fn integrationFor(arena: std.mem.Allocator, shell: [*:0]const u8, dir: []const u
 }
 
 /// Set in every child in place of this process's values, which may be those of the terminal that started upaa.
-const terminal_env = [_][:0]const u8{
+pub const terminal_env = [_][:0]const u8{
     "TERM=xterm-256color",
     "TERM_PROGRAM=upaa",
     "TERM_PROGRAM_VERSION=" ++ version.current,
@@ -178,12 +178,12 @@ fn setsTerminalEnv(entry: []const u8) bool {
 }
 
 /// The variable an environment entry sets: what comes before its '='.
-fn variableName(entry: []const u8) []const u8 {
+pub fn variableName(entry: []const u8) []const u8 {
     return entry[0 .. std.mem.indexOfScalar(u8, entry, '=') orelse entry.len];
 }
 
 /// Whether the environment entry sets the variable.
-fn isVariable(entry: []const u8, name: []const u8) bool {
+pub fn isVariable(entry: []const u8, name: []const u8) bool {
     return entry.len > name.len and entry[name.len] == '=' and std.mem.startsWith(u8, entry, name);
 }
 
@@ -357,7 +357,7 @@ fn loginShell() ?[*:0]const u8 {
 }
 
 /// Sets argv[0] to the "-zsh" form, following the convention for starting a login shell.
-fn loginArgv0(path: [*:0]const u8, buf: []u8) [*:0]const u8 {
+pub fn loginArgv0(path: [*:0]const u8, buf: []u8) [*:0]const u8 {
     const full = std.mem.span(path);
     const base = if (std.mem.lastIndexOfScalar(u8, full, '/')) |i| full[i + 1 ..] else full;
     if (base.len + 2 > buf.len) return path;
@@ -365,75 +365,4 @@ fn loginArgv0(path: [*:0]const u8, buf: []u8) [*:0]const u8 {
     @memcpy(buf[1..][0..base.len], base);
     buf[1 + base.len] = 0;
     return @ptrCast(buf.ptr);
-}
-
-test "a line typed unseen, as a password is, is told from one shown and from keys read one by one" {
-    const pty = try spawn("read shown; stty -echo; read hidden; stty -icanon; read keys", null, .{ .cols = 80, .rows = 24 }, null, "");
-    defer pty.deinit();
-    try std.testing.expect(!pty.hidesInput());
-    for ([_]bool{ true, false }) |hides| {
-        try std.testing.expectEqual(@as(usize, 1), pty.write("\n"));
-        var tries: usize = 0;
-        while (pty.hidesInput() != hides and tries < 50) : (tries += 1) _ = c.usleep(100 * 1000);
-        try std.testing.expectEqual(hides, pty.hidesInput());
-    }
-}
-
-test "login argv0" {
-    var buf: [256]u8 = undefined;
-    try std.testing.expectEqualStrings("-zsh", std.mem.span(loginArgv0("/bin/zsh", &buf)));
-}
-
-test "the child's environment sets terminal_env and ZDOTDIR once each, over this process's values" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    // As when upaa is started from another terminal. Copied, as setenv may free the old string.
-    const old: ?[:0]u8 = if (c.getenv("TERM_PROGRAM")) |o|
-        try std.fmt.allocPrintSentinel(arena.allocator(), "{s}", .{std.mem.span(o)}, 0)
-    else
-        null;
-    _ = c.setenv("TERM_PROGRAM", "iTerm.app", 1);
-    defer _ = if (old) |o| c.setenv("TERM_PROGRAM", o.ptr, 1) else c.unsetenv("TERM_PROGRAM");
-    var seen: [terminal_env.len]usize = @splat(0);
-    var zdotdirs: usize = 0;
-    for (try childEnv(arena.allocator(), null, .{ .name = "ZDOTDIR", .value = "/upaa/zsh" }, "")) |entry| {
-        const s = std.mem.span(entry.?);
-        for (terminal_env, &seen) |own, *count| {
-            if (isVariable(s, variableName(own))) {
-                try std.testing.expectEqualStrings(own, s);
-                count.* += 1;
-            }
-        }
-        if (std.mem.startsWith(u8, s, "ZDOTDIR=")) {
-            try std.testing.expectEqualStrings("ZDOTDIR=/upaa/zsh", s);
-            zdotdirs += 1;
-        }
-    }
-    for (seen) |count| try std.testing.expectEqual(@as(usize, 1), count);
-    try std.testing.expectEqual(@as(usize, 1), zdotdirs);
-}
-
-test "fish is pointed at upaa's directory before the user's data directories, which it can put back" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    // Copied, as setenv may free the old string.
-    const old: ?[:0]u8 = if (c.getenv("XDG_DATA_DIRS")) |o|
-        try std.fmt.allocPrintSentinel(arena.allocator(), "{s}", .{std.mem.span(o)}, 0)
-    else
-        null;
-    defer _ = if (old) |o| c.setenv("XDG_DATA_DIRS", o.ptr, 1) else c.unsetenv("XDG_DATA_DIRS");
-
-    _ = c.unsetenv("XDG_DATA_DIRS");
-    const fish = (try integrationFor(arena.allocator(), "/opt/homebrew/bin/fish", "/upaa")).?;
-    try std.testing.expectEqualStrings("/upaa", fish.value);
-
-    _ = c.setenv("XDG_DATA_DIRS", "/mine", 1);
-    const env = try childEnv(arena.allocator(), null, (try integrationFor(arena.allocator(), "fish", "/upaa")).?, "");
-    var found: usize = 0;
-    for (env) |entry| {
-        const s = std.mem.span(entry.?);
-        if (std.mem.eql(u8, s, "XDG_DATA_DIRS=/upaa:/mine") or std.mem.eql(u8, s, "UPAA_XDG_DATA_DIRS=/mine")) found += 1;
-        try std.testing.expect(!std.mem.startsWith(u8, s, "XDG_DATA_DIRS=/mine"));
-    }
-    try std.testing.expectEqual(@as(usize, 2), found);
 }

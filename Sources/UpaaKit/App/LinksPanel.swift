@@ -170,7 +170,7 @@ final class LinksPanel: NSView {
                 LinkOpener.distrust([check.trusted], window: self?.window)
             }))
         }
-        row.menu = Menu(items)
+        row.menu = ClosureMenu(items)
         return row
     }
 
@@ -204,29 +204,5 @@ final class LinksPanel: NSView {
             return (name.isEmpty ? String(localized: "Notion page") : name, nil)
         }
         return (parts.isEmpty ? host : "/" + parts.joined(separator: "/"), nil)
-    }
-}
-
-/// A context menu whose items run closures.
-private final class Menu: NSMenu {
-    private var actions: [() -> Void] = []
-
-    init(_ items: [(title: String, action: () -> Void)]) {
-        super.init(title: "")
-        for (index, item) in items.enumerated() {
-            let menuItem = addItem(withTitle: item.title, action: #selector(run(_:)), keyEquivalent: "")
-            menuItem.target = self
-            menuItem.tag = index
-            actions.append(item.action)
-        }
-    }
-
-    @available(*, unavailable)
-    required init(coder: NSCoder) {
-        fatalError("init(coder:) is not used")
-    }
-
-    @objc private func run(_ sender: NSMenuItem) {
-        actions[sender.tag]()
     }
 }

@@ -209,7 +209,7 @@ enum {
     UPAA_PROGRESS_PAUSED = 4,
 };
 
-// What a program says it is doing. Same values as Status in core/src/term/Session.zig.
+// What a program says it is doing. Same values as Status in core/src/term/Status.zig.
 enum {
     UPAA_STATUS_IDLE = 0,
     UPAA_STATUS_WORKING = 1,
@@ -219,7 +219,7 @@ enum {
     UPAA_STATUS_CLEAR = 5,
 };
 
-// What a blocked program needs from the user. Same values as Need in core/src/term/Session.zig.
+// What a blocked program needs from the user. Same values as Need in core/src/term/Need.zig.
 enum {
     UPAA_NEED_UNSAID = 0,
     UPAA_NEED_PERMISSION = 1,

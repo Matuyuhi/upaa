@@ -2,7 +2,7 @@
 const Trigger = @This();
 
 const std = @import("std");
-const Mods = @import("../term/Session.zig").KeyEvent.Mods;
+const Mods = @import("../term/KeyEvent.zig").KeyEvent.Mods;
 
 key: u32,
 mods: u8,
