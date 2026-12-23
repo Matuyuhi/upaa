@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CUpaaCore
 import MetalKit
 
@@ -29,10 +30,11 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             session.reportFocus(focused)
             renderer.focused = focused
             redraw(wakingMascot: false)
-            // Once the window has named the view that took the keyboard its first responder.
-            DispatchQueue.main.async { SecureInput.shared.look() }
+            SecureInput.shared.lookSoon()
         }
     }
+    /// The input source that was on before a password was asked for, while the pane takes only letters (SecureInput).
+    var sourceBefore: TISInputSource?
     /// Sees Cmd pressed and released while the view is in a window, also when another pane has the keyboard.
     private var modifierMonitor: Any?
     /// Fires when the mascot's picture changes, or the search has more scrollback to go through, since neither waits

@@ -74,7 +74,7 @@ n=0
 # Has the stand-in run a line.
 run() { n=$((n + 1)); echo "$1" > "$work/do.new"; mv "$work/do.new" "$work/do-$n"; }
 # Whether it has ended, with success or not.
-ended() {
+ssh_ended() {
   [ -s "$work/code-$n" ] || return 1
   local as=badly
   [ "$(cat "$work/code-$n")" != 0 ] || as=well
@@ -102,7 +102,7 @@ events 'keystroke "wrong"' && events 'key code 36'
 reached box 'That was not accepted. Try again.' || stop 'the box does not say that the passphrase was wrong'
 field && click
 events "keystroke \"$secret\"" && events 'key code 36'
-reached ended well || stop 'ssh did not get the passphrase'
+reached ssh_ended well || stop 'ssh did not get the passphrase'
 reached no_box || stop 'the box stayed after the answer'
 events 'keystroke " again"'
 reached typed 'hello again' || stop "after the answer Claude Code got: $(cat -v "$work/typed")"
@@ -120,15 +120,15 @@ button Connect && click
 reached field || stop 'no box for the passphrase after the new host'
 # The server takes a password too, which ssh would ask for next.
 button Cancel && click
-reached ended badly || stop 'ssh went on after Cancel'
+reached ssh_ended badly || stop 'ssh went on after Cancel'
 reached no_box || stop 'the box stayed after Cancel'
 
 # The words alone, upaa-askpass started by something else, and by a program named ssh. Each has ended by the time the box
 # would show.
 run "echo \"Enter passphrase for key 'a': \" > /dev/tty; \"\$SSH_ASKPASS\" \"Enter passphrase for key 'a': \""
-reached ended badly || stop 'upaa-askpass did not refuse a shell'
+reached ssh_ended badly || stop 'upaa-askpass did not refuse a shell'
 run "ssh -c '\"\$SSH_ASKPASS\" \"Enter passphrase for key: \"; exit \$?'"
-reached ended badly || stop 'upaa-askpass did not refuse a program named ssh'
+reached ssh_ended badly || stop 'upaa-askpass did not refuse a program named ssh'
 no_box || stop 'a box for a question that no ssh asks'
 [ -z "$(cat "$work/out-3" "$work/out-4")" ] || stop 'an answer to a question that no ssh asks'
 

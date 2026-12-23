@@ -35,7 +35,7 @@ extension SettingsWindow {
                         "auto-update", "closed-tab-retention", "editor"]
             case .font: return ["font-family", "font-size"]
             case .colors: return ["foreground", "background", "palette", "background-opacity", "background-gradient"]
-            case .window: return ["window-width", "window-height"]
+            case .window: return ["window-width", "window-height", "tabs-by-project"]
             case .links: return [Config.trustedDomainKey]
             }
         }

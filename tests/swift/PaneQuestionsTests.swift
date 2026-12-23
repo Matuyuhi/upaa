@@ -17,10 +17,6 @@ final class PaneQuestionsTests: XCTestCase {
         return try XCTUnwrap(buttons(in: view).first { $0.title == title }, title)
     }
 
-    private func texts(in view: NSView) -> [String] {
-        ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap(texts(in:))
-    }
-
     func testTheKeyboardStaysInTheTerminalUntilTheFieldIsClicked() throws {
         let window = try WindowOfNumberedPanes(config: "")
         _ = ask("a@b's password: ", in: window[1])
@@ -57,7 +53,7 @@ final class PaneQuestionsTests: XCTestCase {
         for (words, again) in [("a@b's password: ", false), ("a@b's password: ", true), ("a@c's password: ", false)] {
             _ = ask(words, in: window[1])
             let box = try XCTUnwrap(window[1].questions.box)
-            XCTAssertEqual(texts(in: box).contains(wrong), again, words)
+            XCTAssertEqual(box.words.contains(wrong), again, words)
             try button("Continue", in: box).performClick(nil)
         }
     }

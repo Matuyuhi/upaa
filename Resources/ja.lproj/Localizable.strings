@@ -267,6 +267,8 @@
 "columns" = "列";
 "rows" = "行";
 "The size of windows opened from now on. Open windows keep theirs." = "これから開くウインドウの大きさです。今開いているウインドウは変わりません。";
+"Group tabs by project" = "タブをプロジェクトごとにまとめる";
+"When they are in two git repositories or more. The tab list has a heading for each." = "2つ以上の git リポジトリのタブがあるときにまとめます。タブ一覧では、それぞれに見出しが付きます。";
 
 /* Update check (the toolbar's button and its sheet) */
 "%@ is available" = "%@ が出ています";
@@ -345,6 +347,8 @@
 "Open 1 Tab" = "1 個のタブを開く";
 "Open %lld Tabs" = "%lld 個のタブを開く";
 "⇧ for a range, ⌘ for one at a time" = "⇧ で範囲、⌘ で1つずつ選べます";
+"No Matches" = "見つかりません";
+"Nothing Selected" = "何も選んでいません";
 "Shell" = "シェル";
 "Panes" = "ペイン";
 "Restored from %@" = "%@ に閉じたときの画面";
@@ -367,7 +371,7 @@
 "Premium" = "プレミアム";
 "Not signed in to Claude Code" = "Claude Code にログインしていません";
 "Could not read codex (is it installed and signed in?)" = "codex を読めませんでした（インストールとログインを確認してください）";
-"Not signed in to gh (gh auth login)" = "gh にログインしていません（gh auth login）";
+"Not signed in to gh (gh auth login --hostname github.com)" = "gh にログインしていません（gh auth login --hostname github.com）";
 "No answer" = "応答がありません";
 "Unrecognized answer" = "応答の形式が想定と違います";
 "HTTP %lld" = "HTTP %lld";

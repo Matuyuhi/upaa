@@ -29,7 +29,7 @@ final class TabbedWindowWaitingTests: XCTestCase {
         XCTAssertEqual(waiting(), [window[1].session.pid], "closed")
     }
 
-    func testATabWhereClaudeCodeFinishedCountsUntilItIsShown() throws {
+    func testATabWhereClaudeCodeFinishedCountsUntilItIsLookedAt() throws {
         let window = try WindowOfNumberedPanes(config: "")
         for _ in 1...2 { window.tabs.newTab(nil) }
         window.tabs.showTab(window.item(1))
@@ -40,7 +40,10 @@ final class TabbedWindowWaitingTests: XCTestCase {
             say(UPAA_STATUS_WORKING, in: pane)
             say(UPAA_STATUS_DONE, in: pane)
         }
-        XCTAssertEqual(window.tabs.finishedPanes, [window[3].session.pid], "not the one shown")
+        XCTAssertEqual(window.tabs.finishedPanes, [window[1].session.pid, window[3].session.pid],
+                       "also the one shown, in a window behind another")
+        window.tabs.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
+        XCTAssertEqual(window.tabs.finishedPanes, [window[3].session.pid], "the window came to the front")
         window.tabs.showTab(window.item(3))
         XCTAssertEqual(window.tabs.finishedPanes, [])
     }

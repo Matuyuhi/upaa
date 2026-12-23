@@ -7,8 +7,6 @@ struct GitChanges: Equatable {
     /// The repository shown.
     var root: String
     var branch: String?
-    /// The branch of the folder's repository, for the window, which names the folder.
-    var folderBranch: String?
     /// How many files the working tree changes.
     var changed: Int
     var commits: [GitCommit]
