@@ -48,7 +48,9 @@ final class LastPaneTests: XCTestCase {
     // MARK: The record
 
     func testAnEntryComesBackAsItWasKept() throws {
-        let kept = session("a", window: 1, index: 2, [place(true, 1, 0.25), place(false, 0, 0.5)])
+        var kept = session("a", window: 1, index: 2, [place(true, 1, 0.25), place(false, 0, 0.5)])
+        kept.focused = true
+        kept.frame = NSRect(x: -1200.5, y: 40, width: 900, height: 600)
         let back = try XCTUnwrap(LastPane(entries: kept.entries))
         XCTAssertEqual(back.session, "a")
         XCTAssertEqual(back.cwd, "/tmp/a")
@@ -57,6 +59,8 @@ final class LastPaneTests: XCTestCase {
         XCTAssertEqual(back.tab, "t")
         XCTAssertEqual(back.index, 2)
         XCTAssertEqual(back.places, kept.places)
+        XCTAssertTrue(back.focused)
+        XCTAssertEqual(back.frame, kept.frame)
         XCTAssertEqual(back.entries, kept.entries)
     }
 
@@ -85,6 +89,11 @@ final class LastPaneTests: XCTestCase {
             let back = LastPane(entries: ["cwd": "/a", "tab": "t", "index": number, "window": number])
             XCTAssertEqual(back?.index, 0, number)
             XCTAssertEqual(back?.window, 0, number)
+        }
+        for frame in ["", "here", "{{0, 0}, {0, 0}}", "{{0, 0}, {900, -600}}", "{{1e999, 0}, {900, 600}}", "{{0, 0}, {1e9, 600}}"] {
+            let back = LastPane(entries: ["cwd": "/a", "tab": "t", "frame": frame])
+            XCTAssertNotNil(back, frame)
+            XCTAssertNil(back?.frame, frame)
         }
     }
 

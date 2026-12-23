@@ -35,8 +35,8 @@ extension AppDelegate {
     }
 
     /// The toolbar's button for them, and File > Reopen Tabs from Last Time: they open in windows as they were (#436,
-    /// LastPane.windows), split as they were and with their screens (TabbedWindow.reopenTabs), but for the sessions running
-    /// again already; their Claude Codes start one at a time (ResumeTurns).
+    /// LastPane.windows) and where those were (#511), split as they were and with their screens (TabbedWindow.reopenTabs),
+    /// but for the sessions running again already; their Claude Codes start one at a time (ResumeTurns).
     @objc func reopenLastTabs(_ sender: Any?) {
         guard let key = (NSApp.keyWindow?.delegate as? TabbedWindow) ?? windows.first else { return NSSound.beep() }
         let reopening = LastPane.byWindow(LastPane.left(of: lastPanes, running: runningSessions,
@@ -49,7 +49,9 @@ extension AppDelegate {
         let found = numbers.map { number in windows.first { $0.number == number } }
         var opened: [TabbedWindow] = []
         for (tabs, place) in zip(reopening, found) {
-            let window = place ?? openWindow(behind: opened.last ?? key) ?? key
+            let frame = LastPane.frame(for: tabs, inUse: place?.isBlank == false)
+            if let frame { place?.move(to: frame) }
+            let window = place ?? openWindow(behind: opened.last ?? key, at: frame) ?? key
             window.reopenTabs(tabs.map { panes in
                 // Taken out of File > Recent Tabs with its screens, so that the tab does not open from there as well.
                 guard let id = panes[0].tab.flatMap(UUID.init(uuidString:)), let screens = closedTabs.take(id)?.screens else { return panes }
@@ -63,10 +65,10 @@ extension AppDelegate {
         resumeTurns.begin()
     }
 
-    /// A new window with its empty tab, behind the other; nil if its terminal could not start.
-    private func openWindow(behind other: TabbedWindow) -> TabbedWindow? {
+    /// A new window with its empty tab, behind the other, where one was if given; nil if its terminal could not start.
+    private func openWindow(behind other: TabbedWindow, at frame: NSRect?) -> TabbedWindow? {
         let window = makeWindow()?.delegate as? TabbedWindow
-        window?.show(behind: other)
+        window?.show(behind: other, at: frame)
         return window
     }
 

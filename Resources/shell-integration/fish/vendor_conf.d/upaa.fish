@@ -23,7 +23,8 @@ function __upaa_prompt --on-event fish_prompt --on-event fish_cancel --on-event 
     # Tells upaa the processes of the shell's jobs, running or stopped (#62), so it asks before closing the pane
     # would end them, and stops asking when they end before the next prompt (#129). A job disowned with disown is not
     # one.
-    set -l pids (string join , (jobs --pid 2>/dev/null))
+    set -g __upaa_jobs (jobs --pid 2>/dev/null)
+    set -l pids (string join , $__upaa_jobs)
     printf '\e]7385;jobs=%s;%s\a\e]133;A;redraw=1\a' "$__upaa_key" "$pids"
 end
 
@@ -35,9 +36,21 @@ function __upaa_output --on-event fish_preexec
     printf '\e]7385;jobs=%s;-1\a\e]7385;run=%s;%s\a\e]133;C\a' "$__upaa_key" "$__upaa_key" "$typed"
 end
 
-# And the command's exit code as it ends.
+# And the command's exit code as it ends. One that leaves a new job, stopped or in the background, has not ended, and
+# $status is still that of the command before it; after fg it is 0, whether the job failed or stopped again. For these
+# upaa gets 146, zsh's code for a stopped one (stopped in ShellCommand.zig), which gives no result.
 function __upaa_ended --on-event fish_postexec
-    printf '\e]7385;end=%s;%s\a' "$__upaa_key" $status
+    set -l code $status
+    set -l job (jobs --last --pid 2>/dev/null)
+    if set -q job[1]; and not contains -- $job[1] $__upaa_jobs; or string match -qr '^\s*fg\b' -- "$argv[1]"
+        set code 146
+    end
+    printf '\e]7385;end=%s;%s\a' "$__upaa_key" $code
+end
+
+# A line that fish cannot read runs nothing and leaves $status as it was. 127 is what fish -c gives for one.
+function __upaa_unread --on-event fish_posterror
+    printf '\e]7385;run=%s;\a\e]7385;end=%s;127\a' "$__upaa_key" "$__upaa_key"
 end
 
 # claude loads upaa's Claude Code plugin, which tells it about the upaa command, when the app gives its folder (#255).

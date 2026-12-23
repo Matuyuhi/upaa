@@ -6,7 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The file's language and light or dark mode are put in place here, before the first text and window.
     private(set) var config: Config = {
         let config = Config.load()
-        config.applyLanguage()
+        config.applyLanguage(in: .standard, domain: Bundle.main.bundleIdentifier ?? "")
         NSApp.appearance = config.appearance.flatMap(NSAppearance.init(named:))
         AppDelegate.shareClaudePlugin(config)
         return config
@@ -158,13 +158,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
-    /// Brings upaa forward with the first pane that matches, in its window and with the keyboard; false when none does.
-    @discardableResult
-    func show(where matches: (TabbedWindow.PaneEntry) -> Bool) -> Bool {
-        guard let pane = windows.flatMap(\.panes).first(where: matches)?.pane else { return false }
+    /// Brings upaa forward with the first pane that matches, if one does, in its window and with the keyboard.
+    func show(where matches: (TabbedWindow.PaneEntry) -> Bool) {
+        guard let pane = windows.flatMap(\.panes).first(where: matches)?.pane else { return }
         NSApp.activate(ignoringOtherApps: true)
         windows.first { $0.contains(pane) }?.focus(pane)
-        return true
     }
 
     /// The window in front of the others, or else the first one.

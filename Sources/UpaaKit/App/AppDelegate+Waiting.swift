@@ -9,7 +9,7 @@ extension AppDelegate {
     var waitingTabs: [WaitingTab] { WaitingTab.order(windows.flatMap(\.waitingTabs)) }
 
     /// The pane Show Next Waiting Tab goes to: the next where Claude Code waits after the one with the keyboard, or, with
-    /// none waiting, one in a tab whose Claude Code finished and that has not been shown since.
+    /// none waiting, one in a tab whose Claude Code finished and that has not been seen since.
     var nextWaitingPane: Int32? {
         let current = windows.flatMap(\.panes).first { $0.focused }?.pane.session.pid
         return WaitingTab.next(after: current, waiting: waitingTabs, finished: windows.flatMap(\.finishedPanes))

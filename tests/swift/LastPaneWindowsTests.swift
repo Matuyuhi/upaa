@@ -52,4 +52,18 @@ final class LastPaneWindowsTests: XCTestCase {
             XCTAssertEqual(LastPane.windows(for: last, empty: empty, key: key), open, when)
         }
     }
+
+    func testAWindowGoesWhereTheTabsWereUnlessItIsInUse() {
+        let was = NSRect(x: 100, y: 50, width: 900, height: 600)
+        let cases: [(frame: NSRect?, inUse: Bool, goes: NSRect?, when: String)] = [
+            (was, false, was, "an empty window, or a new one"),
+            (was, true, nil, "one in use"),
+            (nil, false, nil, "it was in full screen, or an older upaa kept it"),
+        ]
+        for (frame, inUse, goes, when) in cases {
+            var first = shell("/a", window: 1)
+            first.frame = frame
+            XCTAssertEqual(LastPane.frame(for: [[first], [shell("/b", window: 1)]], inUse: inUse), goes, when)
+        }
+    }
 }

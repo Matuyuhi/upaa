@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # release.yml runs it on its version commit, which must pass before it goes to main.
   workflow_dispatch:
 
@@ -41,7 +41,8 @@ jobs:
   # those between them may have been cancelled. A run by hand, a commit older than that one (its run started again), or a
   # diff that cannot be made (a force push) runs both.
   # A draft gets no screens, so that a push to it takes one Mac, not two. Marking it ready runs what has not passed on its
-  # commit yet. Whether it is a draft is read now, not taken from the event, for the reason in review.yml.
+  # commit yet. Making it a draft again runs nothing, and the new run cancels the one before it, which frees its Macs.
+  # Whether it is a draft is read now, not taken from the event, for the reason in review.yml.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -96,9 +97,11 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             draft="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft)"
             echo "draft=$draft" | tee -a "$GITHUB_OUTPUT"
-            if [ "$draft" = true ]; then
+            if [ "$draft" = true ] && [ "$ACTION" = converted_to_draft ]; then
+              leave_out="$parts"
+            elif [ "$draft" = true ]; then
               leave_out='["screens"]'
-            elif [ "$ACTION" = ready_for_review ]; then
+            elif [ "$ACTION" = ready_for_review ] || [ "$ACTION" = converted_to_draft ]; then
               # The jobs that passed the last time this workflow ran them for this commit.
               actions="repos/$GITHUB_REPOSITORY/actions"
               runs="$(gh api "$actions/workflows/test.yml/runs?head_sha=$HEAD&event=pull_request" --jq '.workflow_runs[].id')"
@@ -240,7 +243,7 @@ jobs:
           # For the notice shots: no macOS notification, which would ask the runner for permission if upaa were not in front.
           echo 'notifications = false' > "$dir/quiet/upaa/config"
           printf '%s\n' 'notifications = false' 'mascot = false' > "$dir/alone/upaa/config"
-          printf '%s\n' 'notifications = false' 'notify-on-command-finish = unfocused' > "$dir/ended/upaa/config"
+          printf '%s\n' 'remote-control = true' 'notifications = false' 'notify-on-command-finish = unfocused' > "$dir/ended/upaa/config"
           # Prints the id of the window owned by the given process, to photograph that window alone.
           # With "wait", it first waits up to 15 seconds for the window to show, for a launch to go on as soon as it has,
           # and fails if none shows, so a launch with no window stops the step instead of passing a later check.
@@ -264,8 +267,8 @@ jobs:
 
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
-      # Only a launch failure, a crash, a missing window, an upaa command that does not return (#387) or a tab that does not
-      # say how its command ended (#496) fails here;
+      # Only a launch failure, a crash, a missing window, an upaa command that does not return (#387) or a tab, or upaa
+      # wait, that does not say how a command ended (#496) fails here;
       # screenshots-comment compares the pictures with main's.
       - name: Launch screenshots
         if: matrix.part == 'screens'
@@ -764,6 +767,10 @@ jobs:
                 case "$before" in *"$line"*) ;; *) printf 'no tab says "%s":\n%s\n' "$line" "$before"; exit 1 ;; esac
                 case "$after" in *"$line"*) printf 'a tab looked at still says "%s":\n%s\n' "$line" "$after"; exit 1 ;; esac
               done
+              # And so does upaa wait, whether they were looked at or not.
+              ask() { UPAA_SOCKET="${TMPDIR%/}/upaa-$pid.sock" build/upaa.app/Contents/Resources/bin/upaa "$@"; }
+              results="$(for pane in $(ask list | cut -f 1 | head -2); do ask wait --pane "$pane" --result --timeout 10; done)"
+              [ "$results" = "$(printf 'succeeded\nfailed 1')" ] || { printf 'upaa wait --result says:\n%s\n' "$results"; exit 1; }
             fi
             if [ "$name" = ja ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -1290,6 +1297,11 @@ jobs:
       - name: Update and Restart from the menu
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/update-from-menu.sh
+
+      # The dot of a tab where Claude Code finished, in the window looked at and in one behind it (#514).
+      - name: The dot when Claude Code finishes
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/dot-when-claude-finishes.sh
 
       # A path and a name cut short show whole under the pointer (#444).
       - name: Whole text under the pointer
