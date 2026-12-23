@@ -21,7 +21,8 @@ final class Header: NSView {
         didSet { fit() }
     }
     private var natural: CGFloat = 0
-    private var least: CGFloat = 0
+    /// Before the first tab is shown too: AppKit logs a warning for an item it measures with no width (#516).
+    private var least = Header.leastPart
     private var width: NSLayoutConstraint!
     /// The few letters the place keeps while Claude Code's line still has room to give.
     private let leastPlace: NSLayoutConstraint
@@ -70,7 +71,7 @@ final class Header: NSView {
         super.init(frame: .zero)
         addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        width = widthAnchor.constraint(equalToConstant: 0)
+        width = widthAnchor.constraint(equalToConstant: least)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),

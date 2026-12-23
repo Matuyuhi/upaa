@@ -183,7 +183,8 @@ final class LinksPanel: NSView {
         if host == "github.com" || host == "www.github.com" {
             let repository = parts.prefix(2).joined(separator: "/")
             var title = parts.dropFirst(2).joined(separator: "/")
-            if parts.count >= 4, let number = Int(parts[3]) {
+            // As text, since a number put into a text gets the language's thousands separator.
+            if parts.count >= 4, let number = Int(parts[3]).map(String.init) {
                 switch parts[2] {
                 case "pull": title = String(localized: "PR #\(number)")
                 case "issues": title = String(localized: "Issue #\(number)")
