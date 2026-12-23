@@ -32,9 +32,12 @@ extension AppDelegate {
                 // The new version is installed, so its notice is not shown again if the quit is kept back.
                 self?.update = UpdateState(canInstall: UpdateCheck.canInstall)
                 // AppKit does not quit while a window has a sheet or an alert is open, and one can be: the menu starts
-                // this whatever the windows show.
-                for window in NSApp.windows { window.preventsApplicationTerminationWhenModal = false }
-                return NSApp.terminate(nil)
+                // this whatever the windows show. terminate returns only when the quit is kept back.
+                let holding = NSApp.windows.filter(\.preventsApplicationTerminationWhenModal)
+                for window in holding { window.preventsApplicationTerminationWhenModal = false }
+                NSApp.terminate(nil)
+                for window in holding { window.preventsApplicationTerminationWhenModal = true }
+                return
             }
             self?.update.installing = false
             let alert = NSAlert()

@@ -408,10 +408,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 extension AppDelegate: NSMenuItemValidation {
     /// File > Reopen Tabs from Last Time is off with none, File > Close with no window to close, and Update and Restart
-    /// with no newer version that this copy can install, or while it is being installed.
+    /// with no newer version that this copy can install, and while it is being installed, which it says as the notice's
+    /// button does.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(closePane(_:)) { return NSApp.keyWindow?.styleMask.contains(.closable) == true }
-        if item.action == #selector(installUpdate(_:)) { return update.installable != nil }
+        if item.action == #selector(installUpdate(_:)) {
+            item.title = update.installing ? String(localized: "Updating…") : String(localized: "Update and Restart…")
+            return update.installable != nil
+        }
         return item.action != #selector(reopenLastTabs(_:)) || !lastPanes.isEmpty
     }
 }
