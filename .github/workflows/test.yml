@@ -817,6 +817,7 @@ jobs:
       # Secure Keyboard Entry, which keeps other apps from reading the keys, turns on by itself only while su asks for a
       # password in the pane typed into (#374). Fails if upaa keeps it on with the system after that, in another app or
       # tab, with the setting off or once it is killed, or if the end of a question undoes the one turned on in the menu.
+      # Japanese input gives way to letters for as long, so that the password is not composed on the screen (#394).
       - name: Secure Keyboard Entry
         if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
         env:
@@ -826,6 +827,24 @@ jobs:
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
           mkdir -p "$dir/secure/upaa"
           : > "$dir/secure/upaa/config"
+          # Prints the input source in use, after switching to the one given.
+          cat > "$dir/input.swift" <<'SWIFT'
+          import Carbon
+          func id(_ source: TISInputSource) -> String {
+              Unmanaged<CFString>.fromOpaque(TISGetInputSourceProperty(source, kTISPropertyInputSourceID)).takeUnretainedValue() as String
+          }
+          if let wanted = CommandLine.arguments.dropFirst().first {
+              let all = TISCreateInputSourceList(nil, true).takeRetainedValue() as! [TISInputSource]
+              // An input method's mode, whose name starts with the input method's, can be on only when that is.
+              for source in all.filter({ wanted.hasPrefix(id($0)) }).sorted(by: { id($0).count < id($1).count }) {
+                  TISEnableInputSource(source)
+                  if id(source) == wanted { TISSelectInputSource(source) }
+              }
+              usleep(500_000)
+          }
+          print(id(TISCopyCurrentKeyboardInputSource().takeRetainedValue()))
+          SWIFT
+          swiftc -o "$dir/input" "$dir/input.swift"
           XDG_CONFIG_HOME="$PWD/$dir/secure" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
           swift "$dir/window.swift" "$pid" wait > /dev/null
@@ -838,13 +857,16 @@ jobs:
           menu() { events "tell $process to click menu item \"Secure Keyboard Entry\" of menu 1 of menu bar item 2 of menu bar 1"; }
           # The process that has secure input on, from the login session's record; none when no one has.
           holder() { ioreg -d 1 -k IOConsoleUsers -w 0 | sed -n 's/.*"kCGSSessionSecureInputPID"=\([0-9]*\).*/\1/p'; }
+          typing() { case "$("$dir/input")" in *Kotoeri*) echo Japanese ;; *) echo letters ;; esac; }
+          # What expect looks at: holder or typing.
+          looks=holder
           # Waits up to 10 seconds, since su takes a while to refuse a password.
           expect() {
             for _ in $(seq 50); do
-              [ "$(holder)" != "$1" ] || { echo "ok: $2"; return; }
+              [ "$($looks)" != "$1" ] || { echo "ok: $2"; return; }
               sleep 0.2
             done
-            echo "wrong: $2 (secure input: '$(holder)', expected '$1')"
+            echo "wrong: $2 ($looks: '$($looks)', expected '$1')"
             failed=1
           }
           front
@@ -899,6 +921,18 @@ jobs:
           expect "$pid" "still on from the menu after a password"
           menu
           expect "" "off from the menu"
+          # Typed before Japanese input is on, which would compose it.
+          events 'keystroke "sleep 5; su root -c true"'
+          events 'key code 36'
+          "$dir/input" com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+          looks=typing
+          expect Japanese "Japanese input before su asks"
+          expect letters "letters while su asks"
+          events 'key code 36'
+          expect Japanese "Japanese input again after the password"
+          "$dir/input" com.apple.keylayout.US
+          looks=holder
+          sleep 4
           ask
           expect "$pid" "on before upaa is killed"
           kill "$pid"
