@@ -45,10 +45,8 @@ typed() { [ "$(cat "$work/typed" 2>/dev/null)" = "$1" ]; }
 stop() { echo "wrong: $1"; screencapture -x "$pictures/ask-failed.png"; exit 1; }
 
 defaults delete "$domain" 2>/dev/null || true
-"$PWD/build/upaa.app/Contents/MacOS/upaa" -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES &
-pid=$!
-process="(first process whose unix id is $pid)"
-reached has_window || stop 'upaa showed no window'
+app="$PWD/build/upaa.app"
+start -ApplePersistenceIgnoreState YES
 type_line "cd $repo && claude"
 reached test -e "$work/typed" || stop 'the stand-in did not start'
 press 'keystroke "j" using command down'

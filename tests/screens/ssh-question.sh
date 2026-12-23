@@ -30,7 +30,7 @@ trap clean EXIT
 mkdir -p "$work/config/upaa" "$work/bin" "$work/claude" "$work/zsh"
 chmod 700 "$work"
 printf '%s\n' 'mascot = false' 'notifications = false' > "$work/config/upaa/config"
-: > "$work/zsh/.zshrc"
+echo 'precmd() { eval "$PROMPT_COMMAND"; }' > "$work/zsh/.zshrc"
 ssh-keygen -q -t ed25519 -N "$secret" -C test -f "$work/id_test"
 ssh-keygen -q -t ed25519 -N '' -C test -f "$work/host"
 printf '%s\n' "Port $port" 'ListenAddress 127.0.0.1' "HostKey $work/host" "AuthorizedKeysFile $work/id_test.pub" \
@@ -83,11 +83,13 @@ ssh_ended() {
 
 sudo dscl . -create "/Users/$USER" UserShell /bin/zsh
 defaults delete "$domain" 2>/dev/null || true
+follow_shells
 UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="$work/claude" ZDOTDIR="$work/zsh" \
   build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES 2> "$work/app.log" &
 pid=$!
 process="(first process whose unix id is $pid)"
 reached has_window || stop 'upaa showed no window'
+reached prompted 1 || stop 'the shell showed no prompt'
 type_line "cd $work && PATH=$work/bin:\$PATH && claude"
 reached test -e "$work/typed" || stop 'the stand-in did not start'
 
