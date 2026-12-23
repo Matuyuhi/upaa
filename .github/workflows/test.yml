@@ -1296,6 +1296,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/dot-when-claude-finishes.sh
 
+      # A path and a name cut short show whole under the pointer (#444).
+      - name: Whole text under the pointer
+        if: matrix.part == 'screens'
+        run: bash tests/screens/whole-text.sh build/screenshots
+
       # What was open comes back, however upaa ended (#422).
       - name: Reopen the tabs from last time
         if: matrix.part == 'screens'
@@ -1516,6 +1521,7 @@ jobs:
           done <<'SHOTS'
           default|Without a config file
           config|With a config file
+          whole-path|The header's path cut short, whole under the pointer
           plain|background-gradient = 0 and appearance = dark, with the runner in light mode
           clear|background-opacity = 0.6, over the desktop
           panels|changes-panel, usage-panel and claude = false: the links button alone, no row of tools under the tab list, no New Claude Tab button
@@ -1531,6 +1537,7 @@ jobs:
           last-tabs|A launch after the last window was closed with its tabs open: the toolbar's button to reopen them
           last-tabs-reopened|The same once it is pressed: the tabs as they were, the shells below their screens|0.35
           last-tabs-windows|The tabs of two windows reopened after upaa was killed: each in a window of its own again|0.35
+          recent-tabs|File > Choose from Recent Tabs with three closed tabs, all of them chosen|0.35
           past|File > Open Past Claude Session, with two sessions renamed with /rename
           find|Find (Cmd-F)
           paste|Cmd-V with a text that may run commands: its lines in the question, one wrapped, and characters that would not be seen

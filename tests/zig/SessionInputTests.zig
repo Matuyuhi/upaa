@@ -25,6 +25,27 @@ test "keys are encoded for the child" {
     try waitForText(self, "key-2", &out);
 }
 
+test "a line typed for the user while the shell starts shows only at its prompt (#483)" {
+    // The sleep stands for a slow startup file.
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "sleep 0.3; exec /bin/bash --norc" });
+    defer self.destroy();
+    // As a login shell that is bash has.
+    self.pty.edits_lines = true;
+    self.write("echo upaa-$((40+2))\r");
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "upaa-42", &out);
+    const n = self.plainText(&out) orelse return error.FormatFailed;
+    try std.testing.expectEqual(1, std.mem.count(u8, out[0..@min(n, out.len)], "echo upaa-$((40+2))"));
+}
+
+test "a line typed for the user stays where the shell does not show it itself" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "read line; echo \"got ${#line}\"; read _" });
+    defer self.destroy();
+    self.write("typed\r");
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "typed\ngot 5", &out);
+}
+
 test "Option types as Alt only in a press that says so" {
     const self = try Session.create(.{
         .size = .{ .cols = 80, .rows = 24 },
