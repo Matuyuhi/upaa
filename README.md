@@ -28,6 +28,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
 - A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J); a button on a line of a diff puts the line into the input of the tab's Claude Code, for you to say what to do with it
 - A links panel with the web addresses the current tab printed, under a heading for each host, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal. Cmd-click on a file link (`file://`, as `ls --hyperlink` prints) opens a folder in Finder and a file in the editor chosen in Settings. The first link to a domain asks whether to trust it, and an address that may not go where it seems to (text before `@`, an international domain name, a name like a trusted domain's) is marked and warned about
+- In the links panel, a pull request on github.com shows its title, its CI, its reviews and whether it is merged, read with the login of the [GitHub CLI](https://cli.github.com) (`gh`) while the panel is open. While its CI fails, a click opens the failed check's page
 - Control of other tabs and panes from a pane with the `upaa` command (see Usage)
 - 16-color, 256-color and 24-bit color, full-width characters, and input methods
 - Selecting text with the mouse (double-click for a word, triple-click for a line, Option-drag for a rectangle), Cmd-C, Cmd-A, and Cmd-V that asks first when the text could run a command; files dropped from Finder go in as their escaped paths
@@ -41,7 +42,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Mouse input for programs that ask for it (vim with `mouse=a`, htop); hold Shift to select instead. In a full-screen program that does not, such as less or man, the wheel moves it by lines (it sends the up and down keys)
 - Programs that ask are told when their pane takes the keyboard and gives it up (focus events): Vim and Neovim read again the files changed outside them (`autoread`), and tmux passes it on with `focus-events on`
 - Settings (Cmd-,) and a config file for the font, colors and window size (see Configuration)
-- A notice in the toolbar when a new release is out, with Update and Restart
+- A notice in the toolbar when a new release is out, with Update and Restart, which is in the upaa menu too
 
 ## Install
 

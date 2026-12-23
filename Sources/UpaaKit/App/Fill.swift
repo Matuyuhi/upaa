@@ -37,6 +37,7 @@ final class Fill: NSView {
         }
         layer.backgroundColor = new
         layer.borderColor = edge?.cgColor
-        layer.borderWidth = edge == nil ? 0 : Chrome.lineWidth
+        // At least a pixel: where a point is one pixel, a thinner line shows on the right and at the bottom only.
+        layer.borderWidth = edge == nil ? 0 : max(Chrome.lineWidth, 1 / (window?.backingScaleFactor ?? 1))
     }
 }

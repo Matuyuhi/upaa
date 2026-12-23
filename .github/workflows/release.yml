@@ -6,7 +6,8 @@ name: release
 # the v<version> tag and Release. After the release, bump-version.yml closes the milestone and opens the next one.
 on:
   workflow_dispatch:
-  # After each push to main, once its tests finish. claude-code-action does not accept the push event itself.
+  # After each push to main, once its tests finish or are cancelled for a newer commit's: a release runs the tests on its
+  # own commit, whatever became of these. claude-code-action does not accept the push event itself.
   workflow_run:
     workflows: [test]
     types: [completed]
