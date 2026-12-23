@@ -32,8 +32,8 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// The open button's title with so many rows chosen; nil for a list that opens one.
     private let openTitle: ((Int) -> String)?
     private var onOpen: ([Int]) -> Void = { _ in }
-    /// What is chosen, in the words for VoiceOver; nil until the list has its rows.
-    private(set) var said: String?
+    /// The rows chosen that VoiceOver last heard of, and in which words; nil until the list has its rows.
+    private(set) var said: (rows: [Int], words: String)?
     /// The sheet has ended, so its owner can let it go.
     private let onClose: () -> Void
 
@@ -129,23 +129,21 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// field: what the row shows, and the open button's title for several. Not what the list opens with, which would talk
     /// over the field's name.
     private func sayChosen() {
-        let words: [String]
-        if shown.isEmpty {
-            words = [String(localized: "No Matches")]
-        } else if shown.indices.contains(table.selectedRow) {
+        guard said?.rows != chosen else { return }
+        var words: [String]
+        if shown.indices.contains(table.selectedRow) {
             let row = rows[shown[table.selectedRow]]
             words = table.tableColumns.indices.flatMap { Self.words(in: row.view($0)) }
-                + (chosen.count > 1 ? [openButton.title] : [])
+            if chosen.count > 1 { words.append(openButton.title) }
         } else {
-            return
+            words = [shown.isEmpty ? String(localized: "No Matches") : String(localized: "Nothing Selected")]
         }
-        let now = words.joined(separator: ", ")
-        if let said, said != now {
-            NSAccessibility.post(element: sheet, notification: .announcementRequested, userInfo: [
-                .announcement: now, .priority: NSAccessibilityPriorityLevel.high.rawValue,
-            ])
-        }
-        said = now
+        let opens = said == nil, now = words.joined(separator: ", ")
+        said = (chosen, now)
+        guard !opens else { return }
+        NSAccessibility.post(element: sheet, notification: .announcementRequested, userInfo: [
+            .announcement: now, .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
     }
 
     /// The texts in a view, and the names of its symbols.

@@ -93,12 +93,24 @@ final class ListSheetTests: XCTestCase {
 
     func testVoiceOverHearsWhatIsChosen() {
         let list = makeList(["a upaa", "b web", "c upaa"], several: true)
-        XCTAssertEqual(list.said, "a upaa")
+        XCTAssertEqual(list.said?.words, "a upaa")
         list.table.selectAll(nil)
-        XCTAssertEqual(list.said?.hasSuffix(", Open 3"), true)
+        XCTAssertEqual(list.said?.words.hasSuffix(", Open 3"), true)
         for (words, said) in [("web", "b web"), ("nothing", "No Matches"), ("c", "c upaa")] {
             type(words, in: list)
-            XCTAssertEqual(list.said, said, words)
+            XCTAssertEqual(list.said?.words, said, words)
+        }
+        list.table.deselectAll(nil)
+        XCTAssertEqual(list.said?.words, "Nothing Selected")
+    }
+
+    /// Two closed shells in one folder read the same, and moving from one to the other is still said.
+    func testVoiceOverHearsOfAnotherRowWithTheSameWords() {
+        let list = makeList(["zsh", "zsh"], several: true)
+        for row in [1, 0] {
+            list.table.selectRowIndexes([row], byExtendingSelection: false)
+            XCTAssertEqual(list.said?.rows, [row])
+            XCTAssertEqual(list.said?.words, "zsh")
         }
     }
 
