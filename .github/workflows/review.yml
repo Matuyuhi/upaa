@@ -33,6 +33,8 @@ jobs:
       SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       # The verdict of an older commit does not hold for this one.
+      # Whether the pull request is a draft is read now, not taken from the event: the run of a push to a draft can come
+      # after the one of marking it ready, and cancel it (#486).
       - name: Take off the last verdict
         run: |
           echo "STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
@@ -41,16 +43,19 @@ jobs:
           for label in ready-to-merge needs-human; do
             gh api -X DELETE "repos/$GH_REPO/issues/$PR/labels/$label" --silent 2>/dev/null || true
           done
+          draft="$(gh api "repos/$GH_REPO/pulls/$PR" --jq .draft)"
+          echo "draft: $draft"
+          echo "DRAFT=$draft" >> "$GITHUB_ENV"
 
       # The whole history, for git log and git diff against the commit of an earlier review.
-      - if: ${{ !github.event.pull_request.draft }}
+      - if: env.DRAFT != 'true'
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
 
       - id: claude
-        if: ${{ !github.event.pull_request.draft }}
+        if: env.DRAFT != 'true'
         uses: anthropics/claude-code-action@v1.0.298
         # Shorter than the job's limit, so that a review that runs out of time still gets the label.
         timeout-minutes: 15
@@ -76,7 +81,7 @@ jobs:
       # not finish, a request fails, the line is anything else, or the pull request touches the paths below or moves a file
       # from them.
       - name: Label the verdict
-        if: ${{ !cancelled() && !github.event.pull_request.draft }}
+        if: ${{ !cancelled() && env.DRAFT != 'true' }}
         env:
           REVIEWED: ${{ steps.claude.outcome }}
         run: |

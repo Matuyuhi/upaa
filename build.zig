@@ -79,6 +79,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "core", .module = test_mod },
+            .{ .name = "apple", .module = opts.apple },
             .{ .name = "ghostty", .module = opts.ghostty },
             .{ .name = "upaa_core", .module = header.createModule() },
             .{ .name = "posix", .module = opts.posix },

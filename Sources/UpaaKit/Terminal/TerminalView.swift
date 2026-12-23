@@ -590,7 +590,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     /// Characters a shell reads as more than part of a word. Each gets a backslash in front in a dropped path, as in
     /// Ghostty, so that the path stays one argument.
-    private static let shellSpecials = Set("\\ ()[]{}<>\"'`!#$&;|*?\t".unicodeScalars)
+    private static let shellSpecials = Set("\\ ()[]{}<>\"'`!#$&;|*?^~\t".unicodeScalars)
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         droppedPaths(sender).isEmpty ? [] : .copy
