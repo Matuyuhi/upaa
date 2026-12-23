@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class OpenScreensTests: XCTestCase {
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("upaa-open-\(UUID().uuidString)")
-    private lazy var closed = ClosedTabs(days: 1, folder: folder)
+    private lazy var closed = ClosedTabs(days: 1, folder: folder, openElsewhere: [])
     private lazy var screens = OpenScreens(in: closed)
     private let start = Date()
 
@@ -47,7 +47,7 @@ final class OpenScreensTests: XCTestCase {
         let tab = try open("echo left; printf ready; read _", "echo right; printf ready; read _")
         write(tab)
         XCTAssertEqual(closed.tabs.count, 0, "an open tab is not in File > Recent Tabs")
-        let taken = try XCTUnwrap(ClosedTabs(days: 1, folder: folder).take(tab.id))
+        let taken = try XCTUnwrap(ClosedTabs(days: 1, folder: folder, openElsewhere: []).take(tab.id))
         let texts = taken.screens.map { String(decoding: $0, as: UTF8.self) }
         XCTAssertEqual(texts.map { $0.contains("left") }, [true, false])
         XCTAssertEqual(texts.map { $0.contains("right") }, [false, true])

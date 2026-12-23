@@ -37,7 +37,8 @@ final class WindowOfNumberedPanes {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         // With 0 days, closed tabs are only kept in memory.
-        closed = ClosedTabs(days: 0, folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        closed = ClosedTabs(days: 0, folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                            openElsewhere: [])
         let first = try makePane(in: folder, below: [])
         tabs = TabbedWindow(window: window, first: first, config: { [weak self] in self?.config ?? config }, closed: closed) { [weak self] folder, screen in
             guard let self else { throw StartFailure.other }

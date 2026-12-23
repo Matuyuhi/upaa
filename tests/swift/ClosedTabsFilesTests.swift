@@ -12,7 +12,9 @@ final class ClosedTabsFilesTests: XCTestCase {
     }
 
     /// As a launch makes it.
-    private func launch(days: Int = 1) -> ClosedTabs { ClosedTabs(days: days, folder: folder) }
+    private func launch(days: Int = 1, openElsewhere: Set<UUID> = []) -> ClosedTabs {
+        ClosedTabs(days: days, folder: folder, openElsewhere: openElsewhere)
+    }
 
     private func add(_ title: String, to closed: ClosedTabs) {
         let id = UUID()
@@ -90,6 +92,12 @@ final class ClosedTabsFilesTests: XCTestCase {
         add("b", to: other)
         XCTAssertEqual(files.count, 2)
         XCTAssertEqual(closed.take()?.screens.count, 1)
+    }
+
+    func testATabOpenInAnotherUpaaIsNotListedAndItsFileStays() throws {
+        let open = try keep("open there", closed: 0), closed = try keep("closed", closed: 0)
+        XCTAssertEqual(try launch(openElsewhere: [XCTUnwrap(UUID(uuidString: open))]).tabs.map(\.title), ["closed"])
+        XCTAssertEqual(files, [open, closed].sorted())
     }
 
     func testTurningTheDaysToNoneDeletesWhatWasKept() throws {

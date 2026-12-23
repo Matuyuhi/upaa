@@ -51,14 +51,19 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         didSet { if days != oldValue { prune() } }
     }
 
-    init(days: Int, folder: URL) {
+    /// The tabs open in another upaa (openElsewhere, KeptPanes.tabsOfOthers) are not listed: their files are that one's.
+    init(days: Int, folder: URL, openElsewhere: Set<UUID>) {
         self.days = days
         self.folder = folder
         super.init()
         // With no retention, the files of an earlier launch are only deleted (prune).
         let files = days == 0 ? [] : (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         for file in files {
-            if let tab = Self.header(of: file) { tabs.append(tab) } else { try? FileManager.default.removeItem(at: file) }
+            guard let tab = Self.header(of: file) else {
+                try? FileManager.default.removeItem(at: file)
+                continue
+            }
+            if !openElsewhere.contains(tab.id) { tabs.append(tab) }
         }
         tabs.sort { $0.closed > $1.closed }
         prune()

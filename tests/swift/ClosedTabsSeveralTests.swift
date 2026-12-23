@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class ClosedTabsSeveralTests: XCTestCase {
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("upaa-closed-\(UUID().uuidString)")
-    private lazy var closed = ClosedTabs(days: 1, folder: folder)
+    private lazy var closed = ClosedTabs(days: 1, folder: folder, openElsewhere: [])
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: folder)
@@ -94,7 +94,7 @@ final class ClosedTabsSeveralTests: XCTestCase {
 
     func testASplitTabHasEachPaneWithItsScreenAndPlace() throws {
         close("a", at: 0, sessions: ["one", nil])
-        closed = ClosedTabs(days: 1, folder: folder)
+        closed = ClosedTabs(days: 1, folder: folder, openElsewhere: [])
         let panes = try XCTUnwrap(closed.read(ids("a"), running: []).first { _ in true })
         XCTAssertEqual(panes.map(\.session), ["one", nil])
         XCTAssertEqual(panes.map { $0.places.map(\.index) }, [[0], [1]])

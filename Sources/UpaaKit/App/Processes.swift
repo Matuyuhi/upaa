@@ -26,6 +26,20 @@ enum Processes {
         return info.kp_eproc.e_ppid
     }
 
+    /// The process's number and when it started, which tell it apart from every other, also from a later one with the same
+    /// number. nil when none runs.
+    static func name(of pid: pid_t) -> String? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.stride)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return "\(pid) \(info.pbi_start_tvsec).\(info.pbi_start_tvusec)"
+    }
+
+    /// Whether the process with the name (name(of:)) still runs.
+    static func runs(_ name: String) -> Bool {
+        name.split(separator: " ").first.flatMap { pid_t($0) }.map { self.name(of: $0) == name } ?? false
+    }
+
     /// The process, its parent, the parent's parent and so on, without launchd at the end.
     static func line(from pid: pid_t) -> [pid_t] {
         var line: [pid_t] = []

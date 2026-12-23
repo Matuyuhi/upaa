@@ -11,7 +11,7 @@ final class ClosedTabsTests: XCTestCase {
     }
 
     /// As a launch makes it.
-    private func launch(days: Int = 1) -> ClosedTabs { ClosedTabs(days: days, folder: folder) }
+    private func launch(days: Int = 1) -> ClosedTabs { ClosedTabs(days: days, folder: folder, openElsewhere: []) }
 
     private func add(_ title: String, to closed: ClosedTabs, screens: [String] = ["screen"], pane: Int = 0) -> UUID {
         let id = UUID()

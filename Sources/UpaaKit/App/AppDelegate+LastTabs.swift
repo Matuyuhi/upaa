@@ -2,8 +2,8 @@ import AppKit
 
 /// The tabs and Claude Code sessions of the last launch, kept for the next one.
 extension AppDelegate {
-    /// Rewritten as the panes are read, so that a crash leaves them too (keepPanes). Named after what was kept at first.
-    private static let lastPanesKey = "claude-sessions"
+    /// Rewritten as the panes are read, so that a crash leaves them too (keepPanes).
+    static let keptPanes = KeptPanes(in: .standard, as: Processes.name(of: getpid()) ?? UUID().uuidString, runs: Processes.runs)
 
     /// The most sessions not opened again that are kept from one launch to the next.
     private static let claudeSessionsLimit = 20
@@ -11,13 +11,6 @@ extension AppDelegate {
     /// Between two sessions opening again. Started together, their Claude Codes start their MCP servers at once, and an app
     /// that several of them launch (Xcode, for xcrun mcpbridge) answers all but the first with a "not responding" dialog.
     static let claudeSessionGap: TimeInterval = 5
-
-    /// The panes the last quit kept. Each session is typed into a shell when opened, which lets only a session ID's own shape
-    /// through (ClaudeCode.command).
-    static func loadPanes() -> [LastPane] {
-        let saved = UserDefaults.standard.array(forKey: lastPanesKey) as? [[String: String]] ?? []
-        return saved.compactMap(LastPane.init(entries:))
-    }
 
     /// The sessions running in any window, or waiting for their turn to open again.
     var runningSessions: Set<String> { Set(windows.flatMap { $0.lastPanes() }.compactMap(\.session)) }
@@ -87,9 +80,7 @@ extension AppDelegate {
     /// quit, so the next launch offers what was open last however upaa stopped.
     func keepPanes() {
         guard !quitting else { return }
-        let kept = panesToKeep(in: windows).map(\.entries)
-        guard UserDefaults.standard.array(forKey: Self.lastPanesKey) as? [[String: String]] != kept else { return }
-        UserDefaults.standard.set(kept, forKey: Self.lastPanesKey)
+        Self.keptPanes.keep(panesToKeep(in: windows))
     }
 
     /// Keeps the screens of the panes too, less often, for when upaa ends without keeping the tabs (keepTabs).
