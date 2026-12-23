@@ -46,7 +46,7 @@ final class ReadmeConfigTests: XCTestCase {
     func testEachKeyItNamesCanBeBound() throws {
         let keys = code(in: try readme(after: " A key is ", upTo: " Option-Left "))
         XCTAssertTrue(keys.contains("bracket_right"), "\(keys)")
-        for key in keys + (2...11).map({ "f\($0)" }) + ["a", "1", "/"] {
+        for key in keys + (2...19).map({ "f\($0)" }) + ["a", "1", "/"] {
             XCTAssertEqual(Config(text: "keybind = ctrl+\(key)=new_tab").problems.map(\.text), [], key)
         }
     }

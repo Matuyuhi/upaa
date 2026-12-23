@@ -27,6 +27,8 @@ extension SettingsWindow {
         chimeSwitch.action = #selector(chimeChanged(_:))
         updateSwitch.target = self
         updateSwitch.action = #selector(updateChanged(_:))
+        commandFinishSwitch.target = self
+        commandFinishSwitch.action = #selector(commandFinishChanged(_:))
         for (_, _, control) in featureSwitches {
             control.target = self
             control.action = #selector(featureChanged(_:))
@@ -53,6 +55,9 @@ extension SettingsWindow {
                 Self.row(String(localized: "Use macOS notifications"),
                          detail: String(localized: "While upaa is behind other apps. In upaa, the tab or the mascot shows a program's notification."),
                          [featureSwitch("notifications")]),
+                Self.row(String(localized: "Show how a long command ended"),
+                         detail: String(localized: "When a command that ran for more than \(Int(CommandEnd.long)) seconds ends in a tab you are not looking at, the tab list says whether it succeeded and how long it took. In zsh and fish, not over ssh."),
+                         [commandFinishSwitch]),
             ]),
             Self.group(String(localized: "Passwords"), [
                 Self.row(String(localized: "Secure Keyboard Entry for passwords"),
@@ -110,6 +115,7 @@ extension SettingsWindow {
         chimeDetail.stringValue = config.claude
             ? String(localized: "In a bubble, with how many tabs Claude is waiting in.") : String(localized: "In a bubble.")
         updateSwitch.state = config.autoUpdate ? .on : .off
+        commandFinishSwitch.state = config.notifyCommandFinish ? .on : .off
         for (_, setting, control) in featureSwitches { control.state = config[keyPath: setting] ? .on : .off }
         featureSwitch("claude-keep-awake").isEnabled = config.claude
         retentionButton.removeAllItems()
@@ -160,6 +166,10 @@ extension SettingsWindow {
 
     @objc private func updateChanged(_ sender: NSSwitch) {
         save("auto-update", [sender.state == .on ? "check" : "off"], nil)
+    }
+
+    @objc private func commandFinishChanged(_ sender: NSSwitch) {
+        save("notify-on-command-finish", [sender.state == .on ? "unfocused" : "never"], nil)
     }
 
     @objc private func retentionChanged(_ sender: NSPopUpButton) {

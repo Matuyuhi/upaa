@@ -72,6 +72,9 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// The space between a row's text and its close button.
     private static let rowInset: CGFloat = 4
     private static let lineSpacing: CGFloat = 1
+    /// The mark before how a command ended, and the space after it.
+    private static let markSize: CGFloat = 9
+    private static let markGap: CGFloat = 4
     /// The row of tools at the bottom (M5): its padding, its square buttons and their symbols, as the design's 16 px
     /// icons. The buttons are spread over the row, each in the middle of an equal part, as in the design.
     private static let tools = (padding: CGFloat(8), button: CGFloat(32), symbol: CGFloat(16))
@@ -325,8 +328,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// so what Claude Code is doing still shows beside a long folder (#235), and lead only in the narrowest list. dot is what the row's dot says to VoiceOver,
     /// nil without a dot; waiting makes it orange, for a Claude Code that waits for the user (#233), and bell, short of
     /// that, an orange bell, for a bell not seen yet (#270). colors are the name's color and the row's tint (#302).
-    /// notice is a program's notification not seen yet, which takes the second line, and progress how far along a
-    /// program in the tab says it is, a line along the row's bottom (#314).
+    /// notice is a program's notification not seen yet, which takes the second line, as does ended, how a long command
+    /// did, before it, and progress how far along a program in the tab says it is, a line along the row's bottom (#314).
     struct Item: Equatable {
         var title: String
         var lead: String
@@ -336,6 +339,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         var bell: Bool
         var colors: TabColors
         var notice: String?
+        var ended: CommandEnd?
         var progress: TerminalSession.Progress?
         /// It opens a Claude Code session from last time when its turn comes (#382): faded, with a spinner after
         /// its name.
@@ -410,13 +414,18 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             spinner.startAnimation(nil)
             line.addArrangedSubview(spinner)
         }
-        // A program's notification takes the line, in the name's kind of text, until the tab is seen (#314).
-        let notice = item.notice.map { Chrome.label($0, size: Chrome.smallText) }
-        notice?.lineBreakMode = .byTruncatingTail
+        // How a long command ended, or a program's notification, takes the line, in the name's kind of text, until the
+        // tab is seen (#314). The first keeps its end, the result, where the row is too narrow, the second its start.
+        let notice = (item.ended?.line ?? item.notice).map { Chrome.label($0, size: Chrome.smallText) }
+        if item.ended == nil { notice?.lineBreakMode = .byTruncatingTail }
         let second = NSStackView(views: notice.map { [$0] } ?? [item.lead, item.detail].filter { !$0.isEmpty }.map {
             Chrome.label($0, size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
         })
         second.spacing = 0
+        if let ended = item.ended {
+            second.insertArrangedSubview(Self.mark(ended), at: 0)
+            second.spacing = Self.markGap
+        }
         if notice == nil, !item.lead.isEmpty {
             second.arrangedSubviews[0].setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         }
@@ -446,6 +455,16 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             cell.progress.heightAnchor.constraint(equalToConstant: Chrome.progressHeight),
         ])
         return cell
+    }
+
+    /// The check or the cross before how a command ended, which the words beside it say too.
+    private static func mark(_ ended: CommandEnd) -> NSView {
+        let image = NSImage(systemSymbolName: ended.succeeded ? "checkmark.circle.fill" : "xmark.circle.fill", accessibilityDescription: nil)!
+        let mark = NSImageView(image: image)
+        mark.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: markSize, weight: .regular)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [.white, ended.succeeded ? Chrome.succeeded : Chrome.failed]))
+        mark.setAccessibilityElement(false)
+        return mark
     }
 
     /// The menu is made each time for the row clicked.

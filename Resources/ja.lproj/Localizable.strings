@@ -120,6 +120,7 @@
 "Open in Editor" = "エディタで開く";
 "Whole Diff" = "全体の差分";
 "Click a line to open the file there" = "行をクリックすると、ファイルのその行を開きます";
+"Ask Claude About This Line" = "この行を Claude に頼む";
 "Showing the first %lld lines" = "最初の %lld 行だけを表示しています";
 "Not a git repository" = "git のリポジトリではありません";
 "Changes" = "変更";
@@ -211,6 +212,12 @@
 "Notifications" = "通知";
 "Use macOS notifications" = "macOS の通知を使う";
 "While upaa is behind other apps. In upaa, the tab or the mascot shows a program's notification." = "upaa がほかのアプリの裏にあるときに使います。upaa の中では、プログラムからの通知をタブかマスコットが知らせます。";
+"Show how a long command ended" = "長いコマンドの成否をタブに出す";
+"When a command that ran for more than %lld seconds ends in a tab you are not looking at, the tab list says whether it succeeded and how long it took. In zsh and fish, not over ssh." = "見ていないタブで%lld秒より長くかかったコマンドが終わると、成功か失敗かと、かかった時間をタブ一覧に出します。zsh と fish だけで、ssh 先のコマンドは出ません。";
+"%@ succeeded · %@" = "%1$@ 成功 · %2$@";
+"%@ failed (%lld) · %@" = "%1$@ 失敗 (%2$lld) · %3$@";
+"%@ succeeded after %@" = "%1$@ が成功しました · %2$@";
+"%@ failed (%lld) after %@" = "%1$@ が失敗しました (%2$lld) · %3$@";
 "Passwords" = "パスワード";
 "Secure Keyboard Entry for passwords" = "パスワードの入力を自動で保護する";
 "On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work." = "プログラムに聞かれている間だけ、セキュリティ保護されたキーボード入力にします。その間はほかのアプリがキー入力を読めないので、スニペット展開も効きません。";
