@@ -1,7 +1,8 @@
 #!/bin/bash
 # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
 # window's place on the screen with screencapture -v, so anything over the window would show too.
-# screenshots-comment puts them on the page its comment links to. A clip that could not be made does not fail here.
+# screenshots-comment puts them on the page its comment links to. A clip that could not be made, or whose keys could
+# not be pressed, does not fail here: people look at the clips, and nothing is checked in them.
 # The clips take about 70 seconds. A recording once hung until the job's limit (#125), so the step has a limit of
 # its own, a hang only loses the clips, not the test result, and set -x shows the command it stopped on.
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build, with the folder for its

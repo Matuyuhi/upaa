@@ -40,7 +40,7 @@ Check a thing in the lowest layer that can catch it, and do not check it again i
 
 - What the code takes from outside (the time, a folder): pass it in as an argument, which the app passes too, without a default that only the app uses. Wait until something is true, with a limit, through one shared helper; do not sleep for a fixed time.
 - Animation: check only the state after it ends.
-- Focus: before sending a key, check that the right window is in front. When a step's result is checked, failing to send it fails the test.
+- Focus: before sending a key, check that the right window is in front. Failing to send it fails the test, except in the motion clips, where nothing is checked.
 - Processes: run `/bin/sh` with a fixed script, and end it when the test ends. The real zsh and fish are only for the shell integration tests.
 - The user's own data: never touch the real config, `~/.claude`, history or clipboard. Use a temporary folder for each test, and defaults and a pasteboard with their own names.
 - A test that sometimes fails is a bug: open an issue and fix the cause. Passing on a second run does not settle it.

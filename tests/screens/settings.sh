@@ -1,6 +1,5 @@
 #!/bin/bash
-# The Settings window (Cmd-,), alone, with the config file. Pressing keys needs the runner to allow it,
-# so a missing picture does not fail here.
+# The Settings window (Cmd-,), alone, with the config file. Fails if a key or a button could not be pressed.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for its
 # pictures and what else it writes, which has the config files of prepare.sh.
 set -e
@@ -12,55 +11,50 @@ pid=$!
 swift tests/screens/window.swift "$pid" wait > /dev/null
 sleep 1
 osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-  -e 'tell application "System Events" to keystroke "," using command down' || echo "could not press Cmd-,"
+  -e 'tell application "System Events" to keystroke "," using command down'
 sleep 2
 id="$(swift tests/screens/window.swift "$pid")"
-[ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings.png"
+screencapture -x -o -l "$id" "$dir/settings.png"
 # The file changed by hand reaches the open window: the size shows 20, and the lines it could not read are gone.
 sed -i '' -e '/^cursor-style/d' -e '/^window-height/d' "$dir/config/upaa/config"
 printf '%s\n' 'font-size = 20' >> "$dir/config/upaa/config"
 sleep 2
-[ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-reload.png"
+screencapture -x -o -l "$id" "$dir/settings-reload.png"
 # Restore Defaults… asks in a sheet, photographed with the window under it. Restore All then takes every page's
-# lines out of the file and keeps the file as it was beside it; fails if it pressed Restore All and either is not so.
+# lines out of the file and keeps the file as it was beside it; fails if either is not so.
 process="first process whose unix id is $pid"
 # The button is deep in the window's views, so it is looked for among all of them.
 osascript -e "tell application \"System Events\" to tell ($process)" \
   -e 'repeat with candidate in (get entire contents of window "Settings")' \
   -e 'if role of candidate is "AXButton" and name of candidate is "Restore Defaults…" then return click candidate' \
-  -e 'end repeat' -e 'error "no button"' -e 'end tell' || echo "could not click Restore Defaults…"
+  -e 'end repeat' -e 'error "no button"' -e 'end tell'
 sleep 2
-frame=
-[ -z "$id" ] || frame="$(swift tests/screens/window-frame.swift "$id")"
-[ -z "$frame" ] || screencapture -x -R "$frame" "$dir/settings-restore.png"
+screencapture -x -R "$(swift tests/screens/window-frame.swift "$id")" "$dir/settings-restore.png"
+osascript -e "tell application \"System Events\" to tell ($process) to click button \"Restore All\" of sheet 1 of window \"Settings\""
+sleep 2
+cat "$dir/config/upaa/config"
 failed=
-if osascript -e "tell application \"System Events\" to tell ($process) to click button \"Restore All\" of sheet 1 of window \"Settings\""; then
-  sleep 2
-  cat "$dir/config/upaa/config"
-  if grep -q '^font-size' "$dir/config/upaa/config"; then echo "Restore All left font-size in the file"; failed=1; fi
-  if ! grep -q '^font-size = 20' "$dir"/config/upaa/config.*.bak; then echo "Restore All kept no copy of the file"; failed=1; fi
-else
-  echo "could not click Restore All"
-fi
+if grep -q '^font-size' "$dir/config/upaa/config"; then echo "Restore All left font-size in the file"; failed=1; fi
+if ! grep -q '^font-size = 20' "$dir"/config/upaa/config.*.bak; then echo "Restore All kept no copy of the file"; failed=1; fi
 # The Colors page, the third row of the sidebar, with the background's two sliders: at full opacity, so the
 # gradient's slider is turned off.
 echo 'background-opacity = 1' >> "$dir/config/upaa/config"
 osascript -e "tell application \"System Events\" to tell ($process)" -e 'set found to {}' \
   -e 'repeat with candidate in (get entire contents of window "Settings")' \
   -e 'if role of candidate is "AXRow" then set end of found to contents of candidate' \
-  -e 'end repeat' -e 'set selected of item 3 of found to true' -e 'end tell' || echo "could not select Colors"
+  -e 'end repeat' -e 'set selected of item 3 of found to true' -e 'end tell'
 sleep 1
-[ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-colors.png"
+screencapture -x -o -l "$id" "$dir/settings-colors.png"
 # Settings made larger, its groups as wide as the page, and as small as it goes. Fails if it does not take a size.
 resize() {
   osascript -e "tell application \"System Events\" to tell ($process)" -e "set position of window \"Settings\" to {$WINDOW_PLACE}" \
     -e "set size of window \"Settings\" to {$1, $2}" -e 'delay 1' -e 'get size of window "Settings"' -e 'end tell'
 }
 size="$(resize 900 640)" || true
-[ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-large.png"
+screencapture -x -o -l "$id" "$dir/settings-large.png"
 [ "$size" = '900, 640' ] || { echo "Settings did not take the size 900, 640 ($size)"; failed=1; }
 echo "the smallest Settings: $(resize 1 1)"
-[ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-small.png"
+screencapture -x -o -l "$id" "$dir/settings-small.png"
 # Cmd-W closes Settings, and not the tab behind it. Then the same for About upaa, a panel and not a main window,
 # so File's commands go on from it to the terminal (#409): Option-Cmd-W leaves the tab, and Cmd-W closes the
 # panel. Fails if a key could not be pressed, or if the terminal is not what is left.

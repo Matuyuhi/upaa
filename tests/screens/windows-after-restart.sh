@@ -6,6 +6,7 @@
 # pictures and what else it writes, which has the config files of prepare.sh.
 set -e
 export UPAA_NO_UPDATE_CHECK=1
+. "$(dirname "$0")/keys.sh"
 
 dir="$1"
 failed=
@@ -16,16 +17,16 @@ for keep in false true; do
   pid=$!
   swift tests/screens/window.swift "$pid" wait > /dev/null
   sleep 1
-  app="first process whose unix id is $pid"
-  osascript -e "tell application \"System Events\" to set frontmost of ($app) to true" \
-    -e 'tell application "System Events" to keystroke "n" using command down' -e 'delay 1' \
-    -e "tell application \"System Events\" to set position of window 1 of ($app) to {120, 90}" \
-    -e "tell application \"System Events\" to set size of window 1 of ($app) to {900, 560}" || echo "could not open or move a window"
+  process="(first process whose unix id is $pid)"
+  press 'keystroke "n" using command down'
+  sleep 1
+  # Once in some 700 runs System Events did not find the new window for a moment, so it is asked again.
+  reached events "set position of window 1 of $process to {120, 90}"
+  reached events "set size of window 1 of $process to {900, 560}"
   sleep 1
   before="$(swift tests/screens/window-frames.swift "$pid")"
   [ "$keep" = true ] || before="$(echo "$before" | head -n 1)"
-  osascript -e "tell application \"System Events\" to set frontmost of ($app) to true" \
-    -e 'tell application "System Events" to keystroke "q" using command down'
+  press 'keystroke "q" using command down'
   for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
   kill -0 "$pid" 2>/dev/null && { echo "upaa did not quit on Cmd-Q"; kill "$pid"; exit 1; }
   build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &

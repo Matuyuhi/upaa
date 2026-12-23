@@ -25,7 +25,7 @@ for shell in zsh bash; do
     -e "tell application \"System Events\" to keystroke \"$typed\"" \
     -e 'tell application "System Events" to key code 36' \
     -e 'delay 1' \
-    -e 'tell application "System Events" to keystroke "w" using command down' || echo "could not press Cmd-W"
+    -e 'tell application "System Events" to keystroke "w" using command down'
   sleep 2
   id="$(swift tests/screens/window.swift "$pid")"
   if [ -n "$id" ]; then
