@@ -7,6 +7,16 @@ struct ClaudeReport {
     /// What it asks the user for; unsaid when it did not say.
     enum Need {
         case unsaid, permission, answer, login
+
+        /// In short, for beside its line.
+        var words: String {
+            switch self {
+            case .permission: String(localized: "Waiting for permission")
+            case .answer: String(localized: "Question")
+            case .login: String(localized: "Waiting for login")
+            case .unsaid: String(localized: "Waiting")
+            }
+        }
     }
 
     let status: ClaudeStatus

@@ -56,6 +56,7 @@ pub const Action = enum {
     @"resize_split:right,10",
     previous_tab,
     next_tab,
+    next_waiting_tab,
     @"goto_tab:1",
     @"goto_tab:2",
     @"goto_tab:3",

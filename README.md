@@ -24,7 +24,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 
 ## Features
 
-- Windows (Cmd-N, Cmd-Shift-W to close) and tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab with its splits and screens (or one from File > Recent Tabs), Cmd-Option-Shift-T to choose several from a list and open them together; after a launch, a button in the toolbar opens again every tab that was open when upaa ended, in windows as they were; Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9; a color for a tab's name and background from its right-click menu
+- Windows (Cmd-N, Cmd-Shift-W to close) and tabs named after the title the program sets, in a panel down the left side or a row at the top (Cmd-B); Cmd-T, Cmd-Shift-T to reopen a closed tab with its splits and screens (or one from File > Recent Tabs), Cmd-Option-Shift-T to choose several from a list and open them together; after a launch, a button in the toolbar opens again every tab that was open when upaa ended, in windows as they were; Cmd-Shift-[ and Cmd-Shift-], Cmd-1 to Cmd-9; Cmd-Shift-A to go through the tabs, in every window, where Claude Code waits for you, the longest wait first, and then those where it has finished (the number beside the tab list's heading lists what each asks); a color for a tab's name and background from its right-click menu
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
 - A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J); a button on a line of a diff puts the line into the input of the tab's Claude Code, for you to say what to do with it
 - A links panel with the web addresses the current tab printed, under a heading for each host, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal. Cmd-click on a file link (`file://`, as `ls --hyperlink` prints) opens a folder in Finder and a file in the editor chosen in Settings. The first link to a domain asks whether to trust it, and an address that may not go where it seems to (text before `@`, an international domain name, a name like a trusted domain's) is marked and warned about
@@ -85,7 +85,7 @@ With `remote-control = true` in the config, a shell, a script or Claude Code in 
 upaa list                          # one line per pane: ID, window, tab, focus, directory, program, title, size,
                                    # and Claude Code there: idle, working or asking
 upaa focus --pane 4321             # a pane's ID is its shell's process ID
-upaa focus --waiting               # the first pane where Claude Code waits for you
+upaa focus --waiting               # the pane where Claude Code has waited for you longest
 upaa new-tab --in ~/src/app        # in that folder, or else this pane's; prints the new pane's ID
 upaa split --down --run "npm run dev"  # and runs that in the new shell
 upaa new-tab --claude              # and starts Claude Code
@@ -135,7 +135,8 @@ notifications = false
 # and fish: never or unfocused (default never)
 notify-on-command-finish = unfocused
 # Secure Keyboard Entry (in the upaa menu) turns on by itself while sudo, ssh or another program asks for a password, so that
-# other apps cannot read the keys (default true); not for a password asked for inside ssh, tmux or another full-screen program
+# other apps cannot read the keys, and input is in plain letters, so that an input method such as Japanese does not show what
+# it composes (default true); not for a password asked for inside ssh, tmux or another full-screen program
 macos-auto-secure-input = false
 # the right panel's changes and links, and the AI tools' usage, each with its button, menu item and shortcut (default true);
 # without the usage, the tab list has no row of tools, and Settings opens from the menu or with Cmd-,
@@ -145,7 +146,7 @@ usage-panel = false
 # whether upaa checks for a newer release: check or off (default check)
 auto-update = off
 # whether upaa works with Claude Code (default true): its state in the tab list and the header, tabs that follow its
-# folder and resume its session, File's Claude items, the button on a line of the changes, and the skill below
+# folder and resume its session, the menus' Claude items, the button on a line of the changes, and the skill below
 claude = false
 # whether the Mac is kept from sleeping by itself while Claude Code works in a pane (default false); the display still
 # turns off, and once Claude Code waits for you or is done, the Mac sleeps as usual
@@ -171,7 +172,7 @@ macos-option-as-alt = left
 keybind = cmd+shift+b=toggle_tab_bar
 ```
 
-The commands `keybind` takes, by Ghostty's names where Ghostty has the same command (the menus show their keys): `new_window`, `new_tab`, `new_claude_tab`, `reopen_closed_tab`, `reopen_claude_sessions`, `open_past_claude_session`, `choose_recent_tabs`, `new_split:right`, `new_split:down`, `close_surface`, `close_tab`, `close_window`, `copy_to_clipboard`, `paste_from_clipboard`, `paste_from_selection`, `select_all`, `clear_screen`, `start_search`, `navigate_search:next`, `navigate_search:previous`, `search_selection`, `toggle_tab_bar`, `toggle_changes_panel`, `toggle_links_panel`, `toggle_usage_panel`, `jump_to_prompt:-1`, `jump_to_prompt:1`, `scroll_page_up`, `scroll_page_down`, `scroll_to_top`, `scroll_to_bottom`, `reset_font_size`, `increase_font_size:1`, `decrease_font_size:1`, `toggle_fullscreen`, `goto_split:previous`, `goto_split:next`, `goto_split:up` (`down`, `left`, `right`), `toggle_split_zoom`, `equalize_splits`, `resize_split:up,10` (`down`, `left`, `right`), `previous_tab`, `next_tab`, `goto_tab:1` to `goto_tab:8`, `last_tab`, `open_config` (Settings), `toggle_secure_input`, `minimize`, `hide`, `hide_others` and `quit`. A key is a character, `f1` to `f20`, or one of `enter`, `tab`, `backspace`, `delete`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `page_up`, `page_down`, `plus`, `equal`, `minus`, `comma`, `period`, `bracket_left` and `bracket_right`. Option-Left and Option-Right, Cmd-Left, Cmd-Right and Cmd-Backspace, and Ctrl-Tab and Ctrl-Shift-Tab are not set by `keybind`.
+The commands `keybind` takes, by Ghostty's names where Ghostty has the same command (the menus show their keys): `new_window`, `new_tab`, `new_claude_tab`, `reopen_closed_tab`, `reopen_claude_sessions`, `open_past_claude_session`, `choose_recent_tabs`, `new_split:right`, `new_split:down`, `close_surface`, `close_tab`, `close_window`, `copy_to_clipboard`, `paste_from_clipboard`, `paste_from_selection`, `select_all`, `clear_screen`, `start_search`, `navigate_search:next`, `navigate_search:previous`, `search_selection`, `toggle_tab_bar`, `toggle_changes_panel`, `toggle_links_panel`, `toggle_usage_panel`, `jump_to_prompt:-1`, `jump_to_prompt:1`, `scroll_page_up`, `scroll_page_down`, `scroll_to_top`, `scroll_to_bottom`, `reset_font_size`, `increase_font_size:1`, `decrease_font_size:1`, `toggle_fullscreen`, `goto_split:previous`, `goto_split:next`, `goto_split:up` (`down`, `left`, `right`), `toggle_split_zoom`, `equalize_splits`, `resize_split:up,10` (`down`, `left`, `right`), `previous_tab`, `next_tab`, `next_waiting_tab`, `goto_tab:1` to `goto_tab:8`, `last_tab`, `open_config` (Settings), `toggle_secure_input`, `minimize`, `hide`, `hide_others` and `quit`. A key is a character, `f1` to `f20`, or one of `enter`, `tab`, `backspace`, `delete`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `page_up`, `page_down`, `plus`, `equal`, `minus`, `comma`, `period`, `bracket_left` and `bracket_right`. Option-Left and Option-Right, Cmd-Left, Cmd-Right and Cmd-Backspace, and Ctrl-Tab and Ctrl-Shift-Tab are not set by `keybind`.
 
 Colors are `#rrggbb`, `#rgb` or an X11 name. Without `foreground`, `background` and palette 2 to 5, the colors follow light and dark mode. A line that cannot be read keeps the default, and is shown at the bottom of the window and in Settings until the file is fixed. Changes take effect when the file is saved, except the window size, which is for new windows, and the language.
 
