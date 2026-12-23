@@ -210,20 +210,9 @@ jobs:
       - name: Put Zig on the PATH
         run: echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
 
-      # Temporary: the tests that fail before the fix, how many panes open before it, and whether the fix builds.
       - name: Test
         if: matrix.part == 'unit'
-        run: |
-          zig build test --summary all || echo "TMP zig failed"
-          CONFIG=release sh scripts/build-app.sh
-          swift test --scratch-path .build/tests --filter TabbedWindowReopenTests || echo "TMP swift failed"
-          bash tests/tmp-count-panes.sh || echo "TMP count failed"
-          git apply tests/tmp-fix.patch
-          zig build test --summary all || echo "TMP zig failed with the fix"
-          CONFIG=release sh scripts/build-app.sh || echo "TMP app failed with the fix"
-          swift test --scratch-path .build/tests || echo "TMP swift failed with the fix"
-          bash tests/tmp-count-panes.sh || echo "TMP count failed"
-          exit 1
+        run: sh scripts/test.sh
 
       # The same build that scripts/test.sh makes.
       - name: Build
