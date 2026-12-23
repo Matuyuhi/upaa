@@ -102,7 +102,10 @@ final class PaneQuestions {
     func place(animated: Bool = true) {
         guard let box, let places, let cursor = pane.cursorFrame else { return }
         let atTop = places.top.isActive
-        guard Self.isAtTop(now: atTop, height: box.frame.height, over: cursor, top: pane.bounds.height - pane.topInset) != atTop else { return }
+        // The find bar is over the pane's bottom, and has the keyboard rather than the rows around the cursor.
+        let goesToTop = pane.finding
+            || Self.isAtTop(now: atTop, height: box.frame.height, over: cursor, top: pane.bounds.height - pane.topInset)
+        guard goesToTop != atTop else { return }
         // The one in use goes first, as both at once would stretch the box.
         (atTop ? places.top : places.bottom).isActive = false
         (atTop ? places.bottom : places.top).isActive = true

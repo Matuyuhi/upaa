@@ -50,7 +50,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     private var scrollerTop: NSLayoutConstraint?
     /// The find bar (Cmd-F), floating over the bottom of the pane. Made the first time it opens.
     private var findBar: FindBar?
-    private var finding = false
+    private(set) var finding = false
     /// What an ssh that runs in the pane asks (#540).
     private(set) lazy var questions = PaneQuestions(in: self)
     /// Where the pane's own part starts, below the chrome that floats over its top (topInset).
