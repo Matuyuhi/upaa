@@ -37,6 +37,7 @@ swift test --scratch-path .build/tests
 python3 -I tests/remote-answer.py "$BIN"
 python3 -I tests/askpass-answer.py build/upaa.app/Contents/Resources/bin/upaa-askpass
 sh tests/update.sh
+sh tests/install.sh
 sh tests/launch-services.sh
 
 mkdir -p build/snapshots tests/snapshots

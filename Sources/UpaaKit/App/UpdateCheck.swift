@@ -32,7 +32,7 @@ enum UpdateCheck {
     }
 
     /// Repeats the query until stop.
-    private static var timer: Timer?
+    private(set) static var timer: Timer?
 
     /// Whether the check may ask GitHub at all.
     static var enabled: Bool { ProcessInfo.processInfo.environment["UPAA_NO_UPDATE_CHECK"] == nil }
