@@ -29,9 +29,11 @@ extension AppDelegate {
         UpdateCheck.install(tag) { [weak self] failure in
             guard let failure else {
                 self?.restartingWith = Set(running)
-                // The notice goes first: AppKit does not quit while a window has a sheet, and the notice is one. The new
-                // version is installed, so it is not shown again if the quit is kept back either.
+                // The new version is installed, so its notice is not shown again if the quit is kept back.
                 self?.update = UpdateState(canInstall: UpdateCheck.canInstall)
+                // AppKit does not quit while a window has a sheet or an alert is open, and one can be: the menu starts
+                // this whatever the windows show.
+                for window in NSApp.windows { window.preventsApplicationTerminationWhenModal = false }
                 return NSApp.terminate(nil)
             }
             self?.update.installing = false
