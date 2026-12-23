@@ -57,7 +57,8 @@ PY
 
 defaults delete "$domain" 2>/dev/null || true
 defaults write "$domain" NSQuitAlwaysKeepsWindows -bool false
-start
+# Without a window that macOS kept from an earlier step, whose size the picture would have (#594).
+start -ApplePersistenceIgnoreState YES
 pane="$(upaa list | cut -f 1)"
 take_all_but 0
 reason="This Mac has no terminals left: $(sysctl -n kern.tty.ptmx_max) can be open at once, and upaa has 1 of them."
@@ -87,4 +88,10 @@ reached has_sheet || stop 'the launch did not say why a window is not back'
 [[ "$(sheet_says)" = *"Could not reopen a window"* && "$(sheet_says)" = *"$reason"* ]] || stop "the launch says: $(sheet_says)"
 tabs_are 1 || stop 'the launch opened another number of windows'
 give_back
+events 'key code 36'
+quit
+# And a quit that keeps no window for the next step.
+defaults write "$domain" NSQuitAlwaysKeepsWindows -bool false
+start
+quit
 echo 'ok: upaa said that no terminals were left, and opened a tab once some were'
