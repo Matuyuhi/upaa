@@ -18,7 +18,7 @@ final class UpdatingNote: NSStackView {
         }
     }
     private let spinner = NSProgressIndicator()
-    /// Where the footer is narrow, the keys and the problem give way before this (TabbedWindow.terminalArea).
+    /// Where the footer is narrow, the keys and the problem give way before this (Footer).
     private static let keepsWidth = NSLayoutConstraint.Priority(3)
 
     init() {
