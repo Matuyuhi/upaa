@@ -66,29 +66,6 @@ pointer
 reached button || stop 'no button on the line under the pointer'
 bash "$pictures/shoot.sh" "$pictures/ask.png" 1 -x -o -l "$(swift "$pictures/window.swift" "$pid")"
 
-# TEMPORARY: the pictures in the log.
-show() {
-  screencapture -x -o -l "$(swift "$pictures/window.swift" "$pid")" "$work/$1.png"
-  w=$(sips -g pixelWidth "$work/$1.png" | awk '/pixelWidth/{print $2}'); h=$(sips -g pixelHeight "$work/$1.png" | awk '/pixelHeight/{print $2}')
-  python3 - "$work/$1.png" "$w" "$h" <<'PY'
-import subprocess,sys
-f,w,h=sys.argv[1],int(sys.argv[2]),int(sys.argv[3])
-scale=2 if w>1500 else 1
-cw,ch=380*scale,min(h,420*scale)
-subprocess.run(["sips","-c",str(ch),str(cw),"--cropOffset","0",str(w-cw),f],stdout=subprocess.DEVNULL)
-PY
-  echo "PICTURE $1 $w $h"; base64 -b 4000 -i "$work/$1.png"; echo "END $1"
-}
-show light
-sum() { at="$(place AXStaticText value 'let inset = 10')"; }
-sum; pointer; sleep 1; show removed
-line; pointer
-file="$(cat "$work/status")"; before="$(cat "$file")"
-echo '{"status":"waiting","cwd":"'"$repo"'"}' > "$file"; sleep 5; show waiting
-echo "$before" > "$file"
-osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 5; show dark
-osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'; sleep 1
-
 # From the shell beside it, which has the keyboard then.
 press 'keystroke "d" using command down'
 reached line || stop 'the changes do not show the line beside a shell'
