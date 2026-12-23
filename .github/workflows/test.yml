@@ -461,7 +461,8 @@ jobs:
             # close, close-ja: no config file, in zsh with upaa's startup files, with a job left in the background and
             # Cmd-W pressed, so the sheet asking whether to close the window shows over it, in English and in Japanese.
             # waiting: no config file, in English, with the stand-in Claude Code above waiting in the repository above,
-            # for the tab list's second line and the header, which show what for and its line (#350).
+            # for the tab list's second line and the header, which show what for and its line (#350), and the count beside
+            # the list's heading; shown again with Shift-Cmd-A from a second tab (Cmd-T) (#488).
             # colors, colors-dark: remote control on, with the script above coloring the tabs (#302); colors-dark in dark
             # mode, as every shot after dark is. After colors, colors-top, with the tab list hidden (Cmd-B).
             # notice: a program in the first tab sends a notification and its progress at 62% (OSC 9 and
@@ -684,7 +685,12 @@ jobs:
             if [ "$name" = waiting ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e "tell application \"System Events\" to keystroke \"cd $repo && sh $PWD/$dir/waiting.sh\"" \
-                -e 'tell application "System Events" to key code 36' || echo "could not type cd, sh"
+                -e 'tell application "System Events" to key code 36' \
+                -e 'delay 1' \
+                -e 'tell application "System Events" to keystroke "t" using command down' \
+                -e 'delay 1' \
+                -e 'tell application "System Events" to keystroke "a" using {command down, shift down}' ||
+                echo "could not type cd, sh, press Cmd-T, Shift-Cmd-A"
               settle=5
             fi
             case "$name" in close*)
@@ -922,6 +928,7 @@ jobs:
       # Secure Keyboard Entry, which keeps other apps from reading the keys, turns on by itself only while su asks for a
       # password in the pane typed into (#374). Fails if upaa keeps it on with the system after that, in another app or
       # tab, with the setting off or once it is killed, or if the end of a question undoes the one turned on in the menu.
+      # Japanese input gives way to letters for as long, so that the password is not composed on the screen (#394).
       - name: Secure Keyboard Entry
         if: matrix.part == 'unit' && needs.changes.outputs.app
         env:
@@ -931,6 +938,24 @@ jobs:
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
           mkdir -p "$dir/secure/upaa"
           : > "$dir/secure/upaa/config"
+          # Prints the input source in use, after switching to the one given.
+          cat > "$dir/input.swift" <<'SWIFT'
+          import Carbon
+          func id(_ source: TISInputSource) -> String {
+              Unmanaged<CFString>.fromOpaque(TISGetInputSourceProperty(source, kTISPropertyInputSourceID)).takeUnretainedValue() as String
+          }
+          if let wanted = CommandLine.arguments.dropFirst().first {
+              let all = TISCreateInputSourceList(nil, true).takeRetainedValue() as! [TISInputSource]
+              // An input method's mode, whose name starts with the input method's, can be on only when that is.
+              for source in all.filter({ wanted.hasPrefix(id($0)) }).sorted(by: { id($0).count < id($1).count }) {
+                  TISEnableInputSource(source)
+                  if id(source) == wanted { TISSelectInputSource(source) }
+              }
+              usleep(500_000)
+          }
+          print(id(TISCopyCurrentKeyboardInputSource().takeRetainedValue()))
+          SWIFT
+          swiftc -o "$dir/input" "$dir/input.swift"
           XDG_CONFIG_HOME="$PWD/$dir/secure" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
           pid=$!
           swift "$dir/window.swift" "$pid" wait > /dev/null
@@ -943,13 +968,17 @@ jobs:
           menu() { events "tell $process to click menu item \"Secure Keyboard Entry\" of menu 1 of menu bar item 2 of menu bar 1"; }
           # The process that has secure input on, from the login session's record; none when no one has.
           holder() { ioreg -d 1 -k IOConsoleUsers -w 0 | sed -n 's/.*"kCGSSessionSecureInputPID"=\([0-9]*\).*/\1/p'; }
+          typing() { case "$("$dir/input")" in *Kotoeri*) echo Japanese ;; *) echo letters ;; esac; }
+          word() { cat "$dir/word.txt" 2>/dev/null || true; }
+          # What expect looks at: holder, typing or word.
+          looks=holder
           # Waits up to 10 seconds, since su takes a while to refuse a password.
           expect() {
             for _ in $(seq 50); do
-              [ "$(holder)" != "$1" ] || { echo "ok: $2"; return; }
+              [ "$($looks)" != "$1" ] || { echo "ok: $2"; return; }
               sleep 0.2
             done
-            echo "wrong: $2 (secure input: '$(holder)', expected '$1')"
+            echo "wrong: $2 ($looks: '$($looks)', expected '$1')"
             failed=1
           }
           front
@@ -1005,6 +1034,28 @@ jobs:
           expect "$pid" "still on from the menu after a password"
           menu
           expect "" "off from the menu"
+          # Typed before Japanese input is on, which would compose it.
+          events "keystroke \"sleep 5; su root -c true; read word; echo \$word > $PWD/$dir/word.txt\""
+          events 'key code 36'
+          "$dir/input" com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+          looks=typing
+          expect Japanese "Japanese input before su asks"
+          # か, still being composed when su asks, which does not keep Return from su.
+          events 'key code 40'
+          events 'key code 0'
+          expect letters "letters while su asks"
+          events 'set frontmost of process "Finder" to true'
+          expect Japanese "Japanese input in another app"
+          front
+          expect letters "letters again back in upaa"
+          events 'key code 36'
+          expect Japanese "Japanese input again after the password"
+          # か and Return, which ends composing it, then Return for read.
+          for key in 40 0 36 36; do events "key code $key"; done
+          looks=word
+          expect か "Japanese typed after the password"
+          "$dir/input" com.apple.keylayout.US
+          looks=holder
           ask
           expect "$pid" "on before upaa is killed"
           kill "$pid"
@@ -1239,6 +1290,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/update-from-menu.sh
 
+      # A path and a name cut short show whole under the pointer (#444).
+      - name: Whole text under the pointer
+        if: matrix.part == 'screens'
+        run: bash tests/screens/whole-text.sh build/screenshots
+
       # What was open comes back, however upaa ended (#422).
       - name: Reopen the tabs from last time
         if: matrix.part == 'screens'
@@ -1253,11 +1309,6 @@ jobs:
       - name: Ask before a paste
         if: matrix.part == 'screens'
         run: bash tests/screens/paste.sh build/screenshots
-
-      # A path and a name cut short show whole under the pointer (#444).
-      - name: Whole text under the pointer
-        if: matrix.part == 'screens'
-        run: bash tests/screens/whole-text.sh build/screenshots
 
       # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
       # window's place on the screen with screencapture -v, so anything over the window would show too.
@@ -1464,6 +1515,7 @@ jobs:
           done <<'SHOTS'
           default|Without a config file
           config|With a config file
+          whole-path|The header's path cut short, whole under the pointer
           plain|background-gradient = 0 and appearance = dark, with the runner in light mode
           clear|background-opacity = 0.6, over the desktop
           panels|changes-panel, usage-panel and claude = false: the links button alone, no row of tools under the tab list, no New Claude Tab button
@@ -1499,8 +1551,7 @@ jobs:
           ended|A long command that succeeded and one that failed, in tabs not looked at, in Japanese
           ended-dark|The same once the Mac is in dark mode
           update|A newer version published, in Japanese
-          whole-path|The header's path cut short, whole under the pointer
-          waiting|Claude Code waiting for a permission, with its line, in a folder with a long path
+          waiting|Claude Code waiting for a permission, with its line, in a folder with a long path, shown again from a second tab (Shift-Cmd-A)
           colors-dark|The colored tabs in dark mode
           close-zsh|Cmd-W in zsh with nothing running left the window open
           close-bash|Cmd-W in bash with nothing running left the window open
