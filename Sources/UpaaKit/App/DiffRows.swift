@@ -55,8 +55,7 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
         shadow.shadowBlurRadius = Self.pillShadow.blur
         shadow.shadowColor = NSColor(white: 0, alpha: Self.pillShadow.alpha)
         pill.shadow = shadow
-        // Over the rows, which are not moved for them. The button is beside its pill, not in it, where its symbol cast a
-        // shadow of its own below the pill.
+        // Over the rows, which are not moved for them.
         for view in [mark, pill, button] {
             view.isHidden = true
             addSubview(view)
@@ -125,6 +124,9 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
         pill.frame = NSRect(origin: NSPoint(x: row.maxX - Self.pillShape.inset - size.width,
                                             y: row.maxY - (ChangesPanel.diffLineHeight + size.height) / 2), size: size)
         button.frame = pill.frame
+        // Without the pill's shape given, its shadow is drawn too far down and cut off there (macOS 27).
+        pill.layer?.shadowPath = CGPath(roundedRect: pill.bounds, cornerWidth: Self.pillShape.radius,
+                                        cornerHeight: Self.pillShape.radius, transform: nil)
         button.isEnabled = claude != .asking
         button.toolTip = claude == .asking ? String(localized: "Claude is waiting") : Self.askTitle
     }
