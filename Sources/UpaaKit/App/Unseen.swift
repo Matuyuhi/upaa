@@ -1,6 +1,7 @@
 import Foundation
 
-/// Why a tab has the dot (#169): what happened in it while another tab was shown, until it is shown.
+/// Why a tab has the dot (#169): what happened in it while another tab was shown, or, of its Claude Code, while
+/// the user did not look at it (#514), until the user does.
 enum Unseen {
     /// A pane wrote to its screen, or its Claude Code started to ask. While that one asks, the dot says so instead.
     case output
