@@ -170,7 +170,11 @@ claude-keep-awake = true
 claude-plugin = false
 # how long closed tabs, and those open when upaa quits, are kept with their screens for File > Recent Tabs: none (until upaa quits) or 1d to 365d (default 7d);
 # what the screens showed stays on the disk for that long, for at most 50 tabs, in files that only you can read
-# (~/Library/Caches/com.matuyuhi.upaa/closed-tabs), and is deleted after it while upaa runs, or at the next launch
+# (~/Library/Caches/com.matuyuhi.upaa/closed-tabs), and is deleted after it while upaa runs, or at the next launch;
+# the screens of open tabs, with their scrollback, are written there too, every 30 seconds if something was printed, so that
+# they come back after a crash; a tab in which a program asks for a password is written once the program has it; Cmd-K, or
+# clear on macOS 27, erases a pane's screen and scrollback, also from the file the next time its tab is written; and with
+# none no screen is written to the disk
 closed-tab-retention = 1d
 # the app the changes panel opens files in, by bundle ID (default: the Mac's default app for the file, or its text editor when that app would run it);
 # Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs open at the clicked line of the diff

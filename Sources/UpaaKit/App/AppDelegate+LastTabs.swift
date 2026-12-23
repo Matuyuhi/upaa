@@ -92,6 +92,11 @@ extension AppDelegate {
         UserDefaults.standard.set(kept, forKey: Self.lastPanesKey)
     }
 
+    /// Keeps the screens of the panes too, less often, for when upaa ends without keeping the tabs (keepTabs).
+    func keepScreens() {
+        openScreens.write(windows.flatMap(\.openTabs), now: Date())
+    }
+
     /// What the next launch offers with these windows open. One with only its empty tab, as a launch opens it, has nothing
     /// to offer: kept, there would be one more at each launch.
     func panesToKeep(in windows: [TabbedWindow]) -> [LastPane] {

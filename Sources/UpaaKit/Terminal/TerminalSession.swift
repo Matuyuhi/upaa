@@ -374,7 +374,9 @@ final class TerminalSession {
     /// Erases the screen and the scrollback. Returns false while a full-screen program shows, which is left as it is, or
     /// while a sequence from the program is only partly read; pressing again once the output pauses erases it.
     func clear() -> Bool {
-        upaa_session_clear(handle, true)
+        let erased = upaa_session_clear(handle, true)
+        if erased { clears += 1 }
+        return erased
     }
 
     /// Whether clear() would erase now, for Edit > Clear Screen (#274).
@@ -406,6 +408,10 @@ final class TerminalSession {
 
     /// How many bytes the program has sent. While it stays the same, the program is silent.
     var received: UInt64 { upaa_session_received(handle) }
+
+    /// Another number once history() can give something else: the program printed, or clear() erased the screen.
+    var changes: UInt64 { received + clears }
+    private var clears: UInt64 = 0
 
     /// The shell's process ID, which the upaa command names the pane by.
     var pid: Int32 { upaa_session_pid(handle) }
@@ -455,10 +461,12 @@ final class TerminalSession {
     }
 
     /// The screen and the scrollback above it as VT sequences, with colors, to show again in a closed tab opened again.
+    /// It takes milliseconds for a long one, and may be called off the main thread.
     func history() -> [UInt8] {
-        var out = [UInt8](repeating: 0, count: Room.history)
-        let n = upaa_session_history(handle, &out, out.count)
-        return Array(out.prefix(n))
+        // Most are far shorter than the room, so it is not filled in beforehand.
+        [UInt8](unsafeUninitializedCapacity: Room.history) { room, count in
+            count = upaa_session_history(handle, room.baseAddress!, room.count)
+        }
     }
 
     /// Where the addresses are looked for in what the sessions printed: tens of milliseconds for a long log, which would

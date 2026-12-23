@@ -1596,17 +1596,24 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         select(tabs.firstIndex { $0 === current } ?? shown.first { $0 >= index } ?? shown.last ?? min(index, tabs.count - 1))
     }
 
-    /// Keeps a closing tab for Cmd-Shift-T, with the sessions of its Claude Codes, read while they still run. A tab whose
-    /// shell has exited has no directory to open again in, and is not kept. The keyboard goes to the first pane with a
-    /// session when it opens again (the focused pane before the others), so that the session starts at once; with none, to
-    /// the focused pane.
+    /// Keeps a closing tab for Cmd-Shift-T, with the sessions of its Claude Codes, read while they still run.
     private func keep(_ tab: Tab, at index: Int) {
         if config().claude { tab.claudes = claudes(in: tab) }
+        guard let open = asKept(tab) else { return }
+        closed.add(id: open.id, title: open.title, index: index, screens: open.screens(), panes: open.panes, pane: open.pane)
+    }
+
+    /// The tabs as keepTabs would keep them now, for the launch after a crash (OpenScreens).
+    var openTabs: [OpenTab] { isBlank ? [] : tabs.compactMap(asKept) }
+
+    /// A tab whose shell has exited has no directory to open again in, and is not kept. The keyboard goes to the first pane
+    /// with a session when it opens again (the focused pane before the others), so that the session starts at once; with
+    /// none, to the focused pane.
+    private func asKept(_ tab: Tab) -> OpenTab? {
         let panes = lastPanes(of: tab)
         let focused = panes.first { tab.panes[$0.index] === tab.focus }
-        guard let pane = ([focused].compactMap { $0 } + panes).first(where: { $0.session != nil }) ?? focused else { return }
-        closed.add(id: tab.id, title: name(of: tab), index: index, screens: tab.panes.map { $0.session.history() }, panes: panes,
-                   pane: pane)
+        guard let pane = ([focused].compactMap { $0 } + panes).first(where: { $0.session != nil }) ?? focused else { return nil }
+        return OpenTab(id: tab.id, title: name(of: tab), panes: panes, pane: pane, sessions: tab.panes.map(\.session))
     }
 
     /// A tab was dragged past so many others in its project, in the tab list or along the top. The tabs can have changed
