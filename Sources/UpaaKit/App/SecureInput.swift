@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 
 /// upaa > Secure Keyboard Entry (#268), as in Terminal.app: while it is on and upaa is the active app, other apps
 /// cannot read the keys typed. Kept across launches. Turned off there, it is still on while the pane typed into asks for
-/// a password (#374).
+/// a password (#374), and that pane then takes only letters (#394).
 final class SecureInput: NSObject, NSMenuItemValidation {
     static let shared = SecureInput()
     private static let key = "SecureKeyboardEntry"
@@ -18,6 +18,8 @@ final class SecureInput: NSObject, NSMenuItemValidation {
     /// Whether upaa has secure input on with the system now, so each enable is matched by one disable.
     private var enabled = false
     private var timer: Timer?
+    /// The pane that takes only letters now.
+    private weak var limited: TerminalView?
 
     /// Follows upaa becoming and leaving the active app from launch.
     func start() {
@@ -51,14 +53,29 @@ final class SecureInput: NSObject, NSMenuItemValidation {
     /// Turns secure input on or off with the system by what holds now. Returns whether a password is asked for.
     @discardableResult
     private func update() -> Bool {
-        let asked = automatic && NSApp.isActive
-            && (NSApp.keyWindow?.firstResponder as? TerminalView)?.session.hidesInput == true
+        let pane = NSApp.keyWindow?.firstResponder as? TerminalView
+        let asked = automatic && NSApp.isActive && pane?.session.hidesInput == true
+        limit(asked ? pane : nil)
         let wanted = asked || isOn && NSApp.isActive
         if wanted != enabled {
             enabled = wanted
             _ = wanted ? EnableSecureEventInput() : DisableSecureEventInput()
         }
         return asked
+    }
+
+    /// Has the pane take only letters, and the one before it anything again. As in macOS's own password fields, an input
+    /// method would show the password while composing it, and the input source that was on comes back after. What it was
+    /// composing before the question is dropped, as sudo and su drop what was typed before they ask.
+    private func limit(_ pane: TerminalView?) {
+        guard pane !== limited else { return }
+        limited?.inputContext?.allowedInputSourceLocales = nil
+        if let pane {
+            pane.inputContext?.discardMarkedText()
+            pane.unmarkText()
+            pane.inputContext?.allowedInputSourceLocales = [NSAllRomanInputSourcesLocaleIdentifier]
+        }
+        limited = pane
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
