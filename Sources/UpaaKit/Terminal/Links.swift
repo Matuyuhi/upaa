@@ -1,12 +1,5 @@
 import Foundation
 
-/// A web address a pane printed, as text or as the target of a hyperlink (OSC 8). The links panel lists them (#16).
-struct Link: Equatable {
-    let address: String
-    /// When upaa first read it.
-    let seen: Date
-}
-
 enum Links {
     /// The target of a hyperlink: ESC ] 8 ; params ; URI, ended by BEL or ESC \.
     private static let hyperlink = try! NSRegularExpression(pattern: "\u{1b}\\]8;[^;\u{7}\u{1b}]*;(https?://[^\u{7}\u{1b}]+)")

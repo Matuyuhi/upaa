@@ -43,9 +43,9 @@ extension Usage {
               let premium = (body["quota_snapshots"] as? [String: Any])?["premium_interactions"] as? [String: Any]
         else { return nil }
         guard (premium["unlimited"] as? Bool) != true, let left = premium["percent_remaining"] as? Double else { return [] }
-        let day = DateFormatter()
-        day.dateFormat = "yyyy-MM-dd"
-        day.timeZone = TimeZone(identifier: "UTC")
+        // The day alone, in UTC, whatever calendar the Mac uses.
+        let day = ISO8601DateFormatter()
+        day.formatOptions = .withFullDate
         return [Limit(name: String(localized: "Premium"), usedPercent: whole - left,
                       resets: (body["quota_reset_date"] as? String).flatMap(day.date(from:)))]
     }
