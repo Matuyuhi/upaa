@@ -4,7 +4,7 @@
 # with a split inside a split (#466) are open. Fails if a pane is missing, is there twice, has moved, is in another window
 # (#436) or in another folder, if a shell comes back without the screen it had, if an empty tab of the new launch stays, or
 # if the windows are not where they were or another pane has the keyboard (#511). Then closed tabs chosen from the list of
-# them open together, split and in the order they had (#512).
+# them, narrowed by typing, open together, split and in the order they had (#512).
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures (which has window.swift, from the step Prepare the launches).
 set -euo pipefail
@@ -179,8 +179,11 @@ for way in close quit kill; do
     events 'key code 125 using shift down'
     IFS=', ' read -r x y width height <<< "$(frame_of 1)"
     screencapture -x -R "$x,$y,$width,$height" "$pictures/recent-tabs.png"
+    # Words typed without a click leave the two tabs whose folder has them.
+    events 'keystroke "lib"'
+    events 'key code 125 using shift down'
     events 'key code 36'
-    expected="${first}2 /usr/libexec -; 2 /usr/libexec -; 2 /usr/libexec -; 3 /usr/lib -; 3 /usr/lib -; 4 /usr/bin -; "
+    expected="${first}2 /usr/libexec -; 2 /usr/libexec -; 2 /usr/libexec -; 3 /usr/lib -; 3 /usr/lib -; "
     if reached tabs_are "$expected"; then
       echo 'ok: the closed tabs chosen opened together'
     else

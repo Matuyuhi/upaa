@@ -17,6 +17,9 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// Of the columns before the last, which takes what they leave: enough for how long ago something was, also beside a
     /// scroll bar that always shows.
     private static let columnWidths: [CGFloat] = [290, 160]
+    /// The keys that a list of which several open takes itself, with Shift for a range, while the search field has the
+    /// keyboard.
+    private static let listKeys: Set<NSEvent.SpecialKey> = [.upArrow, .downArrow, .pageUp, .pageDown, .home, .end]
 
     private let sheet = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered,
                                  defer: true)
@@ -29,6 +32,8 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// The open button's title with so many rows chosen; nil for a list that opens one.
     private let openTitle: ((Int) -> String)?
     private var onOpen: ([Int]) -> Void = { _ in }
+    /// The rows chosen that VoiceOver last heard of, and in which words; nil until the list has its rows.
+    private(set) var said: (rows: [Int], words: String)?
     /// The sheet has ended, so its owner can let it go.
     private let onClose: () -> Void
 
@@ -65,6 +70,8 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         table.rowHeight = Self.rowHeight
         table.usesAlternatingRowBackgroundColors = !several
         table.allowsMultipleSelection = several
+        // A click on a row to start a range leaves the keyboard in the search field too.
+        table.refusesFirstResponder = several
         // Rows chosen next to each other show as one.
         if several { table.style = .inset }
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
@@ -98,8 +105,7 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         }
         sheet.contentView = stack
         sheet.setContentSize(Self.size)
-        // Shift with the arrows chooses several at once in the list, and moves in the text in the field.
-        sheet.initialFirstResponder = several ? table : search
+        sheet.initialFirstResponder = search
     }
 
     /// Shows the rows that have every word typed, and picks the first.
@@ -116,6 +122,35 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     private func showChosen() {
         openButton.isEnabled = !chosen.isEmpty
         if let openTitle { openButton.title = openTitle(chosen.count) }
+        sayChosen()
+    }
+
+    /// Has VoiceOver say what the keys or the words typed chose, which it does not by itself, as it stays in the search
+    /// field: what the row shows, and the open button's title for several. Not what the list opens with, which would talk
+    /// over the field's name.
+    private func sayChosen() {
+        var words: [String]
+        if shown.indices.contains(table.selectedRow) {
+            let row = rows[shown[table.selectedRow]]
+            words = table.tableColumns.indices.flatMap { Self.words(in: row.view($0)) }
+            if chosen.count > 1 { words.append(openButton.title) }
+        } else {
+            words = [shown.isEmpty ? String(localized: "No Matches") : String(localized: "Nothing Selected")]
+        }
+        let now = words.joined(separator: ", ")
+        if let said, said != (chosen, now) {
+            NSAccessibility.post(element: sheet, notification: .announcementRequested, userInfo: [
+                .announcement: now, .priority: NSAccessibilityPriorityLevel.high.rawValue,
+            ])
+        }
+        said = (chosen, now)
+    }
+
+    /// The texts in a view, and the names of its symbols.
+    private static func words(in view: NSView) -> [String] {
+        if let label = view as? NSTextField { return [label.stringValue] }
+        if let name = (view as? NSImageView)?.image?.accessibilityDescription { return [name] }
+        return view.subviews.flatMap(words)
     }
 
     @objc private func open() {
@@ -153,6 +188,10 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         return cell
     }
 
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        openTitle == nil ? nil : BlueRow()
+    }
+
     func tableViewSelectionDidChange(_ notification: Notification) {
         showChosen()
     }
@@ -163,6 +202,12 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
 
     /// The keys that pick and open stay with the search field, so typing never stops.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        // With Option they move in the text, by two commands for one press, which would move twice in the list.
+        if table.allowsMultipleSelection, let event = NSApp.currentEvent, event.type == .keyDown,
+           let key = event.specialKey, Self.listKeys.contains(key), !event.modifierFlags.contains(.option) {
+            table.keyDown(with: event)
+            return true
+        }
         if table.moveSelection(for: selector) { return true }
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
