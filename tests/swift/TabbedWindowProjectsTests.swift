@@ -21,6 +21,12 @@ final class TabbedWindowProjectsTests: XCTestCase {
         return window
     }
 
+    /// Waits until the tabs are in the order (WindowOfNumberedPanes.order).
+    private func wait(for order: String, in window: WindowOfNumberedPanes) {
+        wait(for: "order \(order)") { window.order == order }
+        XCTAssertEqual(window.order, order)
+    }
+
     /// The row of the project's heading in the tab list.
     private func heading(_ name: String, in window: WindowOfNumberedPanes) throws -> Int {
         try XCTUnwrap((0..<window.list.numberOfRows).first {
@@ -40,24 +46,24 @@ final class TabbedWindowProjectsTests: XCTestCase {
             .map { $0.words.last?.components(separatedBy: " · ")[0] }
     }
 
-    func testTheTabsOfARepositoryAndItsWorktreesComeTogether() async throws {
+    func testTheTabsOfARepositoryAndItsWorktreesComeTogether() throws {
         let window = try makeWindow("one", "two")
-        try await expect(window.order, toBecome: "2 3* 1")
+        wait(for: "2 3* 1", in: window)
         _ = window.tabs.openTab(after: window[3], in: folder.path("tree"))
-        try await expect(window.order, toBecome: "2 4* 3 1")
+        wait(for: "2 4* 3 1", in: window)
     }
 
-    func testUnderItsProjectATabSaysItsBranchAsItChanges() async throws {
+    func testUnderItsProjectATabSaysItsBranchAsItChanges() throws {
         let window = try makeWindow("one", "tree", "two")
-        try await expect(Array(places(in: window).prefix(3)), toBecome: ["main", "side", "main"])
+        wait(for: "branches main, side, main") { places(in: window).prefix(3) == ["main", "side", "main"] }
         try folder.git("checkout", "-q", "-b", "other", in: "two")
         window.tabs.showTab(window.item(1))
-        try await expect(Array(places(in: window).prefix(3)), toBecome: ["main", "side", "other"])
+        wait(for: "branches main, side, other") { places(in: window).prefix(3) == ["main", "side", "other"] }
     }
 
-    func testTheKeysPassOverAProjectPutAwayUntilOneOfItsTabsIsShown() async throws {
+    func testTheKeysPassOverAProjectPutAwayUntilOneOfItsTabsIsShown() throws {
         let window = try makeWindow("one", "tree", "two")
-        try await expect(window.order, toBecome: "2 3 4* 1")
+        wait(for: "2 3 4* 1", in: window)
         try fold("one", in: window)
         XCTAssertEqual(window.order, "2 3 4* 1")
         window.tabs.showNextTab(nil)
@@ -72,28 +78,28 @@ final class TabbedWindowProjectsTests: XCTestCase {
         XCTAssertEqual(window.order, "2* 3+5 4 1")
     }
 
-    func testATabThatOpensInAProjectPutAwayShowsItAgain() async throws {
+    func testATabThatOpensInAProjectPutAwayShowsItAgain() throws {
         let window = try makeWindow("one", "two")
-        try await expect(window.order, toBecome: "2 3* 1")
+        wait(for: "2 3* 1", in: window)
         try fold("one", in: window)
         XCTAssertEqual(places(in: window).count, 2)
         _ = window.tabs.openTab(after: window[3], in: folder.path("one"))
-        try await expect(window.order, toBecome: "2 4* 3 1")
+        wait(for: "2 4* 3 1", in: window)
         XCTAssertEqual(places(in: window).count, 4)
     }
 
-    func testClosingATabShowsNoneThatIsPutAway() async throws {
+    func testClosingATabShowsNoneThatIsPutAway() throws {
         let window = try makeWindow("one", "tree", "two")
-        try await expect(window.order, toBecome: "2 3 4* 1")
+        wait(for: "2 3 4* 1", in: window)
         window.tabs.showTab(window.item(2))
         try fold("two", in: window)
         window.tabs.close(window[3])
         XCTAssertEqual(window.order, "2 4 1*")
     }
 
-    func testAClosedTabOpensAgainAtItsPlaceInItsProject() async throws {
+    func testAClosedTabOpensAgainAtItsPlaceInItsProject() throws {
         let window = try makeWindow("one", "one", "one", "two")
-        try await expect(window.order, toBecome: "2 3 4 5* 1")
+        wait(for: "2 3 4 5* 1", in: window)
         window.tabs.close(window[3])
         window.tabs.reopenClosedTab(nil)
         XCTAssertEqual(window.order, "2 6* 4 5 1")
@@ -106,18 +112,18 @@ final class TabbedWindowProjectsTests: XCTestCase {
         XCTAssertEqual(window.order, "5 7* 6 4 1")
     }
 
-    func testTabsFromLastTimeComeBackInTheirProjectsInTheOrderTheyHad() async throws {
+    func testTabsFromLastTimeComeBackInTheirProjectsInTheOrderTheyHad() throws {
         let last = try makeWindow("two", "one")
-        try await expect(last.order, toBecome: "2 3* 1")
+        wait(for: "2 3* 1", in: last)
         let window = try WindowOfNumberedPanes()
         window.tabs.reopenTabs(LastPane.byTab(last.tabs.lastPanes()))
         XCTAssertEqual(window.order, "2 3* 4")
         XCTAssertEqual(try [heading("two", in: window), heading("one", in: window)], [0, 2])
     }
 
-    func testAPressIsForWhatWasPressedThoughTheRowsChangeBeforeItEnds() async throws {
+    func testAPressIsForWhatWasPressedThoughTheRowsChangeBeforeItEnds() throws {
         let window = try makeWindow("one", "tree", "two")
-        try await expect(window.order, toBecome: "2 3 4* 1")
+        wait(for: "2 3 4* 1", in: window)
         let last = window.list.numberOfRows - 1
         window.list.onPress?(last)
         // With one project left there are no headings, and fewer rows than the one pressed.
@@ -127,17 +133,17 @@ final class TabbedWindowProjectsTests: XCTestCase {
         XCTAssertEqual(window.order, "2 3 1*")
     }
 
-    func testATabIsDraggedNoFurtherThanItsProjectGoes() async throws {
+    func testATabIsDraggedNoFurtherThanItsProjectGoes() throws {
         let window = try makeWindow("one", "tree", "two")
-        try await expect(window.order, toBecome: "2 3 4* 1")
+        wait(for: "2 3 4* 1", in: window)
         let first = try heading("one", in: window) + 1
         window.list.onMoved?(first, 3)
         XCTAssertEqual(window.order, "3 2 4* 1")
     }
 
-    func testWithTheSettingOffTheTabsAreAPlainListInAnyOrder() async throws {
+    func testWithTheSettingOffTheTabsAreAPlainListInAnyOrder() throws {
         let window = try makeWindow("one", "tree", "two")
-        try await expect(window.order, toBecome: "2 3 4* 1")
+        wait(for: "2 3 4* 1", in: window)
         window.config = Config(text: "claude = false\ntabs-by-project = false")
         window.tabs.refresh()
         XCTAssertEqual(window.list.numberOfRows, 4)

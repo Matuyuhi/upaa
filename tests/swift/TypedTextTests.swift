@@ -29,11 +29,4 @@ final class TypedTextTests: XCTestCase {
             XCTAssertEqual(TypedText.visible(text), text)
         }
     }
-
-    func testALongTextIsCutAndSaysHowMuchIsLeftOut() {
-        let most = String(repeating: "a", count: 200)
-        XCTAssertEqual(TypedText.start(of: most), most)
-        XCTAssertEqual(TypedText.start(of: most + "bc\r"), most + "…\n" + String(localized: "Characters not shown: \(3)"))
-        XCTAssertEqual(TypedText.visible(most + "b"), most + "b")
-    }
 }

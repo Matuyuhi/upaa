@@ -41,8 +41,7 @@ cd "$work" && claude --resume $session
 SH
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="$work/claude" PATH="$work/bin:$PATH"
 
-. "$(dirname "$0")/app.sh"
-has_sheet() { [ "$(events "exists sheet 1 of window 1 of $process" 2>/dev/null)" = true ]; }
+. "$(dirname "$0")/keys.sh"
 asks_to_quit() { [ "$(events "exists button \"Quit\" of window 1 of $process" 2>/dev/null)" = true ]; }
 # A line per window, in the order of the text: for each pane its tab, its folder, and what its Claude Code does.
 tabs() {
