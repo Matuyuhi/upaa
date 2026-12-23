@@ -27,7 +27,7 @@ extension AppDelegate {
         guard let tag = update.installable else { return }
         let running = windows.flatMap(\.running)
         let onlyRestart = update.needsOnlyRestart
-        let alert = TabbedWindow.alert(
+        let alert = EndingAlert.make(
             onlyRestart ? String(localized: "Restart upaa?") : String(localized: "Update and restart upaa?"),
             button: onlyRestart ? String(localized: "Restart") : String(localized: "Update and Restart"), running: running)
         if running.isEmpty {

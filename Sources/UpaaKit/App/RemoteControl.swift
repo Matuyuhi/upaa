@@ -233,7 +233,7 @@ final class RemoteControl {
             } ?? String(localized: "Asked by an unknown process.")
             // Whole, since it runs once allowed.
             if let run = new.run { detail += "\n\n" + TypedText.visible(run) }
-            if command == "close", !pane.session.programs.isEmpty { detail += "\n\n" + TabbedWindow.ending(pane.session.programs) }
+            if command == "close", !pane.session.programs.isEmpty { detail += "\n\n" + EndingAlert.words(for: pane.session.programs) }
             let typed = command == "send" ? words[0] + (enter ? TabbedWindow.enter : "") : nil
             let asked = new.run == nil ? pane : PaneStart.asked(from: caller, opening: pane)
             let withdraw = (windows.first { $0.contains(asked) } ?? window).allow(asked, question, detail: detail, typing: typed) { allowed in

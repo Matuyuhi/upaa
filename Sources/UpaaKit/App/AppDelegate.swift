@@ -164,7 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let running = windows.flatMap(\.running)
         guard !running.isEmpty, !(restartingWith.map { Set(running).isSubset(of: $0) } ?? false) else { return .terminateNow }
-        let alert = TabbedWindow.alert(String(localized: "Quit upaa?"), button: String(localized: "Quit"), running: running)
+        let alert = EndingAlert.make(String(localized: "Quit upaa?"), button: String(localized: "Quit"), running: running)
         guard alert.runModal() == .alertFirstButtonReturn else {
             // A restart kept back here is not one any more: a later quit does not open upaa again.
             restartingWith = nil
