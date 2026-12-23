@@ -167,6 +167,16 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
 
     func controlTextDidChange(_ notification: Notification) {
         narrow()
+        sayChosen()
+    }
+
+    /// VoiceOver stays in the search field, so it does not say by itself which row a key chose in the list.
+    private func sayChosen() {
+        guard shown.indices.contains(table.selectedRow) else { return }
+        NSAccessibility.post(element: sheet, notification: .announcementRequested, userInfo: [
+            .announcement: rows[shown[table.selectedRow]].text,
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
     }
 
     /// The keys that pick and open stay with the search field, so typing never stops.
@@ -174,9 +184,13 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         if table.allowsMultipleSelection, let event = NSApp.currentEvent, event.type == .keyDown,
            let key = event.specialKey, Self.listKeys.contains(key) {
             table.keyDown(with: event)
+            sayChosen()
             return true
         }
-        if table.moveSelection(for: selector) { return true }
+        if table.moveSelection(for: selector) {
+            sayChosen()
+            return true
+        }
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
             open()
