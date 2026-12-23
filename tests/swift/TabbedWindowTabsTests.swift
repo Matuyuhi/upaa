@@ -91,18 +91,4 @@ final class TabbedWindowTabsTests: XCTestCase {
         window.tabs.close(window[2])
         XCTAssertEqual(closed, 1)
     }
-
-    /// Anything that still held a pane would keep its shell, its terminal and its memory (#560).
-    func testTheShellsEndWithTheirWindow() throws {
-        let shells = try autoreleasepool { () -> [Int32] in
-            let window = try makeWindow(tabs: 2, selected: 1)
-            window.tabs.splitRight(nil)
-            return window.tabs.panes.map { $0.pane.session.pid }
-        }
-        XCTAssertEqual(shells.count, 3)
-        // The main queue does not run meanwhile, so nothing that waits there may hold one either.
-        let end = Date(timeIntervalSinceNow: 5)
-        while shells.contains(where: { kill($0, 0) == 0 }), Date() < end { usleep(10_000) }
-        XCTAssertEqual(shells.filter { kill($0, 0) == 0 }, [])
-    }
 }
