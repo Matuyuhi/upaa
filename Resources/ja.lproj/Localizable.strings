@@ -120,6 +120,7 @@
 "Open in Editor" = "エディタで開く";
 "Whole Diff" = "全体の差分";
 "Click a line to open the file there" = "行をクリックすると、ファイルのその行を開きます";
+"Ask Claude About This Line" = "この行を Claude に頼む";
 "Showing the first %lld lines" = "最初の %lld 行だけを表示しています";
 "Not a git repository" = "git のリポジトリではありません";
 "Changes" = "変更";

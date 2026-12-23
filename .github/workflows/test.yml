@@ -1244,6 +1244,11 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/reopen-tabs.sh build/screenshots
 
+      # A line of the changes goes into Claude Code's input (#491).
+      - name: Ask about a line of the changes
+        if: matrix.part == 'screens'
+        run: bash tests/screens/ask-about-a-line.sh build/screenshots
+
       # The question before a paste that may run commands, with the text's lines (#506).
       - name: Ask before a paste
         if: matrix.part == 'screens'
@@ -1474,6 +1479,7 @@ jobs:
           paste|Cmd-V with a text that may run commands: its lines in the question, one wrapped, and characters that would not be seen
           ja|In Japanese, with the config file
           changes|Changes panel with lines wider than it (Cmd-J)
+          ask|The button on the changed line under the pointer, which passes it to the tab's Claude Code
           links|Links panel with addresses printed, wrapped and hyperlinked, and how the pull requests stand (Shift-Cmd-J)|0.35
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
           usage-top|The same in a popover, with the tabs along the top (Cmd-B)
