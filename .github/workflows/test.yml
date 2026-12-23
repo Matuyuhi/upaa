@@ -1347,6 +1347,7 @@ jobs:
           last-tabs|A launch after the last window was closed with its tabs open: the toolbar's button to reopen them
           last-tabs-reopened|The same once it is pressed: the tabs as they were, the shells below their screens|0.35
           last-tabs-windows|The tabs of two windows reopened after upaa quit: each in its own window again|0.35
+          recent-tabs|File > Choose from Recent Tabs with three closed tabs, all of them chosen|0.35
           past|File > Open Past Claude Session, with two sessions renamed with /rename
           find|Find (Cmd-F)
           ja|In Japanese, with the config file

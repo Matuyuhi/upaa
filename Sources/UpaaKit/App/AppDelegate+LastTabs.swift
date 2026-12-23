@@ -20,13 +20,17 @@ extension AppDelegate {
     }
 
     /// The sessions running in any window, or waiting for their turn to open again.
-    private var runningSessions: Set<String> { Set(windows.flatMap { $0.lastPanes() }.compactMap(\.session)) }
+    var runningSessions: Set<String> { Set(windows.flatMap { $0.lastPanes() }.compactMap(\.session)) }
 
-    /// File > Open Past Claude Session, as a sheet on the key window (or the window of the sheet that is key), leaving out
-    /// the sessions running in any window.
-    @objc func showPastClaudeSessions(_ sender: Any?) {
+    /// The window a list shows on as a sheet: the key window, or the window of the sheet that is key.
+    var windowForSheet: TabbedWindow? {
         let key = NSApp.keyWindow.map { $0.sheetParent ?? $0 }
-        guard let window = (key?.delegate as? TabbedWindow) ?? windows.first else { return NSSound.beep() }
+        return (key?.delegate as? TabbedWindow) ?? windows.first
+    }
+
+    /// File > Open Past Claude Session, leaving out the sessions running in any window.
+    @objc func showPastClaudeSessions(_ sender: Any?) {
+        guard let window = windowForSheet else { return NSSound.beep() }
         window.showPastClaudeSessions(running: runningSessions)
     }
 
@@ -49,7 +53,7 @@ extension AppDelegate {
             window.reopenTabs(tabs.map { panes in
                 // Taken out of File > Recent Tabs with its screens, so that the tab does not open from there as well.
                 guard let id = panes[0].tab.flatMap(UUID.init(uuidString:)), let screens = closedTabs.take(id)?.screens else { return panes }
-                return panes.map { $0.with(screens) }
+                return panes.map { config.claude && $0.session != nil ? $0 : $0.with(screens) }
             })
             opened.append(window)
         }

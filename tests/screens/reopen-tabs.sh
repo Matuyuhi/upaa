@@ -3,6 +3,7 @@
 # is closed, it quits, or it is killed. Tabs with shells only, splits, a Claude Code (a stand-in) and a second window
 # with a split inside a split (#466) are open. Fails if a pane is missing, is there twice, has moved, is in another window
 # (#436) or in another folder, if a shell comes back without the screen it had, or if an empty tab of the new launch stays.
+# Then closed tabs chosen from the list of them open together, split and in the order they had (#512).
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures (which has window.swift, from the step Prepare the launches).
 set -euo pipefail
@@ -160,6 +161,27 @@ for way in close quit kill; do
       wait $!
       grep -q '^Restored from ' "$work/screen" || wrong "pane $pane has no screen from before"
     done
+    # Two of the tabs, closed now, and the one of the window closed by hand before, by keys alone.
+    for tab in 3 2; do
+      press "keystroke \"$tab\" using command down"
+      events 'keystroke "w" using {command down, option down}'
+    done
+    first="1 $work idle; 1 /usr/share -; "
+    reached tabs_are "$first" || stop 'the two tabs did not close'
+    press 'keystroke "t" using {command down, option down, shift down}'
+    reached has_sheet || stop 'the list of closed tabs did not show'
+    events 'key code 125 using shift down'
+    events 'key code 125 using shift down'
+    IFS=', ' read -r x y width height <<< "$(front_frame)"
+    screencapture -x -R "$x,$y,$width,$height" "$pictures/recent-tabs.png"
+    events 'key code 36'
+    expected="${first}2 /usr/libexec -; 2 /usr/libexec -; 2 /usr/libexec -; 3 /usr/lib -; 3 /usr/lib -; 4 /usr/bin -; "
+    if reached tabs_are "$expected"; then
+      echo 'ok: the closed tabs chosen opened together'
+    else
+      wrong 'the closed tabs chosen are not as they were (< then, > now)'
+      diff <(echo "$expected") <(tabs) || true
+    fi
   fi
   # The system brought both windows back where they were, and each has its own tabs again.
   if [ "$way" = kill ]; then

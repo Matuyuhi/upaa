@@ -416,9 +416,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuItemValidation {
-    /// File > Reopen Tabs from Last Time is off with none, and File > Close with no window to close.
+    /// File > Reopen Tabs from Last Time and Choose from Recent Tabs are off with none, and File > Close with no window to
+    /// close.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(closePane(_:)) { return NSApp.keyWindow?.styleMask.contains(.closable) == true }
+        if item.action == #selector(chooseRecentTabs(_:)) { return !closedTabs.tabs.isEmpty }
         return item.action != #selector(reopenLastTabs(_:)) || !lastPanes.isEmpty
     }
 }
