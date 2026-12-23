@@ -100,12 +100,10 @@ final class PaneQuestions {
 
     /// Moves the box off the rows around the cursor, where Claude Code's input is: at the top of a pane it has just started in.
     func place(animated: Bool = true) {
-        guard let box, let places, let cursor = pane.cursorFrame else { return }
+        guard let box, let places else { return }
         let atTop = places.top.isActive
-        // The find bar is over the pane's bottom, and has the keyboard rather than the rows around the cursor.
-        let goesToTop = pane.finding
-            || Self.isAtTop(now: atTop, height: box.frame.height, over: cursor, top: pane.bounds.height - pane.topInset)
-        guard goesToTop != atTop else { return }
+        guard Self.isAtTop(now: atTop, height: box.frame.height, over: pane.cursorFrame, finding: pane.finding,
+                           top: pane.bounds.height - pane.topInset) != atTop else { return }
         // The one in use goes first, as both at once would stretch the box.
         (atTop ? places.top : places.bottom).isActive = false
         (atTop ? places.bottom : places.top).isActive = true
@@ -117,8 +115,11 @@ final class PaneQuestions {
     }
 
     /// Whether a box of this height goes under the pane's top or over its bottom, which is 0: where it leaves the rows
-    /// around the cursor free, and where it is now when both do or neither.
-    static func isAtTop(now: Bool, height: CGFloat, over cursor: NSRect, top: CGFloat) -> Bool {
+    /// around the cursor free, and where it is now when both do or neither, or with no cursor in view. Under the top while
+    /// the find bar is open, which is over the bottom.
+    static func isAtTop(now: Bool, height: CGFloat, over cursor: NSRect?, finding: Bool, top: CGFloat) -> Bool {
+        if finding { return true }
+        guard let cursor else { return now }
         let taken = cursor.insetBy(dx: 0, dy: -cursor.height * freeRows)
         let coversAtTop = taken.maxY > top - inset - height
         let coversAtBottom = taken.minY < inset + height

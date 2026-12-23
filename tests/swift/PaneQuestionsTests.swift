@@ -71,7 +71,19 @@ final class PaneQuestionsTests: XCTestCase {
             (200, 60, true, true), (200, 60, false, false),
         ] as [(CGFloat, CGFloat, Bool, Bool)] {
             let cursor = NSRect(x: 0, y: y, width: 10, height: height)
-            XCTAssertEqual(PaneQuestions.isAtTop(now: now, height: 100, over: cursor, top: 400), isAtTop, "\(y) \(height) \(now)")
+            XCTAssertEqual(PaneQuestions.isAtTop(now: now, height: 100, over: cursor, finding: false, top: 400), isAtTop,
+                           "\(y) \(height) \(now)")
+        }
+    }
+
+    func testTheBoxLeavesTheFindBarFreeAndStaysWithNoCursorInView() {
+        // The box covers this one under the top.
+        let high = NSRect(x: 0, y: 350, width: 10, height: 20)
+        for (now, cursor, finding, isAtTop) in [
+            (false, high, true, true), (true, high, true, true), (false, nil, true, true),
+            (false, nil, false, false), (true, nil, false, true),
+        ] as [(Bool, NSRect?, Bool, Bool)] {
+            XCTAssertEqual(PaneQuestions.isAtTop(now: now, height: 100, over: cursor, finding: finding, top: 400), isAtTop)
         }
     }
 
