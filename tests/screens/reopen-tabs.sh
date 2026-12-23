@@ -20,10 +20,12 @@ trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true; defaults delete "$domain
 project="$work/claude/projects/${work//[^A-Za-z0-9]/-}"
 mkdir -p "$work/config/upaa" "$work/bin" "$work/claude/sessions" "$project"
 printf '%s\n' 'remote-control = true' 'mascot = false' 'notifications = false' > "$work/config/upaa/config"
-# The stand-in says in its status file that its turn is over, as Claude Code does, and stays in the foreground.
+# The stand-in says in its status file that its turn is over, as Claude Code does, and stays in the foreground. It clears
+# the screen first, for the picture: a shell that is still starting when upaa types the line shows it twice (#483).
 echo "{\"type\":\"user\",\"cwd\":\"$work\"}" > "$project/$session.jsonl"
 cat > "$work/bin/claude" <<SH
 #!/bin/sh
+clear
 echo '{"status":"idle","sessionId":"'"\$2"'","cwd":"$work"}' > "$work/claude/sessions/\$\$.json"
 exec sleep 600
 SH
