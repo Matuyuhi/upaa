@@ -57,8 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The update is installed and upaa is quitting to open again: the programs that the restart was asked about.
     /// Quitting asks again only about others started since, and opens upaa again once it has quit.
     var restartingWith: Set<String>?
-    /// The Dock icon bounced for a bell or an ssh's question since upaa was last the active app; it bounces once until then (#270).
-    private var bounced = false
+    private var dockBounce = DockBounce()
     private var fontSize: Double { min(Config.fontSizes.upperBound, max(Config.fontSizes.lowerBound, config.fontSize + zoom)) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -128,16 +127,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The selected tabs are seen now, with their bells.
     func applicationDidBecomeActive(_ notification: Notification) {
-        bounced = false
+        dockBounce.seen()
         notifications.clear()
         windows.forEach { $0.seeBell() }
     }
 
-    /// The Dock's badge counts the tabs, in every window, with a bell not seen yet, and a bell that rang or an ssh that
-    /// asks (#563) while upaa is not the active app bounces its icon (#270), once until upaa is the active app again.
-    private func showBells(rang: Bool) {
-        if rang, !NSApp.isActive, !bounced {
-            bounced = true
+    /// The Dock's badge counts the tabs, in every window, with a bell not seen yet, and its icon bounces for a call
+    /// (DockBounce).
+    private func showBells(for call: DockCall? = nil) {
+        if let call, dockBounce.bounces(for: call, active: NSApp.isActive) {
             NSApp.requestUserAttention(.informationalRequest)
         }
         let count = windows.map(\.bells).reduce(0, +)
@@ -357,11 +355,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 lastPanes = windows.isEmpty ? panesToKeep(in: [tabs]) : tabs.lastPanes(waitingOnly: true) + lastPanes
             }
             keepPanes()
-            showBells(rang: false)
+            showBells()
             followClaude()
         }
         tabs.onBells = { [weak self] in
-            self?.showBells(rang: $0)
+            self?.showBells(for: $0)
             self?.followClaude()
         }
         tabs.onNotice = { [weak self] tab, words, pane in

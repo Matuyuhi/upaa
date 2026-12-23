@@ -133,10 +133,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let closed: ClosedTabs
     /// The window closed (its last tab closed, or the window itself).
     var onClose: (() -> Void)?
-    /// A bell rang or an ssh asks (rang), or the tabs were brought up to date, which a bell seen or a tab closed changes: the app
+    /// Something calls for the user, or the tabs were brought up to date, which a bell seen or a tab closed changes: the app
     /// counts the tabs with a bell in the Dock (bells) and those where Claude Code waits (waitingTabs), and keeps the
     /// Mac awake or lets it sleep (claudeStatuses).
-    var onBells: ((_ rang: Bool) -> Void)?
+    var onBells: ((DockCall?) -> Void)?
     /// How many of its tabs have a bell not seen yet, or a question about the clipboard that shows.
     var bells: Int { tabs.filter(\.rings).count }
     /// A program's notification arrived, or a long command ended, while upaa is behind other apps (#314): its tab's name,
@@ -1343,7 +1343,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                   !tab.bell, !(NSApp.isActive && tab === self.tabs[self.selected]) else { return }
             tab.bell = true
             self.refresh()
-            self.onBells?(true)
+            self.onBells?(.bell)
         }
         // A program's notification (#314): the mascot says it in the tab being looked at, the one shown in upaa's key
         // window. Another tab keeps it, with the bell's mark, until the tab is seen, and so does that tab with the
@@ -1357,7 +1357,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             tab.ended = nil
             tab.bell = true
             self.refresh()
-            self.onBells?(true)
+            self.onBells?(.bell)
             if !NSApp.isActive { self.onNotice?(self.name(of: tab), words, terminal) }
         }
         // A long command ended (notify-on-command-finish, #496): a tab not looked at says how, in the place of a notification
@@ -1379,7 +1379,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         // An ssh gives up after a while, so a question of its bounces the Dock's icon too (#563).
         terminal.questions.onChange = { [weak self, weak terminal] in
             self?.refresh()
-            if terminal?.questions.current != nil { self?.onBells?(true) }
+            if terminal?.questions.current != nil { self?.onBells?(.question) }
         }
         terminal.session.onProgress = { [weak self] in self?.refresh() }
         // What Claude Code says it is doing (#350) changes the tab at once, as readClaude does a few seconds later
@@ -1427,7 +1427,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let question = ClipboardQuestion(tab: name(of: tab), text: text)
         tab.asksClipboard = true
         refresh()
-        onBells?(true)
+        onBells?(.bell)
         question.ask(on: window) { [weak self, session = terminal.session] answer in
             session.answerClipboardRead(answer)
             tab.asksClipboard = false
@@ -1880,7 +1880,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         applyPanels()
         showSize()
-        onBells?(false)
+        onBells?(nil)
     }
 
     /// Keeps since when each pane's Claude Code has waited for the user. A refresh follows every change of what one does.
