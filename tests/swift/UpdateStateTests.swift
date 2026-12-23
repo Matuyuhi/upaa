@@ -75,4 +75,18 @@ final class UpdateStateTests: XCTestCase {
         update.installing = false
         XCTAssertEqual(update.installable, "v2.0.0")
     }
+
+    func testOnlyTheRestartIsLeftOfAnInstalledVersionUntilANewerOne() {
+        var update = found("v2.0.0")
+        XCTAssertFalse(update.needsOnlyRestart)
+        update.installed = "v2.0.0"
+        XCTAssertTrue(update.needsOnlyRestart)
+        XCTAssertEqual(update.installable, "v2.0.0")
+        update.tag = "v3.0.0"
+        XCTAssertFalse(update.needsOnlyRestart)
+    }
+
+    func testThereIsNoRestartWithoutANewerVersion() {
+        XCTAssertFalse(found(nil).needsOnlyRestart)
+    }
 }

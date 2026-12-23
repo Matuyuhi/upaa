@@ -3,6 +3,7 @@
 /* Menus */
 "About upaa" = "upaaについて";
 "Update and Restart…" = "アップデートして再起動…";
+"Restart upaa…" = "upaa を再起動…";
 "Licenses" = "ライセンス";
 "Settings…" = "設定…";
 "Secure Keyboard Entry" = "セキュリティ保護されたキーボード入力";
@@ -289,8 +290,13 @@
 "You have %@. Updating opens upaa again." = "いまは %@ です。アップデートすると upaa を開き直します。";
 "You have %@." = "いまは %@ です。";
 "Update Available" = "アップデートがあります";
+"Restart to use %@" = "再起動すると %@ になります";
+"It is installed. %@ is still running." = "もう入っています。いまは %@ です。";
+"Restart to Update" = "再起動するとアップデートが済みます";
 "Later" = "あとで";
 "Update and Restart" = "アップデートして再起動";
+"Restart" = "再起動";
+"Restart upaa?" = "upaa を再起動しますか？";
 "Update and restart upaa?" = "upaa をアップデートして再起動しますか？";
 "Every tab closes, and upaa opens again in the new version." = "すべてのタブが閉じて、新しい版の upaa が開きます。";
 "Updating…" = "アップデート中…";

@@ -1657,6 +1657,7 @@ jobs:
           ended-dark|The same once the Mac is in dark mode
           update|A newer version published, in Japanese
           updating|An update being installed, started from the app menu: the notice, and the footer
+          restart|The version is installed and only the restart is left, as the quit was kept back: the notice
           waiting|Claude Code waiting for a permission, with its line, a long title and a long path, shown again from a second tab (Shift-Cmd-A)
           colors-dark|The colored tabs in dark mode
           close-zsh|Cmd-W in zsh with nothing running left the window open

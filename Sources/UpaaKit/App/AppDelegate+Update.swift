@@ -22,27 +22,24 @@ extension AppDelegate {
 
     /// Update and Restart, in the update notice and the app menu. It asks first, since the restart ends every pane's
     /// program, then installs the release and opens upaa again. A failed install says why and leaves upaa running as it
-    /// was.
+    /// was. Once the release is installed, it is only Restart (#593).
     @objc func installUpdate(_ sender: Any?) {
         guard let tag = update.installable else { return }
         let running = windows.flatMap(\.running)
+        let onlyRestart = update.needsOnlyRestart
         let alert = TabbedWindow.alert(
-            String(localized: "Update and restart upaa?"), button: String(localized: "Update and Restart"), running: running)
+            onlyRestart ? String(localized: "Restart upaa?") : String(localized: "Update and restart upaa?"),
+            button: onlyRestart ? String(localized: "Restart") : String(localized: "Update and Restart"), running: running)
         if running.isEmpty {
             alert.informativeText = String(localized: "Every tab closes, and upaa opens again in the new version.")
         }
         guard alert.runModal() == .alertFirstButtonReturn, !update.installing else { return }
+        if onlyRestart { return restart(ending: running) }
         update.installing = true
         UpdateCheck.install(tag) { [weak self] failure in
             guard let failure else {
-                self?.restartingWith = Set(running)
-                // AppKit does not quit while a window has a sheet or an alert is open, and one can be: the menu starts
-                // this whatever the windows show. terminate returns only when the quit is kept back.
-                let holding = NSApp.windows.filter(\.preventsApplicationTerminationWhenModal)
-                for window in holding { window.preventsApplicationTerminationWhenModal = false }
-                NSApp.terminate(nil)
-                for window in holding { window.preventsApplicationTerminationWhenModal = true }
-                // Another Update and Restart only restarts, as `upaa update` finds the version installed (#579).
+                self?.update.installed = tag
+                self?.restart(ending: running)
                 self?.update.installing = false
                 return
             }
@@ -52,5 +49,17 @@ extension AppDelegate {
             alert.informativeText = failure
             alert.runModal()
         }
+    }
+
+    /// Quits to open again in the version installed, with the programs that the user was asked about. It returns only
+    /// when the quit is kept back.
+    private func restart(ending running: [String]) {
+        restartingWith = Set(running)
+        // AppKit does not quit while a window has a sheet or an alert is open, and one can be: the menu starts this
+        // whatever the windows show.
+        let holding = NSApp.windows.filter(\.preventsApplicationTerminationWhenModal)
+        for window in holding { window.preventsApplicationTerminationWhenModal = false }
+        NSApp.terminate(nil)
+        for window in holding { window.preventsApplicationTerminationWhenModal = true }
     }
 }

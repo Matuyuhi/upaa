@@ -211,7 +211,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     var update = UpdateState(canInstall: false) {
         didSet {
             updatingNote.installing = update.installing
-            updateNotice?.installing = update.installing
+            updateNotice?.update = update
             rename(Self.updateButton, updateName)
             guard update.noticed != oldValue.noticed else { return }
             if let notice = updateNotice { window.contentViewController?.dismiss(notice) }
@@ -219,7 +219,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
     }
     private var updateName: String {
-        update.installing ? String(localized: "Updating…") : String(localized: "Update Available")
+        update.installing ? String(localized: "Updating…")
+            : update.needsOnlyRestart ? String(localized: "Restart to Update") : String(localized: "Update Available")
     }
     /// How many tabs the last quit left to open again (#147, #422). The toolbar has a button that opens them while there
     /// are any, beside the update's.
@@ -785,8 +786,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The toolbar's update button: the notice, in a sheet under the title bar (#187), the same with the tabs on the side
     /// or along the top. Escape closes it, and Later takes the button away too.
     @objc func showUpdate(_ sender: Any?) {
-        guard let tag = update.noticed, updateNotice == nil else { return }
-        window.contentViewController?.presentAsSheet(UpdateNotice(tag: tag, installing: update.installing))
+        guard update.noticed != nil, updateNotice == nil else { return }
+        window.contentViewController?.presentAsSheet(UpdateNotice(update))
     }
 
     /// Shows a popover under the toolbar button (on macOS 13, under the toolbar), or closes the one shown.
