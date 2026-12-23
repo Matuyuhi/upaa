@@ -3,6 +3,7 @@ const Pty = @This();
 
 const std = @import("std");
 const c = @import("posix");
+const typed_name = @import("typed_name.zig");
 const version = @import("../version.zig");
 
 /// Parent-side fd. Reads get the child's output; writes become input to the child. Neither waits (O_NONBLOCK).
@@ -216,13 +217,19 @@ pub fn atPrompt(pty: Pty) bool {
     return pty.foreground() == null and c.tcgetattr(pty.master, &mode) == 0 and mode.c_lflag & c.ICANON == 0;
 }
 
+/// The name one of the user's processes was started by, or else that of the file it runs, copied into out; "" when
+/// neither can be read.
+fn processName(pid: c.pid_t, out: []u8) []const u8 {
+    return typed_name.read(pid, out) orelse out[0..@intCast(@max(c.proc_name(pid, out.ptr, @intCast(out.len)), 0))];
+}
+
 /// The name of the program in the terminal's foreground when it is not the shell (a command the shell started), copied
 /// into out; "" when its name cannot be read. null while the shell itself has the terminal.
 pub fn running(pty: Pty, out: []u8) ?[]const u8 {
     const group = pty.foreground() orelse return null;
-    const n = c.proc_name(group, out.ptr, @intCast(out.len));
-    if (n > 0) return out[0..@intCast(n)];
-    // proc_name reads only the user's own processes, and a setuid program (top, sudo) runs as root. The kernel's
+    const own = processName(group, out);
+    if (own.len > 0) return own;
+    // processName reads only the user's own processes, and a setuid program (top, sudo) runs as root. The kernel's
     // process table, which ps reads, gives any process's name, cut to 16 bytes.
     var mib = [_]c_int{ c.CTL_KERN, c.KERN_PROC, c.KERN_PROC_PID, group };
     var info: c.struct_kinfo_proc = undefined;
@@ -267,13 +274,13 @@ pub fn programs(pty: Pty, out: []u8) usize {
     for (procs[0 .. len / size]) |proc| {
         const pid = proc.kp_proc.p_pid;
         if (pid == pty.child or proc.kp_proc.p_stat == c.SZOMB) continue;
-        var name: [256]u8 = undefined;
-        const name_len: usize = @intCast(@max(c.proc_name(pid, &name, name.len), 0));
-        if (std.mem.startsWith(u8, name[0..name_len], "gitstatusd")) continue;
-        if (n + name_len + 1 > out.len) break;
-        @memcpy(out[n..][0..name_len], name[0..name_len]);
-        out[n + name_len] = '\n';
-        n += name_len + 1;
+        var buf: [256]u8 = undefined;
+        const name = processName(pid, &buf);
+        if (std.mem.startsWith(u8, name, "gitstatusd")) continue;
+        if (n + name.len + 1 > out.len) break;
+        @memcpy(out[n..][0..name.len], name);
+        out[n + name.len] = '\n';
+        n += name.len + 1;
     }
     return n;
 }
