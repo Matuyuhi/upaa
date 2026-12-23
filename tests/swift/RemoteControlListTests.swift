@@ -11,7 +11,7 @@ final class RemoteControlListTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: folder) }
         let window = try WindowOfNumberedPanes()
-        XCTAssertNotNil(window.tabs.openTab(after: window[1], in: folder.path))
+        _ = try window.tabs.openTab(after: window[1], in: folder.path)
 
         let lines = RemoteControl.list([window.tabs]).split(whereSeparator: \.isNewline)
         XCTAssertEqual(lines.count, 2, "\(lines)")

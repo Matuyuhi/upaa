@@ -3,6 +3,7 @@ const Pty = @This();
 
 const std = @import("std");
 const c = @import("posix");
+const file_limit = @import("file_limit.zig");
 const typed_name = @import("typed_name.zig");
 const version = @import("../version.zig");
 
@@ -23,7 +24,8 @@ pub const Size = struct {
     }
 };
 
-pub const SpawnError = error{ ForkFailed, NoShell, OutOfMemory };
+/// NoTerminals: as many are open as the Mac allows. TooManyFiles: upaa may open no more files (file_limit).
+pub const SpawnError = error{ ForkFailed, NoShell, NoTerminals, OutOfMemory, TooManyFiles };
 
 /// How many times a terminal is asked for. macOS makes room for 16 at a time and turns one away (ENXIO) when that room was
 /// full as it looked and one closed just then; the next try gets that one's place (#527). With as many open as the Mac
@@ -65,16 +67,22 @@ pub fn spawn(command: ?[*:0]const u8, start_dir: ?[*:0]const u8, size: Size, int
         if (c.posix_spawn_file_actions_addinherit_np(&files, fd) != 0) return error.OutOfMemory;
     }
 
+    file_limit.raise();
     var ws = size.winsize();
     var master: c_int = -1;
     const pid = for (0..open_tries) |_| {
         const pid = c.forkpty(&master, null, null, &ws);
         if (pid >= 0 or std.c._errno().* != c.ENXIO) break pid;
     } else -1;
-    if (pid < 0) return error.ForkFailed;
+    if (pid < 0) return switch (std.c._errno().*) {
+        c.ENXIO => error.NoTerminals,
+        c.EMFILE => error.TooManyFiles,
+        else => error.ForkFailed,
+    };
     if (pid == 0) {
         // Child process. From here to exec, call only async-signal-safe functions.
         if (dir) |d| _ = c.chdir(d);
+        file_limit.putBack();
         // With SETEXEC it replaces this process, as execve does, and returns only when it fails. POSIX does not list it
         // as async-signal-safe, but macOS's (xnu libsyscall posix_spawn.c) allocates and locks nothing: it fills a
         // struct on the stack and makes the system call.

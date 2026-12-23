@@ -16,6 +16,7 @@ pub const Check = @import("link/Check.zig");
 pub const Outbox = @import("term/Outbox.zig");
 pub const TypedEcho = @import("term/TypedEcho.zig");
 pub const Pty = @import("term/Pty.zig");
+pub const file_limit = @import("term/file_limit.zig");
 pub const ShellCommand = @import("term/ShellCommand.zig");
 pub const keymap = @import("term/keymap.zig");
 pub const typed_name = @import("term/typed_name.zig");
@@ -69,7 +70,7 @@ export fn upaa_link_check(config: *const Config, url: [*]const u8, len: usize, o
 /// integration_dir is the directory with upaa's startup files for the login shell, as for Pty.spawn. screen is output to
 /// show before the shell's (VT sequences, such as upaa_session_history's), screen_len bytes of it.
 /// The colors are libghostty-vt's until upaa_session_set_colors.
-export fn upaa_session_new(cols: u16, rows: u16, command: ?[*:0]const u8, cwd: ?[*:0]const u8, integration_dir: ?[*:0]const u8, screen: ?[*]const u8, screen_len: usize, callbacks: ?*const Session.Callbacks) ?*Session {
+export fn upaa_session_new(cols: u16, rows: u16, command: ?[*:0]const u8, cwd: ?[*:0]const u8, integration_dir: ?[*:0]const u8, screen: ?[*]const u8, screen_len: usize, callbacks: ?*const Session.Callbacks, failure: ?*Session.StartFailure) ?*Session {
     return Session.create(.{
         .size = .{ .cols = cols, .rows = rows },
         .command = command,
@@ -77,7 +78,10 @@ export fn upaa_session_new(cols: u16, rows: u16, command: ?[*:0]const u8, cwd: ?
         .integration_dir = integration_dir,
         .screen = if (screen) |s| s[0..screen_len] else "",
         .callbacks = if (callbacks) |cb| cb.* else .{},
-    }) catch null;
+    }) catch |err| {
+        if (failure) |out| out.* = .of(err);
+        return null;
+    };
 }
 
 /// Sets the default colors for light or dark mode: config's, and design A3's where it names none (config null: all A3's).

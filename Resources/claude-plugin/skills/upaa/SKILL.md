@@ -30,6 +30,8 @@ Exit codes: 0 done, 1 failed (the reason is on stderr), 2 not understood.
 
 `read`, `send` and `close` ask the user in a sheet unless the pane's tab allows them, and `--run` unless this session's tab does. "The tab did not allow this." (or the same in Japanese) means the user said no: do not try again; ask the user what they want instead.
 
+When `new-tab` or `split` says that no terminals are left on the Mac, or that upaa can open no more files, do not try again: tell the user, who can close some tabs.
+
 ## When remote control is off
 
 These commands work only with `remote-control = true` in upaa's config, which is off by default. When a command fails with a message that names `remote-control = true` (in English or Japanese), tell the user that upaa's remote control is off and that they can turn it on by adding that line to the file the message names. Do not edit the config yourself, and do not try again until the user says it is on. Go on without the command, for example by running the process in your own shell.

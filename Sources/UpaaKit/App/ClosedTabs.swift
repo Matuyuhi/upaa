@@ -108,20 +108,16 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
 
     private func file(of id: UUID) -> URL { folder.appendingPathComponent(id.uuidString) }
 
-    /// Takes a tab out of the list, with what to show above each pane's new shell: its screen, then a line saying when it
-    /// closed. The newest without an id. No screens for a tab whose file is gone.
-    func take(_ id: UUID? = nil) -> (tab: Tab, screens: [[UInt8]])? {
+    /// A tab of the list, with what to show above each pane's new shell: its screen, then a line saying when it closed. The
+    /// newest without an id. No screens for a tab whose file is gone. It stays in the list until it is open (take).
+    func read(_ id: UUID? = nil) -> (tab: Tab, screens: [[UInt8]])? {
         let index = id.map { id in tabs.firstIndex { $0.id == id } } ?? tabs.indices.first
         guard let index else { return nil }
-        let tab = tabs.remove(at: index)
-        let file = file(of: tab.id)
-        let saved = screens.removeValue(forKey: tab.id)
-            ?? (try? Data(contentsOf: file)).flatMap { data in data.firstIndex(of: Self.headerEnd).map { data[($0 + 1)...] } }
-        try? FileManager.default.removeItem(at: file)
-        guard var rest = saved else {
-            onTake?(tab, [])
-            return (tab, [])
+        let tab = tabs[index]
+        let saved = screens[tab.id] ?? (try? Data(contentsOf: file(of: tab.id))).flatMap { data in
+            data.firstIndex(of: Self.headerEnd).map { data[($0 + 1)...] }
         }
+        guard var rest = saved else { return (tab, []) }
         let reset = "\u{1b}[0m", dim = "\u{1b}[2m"
         let when = tab.closed.formatted(date: .abbreviated, time: .shortened)
         let line = "\(reset)\r\n\(dim)" + String(localized: "Restored from \(when)") + "\(reset)\r\n"
@@ -130,8 +126,18 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
             rest = rest.dropFirst(screen.count)
             return screen.isEmpty ? [] : Array(screen) + Array(line.utf8)
         }
-        onTake?(tab, panes)
         return (tab, panes)
+    }
+
+    /// Takes a tab, or the newest without an id, out of the list, as it is open again.
+    @discardableResult
+    func take(_ id: UUID? = nil) -> (tab: Tab, screens: [[UInt8]])? {
+        guard let taken = read(id) else { return nil }
+        tabs.removeAll { $0.id == taken.tab.id }
+        screens[taken.tab.id] = nil
+        try? FileManager.default.removeItem(at: file(of: taken.tab.id))
+        onTake?(taken.tab, taken.screens)
+        return taken
     }
 
     /// File > Recent Tabs > Clear Recent Tabs.
