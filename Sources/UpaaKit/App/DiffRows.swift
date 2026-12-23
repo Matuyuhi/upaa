@@ -125,6 +125,22 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
         pill.frame = NSRect(origin: NSPoint(x: row.maxX - Self.pillShape.inset - size.width,
                                             y: row.maxY - (ChangesPanel.diffLineHeight + size.height) / 2), size: size)
         button.frame = pill.frame
+        // TEMPORARY
+        let variant = ProcessInfo.processInfo.environment["TMP_SHADOW"] ?? "1"
+        if variant == "2" {
+            pill.shadow = nil
+            pill.layer?.shadowColor = .black
+            pill.layer?.shadowOffset = CGSize(width: 0, height: -1)
+            pill.layer?.shadowRadius = 3
+            pill.layer?.shadowOpacity = 0.2
+        }
+        if variant != "1" {
+            pill.layer?.shadowPath = CGPath(roundedRect: NSRect(origin: .zero, size: size), cornerWidth: 7, cornerHeight: 7, transform: nil)
+        }
+        if let layer = pill.layer {
+            print("TMP shadow", variant, layer.shadowOffset, layer.shadowRadius, layer.shadowOpacity, layer.shadowPath == nil, layer.isGeometryFlipped, pill.layer?.superlayer?.isGeometryFlipped ?? false, layer.sublayers?.count ?? 0)
+            fflush(stdout)
+        }
         button.isEnabled = claude != .asking
         button.toolTip = claude == .asking ? String(localized: "Claude is waiting") : Self.askTitle
     }
