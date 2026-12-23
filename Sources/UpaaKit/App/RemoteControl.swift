@@ -353,7 +353,7 @@ final class RemoteControl {
                               entry.directory ?? "", session.running ?? "", session.title ?? "", "\(size.cols)x\(size.rows)",
                               entry.claude.map { ClaudeState($0).rawValue } ?? ""]
                 lines += fields.map { field in
-                    field.isEmpty ? "-" : field.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ")
+                    field.isEmpty ? "-" : String(String.UnicodeScalarView(field.unicodeScalars.map { $0.breaksLine ? " " : $0 }))
                 }.joined(separator: "\t") + "\n"
             }
         }
@@ -362,8 +362,7 @@ final class RemoteControl {
 
     /// The text of a notification: on one line, as a program's (OSC 9) comes, and no longer than noticeLength.
     static func notice(_ text: String) -> String {
-        let breaks: Set<Unicode.GeneralCategory> = [.control, .lineSeparator, .paragraphSeparator]
-        let line = text.unicodeScalars.split { breaks.contains($0.properties.generalCategory) }.map { String($0) }.joined(separator: " ")
+        let line = text.unicodeScalars.split(whereSeparator: \.breaksLine).map { String($0) }.joined(separator: " ")
         return String(line.trimmingCharacters(in: .whitespaces).prefix(noticeLength))
     }
 
