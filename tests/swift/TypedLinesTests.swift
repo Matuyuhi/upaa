@@ -1,0 +1,68 @@
+import XCTest
+@testable import UpaaKit
+
+/// How the question before a paste divides the text into lines, and how much of a long one it shows.
+@MainActor
+final class TypedLinesTests: XCTestCase {
+    /// The lines as one string each, with ↵ where Return is pressed.
+    private func shown(_ text: String) -> [String] {
+        TypedLines(text).shown.map { $0.text + ($0.pressesReturn ? "↵" : "") }
+    }
+
+    func testEachLineBreakEndsALine() {
+        let texts: [(String, [String])] = [
+            ("", []),
+            ("ls", ["ls"]),
+            ("\n", ["↵"]),
+            ("cd ~/web\nnpm ci\n", ["cd ~/web↵", "npm ci↵"]),
+            ("cd ~/web\n\nnpm ci", ["cd ~/web↵", "↵", "npm ci"]),
+            // A carriage return alone, and in a file from Windows.
+            ("a\rb\r", ["a↵", "b↵"]),
+            ("a\r\nb\r\n", ["a^M↵", "b^M↵"]),
+            ("a\n\rb\r\r\n", ["a↵", "↵", "b↵", "^M↵"]),
+            // What other programs end a line at, and the shell does not.
+            ("a\u{2028}b\u{85}c\u{b}d", ["a<U+2028>b<U+85>c^Kd"]),
+        ]
+        for (text, lines) in texts { XCTAssertEqual(shown(text), lines, text.debugDescription) }
+    }
+
+    func testWhatWouldNotBeSeenIsMarkedInItsPlace() throws {
+        // After an emoji, which counts as two in an NSRange.
+        let line = try XCTUnwrap(TypedLines("👍 git\u{200b} \u{1b}[31m\n").shown.first)
+        XCTAssertEqual(line.text, "👍 git<U+200B> ^[[31m")
+        XCTAssertEqual(line.unseen.map { (line.text as NSString).substring(with: $0) }, ["<U+200B>", "^["])
+    }
+
+    func testTheRestOfManyLinesIsCounted() {
+        for (count, end, left) in [(199, "\n", 0), (200, "\n", 0), (200, "", 0), (201, "\n", 1), (201, "", 1), (1234, "\r", 1034), (1234, "\r\n", 1034)] {
+            let text = Array(repeating: "ls", count: count).joined(separator: end.isEmpty ? "\n" : end) + end
+            let lines = TypedLines(text)
+            XCTAssertEqual(lines.shown.count, min(count, 200))
+            XCTAssertEqual(lines.linesLeft, left, "\(count) lines")
+            XCTAssertEqual(lines.charactersLeft, 0)
+        }
+    }
+
+    func testTheRestOfALongLineIsCounted() {
+        let most = 20_000
+        for (first, length, left) in [("", most, 0), ("", most + 1, 1), ("", 2_000_000, 2_000_000 - most), ("ls\n", most, 2)] {
+            let lines = TypedLines(first + String(repeating: "あ", count: length))
+            XCTAssertEqual(lines.shown.reduce(0) { $0 + $1.text.count }, min(length, most))
+            XCTAssertEqual(lines.charactersLeft, left)
+            XCTAssertEqual(lines.linesLeft, 0)
+        }
+    }
+
+    /// Every Return that a paste sends shows, as ↵ or as ^M, and at its place in the text.
+    func testAReturnIsShownWhereThePastePressesIt() throws {
+        let text = "one\ntwo\r\n\nthree\rfour"
+        let bytes = text.utf8.count
+        let session = try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: """
+            stty raw -echo; printf ready; head -c \(bytes) | tr '\\r\\n' 'RN'; exec sleep 600
+            """))
+        XCTAssertTrue(session.waitForText("ready"))
+        XCTAssertEqual(session.paste(text, allowUnsafe: true), .pasted)
+        let returns = shown(text).joined().replacingOccurrences(of: "^M", with: "R").replacingOccurrences(of: "↵", with: "R")
+        XCTAssertTrue(session.waitForText("ready" + returns), session.plainText())
+    }
+}

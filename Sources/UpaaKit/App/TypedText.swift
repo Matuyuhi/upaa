@@ -25,17 +25,29 @@ enum TypedText {
     }
 
     static func visible(_ text: String) -> String {
-        var shown = ""
+        written(text).text
+    }
+
+    /// The text with the characters that would not be seen written out, and where in it those are.
+    static func written(_ text: String) -> (text: String, unseen: [NSRange]) {
+        var shown = "", length = 0, unseen: [NSRange] = []
         let scalars = Array(text.unicodeScalars)
         for (index, scalar) in scalars.enumerated() {
+            let name: String
             switch scalar.value {
-            case ..<firstPrintable: shown += "^" + String(Character(UnicodeScalar(UInt8(scalar.value + caretOffset))))
-            case delete: shown += "^?"
-            case _ where isSeen(scalar) || isShape(scalars, at: index): shown.unicodeScalars.append(scalar)
-            default: shown += "<U+" + String(scalar.value, radix: 16, uppercase: true) + ">"
+            case ..<firstPrintable: name = "^" + String(Character(UnicodeScalar(UInt8(scalar.value + caretOffset))))
+            case delete: name = "^?"
+            case _ where isSeen(scalar) || isShape(scalars, at: index):
+                shown.unicodeScalars.append(scalar)
+                length += UTF16.width(scalar)
+                continue
+            default: name = "<U+" + String(scalar.value, radix: 16, uppercase: true) + ">"
             }
+            shown += name
+            unseen.append(NSRange(location: length, length: name.utf16.count))
+            length += name.utf16.count
         }
-        return shown
+        return (shown, unseen)
     }
 
     private static func isSeen(_ scalar: Unicode.Scalar) -> Bool {
