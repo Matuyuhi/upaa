@@ -21,30 +21,43 @@ final class TabbedWindowProjectsTests: XCTestCase {
         return window
     }
 
-    /// Clicks the project's heading in the tab list.
+    /// The row of the project's heading in the tab list.
+    private func heading(_ name: String, in window: WindowOfNumberedPanes) throws -> Int {
+        try XCTUnwrap((0..<window.list.numberOfRows).first {
+            (window.list.view(atColumn: 0, row: $0, makeIfNecessary: true) as? TabListHeadingRow)?.heading.name == name
+        }, name)
+    }
+
+    /// Clicks the project's heading.
     private func fold(_ name: String, in window: WindowOfNumberedPanes) throws {
-        var views = [window.window.contentView].compactMap { $0 }, list: TabListTable?
-        while list == nil, let view = views.popLast() {
-            list = view as? TabListTable
-            views += view.subviews
-        }
-        let table = try XCTUnwrap(list)
-        let row = (0..<table.numberOfRows).first {
-            (table.view(atColumn: 0, row: $0, makeIfNecessary: true) as? TabListHeadingRow)?.heading.name == name
-        }
-        table.onClick?(try XCTUnwrap(row, name))
+        window.list.onPress?(try heading(name, in: window))
+        window.list.onClick?()
+    }
+
+    /// Where the tabs in the list say that they are: how the second line of each starts.
+    private func places(in window: WindowOfNumberedPanes) -> [String?] {
+        (0..<window.list.numberOfRows).compactMap { window.list.view(atColumn: 0, row: $0, makeIfNecessary: true) as? TabListRow }
+            .map { $0.words.last?.components(separatedBy: " · ")[0] }
     }
 
     func testTheTabsOfARepositoryAndItsWorktreesComeTogether() async throws {
         let window = try makeWindow("one", "two")
-        try await window.wait(for: "2 3* 1")
+        try await expect(window.order, toBecome: "2 3* 1")
         _ = window.tabs.openTab(after: window[3], in: folder.path("tree"))
-        try await window.wait(for: "2 4* 3 1")
+        try await expect(window.order, toBecome: "2 4* 3 1")
+    }
+
+    func testUnderItsProjectATabSaysItsBranchAsItChanges() async throws {
+        let window = try makeWindow("one", "tree", "two")
+        try await expect(Array(places(in: window)[..<3]), toBecome: ["main", "side", "main"])
+        try folder.git("checkout", "-q", "-b", "other", in: "two")
+        window.tabs.showTab(window.item(1))
+        try await expect(Array(places(in: window)[..<3]), toBecome: ["main", "side", "other"])
     }
 
     func testTheKeysPassOverAProjectPutAwayUntilOneOfItsTabsIsShown() async throws {
         let window = try makeWindow("one", "tree", "two")
-        try await window.wait(for: "2 3 4* 1")
+        try await expect(window.order, toBecome: "2 3 4* 1")
         try fold("one", in: window)
         XCTAssertEqual(window.order, "2 3 4* 1")
         window.tabs.showNextTab(nil)
@@ -59,12 +72,60 @@ final class TabbedWindowProjectsTests: XCTestCase {
         XCTAssertEqual(window.order, "2* 3+5 4 1")
     }
 
+    func testATabThatOpensInAProjectPutAwayShowsItAgain() async throws {
+        let window = try makeWindow("one", "two")
+        try await expect(window.order, toBecome: "2 3* 1")
+        try fold("one", in: window)
+        XCTAssertEqual(places(in: window).count, 2)
+        _ = window.tabs.openTab(after: window[3], in: folder.path("one"))
+        try await expect(window.order, toBecome: "2 4* 3 1")
+        XCTAssertEqual(places(in: window).count, 4)
+    }
+
     func testClosingATabShowsNoneThatIsPutAway() async throws {
         let window = try makeWindow("one", "tree", "two")
-        try await window.wait(for: "2 3 4* 1")
+        try await expect(window.order, toBecome: "2 3 4* 1")
         window.tabs.showTab(window.item(2))
         try fold("two", in: window)
         window.tabs.close(window[3])
         XCTAssertEqual(window.order, "2 4 1*")
+    }
+
+    func testAClosedTabOpensAgainAtItsPlaceInItsProject() async throws {
+        let window = try makeWindow("one", "one", "one", "two")
+        try await expect(window.order, toBecome: "2 3 4 5* 1")
+        window.tabs.close(window[3])
+        window.tabs.reopenClosedTab(nil)
+        XCTAssertEqual(window.order, "2 6* 4 5 1")
+    }
+
+    func testAPressIsForWhatWasPressedThoughTheRowsChangeBeforeItEnds() async throws {
+        let window = try makeWindow("one", "tree", "two")
+        try await expect(window.order, toBecome: "2 3 4* 1")
+        let last = window.list.numberOfRows - 1
+        window.list.onPress?(last)
+        // With one project left there are no headings, and fewer rows than the one pressed.
+        window.tabs.close(window[4])
+        XCTAssertEqual(window.list.places?(last), [])
+        window.list.onClick?()
+        XCTAssertEqual(window.order, "2 3 1*")
+    }
+
+    func testATabIsDraggedNoFurtherThanItsProjectGoes() async throws {
+        let window = try makeWindow("one", "tree", "two")
+        try await expect(window.order, toBecome: "2 3 4* 1")
+        let first = try heading("one", in: window) + 1
+        window.list.onMoved?(first, 3)
+        XCTAssertEqual(window.order, "3 2 4* 1")
+    }
+
+    func testWithTheSettingOffTheTabsAreAPlainListInAnyOrder() async throws {
+        let window = try makeWindow("one", "tree", "two")
+        try await expect(window.order, toBecome: "2 3 4* 1")
+        window.config = Config(text: "claude = false\ntabs-by-project = false")
+        window.tabs.refresh()
+        XCTAssertEqual(window.list.numberOfRows, 4)
+        window.drag(row: 0, to: 2)
+        XCTAssertEqual(window.order, "3 4* 2 1")
     }
 }

@@ -7,9 +7,9 @@ import AppKit
 final class TabListTable: NSTableView {
     /// A row was pressed, and let go of without a drag.
     var onPress: ((Int) -> Void)?
-    var onClick: ((Int) -> Void)?
-    /// The places that a held row can go to, each as the rows that are there now, its own included; none for a row that
-    /// stays where it is.
+    var onClick: (() -> Void)?
+    /// The places that the pressed row can go to, each as the rows that are there now, its own included; none for a row
+    /// that stays where it is, or when another is in its place by now.
     var places: ((Int) -> [Range<Int>])?
     /// A held row starts to be dragged. The rows after it may go.
     var onLift: ((Int) -> Void)?
@@ -123,7 +123,7 @@ final class TabListTable: NSTableView {
     override func mouseUp(with event: NSEvent) {
         guard let hold = held else { return super.mouseUp(with: event) }
         held = nil
-        guard let lifted, let host = lifted.view.superview else { onClick?(hold.row); return }
+        guard let lifted, let host = lifted.view.superview else { onClick?(); return }
         NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
         let place = host.convert(lifted.row.pill(in: rect(ofRow: hold.row)), from: self)
         NSAnimationContext.runAnimationGroup({ context in

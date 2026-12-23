@@ -16,7 +16,7 @@ final class ClosedTabsTests: XCTestCase {
     private func add(_ title: String, to closed: ClosedTabs, screens: [String] = ["screen"], pane: Int = 0) -> UUID {
         let id = UUID()
         closed.add(id: id, title: title, cwd: "/\(title)", index: 0, screens: screens.map { Array($0.utf8) }, pane: pane,
-                   claude: nil, colors: TabColors(text: .red))
+                   claude: nil, colors: TabColors(text: .red), project: nil)
         return id
     }
 

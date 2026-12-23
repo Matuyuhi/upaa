@@ -4,7 +4,7 @@ import XCTest
 /// How the tabs are put together by project. A letter stands for a tab in that project, - for one outside a repository.
 final class TabGroupsTests: XCTestCase {
     private func projects(_ letters: String) -> [Project?] {
-        letters.map { $0 == "-" ? nil : Project(path: "/\($0)/.git", name: String($0)) }
+        letters.map { $0 == "-" ? nil : Project(path: "/\($0)/.git") }
     }
 
     /// The tabs in the order, as their places before it.
@@ -54,7 +54,8 @@ final class TabGroupsTests: XCTestCase {
         XCTAssertEqual(groups.order(moving: a, by: 1), [2, 0, 1, 3, 4, 5])
         XCTAssertEqual(groups.order(moving: a, by: 2), [2, 3, 4, 0, 1, 5])
         XCTAssertEqual(groups.order(moving: c, by: -2), [3, 4, 0, 1, 2, 5])
-        // Its tabs closed while it was dragged.
+        // Its tabs closed while it was dragged, or those of all others but one.
         XCTAssertEqual(groups.order(moving: projects("d")[0], by: 1), [0, 1, 2, 3, 4, 5])
+        XCTAssertEqual(TabGroups(projects("aa-"), folded: [a]).order(moving: a, by: 1), [0, 1, 2])
     }
 }

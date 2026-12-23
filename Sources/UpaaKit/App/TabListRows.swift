@@ -1,29 +1,10 @@
 /// The tab list's rows: the tabs, and with the tabs grouped by project (TabGroups) a heading over each project's.
 struct TabListRows {
-    enum Row: Equatable {
-        case heading(TabListHeading)
-        /// A tab, by its place among the window's.
-        case tab(Int, TabList.Item)
-
-        var isHeading: Bool {
-            if case .heading = self { true } else { false }
-        }
-
-        /// Whether it is the same heading or tab, whatever it shows.
-        func isSame(as other: Row) -> Bool {
-            switch (self, other) {
-            case (.heading(let heading), .heading(let other)): heading.project == other.project
-            case (.tab(_, let item), .tab(_, let other)): item.id == other.id
-            default: false
-            }
-        }
-    }
-
-    private(set) var all: [Row] = []
+    private(set) var all: [TabListEntry] = []
     var areGrouped: Bool { all.first?.isHeading == true }
 
-    init(_ items: [TabList.Item], groups: [TabGroups.Group]) {
-        let tabs = items.enumerated().map { Row.tab($0, $1) }
+    init(_ items: [TabList.Item], groups: [TabGroup]) {
+        let tabs = items.enumerated().map { TabListEntry.tab($0, $1) }
         if groups.isEmpty { all = tabs }
         for group in groups {
             let waits = group.folded && items[group.tabs].contains(where: \.waiting)

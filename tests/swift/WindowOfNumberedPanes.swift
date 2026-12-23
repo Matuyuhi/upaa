@@ -12,6 +12,7 @@ final class WindowOfNumberedPanes {
     /// The folder each pane was asked to start in.
     private(set) var folders: [String?] = []
     private let cache: RenderCache
+    var config = Config(text: "claude = false")
 
     /// Its first tab is in the folder.
     init(in folder: String? = nil) throws {
@@ -20,7 +21,7 @@ final class WindowOfNumberedPanes {
         // The shaders are in the app, which scripts/test.sh builds before it runs these tests.
         let checkout = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let app = try XCTUnwrap(Bundle(url: checkout.appendingPathComponent("build/upaa.app")), "build upaa.app first")
-        let config = Config(text: "claude = false")
+        let config = self.config
         cache = try RenderCache(device: try XCTUnwrap(MTLCreateSystemDefaultDevice()), fontName: config.fontFamily,
                                 fontSize: config.fontSize, scale: 1, shaders: app)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600),
@@ -28,7 +29,7 @@ final class WindowOfNumberedPanes {
         let first = try XCTUnwrap(makePane(in: folder, below: []))
         // With 0 days, closed tabs are only kept in memory.
         let closed = ClosedTabs(days: 0, folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
-        tabs = TabbedWindow(window: window, first: first, config: { config }, closed: closed) { [weak self] folder, screen in
+        tabs = TabbedWindow(window: window, first: first, config: { [weak self] in self?.config ?? config }, closed: closed) { [weak self] folder, screen in
             self?.makePane(in: folder, below: screen)
         }
     }
@@ -58,10 +59,18 @@ final class WindowOfNumberedPanes {
         return order.map { $0.joined(separator: "+") }.joined(separator: " ")
     }
 
-    /// Waits until the panes are in the order: what the window reads of their folders reaches it a little later.
-    func wait(for order: String, file: StaticString = #filePath, line: UInt = #line) async throws {
-        for _ in 0..<500 where self.order != order { try await Task.sleep(nanoseconds: 10_000_000) }
-        XCTAssertEqual(self.order, order, file: file, line: line)
+    /// The tab list's rows.
+    var list: TabListTable {
+        func table(in view: NSView) -> TabListTable? {
+            view as? TabListTable ?? view.subviews.lazy.compactMap { table(in: $0) }.first
+        }
+        return table(in: window.contentView!)!
+    }
+
+    /// Drags a row of the tab list to another's place.
+    func drag(row: Int, to place: Int) {
+        list.onMove?(row, place)
+        list.onMoved?(place, place - row)
     }
 
     /// A menu item with the tag that tells its action which tab or edge.

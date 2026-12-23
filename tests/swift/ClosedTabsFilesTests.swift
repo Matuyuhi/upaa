@@ -16,7 +16,7 @@ final class ClosedTabsFilesTests: XCTestCase {
 
     private func add(_ title: String, to closed: ClosedTabs) {
         closed.add(id: UUID(), title: title, cwd: "/tmp", index: 0, screens: [Array("screen".utf8)], pane: 0, claude: nil,
-                   colors: TabColors())
+                   colors: TabColors(), project: nil)
     }
 
     /// The file of a tab that closed so long ago, under its name.

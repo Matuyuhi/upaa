@@ -2,27 +2,19 @@
 /// outside a repository last. The tabs themselves are in this order (order), so that the tabs along the top, the keys
 /// and the upaa command count them the same.
 struct TabGroups {
-    struct Group {
-        /// nil for the tabs outside a repository.
-        let project: Project?
-        let tabs: Range<Int>
-        /// Its tabs are put away under its heading.
-        let folded: Bool
-    }
-
     /// In the order shown. None while fewer than two projects have tabs: then the tabs are a plain list.
-    let groups: [Group]
+    let groups: [TabGroup]
     /// The tabs not put away.
     let shown: [Int]
 
     /// projects are the tabs', in their order; folded are those the user put away.
     init(_ projects: [Project?], folded: Set<Project?>) {
-        var groups: [Group] = []
+        var groups: [TabGroup] = []
         for (index, project) in projects.enumerated() where Self.areGrouped(projects) {
             if let last = groups.last, last.project == project {
-                groups[groups.count - 1] = Group(project: project, tabs: last.tabs.lowerBound..<index + 1, folded: last.folded)
+                groups[groups.count - 1] = TabGroup(project: project, tabs: last.tabs.lowerBound..<index + 1, folded: last.folded)
             } else {
-                groups.append(Group(project: project, tabs: index..<index + 1, folded: folded.contains(project)))
+                groups.append(TabGroup(project: project, tabs: index..<index + 1, folded: folded.contains(project)))
             }
         }
         self.groups = groups
@@ -51,11 +43,11 @@ struct TabGroups {
         }
     }
 
-    /// The order with the project's tabs moved by so many projects.
+    /// The order with the project's tabs moved by so many projects. It can be gone by the time that its drag ends.
     func order(moving project: Project?, by places: Int) -> [Int] {
         var groups = self.groups
         guard let from = groups.firstIndex(where: { $0.project == project }), groups.indices.contains(from + places) else {
-            return groups.flatMap(\.tabs)
+            return groups.isEmpty ? shown : groups.flatMap(\.tabs)
         }
         groups.insert(groups.remove(at: from), at: from + places)
         return groups.flatMap(\.tabs)

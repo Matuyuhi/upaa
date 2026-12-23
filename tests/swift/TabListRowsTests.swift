@@ -3,7 +3,7 @@ import XCTest
 
 /// Which rows the tab list has, and where one of them can be dragged.
 final class TabListRowsTests: XCTestCase {
-    private let a = Project(path: "/a/.git", name: "a"), b = Project(path: "/b/.git", name: "b")
+    private let a = Project(path: "/a/.git"), b = Project(path: "/b/.git")
 
     private let items = (0..<5).map {
         TabList.Item(id: UUID(), title: "\($0)", lead: "", detail: "", dot: nil, waiting: $0 == 3, bell: false, colors: TabColors())

@@ -4,7 +4,7 @@ import AppKit
 /// pointer is on it, in place of the dot. The tab draws its name
 /// and its background itself, measured and drawn with the same font, so that a name that fits is never cut short.
 final class TabStripTab: NSView {
-    let id: ObjectIdentifier
+    let id: UUID
     /// 1 while the tab is open, 0 once it is closing, and how far it has come toward that.
     var target: CGFloat = 1
     var shown: CGFloat = 0
@@ -64,7 +64,7 @@ final class TabStripTab: NSView {
         }
     }
 
-    init(id: ObjectIdentifier) {
+    init(id: UUID) {
         self.id = id
         super.init(frame: .zero)
         wantsLayer = true

@@ -20,26 +20,17 @@ struct GitCheckout: Equatable {
     init?(of folder: String) {
         guard folder.hasPrefix("/") else { return nil }
         let folders = sequence(first: Self.resolved(folder)) { $0 == "/" ? nil : ($0 as NSString).deletingLastPathComponent }
-        guard let (top, git, head) = folders.lazy.compactMap({ top -> (String, String, String)? in
+        guard let (git, head) = folders.lazy.compactMap({ top -> (String, String)? in
             let own = Self.path(".git", in: top)
             let link = Self.line(of: own).flatMap { $0.hasPrefix(Self.link) ? String($0.dropFirst(Self.link.count)) : nil }
             let git = link.map { Self.path($0, in: top) } ?? own
-            return Self.line(of: Self.path("HEAD", in: git)).map { (top, git, $0) }
+            return Self.line(of: Self.path("HEAD", in: git)).map { (git, $0) }
         }).first(where: { _ in true }) else { return nil }
         // Only a worktree's folder in the repository has this file, which says where the repository's own is.
         let shared = Self.line(of: Self.path("commondir", in: git)).map { Self.path($0, in: git) }
-        let repository = Self.resolved(shared ?? git)
-        project = Project(path: repository, name: shared == nil ? (top as NSString).lastPathComponent : Self.name(of: repository))
+        project = Project(path: Self.resolved(shared ?? git))
         let named = head.hasPrefix(Self.branchPrefix) ? String(head.dropFirst(Self.branchPrefix.count)) : nil
         branch = named == Self.elsewhere ? GitChanges.branch(in: folder) : named
-    }
-
-    /// The name of the repository kept in the folder: that of the folder around .git (or .bare), or a bare one's own
-    /// without its .git ending.
-    private static func name(of repository: String) -> String {
-        let path = repository as NSString
-        if path.lastPathComponent.hasPrefix(".") { return (path.deletingLastPathComponent as NSString).lastPathComponent }
-        return path.pathExtension == "git" ? (path.lastPathComponent as NSString).deletingPathExtension : path.lastPathComponent
     }
 
     /// The path without links, so that two paths to one repository are the same project.

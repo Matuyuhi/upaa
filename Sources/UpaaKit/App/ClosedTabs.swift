@@ -28,6 +28,9 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         /// nil in a file from before the others than that one were kept.
         let lengths: [Int]?
         let pane: Int?
+        /// The repository it was grouped under, so that its place is right before its folder is read again (#489); nil
+        /// outside one, and in a file from before it.
+        let project: Project?
     }
 
     /// The most tabs kept: those open at a quit, which come with it all at once, leave room for those closed before.
@@ -83,9 +86,9 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
 
     /// Keeps a tab that has just closed, with its panes' screens; pane is the one whose directory and session these are.
     func add(id: UUID, title: String, cwd: String, index: Int, screens panes: [[UInt8]], pane: Int, claude: String?,
-             colors: TabColors) {
+             colors: TabColors, project: Project?) {
         let tab = Tab(id: id, title: title, cwd: cwd, closed: Date(), index: index, claude: claude, colors: colors,
-                      lengths: panes.map(\.count), pane: pane)
+                      lengths: panes.map(\.count), pane: pane, project: project)
         let screen = Array(panes.joined())
         tabs.insert(tab, at: 0)
         if days == 0 || !write(tab, screen: screen) { screens[tab.id] = Data(screen) }

@@ -315,7 +315,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             self.select(index)
         }
         tabStrip.onClose = { [weak self] in self?.askToClose(tab: $0) }
-        tabStrip.onMove = { [weak self] in self?.moveTab(from: $0, to: $1) }
+        tabStrip.onMove = { [weak self] in self?.moveTab($0, by: $1) }
         tabStrip.onMenu = { [weak self] index, menu in self?.fillMenu(menu, tab: index) }
         tabList.onClose = tabStrip.onClose
         tabList.onMove = tabStrip.onMove
@@ -670,7 +670,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// again, they fade out and go back.
     @objc private func placeTabs(_ notification: Notification) {
         showPanelSwitch()
-        // While the panel was collapsed only the branch was read, so a panel that opens reads what it shows.
+        // Nothing was read for the panel while it was collapsed, so one that opens reads what it shows.
         if panelWasCollapsed, !panel.isCollapsed { readPanels() }
         panelWasCollapsed = panel.isCollapsed
         guard let toolbar = window.toolbar else { return }
@@ -900,6 +900,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let index = min(taken.tab.index, tabs.count)
         let tab = Tab(terminal)
         tab.colors = taken.tab.colors ?? TabColors()
+        tab.project = taken.tab.project
         tabs.insert(tab, at: index)
         select(index)
         if config().claude, let claude = taken.tab.claude { terminal.session.write(ClaudeCode.command(resuming: claude) + Self.enter) }
@@ -1459,14 +1460,18 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if let (pane, cwd) = claude.map({ ($0.pane, $0.cwd) }) ?? tab.focus.session.cwd.map({ (tab.focus, $0) }) {
             closed.add(id: tab.id, title: name(of: tab), cwd: cwd, index: index, screens: tab.panes.map { $0.session.history() },
                        pane: tab.panes.firstIndex(of: pane) ?? 0,
-                       claude: claude?.session ?? tab.resuming[ObjectIdentifier(tab.focus)]?.session, colors: tab.colors)
+                       claude: claude?.session ?? tab.resuming[ObjectIdentifier(tab.focus)]?.session, colors: tab.colors,
+                       project: tab.project)
         }
     }
 
-    /// A tab dragged to another place, in the tab list or along the top.
-    func moveTab(from: Int, to: Int) {
+    /// A tab was dragged past so many others in its project, in the tab list or along the top. The tabs can have changed
+    /// since the drag began.
+    private func moveTab(_ id: UUID, by places: Int) {
+        guard let from = tabs.firstIndex(where: { $0.id == id }) else { return }
+        let own = groups.groups.map(\.tabs).first { $0.contains(from) } ?? tabs.indices
         var order = Array(tabs.indices)
-        order.insert(order.remove(at: from), at: to)
+        order.insert(order.remove(at: from), at: min(max(own.lowerBound, from + places), own.upperBound - 1))
         arrange(order)
         refresh()
     }
@@ -1487,6 +1492,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             let folder = tab.directory(of: tab.focus)
             if folder.map(checkouts.hasRead) != false { tab.checkout = folder.flatMap { checkouts[$0] } }
         }
+        // The tab that shows is not put away by going to another project.
+        if tabs[selected].project != before[selected] { folded.remove(tabs[selected].project) }
         if config().tabsByProject { arrange(TabGroups.order(of: tabs.map(\.project), before: before)) }
     }
 
@@ -1710,7 +1717,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                                 opening: $1.opening != nil)
         }, groups: groups, selected: selected)
         tabStrip.show(zip(tabs, titles).map {
-            (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.rings,
+            (id: $0.id, title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.rings,
              colors: $0.colors, progress: $0.progress, opening: $0.opening != nil, project: groups.isEmpty ? nil : $0.project)
         }, selected: selected)
 

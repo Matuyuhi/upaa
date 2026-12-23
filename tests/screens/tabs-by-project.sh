@@ -3,7 +3,7 @@
 # heading puts its tabs away and Cmd-1 to Cmd-9 pass over them, a heading dragged takes its tabs along, and with the tabs
 # along the top there is a line between the repositories. Fails if the tabs are not in the order that says so.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
-# its pictures (which has window.swift, from the step Prepare the launches).
+# its pictures (which has window.swift and shoot.sh, from the steps Prepare the launches and Launch screenshots).
 set -euo pipefail
 
 pictures="$PWD/$1"
@@ -23,14 +23,16 @@ for name in app site; do
   git -C "$work/$name" -c user.name=ci -c user.email=ci@localhost commit -q --allow-empty -m first
 done
 git -C "$work/app" worktree add -q -b fix-login "$work/tree"
-# A new tab opens right after this one, so the last opened comes first. Showing each of them once takes off the dots for
-# what their shells print as they start.
+# A new tab opens right after this one, so the last opened comes first. Showing each of them once its shell has started
+# takes off the dot for what that printed.
 cat > "$work/open" <<SH
 u="$app/Contents/Resources/bin/upaa"
 cd "$work/app"
-a=\$("\$u" new-tab --in "$work/tree") && b=\$("\$u" new-tab --in "$work/site") && c=\$("\$u" new-tab --in "$work/plain")
-sleep 2
-for tab in \$a \$b \$c; do "\$u" focus --pane \$tab; done
+for name in tree site plain; do
+  tab=\$("\$u" new-tab --in "$work/\$name")
+  until [ -e "$work/\$name.started" ]; do sleep 0.1; done
+  "\$u" focus --pane "\$tab"
+done
 clear
 "\$u" focus
 SH
@@ -41,6 +43,8 @@ printf '\033]7501;state=blocked:kind=permission:app=claude-code:msg=UnVuIHppZyBi
 exec sleep 600
 SH
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="$work/claude"
+# The login shell here is bash, which runs this before each prompt.
+export PROMPT_COMMAND=": > \"$work/\${PWD##*/}.started\""
 . tests/screens/app.sh
 
 # The tabs' folders by name in order, with * after the one that has the keyboard.
@@ -49,7 +53,7 @@ tabs_are() { [ "$(tabs)" = "$1" ]; }
 expect() { reached tabs_are "$1" || stop "$2: the tabs are $(tabs), not $1"; echo "ok: $2"; }
 pane_in() { upaa list | awk -F '\t' -v folder="$work/$1" '$5 == folder { print $1 }'; }
 heading() { swift tests/screens/heading.swift "$pid" "$@"; }
-picture() { screencapture -x -o -l "$id" "$pictures/$1.png"; }
+picture() { bash "$pictures/shoot.sh" "$pictures/$1.png" 1 -x -o -l "$id"; }
 
 defaults delete "$domain" 2>/dev/null || true
 defaults write "$domain" NSQuitAlwaysKeepsWindows -bool false
@@ -62,7 +66,6 @@ expect 'app tree site* plain' 'the tab in site is shown'
 type_line "sh $work/waiting"
 press 'keystroke "1" using command down'
 expect 'app* tree site plain' 'Cmd-1 shows the first tab'
-sleep 1
 picture projects
 
 heading site
@@ -70,13 +73,11 @@ press 'keystroke "3" using command down'
 expect 'app tree site plain*' 'Cmd-3 passes over the tab put away'
 press 'keystroke "1" using command down'
 expect 'app* tree site plain' 'Cmd-1 shows the first tab again'
-sleep 1
 picture projects-folded
 
 heading site app
 expect 'site app* tree plain' 'site dragged to the first place takes its tab along'
 press 'keystroke "b" using command down'
-sleep 1
 picture projects-top
 press 'keystroke "1" using command down'
 expect 'site* app tree plain' 'no tab is put away along the top'

@@ -1,7 +1,7 @@
 import Foundation
 
 /// What git says of the folders that a window's panes are in (GitCheckout), as last read. They are read away from the
-/// main thread, since a folder can be on a disk that answers slowly.
+/// main thread, since a folder can be on a disk that answers slowly, and all at once, so that the tabs change places once.
 final class GitCheckouts {
     /// The folders read, or what was found in them, changed.
     var onChange: (() -> Void)?

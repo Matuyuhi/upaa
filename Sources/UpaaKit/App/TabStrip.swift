@@ -34,7 +34,7 @@ final class TabStrip: NSView {
     /// In order, with the closing ones still in their places until they have narrowed.
     private var tabs: [TabStripTab] = []
     private var animation: Timer?
-    /// The tab held down: where it was, where the pointer took it, and whether it has moved yet.
+    /// The tab held down: where it was as it began to move, where the pointer took it, and whether it has moved yet.
     private var held: (tab: TabStripTab, from: Int, start: CGFloat, offset: CGFloat, moved: Bool)?
     /// What the owner showed while a tab was being dragged, shown once the drag ends.
     private var pending: (items: [Item], selected: Int)?
@@ -80,10 +80,10 @@ final class TabStrip: NSView {
     /// `dot` is what the tab's dot means, as the tab list says it, or nil for no dot; `progress` how far along a program
     /// in the tab says it is, a line under the name (#314); `project` the one it is grouped under, nil for all without
     /// groups.
-    typealias Item = (id: ObjectIdentifier, title: String, dot: String?, waiting: Bool, bell: Bool, colors: TabColors,
+    typealias Item = (id: UUID, title: String, dot: String?, waiting: Bool, bell: Bool, colors: TabColors,
                       progress: TerminalSession.Progress?, opening: Bool, project: Project?)
 
-    /// The tabs by their owner's identity, so that one that opens, closes or moves is told from the others. While a
+    /// The tabs by their id, so that one that opens, closes or moves is told from the others. While a
     /// tab is being dragged, the tabs stay as the drag left them, and the last ones shown come once it ends.
     func show(_ items: [Item], selected: Int) {
         guard held?.moved != true else { return pending = (items, selected) }
@@ -124,7 +124,7 @@ final class TabStrip: NSView {
         animate()
     }
 
-    private func newTab(_ id: ObjectIdentifier) -> TabStripTab {
+    private func newTab(_ id: UUID) -> TabStripTab {
         let tab = TabStripTab(id: id)
         tab.onSelect = { [weak self, weak tab] in
             if let self, let tab, let index = self.open.firstIndex(of: tab) { self.onSelect?(index) }
@@ -287,7 +287,7 @@ final class TabStrip: NSView {
     override func mouseDown(with event: NSEvent) {
         let x = pointer(event)
         guard let tab = open.first(where: { $0.frame.minX...$0.frame.maxX ~= x }) else { return }
-        held = (tab, open.firstIndex(of: tab)!, x, x - tab.frame.minX, false)
+        held = (tab, 0, x, x - tab.frame.minX, false)
     }
 
     /// The held tab follows the pointer, and the others make room for it where its middle is.
@@ -295,6 +295,8 @@ final class TabStrip: NSView {
         guard var hold = held else { return }
         let x = pointer(event)
         guard hold.moved || abs(x - hold.start) > Chrome.dragDistance else { return }
+        // The tabs can change places until then.
+        if !hold.moved, let from = open.firstIndex(of: hold.tab) { hold.from = from }
         hold.moved = true
         held = hold
         hold.tab.frame.origin.x = min(max(0, x - hold.offset), bounds.width - hold.tab.frame.width)
@@ -340,11 +342,11 @@ final class TabStrip: NSView {
         edging?.invalidate()
         edging = nil
         guard hold.moved else {
-            onSelect?(hold.from)
+            if let index = open.firstIndex(of: hold.tab) { onSelect?(index) }
             return
         }
         slide()
-        if let to = open.firstIndex(of: hold.tab), to != hold.from { onMove?(hold.from, to) }
+        if let to = open.firstIndex(of: hold.tab), to != hold.from { onMove?(hold.tab.id, to - hold.from) }
         if let pending { show(pending.items, selected: pending.selected) }
     }
 

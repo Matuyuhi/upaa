@@ -47,6 +47,12 @@ final class GitCheckoutTests: XCTestCase {
         }
         XCTAssertEqual(checkout("bare.git-tree")?.project.name, "bare")
         XCTAssertEqual(checkout("around/.bare-tree")?.project.name, "around")
+
+        // One that keeps its .git elsewhere.
+        try folder.git("init", "-q", "--separate-git-dir", folder.path("kept.git"), in: "repo")
+        try folder.git("worktree", "add", "-q", "-b", "other", folder.path("another"), in: "repo")
+        XCTAssertNotNil(checkout("repo"))
+        XCTAssertEqual(checkout("another")?.project, checkout("repo")?.project)
     }
 
     func testASubmoduleIsARepositoryOfItsOwn() throws {

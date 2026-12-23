@@ -15,17 +15,9 @@ final class ChangesPanelTests: XCTestCase {
     private func shown(_ repository: String) async throws -> [String] {
         let panel = ChangesPanel(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
         panel.refresh(directory: folder.path(repository))
-        for _ in 0..<1000 {
-            var views: [NSView] = [panel], words: [String] = []
-            while let view = views.popLast() {
-                if let field = view as? NSTextField { words.append(field.stringValue) }
-                views += view.subviews
-            }
-            // Every repository has this row.
-            if words.contains("Working Tree") { return words }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        throw XCTestError(.timeoutWhileWaiting)
+        // Every repository has this row.
+        try await expect(panel.words.contains("Working Tree"), toBecome: true)
+        return panel.words
     }
 
     func testReadsWithoutTheProgramsARepositoryNames() async throws {

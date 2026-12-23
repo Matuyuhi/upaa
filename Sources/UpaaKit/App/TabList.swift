@@ -16,7 +16,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// A row was picked by the user.
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
-    var onMove: ((_ from: Int, _ to: Int) -> Void)?
+    /// A tab was dragged past so many others, up when negative.
+    var onMove: ((_ tab: UUID, _ by: Int) -> Void)?
     /// Fills a row's menu (a right click).
     var onMenu: ((Int, NSMenu) -> Void)?
     /// A project's tabs are to be put away, or shown again.
@@ -24,8 +25,10 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// A project was dragged past so many others, up when negative.
     var onMoveProject: ((_ project: Project?, _ by: Int) -> Void)?
     /// What the owner showed last, which the rows follow, but not while one is being dragged.
-    private var latest: (items: [Item], groups: [TabGroups.Group], selected: Int) = ([], [], 0)
+    private var latest: (items: [Item], groups: [TabGroup], selected: Int) = ([], [], 0)
     private var rows = TabListRows([], groups: [])
+    /// The row pressed last. Others can take its place before it is let go of or dragged.
+    private var pressed: TabListEntry?
     private let table = TabListTable()
     /// Set while the rows are being replaced, so that the new selection is not taken as the user's.
     private var reloading = false
@@ -113,12 +116,19 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         table.dataSource = self
         table.delegate = self
         table.onPress = { [weak self] row in
-            if let self, !self.rows.all[row].isHeading { self.table.selectRowIndexes([row], byExtendingSelection: false) }
+            guard let self else { return }
+            let entry = self.rows.all[row]
+            self.pressed = entry
+            if !entry.isHeading { self.table.selectRowIndexes([row], byExtendingSelection: false) }
         }
-        table.onClick = { [weak self] row in
-            if let self, case .heading(let heading) = self.rows.all[row] { self.onFold?(heading.project) }
+        table.onClick = { [weak self] in
+            if case .heading(let heading)? = self?.pressed { self?.onFold?(heading.project) }
         }
-        table.places = { [weak self] in self?.rows.places(for: $0) ?? [] }
+        table.places = { [weak self] row in
+            guard let self, let pressed = self.pressed, self.rows.all.indices.contains(row), self.rows.all[row].isSame(as: pressed)
+            else { return [] }
+            return self.rows.places(for: row)
+        }
         // A project is dragged as its heading alone, its tabs put away until it settles.
         table.onLift = { [weak self] row in
             guard let self, self.rows.all[row].isHeading else { return }
@@ -143,7 +153,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             if by != 0 {
                 switch self.rows.all[row] {
                 case .heading(let heading): self.onMoveProject?(heading.project, by)
-                case .tab(let index, _): self.onMove?(index, index + by)
+                case .tab(_, let item): self.onMove?(item.id, by)
                 }
             }
             self.update()
@@ -373,7 +383,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
 
     /// groups are the tabs' projects, none for a plain list. While a row is being dragged, the rows stay as the drag left
     /// them, and the last ones shown come once it ends.
-    func show(_ items: [Item], groups: [TabGroups.Group], selected: Int) {
+    func show(_ items: [Item], groups: [TabGroup], selected: Int) {
         latest = (items, groups, selected)
         if !table.dragging { update() }
     }
@@ -410,9 +420,10 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         }
         select()
         reloading = false
+        if !steps.isEmpty { showClose() }
     }
 
-    private func change(_ row: Int, from last: TabListRows.Row, to now: TabListRows.Row) {
+    private func change(_ row: Int, from last: TabListEntry, to now: TabListEntry) {
         let view = table.view(atColumn: 0, row: row, makeIfNecessary: false)
         switch (last, now) {
         case (.tab(_, var renamed), .tab(_, let item)):
@@ -438,7 +449,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     }
 
     /// Shows the close button on the row under the pointer only. A row's own tracking sees the pointer move, not rows
-    /// moving under it, so a drag and its drop left the button on the row it was on before (#191).
+    /// moving under it, so a drag and its drop left the button on the row it was on before (#191), as would tabs that come
+    /// or go.
     private func showClose() {
         guard let window = view.window else { return }
         let under = table.row(at: table.convert(window.mouseLocationOutsideOfEventStream, from: nil))
