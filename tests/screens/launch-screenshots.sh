@@ -1,11 +1,12 @@
 #!/bin/bash
 # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
-# for the footer and Settings to show. Only a launch failure, a crash, a missing window, an upaa command that does not
-# return (#387) or a tab, or upaa wait, that does not say how a command ended (#496) fails here; screenshots-comment
-# compares the pictures with main's.
+# for the footer and Settings to show. Only a launch failure, a crash, a missing window, a key or a menu that could not be
+# pressed, an upaa command that does not return (#387) or a tab, or upaa wait, that does not say how a command ended (#496)
+# fails here; screenshots-comment compares the pictures with main's.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for its
 # pictures and what else it writes, which has the config files of prepare.sh.
 set -e
+trap 'echo "stopped at the shot $name: $BASH_COMMAND"' ERR
 export UPAA_NO_UPDATE_CHECK=1
 
 dir="$1"
@@ -180,7 +181,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
       -e 'tell application "System Events" to key code 36' \
       -e 'tell application "System Events" to keystroke "b" using command down' \
       -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "t" using command down' || echo "could not press Cmd-B, Cmd-T"
+      -e 'tell application "System Events" to keystroke "t" using command down'
     settle=4
   fi
   if [ "$name" = top-many ]; then
@@ -190,7 +191,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
       -e 'repeat 11 times' \
       -e 'tell application "System Events" to keystroke "t" using command down' \
       -e 'delay 0.5' \
-      -e 'end repeat' || echo "could not press Cmd-B, Cmd-T"
+      -e 'end repeat'
     settle=4
   fi
   if [ "$name" = tabs ]; then
@@ -201,14 +202,14 @@ for name in default config plain clear panels top top-many tabs colors split reo
       -e 'tell application "System Events" to keystroke "t" using command down' \
       -e 'delay 1' \
       -e 'tell application "System Events" to keystroke "less /etc/shells"' \
-      -e 'tell application "System Events" to key code 36' || echo "could not press Cmd-T, run less"
+      -e 'tell application "System Events" to key code 36'
     settle=5
   fi
   if [ "$name" = split ]; then
     osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
       -e 'tell application "System Events" to keystroke "t" using command down' \
       -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "d" using command down' || echo "could not press Cmd-T, Cmd-D"
+      -e 'tell application "System Events" to keystroke "d" using command down'
     settle=4
   fi
   if [ "$name" = reopen ]; then
@@ -220,7 +221,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
       -e 'delay 1' \
       -e 'tell application "System Events" to keystroke "w" using command down' \
       -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "t" using {command down, shift down}' || echo "could not press Cmd-T, Cmd-W, Cmd-Shift-T"
+      -e 'tell application "System Events" to keystroke "t" using {command down, shift down}'
     settle=4
   fi
   if [ "$name" = recent ]; then
@@ -239,16 +240,15 @@ for name in default config plain clear panels top top-many tabs colors split reo
       -e 'tell application "System Events" to key code 36' \
       -e 'delay 1' \
       -e 'tell application "System Events" to keystroke "w" using command down' \
-      -e 'delay 1' \
-      -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu bar item \"File\" of menu bar 1" \
-      -e 'delay 1' \
-      -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu item \"Recent Tabs\" of menu 1 of menu bar item \"File\" of menu bar 1" \
-      || echo "could not close two tabs and open File > Recent Tabs"
+      -e 'delay 1'
+    # Once in some 600 runs System Events did not find the menu bar right after the tab closed, so it is asked again.
+    file="menu bar item \"File\" of menu bar 1 of (first process whose unix id is $pid)"
+    reached osascript -e "tell application \"System Events\" to click $file" -e 'delay 1'
+    reached osascript -e "tell application \"System Events\" to click menu item \"Recent Tabs\" of menu 1 of $file"
   fi
   if [ "$name" = past ]; then
     osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu item \"Open Past Claude Session…\" of menu 1 of menu bar item \"File\" of menu bar 1" \
-      || echo "could not open File > Open Past Claude Session"
+      -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu item \"Open Past Claude Session…\" of menu 1 of menu bar item \"File\" of menu bar 1"
   fi
   if [ "$name" = find ]; then
     osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -257,14 +257,14 @@ for name in default config plain clear panels top top-many tabs colors split reo
       -e 'delay 1' \
       -e 'tell application "System Events" to keystroke "f" using command down' \
       -e 'delay 0.5' \
-      -e 'tell application "System Events" to keystroke "upaa"' || echo "could not press Cmd-F"
+      -e 'tell application "System Events" to keystroke "upaa"'
   fi
   if [ "$name" = changes ]; then
     osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
       -e "tell application \"System Events\" to keystroke \"cd $repo && clear\"" \
       -e 'tell application "System Events" to key code 36' \
       -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "j" using command down' || echo "could not type cd, Cmd-J"
+      -e 'tell application "System Events" to keystroke "j" using command down'
     settle=4
   fi
   if [ "$name" = links ]; then
@@ -272,17 +272,17 @@ for name in default config plain clear panels top top-many tabs colors split reo
       -e "tell application \"System Events\" to keystroke \"sh $PWD/tests/screens/links.sh\"" \
       -e 'tell application "System Events" to key code 36' \
       -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "j" using {command down, shift down}' || echo "could not type sh, Shift-Cmd-J"
+      -e 'tell application "System Events" to keystroke "j" using {command down, shift down}'
     settle=5
   fi
   case "$name" in usage*)
     if [ "$name" = usage-top ]; then
       osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-        -e 'tell application "System Events" to keystroke "b" using command down' || echo "could not press Cmd-B"
+        -e 'tell application "System Events" to keystroke "b" using command down'
       sleep 1
     fi
     osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "j" using {command down, option down}' || echo "could not press Option-Cmd-J"
+      -e 'tell application "System Events" to keystroke "j" using {command down, option down}'
     # The usage is read in the background when it shows.
     settle=4 ;;
   esac
@@ -290,7 +290,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
     rm -f "$dir/colored"
     osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
       -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/colors.sh\"" \
-      -e 'tell application "System Events" to key code 36' || echo "could not type sh"
+      -e 'tell application "System Events" to key code 36'
     reached test -e "$dir/colored" || { echo "the colors script did not end, so an upaa command in it did not return"; exit 1; }
     settle=4 ;;
   esac
@@ -299,12 +299,12 @@ for name in default config plain clear panels top top-many tabs colors split reo
     # core/src/render/Mascot.zig), so shoot.sh is done in between.
     osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
       -e 'tell application "System Events" to keystroke "printf \\\\033]52\\;c\\;dXBhYQ==\\\\a"' \
-      -e 'tell application "System Events" to key code 36' || echo "could not type printf"
+      -e 'tell application "System Events" to key code 36'
   fi
   if [ "$name" = notice-here ]; then
     osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
       -e 'tell application "System Events" to keystroke "printf \\\\033]9\\;Tests\\ passed\\\\a"' \
-      -e 'tell application "System Events" to key code 36' || echo "could not type printf"
+      -e 'tell application "System Events" to key code 36'
   fi
   if [ "$name" = notice ]; then
     osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
@@ -314,7 +314,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
       -e 'tell application "System Events" to keystroke "t" using command down' \
       -e 'delay 1' \
       -e 'tell application "System Events" to keystroke "printf \\\\033[6\\ q"' \
-      -e 'tell application "System Events" to key code 36' || echo "could not type printf, press Cmd-T"
+      -e 'tell application "System Events" to key code 36'
     settle=6
   fi
   if [ "$name" = ended ]; then
@@ -331,7 +331,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
       -e 'tell application "System Events" to key code 36' \
       -e 'delay 0.5' \
       -e 'tell application "System Events" to keystroke "t" using command down' \
-      -e 'delay 1' || echo "could not type the commands, press Cmd-T"
+      -e 'delay 1'
     sudo dscl . -create "/Users/$USER" UserShell "$login"
     settle=14
   fi
@@ -342,17 +342,16 @@ for name in default config plain clear panels top top-many tabs colors split reo
       -e 'delay 1' \
       -e 'tell application "System Events" to keystroke "t" using command down' \
       -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "a" using {command down, shift down}' ||
-      echo "could not type cd, sh, press Cmd-T, Shift-Cmd-A"
+      -e 'tell application "System Events" to keystroke "a" using {command down, shift down}'
     settle=5
   fi
   case "$name" in close*)
     pkill -fx 'sleep 600' || true
     osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
       -e 'tell application "System Events" to keystroke "sleep 600 &"' \
-      -e 'tell application "System Events" to key code 36' || echo "could not type sleep"
-    reached pgrep -fx 'sleep 600' > /dev/null || echo "zsh did not start the job"
-    osascript -e 'tell application "System Events" to keystroke "w" using command down' || echo "could not press Cmd-W"
+      -e 'tell application "System Events" to key code 36'
+    reached pgrep -fx 'sleep 600' > /dev/null
+    osascript -e 'tell application "System Events" to keystroke "w" using command down'
     # Now and then a run had no sheet two seconds after Cmd-W, with the window still open; why is not known
     # (#323). Without the sheet there is no picture, rather than one of another screen, and a line for the cause.
     sheet() { [ "$(osascript -e "tell application \"System Events\" to exists sheet 1 of window 1 of (first process whose unix id is $pid)")" = true ]; }
@@ -391,7 +390,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
   esac
   if [ -n "$more" ]; then
     osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e "tell application \"System Events\" to keystroke $key" || echo "could not press the key for $more"
+      -e "tell application \"System Events\" to keystroke $key"
     settle=4
     bash tests/screens/shoot.sh "$dir/$more.png" "$settle" -x -o -l "$id"
   fi
@@ -423,10 +422,10 @@ for name in default config plain clear panels top top-many tabs colors split reo
   fi
   if [ "$name" = ja ]; then
     osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "," using command down' || echo "could not press Cmd-,"
+      -e 'tell application "System Events" to keystroke "," using command down'
     sleep 2
     id="$(swift tests/screens/window.swift "$pid")"
-    [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-ja.png"
+    screencapture -x -o -l "$id" "$dir/settings-ja.png"
   fi
   kill "$pid"
   wait "$pid" || true

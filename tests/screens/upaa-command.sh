@@ -20,7 +20,7 @@ swift tests/screens/window.swift "$pid" wait > /dev/null
 sleep 1
 osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
   -e "tell application \"System Events\" to keystroke \"sh $PWD/tests/screens/upaa-command-pane.sh $PWD/build/upaa.app/Contents/Resources/bin/upaa $found\"" \
-  -e 'tell application "System Events" to key code 36' || echo "could not type sh"
+  -e 'tell application "System Events" to key code 36'
 for _ in $(seq 60); do
   ! grep -qx end "$found" 2>/dev/null || break
   osascript -e "tell application \"System Events\" to click button \"Allow\" of sheet 1 of window 1 of (first process whose unix id is $pid)" > /dev/null 2>&1 || true
