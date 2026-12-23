@@ -4,14 +4,11 @@ import AppKit
 enum PastSessions {
     /// How many sessions are listed, newest first: each is a transcript read in part.
     private static let limit = 200
-    private static let widths = (title: CGFloat(360), folder: CGFloat(180))
 
     /// Shows the sheet on window, leaving out the sessions running; onOpen gets the one picked.
     static func show(on window: NSWindow, running: Set<String>, onOpen: @escaping (ClaudeCode.Past) -> Void,
                      onClose: @escaping () -> Void) -> ListSheet {
-        let columns: [(name: String, width: CGFloat)] = [
-            (String(localized: "Title"), widths.title), (String(localized: "Folder"), widths.folder), (String(localized: "Last Used"), 0),
-        ]
+        let columns = [String(localized: "Title"), String(localized: "Folder"), String(localized: "Last Used")]
         let sheet = ListSheet(on: window, columns: columns, placeholder: String(localized: "Search Titles and Folders"),
                               onClose: onClose)
         // Reading the transcripts takes a moment, off the main thread.

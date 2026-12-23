@@ -2,14 +2,10 @@ import AppKit
 
 /// File > Choose from Recent Tabs (#512): a sheet listing the closed tabs, newest first, to open several at once.
 enum RecentTabsList {
-    private static let widths = (name: CGFloat(360), folder: CGFloat(180))
-
     /// Shows the sheet on window; onOpen gets the ids of the tabs chosen.
     static func show(on window: NSWindow, tabs: [ClosedTabs.Tab], onOpen: @escaping (Set<UUID>) -> Void,
                      onClose: @escaping () -> Void) -> ListSheet {
-        let columns: [(name: String, width: CGFloat)] = [
-            (String(localized: "Name"), widths.name), (String(localized: "Folder"), widths.folder), (String(localized: "Date Closed"), 0),
-        ]
+        let columns = [String(localized: "Name"), String(localized: "Folder"), String(localized: "Date Closed")]
         let sheet = ListSheet(on: window, columns: columns, placeholder: String(localized: "Search Names and Folders"),
                               openTitle: openTitle, onClose: onClose)
         sheet.fill(tabs.map(row)) { chosen in onOpen(Set(chosen.map { tabs[$0].id })) }

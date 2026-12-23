@@ -24,7 +24,7 @@ final class ListSheetTests: XCTestCase {
 
     /// A list with these rows; several is for one of which more than one can open.
     private func makeList(_ rows: [String], several: Bool) -> ListSheet {
-        let list = ListSheet(on: window, columns: [("Name", 0)], placeholder: "", openTitle: several ? { "Open \($0)" } : nil,
+        let list = ListSheet(on: window, columns: ["Name"], placeholder: "", openTitle: several ? { "Open \($0)" } : nil,
                              onClose: { [weak self] in self?.closes += 1 })
         list.fill(rows.map { row in ListSheet.Row(text: row) { _ in NSTextField(labelWithString: row) } }) { [weak self] in
             self?.opened = $0

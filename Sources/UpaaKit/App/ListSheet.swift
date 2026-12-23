@@ -14,6 +14,9 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     private static let margin: CGFloat = 16
     private static let spacing: CGFloat = 8
     private static let rowHeight: CGFloat = 22
+    /// Of the columns before the last, which takes what they leave: enough for how long ago something was, also beside a
+    /// scroll bar that always shows.
+    private static let columnWidths: [CGFloat] = [290, 160]
 
     private let sheet = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered,
                                  defer: true)
@@ -29,18 +32,17 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// The sheet has ended, so its owner can let it go.
     private let onClose: () -> Void
 
-    /// Shows the sheet on window, with no rows yet (fill). A column of width 0 takes what the others leave. The owner keeps
-    /// it until onClose.
-    init(on window: NSWindow, columns: [(name: String, width: CGFloat)], placeholder: String, openTitle: ((Int) -> String)? = nil,
+    /// Shows the sheet on window, with no rows yet (fill). The owner keeps it until onClose.
+    init(on window: NSWindow, columns: [String], placeholder: String, openTitle: ((Int) -> String)? = nil,
          onClose: @escaping () -> Void) {
         self.openTitle = openTitle
         self.onClose = onClose
         super.init()
         search.placeholderString = placeholder
-        for (index, (name, width)) in columns.enumerated() {
+        for (index, name) in columns.enumerated() {
             let column = NSTableColumn(identifier: .init(String(index)))
             column.title = name
-            if width > 0 { column.width = width }
+            if Self.columnWidths.indices.contains(index) { column.width = Self.columnWidths[index] }
             table.addTableColumn(column)
         }
         build()

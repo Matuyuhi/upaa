@@ -1172,15 +1172,6 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/reopen-tabs.sh build/screenshots
 
-      - name: TMP pictures
-        if: always() && matrix.part == 'screens'
-        run: |
-          for name in recent-tabs past recent; do
-            [ -f "build/screenshots/$name.png" ] || continue
-            sips -Z 1400 "build/screenshots/$name.png" --out "/tmp/$name.png" > /dev/null
-            echo "TMP-PNG $name"; base64 -i "/tmp/$name.png" | fold -w 4000 | sed "s/^/TMP-$name /"
-          done
-
       # The question before a paste that may run commands, with the text's lines (#506).
       - name: Ask before a paste
         if: matrix.part == 'screens'
