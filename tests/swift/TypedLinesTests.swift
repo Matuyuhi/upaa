@@ -77,9 +77,9 @@ final class TypedLinesTests: XCTestCase {
     func testAReturnIsShownWhereThePastePressesIt() throws {
         let text = "one\ntwo\r\n\nthree\rfour"
         let bytes = text.utf8.count
-        let session = try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: """
+        let session = try TerminalSession(cols: 80, rows: 24, command: """
             stty raw -echo; printf ready; head -c \(bytes) | tr '\\r\\n' 'RN'; exec sleep 600
-            """))
+            """)
         XCTAssertTrue(session.waitForText("ready"))
         XCTAssertEqual(session.paste(text, allowUnsafe: true), .pasted)
         let returns = shown(text).joined().replacingOccurrences(of: "^M", with: "R").replacingOccurrences(of: "↵", with: "R")

@@ -22,7 +22,7 @@ struct LastPane {
     let project: Project?
     /// Where its window was, and its size; nil in full screen, and in an entry from before this was kept (#511).
     var frame: NSRect?
-    /// What shows above its new shell (ClosedTabs.take), which its entry does not have.
+    /// What shows above its new shell (ClosedTabs.read), which its entry does not have.
     var screen: [UInt8] = []
     /// Whether it gets the keyboard when its tab opens again. Of the panes from last time, only the one that had its
     /// window's does, in the tab that is selected again (#511); none in entries from before this was kept.
@@ -93,7 +93,7 @@ struct LastPane {
         return entries
     }
 
-    /// The pane with its own of its tab's screens (ClosedTabs.take).
+    /// The pane with its own of its tab's screens (ClosedTabs.read).
     func with(_ screens: [[UInt8]]) -> LastPane {
         var pane = self
         if screens.indices.contains(index) { pane.screen = screens[index] }

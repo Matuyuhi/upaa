@@ -12,6 +12,11 @@ final class WindowOfNumberedPanes {
     private var panes: [TerminalView] = []
     /// The folder each pane was asked to start in.
     private(set) var folders: [String?] = []
+    /// How many panes it has made when the next cannot start, as with no terminals left on the Mac.
+    var most = Int.max
+    /// What the user was told each time that a pane could not open.
+    private(set) var failures: [String] = []
+    let closed: ClosedTabs
     private let cache: RenderCache
     private let script: String
     var config: Config
@@ -31,20 +36,22 @@ final class WindowOfNumberedPanes {
                                 fontSize: config.fontSize, scale: 1, shaders: app)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
-        let first = try XCTUnwrap(makePane(in: folder, below: []))
         // With 0 days, closed tabs are only kept in memory.
-        let closed = ClosedTabs(days: 0, folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
-                                openElsewhere: [])
+        closed = ClosedTabs(days: 0, folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                            openElsewhere: [])
+        let first = try makePane(in: folder, below: [])
         tabs = TabbedWindow(window: window, first: first, config: { [weak self] in self?.config ?? config }, closed: closed) { [weak self] folder, screen in
-            self?.makePane(in: folder, below: screen)
+            guard let self else { throw StartFailure.other }
+            return try makePane(in: folder, below: screen)
         }
+        tabs.onStartFailure = { [weak self] title, error in self?.failures.append("\(title): \(error)") }
     }
 
-    private func makePane(in folder: String?, below screen: [UInt8]) -> TerminalView? {
-        guard let renderer = Renderer(cache: cache),
-              let session = TerminalSession(cols: 80, rows: 24, command: script, cwd: folder, screen: screen),
-              session.waitForText("ready")
-        else { return nil }
+    private func makePane(in folder: String?, below screen: [UInt8]) throws -> TerminalView {
+        guard panes.count < most else { throw StartFailure.noTerminals }
+        let renderer = try XCTUnwrap(Renderer(cache: cache))
+        let session = try TerminalSession(cols: 80, rows: 24, command: script, cwd: folder, screen: screen)
+        XCTAssertTrue(session.waitForText("ready"))
         let pane = TerminalView(session: session, renderer: renderer)
         panes.append(pane)
         folders.append(folder)

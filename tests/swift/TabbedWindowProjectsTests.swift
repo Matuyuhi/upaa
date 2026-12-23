@@ -17,7 +17,7 @@ final class TabbedWindowProjectsTests: XCTestCase {
     /// A window with a tab outside a repository, then one in each folder.
     private func makeWindow(_ folders: String...) throws -> WindowOfNumberedPanes {
         let window = try WindowOfNumberedPanes(in: folder.path(""))
-        for (index, name) in folders.enumerated() { _ = window.tabs.openTab(after: window[index + 1], in: folder.path(name)) }
+        for (index, name) in folders.enumerated() { _ = try window.tabs.openTab(after: window[index + 1], in: folder.path(name)) }
         return window
     }
 
@@ -49,7 +49,7 @@ final class TabbedWindowProjectsTests: XCTestCase {
     func testTheTabsOfARepositoryAndItsWorktreesComeTogether() throws {
         let window = try makeWindow("one", "two")
         wait(for: "2 3* 1", in: window)
-        _ = window.tabs.openTab(after: window[3], in: folder.path("tree"))
+        _ = try window.tabs.openTab(after: window[3], in: folder.path("tree"))
         wait(for: "2 4* 3 1", in: window)
     }
 
@@ -73,7 +73,7 @@ final class TabbedWindowProjectsTests: XCTestCase {
         window.tabs.showTab(window.item(2))
         XCTAssertEqual(window.order, "2 3 4 1*")
 
-        XCTAssertNotNil(window.tabs.split(window[3], vertical: true))
+        _ = try window.tabs.split(window[3], vertical: true)
         window.tabs.showTab(window.item(1))
         XCTAssertEqual(window.order, "2* 3+5 4 1")
     }
@@ -83,7 +83,7 @@ final class TabbedWindowProjectsTests: XCTestCase {
         wait(for: "2 3* 1", in: window)
         try fold("one", in: window)
         XCTAssertEqual(places(in: window).count, 2)
-        _ = window.tabs.openTab(after: window[3], in: folder.path("one"))
+        _ = try window.tabs.openTab(after: window[3], in: folder.path("one"))
         wait(for: "2 4* 3 1", in: window)
         XCTAssertEqual(places(in: window).count, 4)
     }
