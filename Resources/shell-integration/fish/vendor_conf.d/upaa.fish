@@ -59,13 +59,22 @@ end
 # one their config.fish defines, which fish reads after this file.
 if test -d "$UPAA_CLAUDE_PLUGIN" -o -x "$UPAA_ASKPASS"; and not functions -q claude
     function claude
-        set -l plugin
-        test -d "$UPAA_CLAUDE_PLUGIN"; and set plugin --plugin-dir "$UPAA_CLAUDE_PLUGIN"
+        set -l args
+        if test -d "$UPAA_CLAUDE_PLUGIN"
+            set args --plugin-dir "$UPAA_CLAUDE_PLUGIN"
+            # upaa sends a step of the wheel for each row, and Claude Code goes further than that the faster they come,
+            # except in the terminals it knows (#568). So this is off, unless the user's settings say. A --settings of their
+            # own comes after this one and replaces it.
+            set -l folder $CLAUDE_CONFIG_DIR
+            test -n "$folder"; or set folder ~/.claude
+            command grep -qs wheelScrollAccelerationEnabled "$folder/settings.json"
+            or set -a args --settings '{"wheelScrollAccelerationEnabled":false}'
+        end
         if test -x "$UPAA_ASKPASS"; and not set -q SSH_ASKPASS; and not set -q SSH_ASKPASS_REQUIRE
             set -fx SSH_ASKPASS "$UPAA_ASKPASS"
             set -fx SSH_ASKPASS_REQUIRE force
             set -q GIT_TERMINAL_PROMPT; or set -fx GIT_TERMINAL_PROMPT 0
         end
-        command claude $plugin $argv
+        command claude $args $argv
     end
 end
