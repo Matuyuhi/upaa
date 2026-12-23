@@ -1365,11 +1365,6 @@ jobs:
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
           [ -z "$failed" ]
 
-      # The newer version installed from the app menu, with a sheet open in the window.
-      - name: Update and Restart from the menu
-        if: matrix.part == 'unit' && needs.changes.outputs.app
-        run: bash tests/screens/update-from-menu.sh
-
       # The dot of a tab where Claude Code finished, in the window looked at and in one behind it (#514).
       - name: The dot when Claude Code finishes
         if: matrix.part == 'unit' && needs.changes.outputs.app
@@ -1398,6 +1393,11 @@ jobs:
       - name: Ask before a text is typed
         if: matrix.part == 'screens'
         run: bash tests/screens/typed-text.sh build/screenshots
+
+      # The newer version installed from the app menu, with a sheet open in the window.
+      - name: Update and Restart from the menu
+        if: matrix.part == 'screens'
+        run: bash tests/screens/update-from-menu.sh build/screenshots
 
       # What an ssh that Claude Code runs asks shows over the pane, and only its answer reaches it (#540).
       - name: Ask ssh's questions over the pane
@@ -1651,6 +1651,7 @@ jobs:
           ended|A long command that succeeded and one that failed, in tabs not looked at, in Japanese
           ended-dark|The same once the Mac is in dark mode
           update|A newer version published, in Japanese
+          updating|An update being installed, started from the app menu: the notice, and the footer
           waiting|Claude Code waiting for a permission, with its line, a long title and a long path, shown again from a second tab (Shift-Cmd-A)
           colors-dark|The colored tabs in dark mode
           close-zsh|Cmd-W in zsh with nothing running left the window open

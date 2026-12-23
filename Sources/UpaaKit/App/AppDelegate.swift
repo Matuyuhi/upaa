@@ -272,7 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if checkNow { checkForUpdate() }
         if !config.autoUpdate {
             UpdateCheck.stop()
-            update.tag = nil
+            update.forget()
         }
         remote.enabled = config.remoteControl
         askpass.enabled = config.claude

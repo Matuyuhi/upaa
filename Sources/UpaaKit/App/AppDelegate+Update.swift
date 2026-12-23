@@ -8,9 +8,16 @@ extension AppDelegate {
         UpdateCheck.start { [weak self] in self?.update.tag = $0 }
     }
 
-    /// Later, in the update notice: no window shows it again until the next launch. The app menu still installs it.
+    /// Later, in the update notice: no window shows it again until the next launch. The app menu still installs it,
+    /// which brings the toolbar's button back.
     @objc func hideUpdate(_ sender: Any?) {
         update.hideNotice()
+    }
+
+    /// Updating… in a window's footer, which is there after Later too: opens the notice there, and takes Later back.
+    @objc func reopenUpdateNotice(_ sender: NSView) {
+        update.showNotice()
+        (sender.window?.delegate as? TabbedWindow)?.showUpdate(sender)
     }
 
     /// Update and Restart, in the update notice and the app menu. It asks first, since the restart ends every pane's

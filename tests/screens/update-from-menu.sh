@@ -1,10 +1,14 @@
 #!/bin/bash
 # upaa > Update and Restart… asks, installs the newer version and opens upaa again, whatever sheet the window shows:
 # the update's own notice, or another one after Later took the notice away. The installer is a stand-in that only
-# writes down what it was asked for. Fails if upaa does not ask, does not quit or does not come back.
-# Run by the unit job of .github/workflows/test.yml from the repository's root, after the build.
+# writes down what it was asked for and waits, so that the toolbar's button can be seen to say Updating…, also after
+# Later. So does the footer, which opens the notice again after a Later during the update. Fails if upaa does not ask,
+# does not say so, does not quit or does not come back. Also takes the picture of the notice and the footer.
+# Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
+# its pictures (which has bounds.swift, from the step Launch screenshots).
 set -euo pipefail
 
+pictures="$PWD/$1"
 domain=com.matuyuhi.upaa
 newer=v99.0.0
 work="$(cd "$(mktemp -d)" && pwd -P)"
@@ -19,24 +23,31 @@ ditto build/upaa.app "$app"
 cat > "$app/Contents/Resources/bin/upaa" <<SH
 #!/bin/sh
 echo "\$@" > "$work/asked"
+until [ -e "$work/go" ] || [ ! -d "$work" ]; do sleep 0.1; done
 SH
 codesign --force --sign - "$app"
+mkdir -p "$work/config/upaa"
+echo 'mascot = false' > "$work/config/upaa/config"
 
 # Waits up to 15 seconds for the command to succeed.
 reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; return 1; }
 events() { osascript -e "tell application \"System Events\" to $1"; }
 shows() { [ "$(events "exists $1 of $process" 2>/dev/null)" = true ]; }
+# Whether the sheet has come down: it stays where it is.
+settled() { local at; at="$(sheet_place)" && sleep 0.2 && [ "$at" = "$(sheet_place)" ]; }
+sheet_place() { events "get position of sheet 1 of window 1 of $process" 2>/dev/null; }
 has_no_sheet() { ! shows 'sheet 1 of window 1'; }
 ended() { ! kill -0 "$pid" 2>/dev/null; }
 again() { pgrep -f "$executable" | grep -vx "$pid"; }
 opened_again() { process="(first process whose unix id is $(again))" && shows 'window 1'; }
 gone() { ! pgrep -f "$executable" > /dev/null; }
 click_menu() { events "click menu item \"$1\" of menu 1 of menu bar item $2 of menu bar 1 of $process"; }
-open_notice() {
+# Does $3 with the button in $1 (of the app) that says $2, and fails while there is none.
+button() {
   osascript -e "tell application \"System Events\" to tell $process" \
-    -e 'repeat with candidate in (get entire contents of toolbar 1 of window 1)' -e 'try' \
+    -e 'repeat with candidate in (get entire contents of '"$1"')' -e 'try' \
     -e 'set texts to {name of candidate, description of candidate, help of candidate}' \
-    -e 'if role of candidate is "AXButton" and texts contains "Update Available" then return click candidate' \
+    -e 'if role of candidate is "AXButton" and texts contains "'"$2"'" then return '"$3" \
     -e 'end try' -e 'end repeat' -e 'error "no button"' -e 'end tell' > /dev/null
 }
 wrong() { echo "wrong: with $sheet open: $1"; failed=1; }
@@ -47,7 +58,7 @@ stop() {
 }
 
 for sheet in 'the notice' 'another sheet'; do
-  rm -f "$work/asked"
+  rm -f "$work/asked" "$work/go"
   defaults delete "$domain" 2>/dev/null || true
   # The version that an earlier check found, which a launch tells of at once.
   defaults write "$domain" updateCheck.latestTag "$newer"
@@ -56,7 +67,7 @@ for sheet in 'the notice' 'another sheet'; do
   process="(first process whose unix id is $pid)"
   reached shows 'window 1' || stop 'upaa showed no window'
   events "set frontmost of $process to true"
-  reached open_notice 2> /dev/null || stop 'the toolbar has no button for the update'
+  reached button 'toolbar 1 of window 1' 'Update Available' 'click candidate' 2> /dev/null || stop 'the toolbar has no button for the update'
   reached shows 'sheet 1 of window 1' || stop 'the notice did not open'
   if [ "$sheet" = 'another sheet' ]; then
     events 'key code 53'
@@ -70,6 +81,17 @@ for sheet in 'the notice' 'another sheet'; do
   reached shows 'button "Update and Restart" of window 1' || stop 'the menu item did not ask'
   # upaa may be gone before it answers this one.
   events "click button \"Update and Restart\" of window 1 of $process" > /dev/null 2>&1 || true
+  reached button 'toolbar 1 of window 1' 'Updating…' 'role of candidate' 2> /dev/null || wrong 'the toolbar does not say Updating…'
+  if [ "$sheet" = 'the notice' ]; then
+    # After Later, the footer is all that says it.
+    events 'key code 53'
+    reached has_no_sheet || stop 'Later did not close the notice during the update'
+    reached button 'window 1' 'Updating…' 'click candidate' 2> /dev/null || stop 'the footer does not say Updating…'
+    reached shows 'sheet 1 of window 1' || stop 'the footer did not open the notice'
+    reached settled || stop 'the notice did not come to rest'
+    screencapture -x -R "$(swift "$pictures/bounds.swift" "$pid")" "$pictures/updating.png"
+  fi
+  touch "$work/go"
   if reached ended; then
     reached opened_again || wrong 'upaa did not open again'
   else

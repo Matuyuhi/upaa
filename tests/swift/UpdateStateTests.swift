@@ -25,6 +25,37 @@ final class UpdateStateTests: XCTestCase {
         XCTAssertEqual(update.installable, "v3.0.0")
     }
 
+    func testAnInstallAfterLaterHasTheNoticeAgainAlsoOnceItFails() {
+        var update = found("v2.0.0")
+        update.hideNotice()
+        update.installing = true
+        XCTAssertEqual(update.noticed, "v2.0.0")
+        update.installing = false
+        XCTAssertEqual(update.noticed, "v2.0.0")
+    }
+
+    func testLaterDuringAnInstallTakesTheNoticeAwayUntilItIsOpenedAgain() {
+        for opened in [false, true] {
+            var update = found("v2.0.0")
+            update.installing = true
+            update.hideNotice()
+            XCTAssertNil(update.noticed)
+            if opened { update.showNotice() }
+            // The install fails.
+            update.installing = false
+            XCTAssertEqual(update.noticed, opened ? "v2.0.0" : nil)
+        }
+    }
+
+    func testTheCheckTurnedOffForgetsTheVersionUnlessItIsBeingInstalled() {
+        for installing in [false, true] {
+            var update = found("v2.0.0")
+            update.installing = installing
+            update.forget()
+            XCTAssertEqual(update.noticed, installing ? "v2.0.0" : nil)
+        }
+    }
+
     func testThereIsNothingToInstallWithoutANewerVersion() {
         XCTAssertNil(found(nil).noticed)
         XCTAssertNil(found(nil).installable)
