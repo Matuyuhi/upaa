@@ -164,7 +164,7 @@ jobs:
     needs: milestone
     if: needs.milestone.outputs.ready == 'true'
     runs-on: ubuntu-latest
-    # The test run it waits for shares the account's five Macs. It took up to 47 minutes on a busy day.
+    # The test run it waits for shares the account's five Macs. It took up to 50 minutes on a busy day.
     timeout-minutes: 90
     outputs:
       sha: ${{ steps.write.outputs.sha }}
