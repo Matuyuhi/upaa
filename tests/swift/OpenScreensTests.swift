@@ -31,19 +31,21 @@ final class OpenScreensTests: XCTestCase {
     private func saved(_ tab: OpenTab) -> String { (try? String(contentsOf: file(of: tab), encoding: .utf8)) ?? "" }
     private var files: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
 
-    /// Waits until what was to be written by now is: a tab's file comes after those of the tabs before it.
-    @discardableResult
-    private func finishWriting(beside tabs: OpenTab...) throws -> OpenTab {
-        let last = try open("printf ready; read _")
-        screens.write(tabs + [last], now: start)
-        wait(for: "file of the last tab") { saved(last).contains("ready") }
-        return last
+    /// Writes what is due, and waits until that is done.
+    private func write(_ tabs: OpenTab..., at now: Date? = nil) {
+        screens.write(tabs, now: now ?? start)
+        finishWriting()
+    }
+
+    private func finishWriting() {
+        let finished = expectation(description: "what was to be written is")
+        ClosedTabs.writing.async { DispatchQueue.main.async { finished.fulfill() } }
+        wait(for: [finished], timeout: 20)
     }
 
     func testAfterACrashTheNextLaunchHasThem() throws {
         let tab = try open("echo left; printf ready; read _", "echo right; printf ready; read _")
-        screens.write([tab], now: start)
-        wait(for: "file") { closed.hasFile(tab.id) }
+        write(tab)
         XCTAssertEqual(closed.tabs.count, 0, "an open tab is not in File > Recent Tabs")
         let taken = try XCTUnwrap(ClosedTabs(days: 1, folder: folder).take(tab.id))
         let texts = taken.screens.map { String(decoding: $0, as: UTF8.self) }
@@ -54,62 +56,101 @@ final class OpenScreensTests: XCTestCase {
     func testATabIsWrittenAgainOnlyOnceItChangedOrItsFileIsOld() throws {
         let tab = try open("echo first; printf ready; read _; printf more; read _")
         let session = tab.sessions[0]
-        /// Puts something else in the file, and says whether it is written over at the next time.
-        func isWritten(at now: Date) throws -> Bool {
+        /// Puts something else in the file, and says whether it is written over the next time.
+        func isWritten(_ tab: OpenTab, at now: Date? = nil) throws -> Bool {
             try Data("untouched".utf8).write(to: file(of: tab))
-            screens.write([tab], now: now)
-            try finishWriting(beside: tab)
+            write(tab, at: now)
             return saved(tab) != "untouched"
         }
-        try finishWriting(beside: tab)
+        write(tab)
         XCTAssertTrue(saved(tab).contains("first"))
-        XCTAssertFalse(try isWritten(at: start))
+        XCTAssertFalse(try isWritten(tab))
         session.write("\n")
         XCTAssertTrue(session.waitForText("more"))
-        XCTAssertTrue(try isWritten(at: start))
+        XCTAssertTrue(try isWritten(tab))
         XCTAssertTrue(saved(tab).contains("more"))
-        XCTAssertFalse(try isWritten(at: start.addingTimeInterval(OpenScreens.oldest - 1)))
         // Cmd-K, which some shells print nothing for.
         XCTAssertTrue(session.clear())
-        XCTAssertTrue(try isWritten(at: start))
+        XCTAssertTrue(try isWritten(tab))
         XCTAssertFalse(saved(tab).contains("first"))
-        XCTAssertTrue(try isWritten(at: start.addingTimeInterval(OpenScreens.oldest)))
+        let red = LastPane(session: nil, cwd: "/tmp", colors: TabColors(text: .red), window: 0, tab: tab.id.uuidString, index: 0,
+                           places: [])
+        let painted = OpenTab(id: tab.id, title: "a", panes: [red], pane: red, sessions: tab.sessions)
+        XCTAssertTrue(try isWritten(painted))
+        XCTAssertFalse(try isWritten(painted, at: start.addingTimeInterval(OpenScreens.oldest - 1)))
+        XCTAssertTrue(try isWritten(painted, at: start.addingTimeInterval(OpenScreens.oldest)))
     }
 
     func testATabIsLeftAloneWhileAProgramAsksForAPassword() throws {
         let tab = try open("stty -echo; printf ready; read _; stty echo; printf done; read _")
-        try finishWriting(beside: tab)
+        write(tab)
         XCTAssertFalse(closed.hasFile(tab.id))
         tab.sessions[0].write("secret\n")
         XCTAssertTrue(tab.sessions[0].waitForText("done"))
-        try finishWriting(beside: tab)
+        write(tab)
         XCTAssertTrue(saved(tab).contains("done"))
         XCTAssertFalse(saved(tab).contains("secret"))
     }
 
     func testWithNoRetentionNothingIsWrittenAndWhatWasIsDeleted() throws {
-        let tab = try finishWriting()
+        let tab = try open("printf ready; read _")
+        write(tab)
         closed.days = 0
         XCTAssertEqual(files, [])
-        screens.write([tab], now: start)
+        write(tab)
+        XCTAssertEqual(files, [])
         closed.days = 1
-        let later = try finishWriting()
-        XCTAssertEqual(files, [later.id.uuidString])
+        write(tab)
+        XCTAssertEqual(files, [tab.id.uuidString])
+    }
+
+    /// Or a screen erased since would stay in the file.
+    func testWhatCouldNotBeWrittenIsWrittenTheNextTime() throws {
+        let tab = try open("printf ready; read _; printf more; read _")
+        write(tab)
+        tab.sessions[0].write("\n")
+        XCTAssertTrue(tab.sessions[0].waitForText("more"))
+        // A file where the folder should be.
+        let aside = folder.appendingPathExtension("aside")
+        defer { try? FileManager.default.removeItem(at: aside) }
+        try FileManager.default.moveItem(at: folder, to: aside)
+        try Data().write(to: folder)
+        write(tab)
+        try FileManager.default.removeItem(at: folder)
+        try FileManager.default.moveItem(at: aside, to: folder)
+        XCTAssertFalse(saved(tab).contains("more"))
+        write(tab)
+        XCTAssertTrue(saved(tab).contains("more"))
+    }
+
+    func testAnotherTabClosingMeanwhileLeavesTheNewFile() throws {
+        let tab = try open("printf ready; read _"), other = try open("printf ready; read _")
+        screens.write([tab, other], now: start)
+        // The new files are there under other names, and the main thread puts them in place after this.
+        ClosedTabs.writing.sync {}
+        close(other)
+        finishWriting()
+        XCTAssertTrue(saved(tab).contains("ready"))
     }
 
     func testATabThatClosesMeanwhileKeepsItsLastScreen() throws {
         let tab = try open("printf ready; read _")
         screens.write([tab], now: start)
-        closed.add(id: tab.id, title: "closed", index: 0, screens: [Array("last".utf8)], panes: tab.panes, pane: tab.pane)
-        let other = try finishWriting()
-        XCTAssertEqual(files, [tab, other].map(\.id.uuidString).sorted())
-        XCTAssertEqual(closed.tabs.map(\.title), ["closed"])
+        close(tab)
+        finishWriting()
+        XCTAssertEqual(files, [tab.id.uuidString])
+        XCTAssertEqual(closed.tabs.map(\.id), [tab.id])
         XCTAssertTrue(saved(tab).hasSuffix("last"))
     }
 
     func testTheFileOfATabThatEndedWithoutBeingKeptIsDeleted() throws {
-        try finishWriting()
-        screens.write([], now: start)
+        write(try open("printf ready; read _"))
+        write()
         XCTAssertEqual(files, [])
+    }
+
+    /// As the window does, with this as its last screen.
+    private func close(_ tab: OpenTab) {
+        closed.add(id: tab.id, title: tab.title, index: 0, screens: [Array("last".utf8)], panes: tab.panes, pane: tab.pane)
     }
 }

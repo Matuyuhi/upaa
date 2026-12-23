@@ -9,9 +9,17 @@ final class OpenScreens {
     /// date, which stands for when upaa ended.
     static let oldest: TimeInterval = 60 * 60
 
+    /// What makes a tab's file another one: what its panes show (TerminalSession.changes), their folders, colors and places,
+    /// and which has the keyboard.
+    private struct Content: Equatable {
+        let changes: [UInt64]
+        let panes: [[String: String]]
+        let focused: Int
+    }
+
     private let closed: ClosedTabs
-    /// What each tab's screens were when they were last written (TerminalSession.changes), and when that was.
-    private var written: [UUID: (changes: [UInt64], at: Date)] = [:]
+    /// What the file of each tab has, and when it was written.
+    private var written: [UUID: (content: Content, at: Date)] = [:]
 
     init(in closed: ClosedTabs) {
         self.closed = closed
@@ -26,11 +34,11 @@ final class OpenScreens {
             // What is typed for a password does not show, but the screen is left alone until the program has it.
             guard !tab.sessions.contains(where: \.hidesInput) else { continue }
             // Taken before the screens are read, so that what is printed meanwhile counts as new the next time.
-            let changes = tab.sessions.map(\.changes)
-            if let last = written[tab.id], last.changes == changes, now.timeIntervalSince(last.at) < Self.oldest,
+            let content = Content(changes: tab.sessions.map(\.changes), panes: tab.panes.map(\.entries), focused: tab.pane.index)
+            if let last = written[tab.id], last.content == content, now.timeIntervalSince(last.at) < Self.oldest,
                closed.hasFile(tab.id) { continue }
-            written[tab.id] = (changes, now)
-            closed.write(tab, now: now)
+            // Not when it fails, so that it is tried again the next time.
+            closed.write(tab, now: now) { [weak self] in self?.written[tab.id] = (content, now) }
         }
     }
 }

@@ -83,6 +83,15 @@ final class ClosedTabsFilesTests: XCTestCase {
         XCTAssertEqual(files, closed.tabs.map(\.id.uuidString).sorted())
     }
 
+    /// Two running at the same time have the same folder (#589).
+    func testTheFilesOfAnotherUpaaStay() {
+        let closed = launch(), other = launch()
+        add("a", to: closed)
+        add("b", to: other)
+        XCTAssertEqual(files.count, 2)
+        XCTAssertEqual(closed.take()?.screens.count, 1)
+    }
+
     func testTurningTheDaysToNoneDeletesWhatWasKept() throws {
         try keep("earlier launch", closed: 0)
         let closed = launch()

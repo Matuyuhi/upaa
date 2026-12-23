@@ -648,8 +648,9 @@ fn readLoop(self: *Session) void {
         // When the child exits, read returns 0 or EIO.
         if (n <= 0) break;
 
-        _ = self.received.fetchAdd(@intCast(n), .monotonic);
         self.feed(self.withoutTypedEcho(buf[0..@intCast(n)]));
+        // Once the screen has it, so that whoever sees this number and then reads the screen gets what it counts.
+        _ = self.received.fetchAdd(@intCast(n), .monotonic);
         wait_ms = compress_after_ms;
     }
     if (self.callbacks.on_exit) |f| f(self.callbacks.userdata);

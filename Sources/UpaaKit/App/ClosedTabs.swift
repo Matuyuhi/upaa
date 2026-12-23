@@ -38,7 +38,7 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
     /// The tabs open now, whose files are not in the list.
     private var open: Set<UUID> = []
     /// Where the open tabs' screens are read and written: milliseconds for a long one, which would hold up the main thread.
-    private static let writing = DispatchQueue(label: "com.matuyuhi.upaa.open-tabs", qos: .utility)
+    static let writing = DispatchQueue(label: "com.matuyuhi.upaa.open-tabs", qos: .utility)
     private var timer: Timer?
 
     /// A tab was taken out to open again, with its panes' screens (take).
@@ -79,14 +79,13 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
 
     /// Which tabs are open now. The file of one that is not any more is deleted, unless it was kept as it closed (add).
     func follow(open ids: Set<UUID>) {
-        let ended = open.subtracting(ids)
+        for id in open.subtracting(ids) { try? FileManager.default.removeItem(at: file(of: id)) }
         open = ids
-        if !ended.isEmpty { prune() }
     }
 
-    /// Writes the file of an open tab (follow) with its screens as they are, dated now, in place of its last one. Nothing is
-    /// written with no retention.
-    func write(_ tab: OpenTab, now: Date) {
+    /// Writes the file of an open tab (follow) with its screens as they are, dated now, in place of its last one, and calls
+    /// written once it is there. Nothing is written with no retention.
+    func write(_ tab: OpenTab, now: Date, written: @escaping () -> Void) {
         guard days > 0 else { return }
         let folder = folder
         Self.writing.async {
@@ -96,7 +95,7 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
             DispatchQueue.main.async { [self] in
                 // It may have closed meanwhile, with a newer file, or the retention may be none by now.
                 if days > 0, open.contains(tab.id) {
-                    _ = put(new, for: tab.id)
+                    if put(new, for: tab.id) { written() }
                 } else if let new {
                     try? FileManager.default.removeItem(at: new)
                 }
@@ -142,18 +141,20 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         screens = [:]
     }
 
-    /// Deletes the tabs past the retention and past the newest `limit`, and with no retention every file. Those of open tabs
-    /// stay otherwise, and do not count.
+    /// Deletes the tabs past the retention and past the newest `limit`, and with no retention every file. The files that are
+    /// not of this list stay otherwise: an open tab's, one still being written, and those of another upaa running at the
+    /// same time (#589). What is left of them, the next launch sorts out.
     private func prune() {
         let oldest = Date().addingTimeInterval(-Double(days) * Self.secondsPerDay)
         let dropped = tabs.enumerated().filter { $0.offset >= Self.limit || (days > 0 && $0.element.closed < oldest) }
-        tabs.removeAll { tab in dropped.contains { $0.element.id == tab.id } }
+            .map(\.element.id)
+        tabs.removeAll { dropped.contains($0.id) }
         // With no retention, the tabs kept on disk go with their files, so that none is listed without its screen.
         if days == 0 { tabs.removeAll { screens[$0.id] == nil } }
-        for (_, tab) in dropped { screens[tab.id] = nil }
-        let keep = days == 0 ? [] : Set(open.union(tabs.map(\.id)).map(\.uuidString))
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        for file in files where !keep.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
+        for id in dropped { screens[id] = nil }
+        let files = days > 0 ? dropped.map(file(of:))
+            : (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for file in files { try? FileManager.default.removeItem(at: file) }
     }
 
     /// Writes a file for the tab, readable only by the user, under a name of its own (put). nil if it could not.
@@ -174,7 +175,9 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
     /// false if it could not.
     private func put(_ new: URL?, for id: UUID) -> Bool {
         guard let new else { return false }
-        return rename(new.path, file(of: id).path) == 0
+        if rename(new.path, file(of: id).path) == 0 { return true }
+        try? FileManager.default.removeItem(at: new)
+        return false
     }
 
     /// The tab a file keeps, or nil if it is not one.
