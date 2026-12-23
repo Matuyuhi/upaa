@@ -21,3 +21,25 @@ test "only a shell known to show what is typed itself is taken for one, wherever
     for ([_][]const u8{ "/bin/zsh", "/opt/homebrew/bin/fish", "bash" }) |shell| try std.testing.expect(Pty.editsLines(shell));
     for ([_][]const u8{ "/bin/dash", "/bin/ksh", "/opt/zsh/bin/other", "" }) |shell| try std.testing.expect(!Pty.editsLines(shell));
 }
+
+test "a terminal opens while others are closing (#527)" {
+    const Churn = struct {
+        const threads = 4;
+        const opened_by_each = 500;
+
+        fn run(failed: *std.atomic.Value(u32)) void {
+            for (0..opened_by_each) |_| {
+                const pty = Pty.spawn("exit", null, .{ .cols = 80, .rows = 24 }, null, "") catch {
+                    _ = failed.fetchAdd(1, .monotonic);
+                    continue;
+                };
+                pty.deinit();
+            }
+        }
+    };
+    var failed: std.atomic.Value(u32) = .init(0);
+    var threads: [Churn.threads]std.Thread = undefined;
+    for (&threads) |*thread| thread.* = try std.Thread.spawn(.{}, Churn.run, .{&failed});
+    for (threads) |thread| thread.join();
+    try std.testing.expectEqual(0, failed.load(.monotonic));
+}

@@ -212,7 +212,7 @@ final class RemoteControl {
             return usage()
         }
         let windows = self.windows()
-        if command == "list" { return connection.answer(0, list(windows)) }
+        if command == "list" { return connection.answer(0, Self.list(windows)) }
 
         if waiting {
             guard let longest = WaitingTab.order(windows.flatMap(\.waitingTabs)).first else {
@@ -343,7 +343,7 @@ final class RemoteControl {
     /// One line per pane, tab-separated: its ID, its window and tab (from 1), * if it has the keyboard, its directory,
     /// the program it runs, its title, its size, and what the Claude Code in it is doing (ClaudeState). - stands for what
     /// is not known or not running.
-    private func list(_ windows: [TabbedWindow]) -> String {
+    static func list(_ windows: [TabbedWindow]) -> String {
         var lines = ""
         for (number, window) in windows.enumerated() {
             for entry in window.panes {
