@@ -64,7 +64,7 @@ open_notice() {
   reached shows 'sheet 1 of window 1' || stop 'the notice did not open'
 }
 later() {
-  button 'sheet 1 of window 1' 'Later' 'click candidate' || stop 'the notice has no Later'
+  reached button 'sheet 1 of window 1' 'Later' 'click candidate' 2> /dev/null || stop 'the notice has no Later'
   reached has_no_sheet || stop 'Later did not close the notice'
 }
 # Chooses the app menu's $1, and says yes with the button $2.
@@ -122,7 +122,7 @@ for sheet in 'the notice' 'another sheet' 'no sheet'; do
     reached shows 'button "Quit" of window 1' || stop 'upaa did not ask before it quit'
     events "click button \"Cancel\" of window 1 of $process" > /dev/null
     open_notice 'Restart to Update'
-    button 'sheet 1 of window 1' 'Restart' 'role of candidate' || wrong 'the notice has no Restart'
+    reached button 'sheet 1 of window 1' 'Restart' 'role of candidate' 2> /dev/null || wrong 'the notice has no Restart'
     photograph restart
     events 'key code 53'
     reached has_no_sheet || stop 'Escape did not close the notice'
