@@ -265,6 +265,8 @@
 "columns" = "列";
 "rows" = "行";
 "The size of windows opened from now on. Open windows keep theirs." = "これから開くウインドウの大きさです。今開いているウインドウは変わりません。";
+"Group tabs by project" = "タブをプロジェクトごとにまとめる";
+"When they are in two git repositories or more. The tab list has a heading for each." = "2つ以上の git リポジトリのタブがあるときにまとめます。タブ一覧では、それぞれに見出しが付きます。";
 
 /* Update check (the toolbar's button and its sheet) */
 "%@ is available" = "%@ が出ています";

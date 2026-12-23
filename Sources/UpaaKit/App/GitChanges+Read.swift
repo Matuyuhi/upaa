@@ -81,9 +81,8 @@ extension GitChanges {
             if whole { diff.append(DiffLine(text: Substring(file.path), file: file.path, line: nil)) }
             diff += numbered(text ?? "", file: file.path)
         }
-        let folderBranch = homeStatus?.branch
-        return GitChanges(home: home, repositories: repositories, root: root, branch: branch, folderBranch: folderBranch,
-                          changed: working.count, commits: commits, more: more, commit: commit,
+        return GitChanges(home: home, repositories: repositories, root: root, branch: branch, changed: working.count,
+                          commits: commits, more: more, commit: commit,
                           files: files, selected: pick?.path, whole: whole,
                           diff: Array(diff.prefix(maxDiffLines)), cut: cut || diff.count > maxDiffLines)
     }

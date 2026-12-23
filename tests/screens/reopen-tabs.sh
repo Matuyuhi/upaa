@@ -43,7 +43,6 @@ export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="
 
 . "$(dirname "$0")/keys.sh"
 asks_to_quit() { [ "$(events "exists button \"Quit\" of window 1 of $process" 2>/dev/null)" = true ]; }
-ended() { ! kill -0 "$pid" 2>/dev/null; }
 # A line per window, in the order of the text: for each pane its tab, its folder, and what its Claude Code does.
 tabs() {
   upaa list | awk -F '\t' '{ windows[$2] = windows[$2] $3 " " $5 " " $9 "; " } END { for (window in windows) print windows[window] }' | sort
@@ -65,13 +64,6 @@ panes_kept() { [ "$(defaults export "$domain" - | grep -cF "<string>$1</string>"
 kept_for_next_launch() { defaults export "$domain" - | grep -q "$1"; }
 wrong() { echo "wrong: $way: $1"; failed=1; }
 stop() { echo "$way: $1"; exit 1; }
-
-start() {
-  "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' &
-  pid=$!
-  process="(first process whose unix id is $pid)"
-  reached has_window || stop 'upaa showed no window'
-}
 
 quit() {
   press 'keystroke "q" using command down'
@@ -136,7 +128,9 @@ for way in close quit kill; do
     quit) quit ;;
     kill)
       reached panes_kept /usr/libexec 3 || wrong 'the second window was not kept while upaa ran'
-      reached kept_for_next_launch "{{${second_frame%%,*}, " || wrong 'where the second window is was not kept while upaa ran'
+      # With its size, which was set last: the panes are kept every few seconds, also between the lines that set the frames.
+      reached kept_for_next_launch "{{${second_frame%%,*}, .*}, {${second_frame#*, *, }}}" ||
+        wrong 'where the second window is was not kept while upaa ran'
       kill -9 "$pid" ;;
   esac
   reached ended || stop 'upaa did not end'

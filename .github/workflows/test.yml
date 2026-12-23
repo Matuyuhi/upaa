@@ -1389,6 +1389,10 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/ask-about-a-line.sh build/screenshots
 
+      - name: Tabs by project
+        if: matrix.part == 'screens'
+        run: bash tests/screens/tabs-by-project.sh build/screenshots
+
       # The questions before a paste that may run commands and before upaa send, with the text's lines (#506, #525).
       - name: Ask before a text is typed
         if: matrix.part == 'screens'
@@ -1617,6 +1621,9 @@ jobs:
           last-tabs-reopened|The same once it is pressed: the tabs as they were, the shells below their screens|0.35
           last-tabs-windows|The tabs of two windows reopened after upaa was killed: each in a window of its own again|0.35
           recent-tabs|File > Choose from Recent Tabs with three closed tabs, all of them chosen|0.35
+          projects|Tabs in two repositories, a worktree of the first and a folder outside, one with Claude Code waiting
+          projects-folded|The same with the second repository's tabs put away
+          projects-top|The same along the top (Cmd-B), the second repository dragged to the first place
           past|File > Open Past Claude Session, with two sessions renamed with /rename
           find|Find (Cmd-F)
           paste|Cmd-V with a text that may run commands: its lines in the question, one wrapped, and characters that would not be seen

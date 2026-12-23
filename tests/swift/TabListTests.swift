@@ -9,8 +9,8 @@ final class TabListTests: XCTestCase {
         let title = "Fix the login of the client portal on the web", lead = "Claude is working · "
         let place = "~/work/client-portal/apps/web/login"
         let list = TabList(config: { Config() })
-        list.show([TabList.Item(title: title, lead: lead, detail: place, waiting: false, bell: false, colors: TabColors())],
-                  selected: 0)
+        list.show([TabList.Item(id: UUID(), title: title, lead: lead, detail: place, waiting: false, bell: false, colors: TabColors())],
+                  groups: [], selected: 0)
         for (width, cut) in [(CGFloat(250), [title, place]), (2000, [])] {
             let row = try XCTUnwrap(list.tableView(NSTableView(), viewFor: nil, row: 0))
             row.frame = NSRect(x: 0, y: 0, width: width, height: 44)

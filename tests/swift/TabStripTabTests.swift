@@ -11,7 +11,7 @@ final class TabStripTabTests: XCTestCase {
 
     func testANameShowsWholeUnderThePointerOnlyWhileItIsCutShort() throws {
         for title in ["zsh", "Fix the login of the client portal", "ログイン画面の不具合を直す", "✳ Thinking…"] {
-            let tab = TabStripTab(id: ObjectIdentifier(self))
+            let tab = TabStripTab(id: UUID())
             tab.title = title
             for selected in [false, true] {
                 tab.isSelected = selected
@@ -24,7 +24,7 @@ final class TabStripTabTests: XCTestCase {
     }
 
     func testVoiceOverReadsTheNameOnce() {
-        let tab = TabStripTab(id: ObjectIdentifier(self))
+        let tab = TabStripTab(id: UUID())
         tab.title = "zsh"
         XCTAssertEqual(tab.accessibilityLabel(), "zsh")
         let inside = NSAccessibility.unignoredChildren(from: tab.subviews).compactMap { $0 as? NSAccessibilityProtocol }
