@@ -63,6 +63,8 @@ has_keyboard() {
   [ "$(upaa list | awk -F '\t' -v folder="$1" '$5 == folder { pane++; if ($4 == "*") print pane }')" = "$2" ]
 }
 has_tab_in() { upaa list | cut -f 5 | grep -qxF "$1"; }
+# Whether upaa runs the shells of its panes and none of what closed, which would keep its terminal and memory too (#560).
+runs_only_its_panes() { [ "$(pgrep -P "$pid" | sort)" = "$(upaa list | cut -f 1 | sort)" ]; }
 panes_kept() { [ "$(defaults export "$domain" - | grep -cF "<string>$1</string>")" = "$2" ]; }
 kept_for_next_launch() { defaults export "$domain" - | grep -q "$1"; }
 wrong() { echo "wrong: $way: $1"; failed=1; }
@@ -115,6 +117,7 @@ for way in close quit kill; do
     # Closed by hand while another window is open: it stays in File > Recent Tabs only.
     press 'keystroke "w" using {command down, shift down}'
     reached tabs_are "$expected" || stop 'the second window did not close'
+    reached runs_only_its_panes || wrong 'the shells of the closed window did not end'
     by_hand=1
   else
     expected="$(printf '%s\n' "$expected" '1 /usr/libexec -; 1 /usr/libexec -; 1 /usr/libexec -; ' | sort)"
@@ -183,6 +186,7 @@ for way in close quit kill; do
     done
     first="1 $work idle; 1 /usr/share -; "
     reached tabs_are "$first" || stop 'the two tabs did not close'
+    reached runs_only_its_panes || wrong 'the shells of the closed tabs did not end'
     press 'keystroke "t" using {command down, option down, shift down}'
     reached has_sheet || stop 'the list of closed tabs did not show'
     events 'key code 125 using shift down'

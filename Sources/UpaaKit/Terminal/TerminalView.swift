@@ -268,8 +268,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             // No frame waits for the display here, so asking for the next change at once would have each read of a
             // program's output wake the main thread (#344). The tab's mark of new output (onOutput) needs it only now
             // and then.
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.hiddenWakeDelay) { [session] in
-                _ = session.takeDirty()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.hiddenWakeDelay) { [weak session] in
+                _ = session?.takeDirty()
             }
             return
         }
