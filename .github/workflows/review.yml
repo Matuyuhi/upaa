@@ -38,14 +38,14 @@ jobs:
       - name: Take off the last verdict
         run: |
           echo "STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
-          draft="$(gh api "repos/$GH_REPO/pulls/$PR" --jq .draft)"
-          echo "draft: $draft"
-          echo "DRAFT=$draft" >> "$GITHUB_ENV"
           gh label create ready-to-merge --color 0e8a16 --description "Claude review found nothing that needs a person" --force
           gh label create needs-human --color d93f0b --description "Claude review says a person should look" --force
           for label in ready-to-merge needs-human; do
             gh api -X DELETE "repos/$GH_REPO/issues/$PR/labels/$label" --silent 2>/dev/null || true
           done
+          draft="$(gh api "repos/$GH_REPO/pulls/$PR" --jq .draft)"
+          echo "draft: $draft"
+          echo "DRAFT=$draft" >> "$GITHUB_ENV"
 
       # The whole history, for git log and git diff against the commit of an earlier review.
       - if: env.DRAFT != 'true'
