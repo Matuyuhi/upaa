@@ -49,8 +49,9 @@ pub const Ended = struct { typed: []const u8, code: i32, ran_ms: u64 };
 
 /// Reads an OSC sequence that came at now_ms. null when it is not a report of this shell's, or of no command's end.
 ///
-/// zsh reports an end with no start before each prompt that follows no command. After an empty line the code is the one
-/// from before; another code is of a line that zsh could not read, which ended without running.
+/// zsh reports an end with no start before each prompt that follows no command. Another code than the one before is of a
+/// line that zsh could not read, which ended without running. The same code is of an empty line, or of a line like that
+/// after a command that failed, whose code zsh leaves.
 pub fn take(self: *ShellCommand, sequence: []const u8, now_ms: u64) ?Report {
     if (self.value(sequence, run_prefix)) |typed| {
         self.typed_len = @min(typed.len, typed_max);

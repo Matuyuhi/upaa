@@ -196,8 +196,11 @@ fn expectCommandsHeard(command: [*:0]const u8, comptime unread: []const u8) !voi
     try waitForText(self, "up-42", &out);
     self.write("\x1a");
     try waitForPrograms(self, "\n");
+    self.write("true\n");
+    const third = second ++ "started\nstarted\n0 true\n";
+    try heard.waitFor(self, third);
     self.write("echo )\n");
-    try heard.waitFor(self, second ++ "started\n" ++ unread);
+    try heard.waitFor(self, third ++ unread);
 }
 
 test "zsh and fish with upaa's startup files report each command's end, and keep the key to themselves" {

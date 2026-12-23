@@ -50,9 +50,11 @@ test "an end without a start, but with another code, is of a line the shell coul
 test "a command that Ctrl-Z stopped has not ended, and what comes next is not its end" {
     var command: ShellCommand = .{ .key = key.* };
     _ = command.take(run ++ "make", 0);
-    // 128 and macOS's SIGTSTP; the second is of an empty line.
-    for (0..2) |_| try testing.expectEqual(null, command.take(end ++ "146", 20_000));
-    try expectEnded("", 1, 0, command.take(end ++ "1", 30_000));
+    // 128 and macOS's SIGTSTP; the second is of an empty line, and 130 of Ctrl-C at the prompt.
+    for ([_][]const u8{ "146", "146", "130" }) |code| {
+        var buf: [128]u8 = undefined;
+        try testing.expectEqual(null, command.take(try std.fmt.bufPrint(&buf, "{s}{s}", .{ end, code }), 20_000));
+    }
     _ = command.take(run ++ "fg", 40_000);
     try expectEnded("fg", 0, 10_000, command.take(end ++ "0", 50_000));
 }
