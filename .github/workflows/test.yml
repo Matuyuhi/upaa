@@ -1267,10 +1267,12 @@ jobs:
           process="first process whose unix id is $pid"
           swift "$dir/window.swift" "$pid" wait > /dev/null
           size() { osascript -e "tell application \"System Events\" to get size of window \"Settings\" of ($process)"; }
+          # Waited for too: a window whose name is there can still be missing when its size is asked for right after.
+          has_size() { [ "$(size 2>/dev/null)" = "$1" ]; }
           front() { [ "$(osascript -e "tell application \"System Events\" to get frontmost of ($process)")" = true ]; }
           if osascript -e "tell application \"System Events\" to set frontmost of ($process) to true" && reached front &&
             osascript -e 'tell application "System Events" to keystroke "," using command down' &&
-            reached shows 'Settings, upaa' && [ "$(size)" = '720, 320' ]; then
+            reached shows 'Settings, upaa' && reached has_size '720, 320'; then
             echo "ok: Settings opened at the size it was given last"
           else
             echo "wrong: opened again, the windows are: $(names), and Settings is $(size || echo 'not open')"
