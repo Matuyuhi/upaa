@@ -11,7 +11,7 @@ export UPAA_NO_UPDATE_CHECK=1
 dir="$1"
 login="$(dscl . -read "/Users/$USER" UserShell | awk '{print $2}')"
 failed=
-closed() { [ -z "$(swift tests/screens/window.swift "$pid")" ]; }
+closed() { left="$(swift tests/screens/window.swift "$pid")" && [ -z "$left" ]; }
 for shell in zsh bash; do
   typed=
   [ "$shell" = bash ] || typed='sleep 600 &!'

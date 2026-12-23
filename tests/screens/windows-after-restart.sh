@@ -32,9 +32,9 @@ for keep in false true; do
   reached ended || { echo "upaa did not quit on Cmd-Q"; kill "$pid"; exit 1; }
   build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
   pid=$!
-  # Restored windows can come one after another, so another second shows whether there is one too many.
+  # Restored windows can come one after another, so a fixed wait then shows whether there is one too many.
   same=
-  if reached back && sleep 1 && back; then same=1; fi
+  if reached back && sleep 3 && back; then same=1; fi
   kill "$pid"
   wait "$pid" || true
   printf 'keep windows %s\nbefore the quit:\n%s\nafter the launch:\n%s\n' "$keep" "$before" "$after"

@@ -28,12 +28,13 @@ start() {
 ended() { ! kill -0 "$pid" 2>/dev/null; }
 has_window() { [ "$(events "exists window 1 of $process" 2>/dev/null)" = true ]; }
 has_sheet() { [ "$(events "exists sheet 1 of window 1 of $process" 2>/dev/null)" = true ]; }
-# Runs commands of System Events, such as keystroke, one after another, once upaa is in front.
+# Runs commands of System Events, such as keystroke, one after another, once upaa is in front. Fails if it does not come.
 press() {
   local line lines=()
   for line; do lines+=(-e "$line"); done
   osascript -e 'tell application "System Events"' -e "set frontmost of $process to true" \
-    -e 'repeat 50 times' -e "if frontmost of $process then exit repeat" -e 'delay 0.1' -e 'end repeat' "${lines[@]}" -e 'end tell'
+    -e 'repeat 50 times' -e "if frontmost of $process then exit repeat" -e 'delay 0.1' -e 'end repeat' \
+    -e "if not frontmost of $process then error \"upaa is not in front\"" "${lines[@]}" -e 'end tell'
 }
 type_line() { press "keystroke \"$1\"" 'key code 36'; }
 # The middle of the first element of the window with the role ($1) whose value or description ($2) is $3, as "x y".
