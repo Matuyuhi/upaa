@@ -204,7 +204,12 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         // With Option they move in the text, by two commands for one press, which would move twice in the list.
         if let event = NSApp.currentEvent, event.type == .keyDown, let key = event.specialKey, Self.listKeys.contains(key),
            !event.modifierFlags.contains(.option) {
-            table.keyDown(with: event)
+            switch key {
+            // The list itself scrolls by a page only while it has the keyboard.
+            case .pageUp: table.enclosingScrollView?.pageUp(nil)
+            case .pageDown: table.enclosingScrollView?.pageDown(nil)
+            default: table.keyDown(with: event)
+            }
             return true
         }
         if table.moveSelection(for: selector) { return true }
