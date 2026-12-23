@@ -83,6 +83,6 @@ const key_names = [_]struct { name: []const u8, code: u32 }{
     .{ .name = "page_up", .code = 0xF72C },
     .{ .name = "page_down", .code = 0xF72D },
 };
-/// F1 to F12 (f1 in a keybind line), from AppKit's code for F1 (NSF1FunctionKey) on.
-const function_keys = 12;
+/// F1 to F20 (f1 in a keybind line), all that macOS has a key code for, from AppKit's code for F1 (NSF1FunctionKey) on.
+const function_keys = 20;
 const f1_function_key: u32 = 0xF704;
