@@ -346,7 +346,7 @@ final class RemoteControl {
     }
 
     /// One line per pane, tab-separated: its ID, its window and tab (from 1), * if it has the keyboard, its directory,
-    /// the program it runs, its title, its size, and what the Claude Code in it is doing (ClaudeState). - stands for what
+    /// the program it runs, its title, its size, and what the Claude Code in it is doing (ClaudeStatus.word). - stands for what
     /// is not known or not running.
     private func list(_ windows: [TabbedWindow]) -> String {
         var lines = ""
@@ -356,7 +356,7 @@ final class RemoteControl {
                 let size = entry.pane.gridSize
                 let fields = [String(session.pid), String(number + 1), String(entry.tab + 1), entry.focused ? "*" : "-",
                               entry.directory ?? "", session.running ?? "", session.title ?? "", "\(size.cols)x\(size.rows)",
-                              entry.claude.map { ClaudeState($0).rawValue } ?? ""]
+                              entry.claude?.word ?? ""]
                 lines += fields.map { field in
                     field.isEmpty ? "-" : field.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ")
                 }.joined(separator: "\t") + "\n"
@@ -378,11 +378,11 @@ final class RemoteControl {
     /// prints the answer, and returns the exit code.
     static func run(_ arguments: [String]) -> Int32 {
         func fail(_ message: String) -> Int32 {
-            FileHandle.standardError.write(Data("upaa: \(message)\n".utf8))
+            printError("upaa: \(message)\n")
             return 1
         }
         guard let command = arguments.first, commands.contains(command) else {
-            FileHandle.standardError.write(Data(help.utf8))
+            printError(help)
             return Int32(usageCode)
         }
         guard let path = ProcessInfo.processInfo.environment["UPAA_SOCKET"], !path.isEmpty else {
@@ -422,8 +422,17 @@ final class RemoteControl {
         guard answer.count >= answerHeader else { return fail(String(localized: "upaa did not answer.")) }
         let count = Self.length(answer[1...])
         guard answer.count == answerHeader + count else { return fail(String(localized: "The answer from upaa was cut off.")) }
-        (answer[0] == 0 ? FileHandle.standardOutput : FileHandle.standardError).write(Data(answer[answerHeader...]))
+        // A reader that closed first, such as head, asked for no more, which is no failure of the command.
+        guard writeAll(answer[0] == 0 ? STDOUT_FILENO : STDERR_FILENO, Array(answer[answerHeader...])) || errno == EPIPE else {
+            return fail(String(cString: strerror(errno)))
+        }
         return Int32(answer[0])
+    }
+
+    /// Prints text to standard error, if something still reads it. FileHandle's write throws an exception that Swift cannot
+    /// catch when nothing does (#515).
+    static func printError(_ text: String) {
+        _ = writeAll(STDERR_FILENO, Array(text.utf8))
     }
 
     /// Calls body with the socket address for path, or returns nil if the path is too long for one.

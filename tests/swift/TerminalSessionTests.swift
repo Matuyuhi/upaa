@@ -44,13 +44,14 @@ final class TerminalSessionTests: XCTestCase {
         XCTAssertEqual(reads, expected)
     }
 
-    /// upaa shows the title a program sets, and the name it was started by (#443), among its own words.
-    func testATitleOrANameDoesNotChangeTheDirectionOfTheTextAroundIt() throws {
+    /// upaa shows the title a program sets, and the name it was started by (#443), among its own words, on one line (#524).
+    func testATitleOrANameDoesNotChangeTheDirectionOfTheTextAroundItOrStartANewLine() throws {
         let session = try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: "/bin/sh"))
-        // "a", U+202E (right to left from here on), "b".
-        session.write(#"(printf '\033]2;a\342\200\256b\007'; exec -a "$(printf 'a\342\200\256b')" sleep 600)"# + "\n")
+        // "a", U+202E (right to left from here on), U+2028 and U+0085 (each a new line), "b".
+        session.write(#"n=$(printf 'a\342\200\256\342\200\250\302\205b'); (printf '\033]2;%s\007' "$n"; exec -a "$n" sleep 600)"# + "\n")
         let started = expectation(for: NSPredicate { _, _ in session.title != nil && session.running == "ab" }, evaluatedWith: nil)
         wait(for: [started], timeout: Self.limit)
         XCTAssertEqual(session.title, "ab")
+        XCTAssertEqual(session.programs, ["ab"])
     }
 }

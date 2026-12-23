@@ -2,10 +2,11 @@ import AppKit
 import XCTest
 @testable import UpaaKit
 
-/// Escape in a question whose first button is not titled Cancel.
+/// Escape, and Command-period, which means the same on a Mac, in a question whose first button is not titled Cancel.
 @MainActor
 final class NSAlertEscapeTests: XCTestCase {
-    func testEscapePressesTheFirstButton() throws {
+    /// Shows a question, presses the key, and returns the answer.
+    private func answer(to key: String, _ modifiers: NSEvent.ModifierFlags, keyCode: UInt16) throws -> NSApplication.ModalResponse? {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: .titled, backing: .buffered,
                               defer: false)
@@ -23,11 +24,18 @@ final class NSAlertEscapeTests: XCTestCase {
             answer = $0
             answered.fulfill()
         }
-        let escape = try XCTUnwrap(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: alert.window.windowNumber, context: nil,
-            characters: NSButton.escapeKey, charactersIgnoringModifiers: NSButton.escapeKey, isARepeat: false, keyCode: 53))
-        NSApp.sendEvent(escape)
-        wait(for: [answered], timeout: 10)
-        XCTAssertEqual(answer, .alertFirstButtonReturn)
+        NSApp.sendEvent(try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: alert.window.windowNumber,
+            context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: keyCode)))
+        wait(for: [answered], timeout: 5)
+        return answer
+    }
+
+    func testEscapePressesTheFirstButton() throws {
+        XCTAssertEqual(try answer(to: NSButton.escapeKey, [], keyCode: 53), .alertFirstButtonReturn)
+    }
+
+    func testCommandPeriodPressesTheFirstButton() throws {
+        XCTAssertEqual(try answer(to: ".", .command, keyCode: 47), .alertFirstButtonReturn)
     }
 }

@@ -5,29 +5,27 @@ import Foundation
 /// language), its Caches folder (the closed tabs) and the windows macOS keeps to open again. The old ones are left as
 /// they were. Called before anything reads the defaults or looks up text, since the language is one of them.
 enum OldIdentifier {
-    private static let identifier = "local.upaa"
+    static let identifier = "local.upaa"
     /// Set in the old defaults once copied, so that the copy is made only once, even after the new defaults are
     /// deleted (scripts/measure.sh and the test workflow do that before each launch).
     private static let copiedKey = "UpaaCopiedToNewIdentifier"
 
-    static func copy() {
+    /// library is the user's Library folder.
+    static func copy(from old: String, to new: String?, library: URL) {
         let defaults = UserDefaults.standard
-        guard let new = Bundle.main.bundleIdentifier, new != identifier,
-              let old = defaults.persistentDomain(forName: identifier), old[copiedKey] == nil
-        else { return }
+        guard let new, new != old, let kept = defaults.persistentDomain(forName: old), kept[copiedKey] == nil else { return }
         // What the new identifier already has wins.
         let current = defaults.persistentDomain(forName: new) ?? [:]
-        defaults.setPersistentDomain(old.merging(current) { _, current in current }, forName: new)
+        defaults.setPersistentDomain(kept.merging(current) { _, current in current }, forName: new)
 
         let manager = FileManager.default
-        let caches = manager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let windows = manager.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Saved Application State")
-        for (folder, suffix) in [(caches, ""), (windows, ".savedState")] {
+        for (folder, suffix) in [("Caches", ""), ("Saved Application State", ".savedState")] {
+            let folder = library.appendingPathComponent(folder)
             let to = folder.appendingPathComponent(new + suffix)
             if !manager.fileExists(atPath: to.path) {
-                try? manager.copyItem(at: folder.appendingPathComponent(identifier + suffix), to: to)
+                try? manager.copyItem(at: folder.appendingPathComponent(old + suffix), to: to)
             }
         }
-        defaults.setPersistentDomain(old.merging([copiedKey: true]) { _, marker in marker }, forName: identifier)
+        defaults.setPersistentDomain(kept.merging([copiedKey: true]) { _, marker in marker }, forName: old)
     }
 }

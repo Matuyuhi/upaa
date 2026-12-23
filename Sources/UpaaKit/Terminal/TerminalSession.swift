@@ -418,7 +418,7 @@ final class TerminalSession {
     var running: String? {
         var out = [UInt8](repeating: 0, count: Room.name)
         let n = upaa_session_running(handle, &out, out.count)
-        return n < 0 ? nil : Self.shown(out.prefix(n))
+        return n < 0 ? nil : String(decoding: out.prefix(n), as: UTF8.self).plainLine
     }
 
     /// Whether the terminal hides what is typed, as while sudo or ssh asks for a password.
@@ -432,23 +432,16 @@ final class TerminalSession {
     var programs: [String] {
         var out = [UInt8](repeating: 0, count: Room.text)
         let n = upaa_session_programs(handle, &out, out.count)
-        return Self.shown(out.prefix(n)).split(separator: "\n", omittingEmptySubsequences: false)
-            .dropLast().map(String.init)
+        return out.prefix(n).split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+            .dropLast().map { String(decoding: $0, as: UTF8.self).plainLine }
     }
 
     /// The title the program set (OSC 0 or 2), or nil if it set none.
     var title: String? {
         var out = [UInt8](repeating: 0, count: Room.text)
         let n = upaa_session_title(handle, &out, out.count)
-        let title = Self.shown(out.prefix(n))
+        let title = String(decoding: out.prefix(n), as: UTF8.self).plainLine
         return title.isEmpty ? nil : title
-    }
-
-    /// A program's title or name, to show among upaa's own words: without what would change the direction of those.
-    private static func shown(_ bytes: ArraySlice<UInt8>) -> String {
-        var text = String(decoding: bytes, as: UTF8.self)
-        text.unicodeScalars.removeAll(where: \.properties.isBidiControl)
-        return text
     }
 
     /// Plain text of the screen.
