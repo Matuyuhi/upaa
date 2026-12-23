@@ -41,7 +41,7 @@ Do not proceed by just piling on code. Avoid increasing the amount of code itsel
   - A type nested in another stays in its file only while nothing outside uses it. Every other type, a small view included, gets a file of its own. Extensions of a type from elsewhere go in `<Type>+<What>.swift`.
   - Split before a file gets long; past about 500 lines, look for what to take out. When one type alone is that long, take out a type with a job of its own, or split it by role into `<Type>+<What>.swift`.
   - Tests are in files of their own too, never beside the code they test.
-  - New code follows this now. The existing files are split in the order of #412, one file to a pull request that changes nothing else.
+  - New code follows this now. The existing files are split in the order of #412, in pull requests that only move code. One may hold several small moves; a change to how anything works goes in a pull request of its own.
 - Reports of changes state how many lines were added and how many were removed.
 - Outside tests, a number gets a name, even if that adds lines: a size, padding, radius, color, duration, interval, timeout, limit or threshold. A value used in more than one file is one constant (design tokens in `Chrome`), or one in Swift and one in Zig, each naming the other in its comment, when both languages need it (the font-size range in `Config.swift` and `core/src/Config.zig`); one used in one place is a named constant near its use. Left as they are: 0, 1, -1 and 2 where the meaning is obvious, indices, stack buffer sizes, and tables where a key, field or index already names each entry (the keymap, the mascot's frames, a theme's colors). A number with a meaning of its own inside code, even next to such a table, still gets a name.
 

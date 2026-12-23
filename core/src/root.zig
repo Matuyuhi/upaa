@@ -2,10 +2,11 @@
 //! Only export fn lives here; the implementation is in each module.
 const std = @import("std");
 const vt = @import("ghostty");
-const version = @import("version.zig");
 const Renderer = @import("render/Renderer.zig");
-const Atlas = @import("font/Atlas.zig");
 // pub is what the tests in tests/zig see.
+pub const Mascot = @import("render/Mascot.zig");
+pub const Atlas = @import("font/Atlas.zig");
+pub const version = @import("version.zig");
 pub const Session = @import("term/Session.zig");
 pub const Config = @import("Config.zig");
 pub const Cell = @import("render/Cell.zig").Cell;
@@ -17,11 +18,6 @@ pub const keymap = @import("term/keymap.zig");
 
 comptime {
     _ = @import("term/Pty.zig");
-    _ = @import("font/Face.zig");
-    _ = @import("font/Atlas.zig");
-    _ = @import("render/Frame.zig");
-    _ = @import("render/Mascot.zig");
-    _ = @import("link/Check.zig");
 }
 
 /// upaa's own version (.version in build.zig.zon).
