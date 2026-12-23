@@ -34,7 +34,7 @@ final class ChangesPanel: NSView {
     /// A read asked for while one was running, done once it ends.
     private var queued: (directory: String, full: Bool)?
     private let rows = NSStackView()
-    private var diffRows: DiffRows?
+    private(set) var diffRows: DiffRows?
     private let openButton = NSButton(title: String(localized: "Open in Editor"), target: nil, action: nil)
     private let wholeButton = NSButton(title: String(localized: "Whole Diff"), target: nil, action: nil)
     private let buttons = NSStackView()
