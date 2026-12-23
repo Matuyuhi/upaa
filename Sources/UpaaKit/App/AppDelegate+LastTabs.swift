@@ -70,10 +70,13 @@ extension AppDelegate {
         return window
     }
 
-    /// Starts the next Claude Code from last time that waits for its turn: those in the tabs that show come first, and
-    /// the front window's before the others'.
+    /// Starts the next Claude Code from last time that waits for its turn, the front window's before the others'.
     func resumeNext() {
-        let windows = [front].compactMap { $0 } + windows
+        Self.resumeNext(in: [front].compactMap { $0 } + windows)
+    }
+
+    /// Those in the tabs that show come first, in the windows' order.
+    static func resumeNext(in windows: [TabbedWindow]) {
         _ = windows.contains { $0.resumeNext(inSelected: true) } || windows.contains { $0.resumeNext(inSelected: false) }
     }
 
