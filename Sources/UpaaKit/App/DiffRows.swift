@@ -32,7 +32,7 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
     private static let pillColor = NSColor(name: nil) {
         $0.isDark ? NSColor(srgbRed: 0x3a / 255, green: 0x3a / 255, blue: 0x42 / 255, alpha: 1) : .white
     }
-    private static let pillShadow = (y: CGFloat(-1), radius: CGFloat(3), opacity: Float(0.2))
+    private static let pillShadow = (y: CGFloat(-1), blur: CGFloat(3), alpha: CGFloat(0.2))
     private static var askTitle: String { String(localized: "Ask Claude About This Line") }
 
     /// row makes a line's view.
@@ -50,16 +50,14 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
         button.contentTintColor = .controlAccentColor
         button.target = self
         button.action = #selector(askLine)
-        pill.addSubview(button)
-        button.pin(to: pill)
-        pill.layer?.shadowOffset = CGSize(width: 0, height: Self.pillShadow.y)
-        pill.layer?.shadowRadius = Self.pillShadow.radius
-        pill.layer?.shadowOpacity = Self.pillShadow.opacity
-        // Without the path, the shadow ended in a hard edge below the pill (macOS 27).
-        pill.layer?.shadowPath = CGPath(roundedRect: NSRect(origin: .zero, size: Self.pillShape.size),
-                                        cornerWidth: Self.pillShape.radius, cornerHeight: Self.pillShape.radius, transform: nil)
-        // Over the rows, which are not moved for them.
-        for view in [mark, pill] {
+        let shadow = NSShadow()
+        shadow.shadowOffset = NSSize(width: 0, height: Self.pillShadow.y)
+        shadow.shadowBlurRadius = Self.pillShadow.blur
+        shadow.shadowColor = NSColor(white: 0, alpha: Self.pillShadow.alpha)
+        pill.shadow = shadow
+        // Over the rows, which are not moved for them. The button is beside its pill, not in it, where its symbol cast a
+        // shadow of its own below the pill.
+        for view in [mark, pill, button] {
             view.isHidden = true
             addSubview(view)
         }
@@ -119,14 +117,14 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
 
     private func showButton() {
         let row = hovered.flatMap { claude != nil && lines[$0].isInFile ? arrangedSubviews[$0].frame : nil }
-        mark.isHidden = row == nil
-        pill.isHidden = row == nil
+        for view in [mark, pill, button] { view.isHidden = row == nil }
         guard let row else { return }
         mark.frame = row
         // In the middle of the row's first line.
         let size = Self.pillShape.size
         pill.frame = NSRect(origin: NSPoint(x: row.maxX - Self.pillShape.inset - size.width,
                                             y: row.maxY - (ChangesPanel.diffLineHeight + size.height) / 2), size: size)
+        button.frame = pill.frame
         button.isEnabled = claude != .asking
         button.toolTip = claude == .asking ? String(localized: "Claude is waiting") : Self.askTitle
     }

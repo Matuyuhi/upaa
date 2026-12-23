@@ -38,12 +38,11 @@ final class DiffRowsTests: XCTestCase {
         rows.mouseMoved(with: try XCTUnwrap(NSEvent.mouseEvent(
             with: .mouseMoved, location: rows.convert(NSPoint(x: frame.midX, y: frame.midY), to: nil), modifierFlags: [],
             timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)))
-        window.layoutIfNeeded()
     }
 
     /// The button, nil while it does not show.
     private var button: NSButton? {
-        rows.subviews.flatMap(\.subviews).lazy.compactMap { $0 as? NSButton }.first { !$0.isHiddenOrHasHiddenAncestor }
+        rows.subviews.lazy.compactMap { $0 as? NSButton }.first { !$0.isHidden }
     }
 
     func testTheButtonIsOnTheLineUnderThePointerAndPassesThatLine() throws {
@@ -52,7 +51,7 @@ final class DiffRowsTests: XCTestCase {
         for row in inFile {
             try movePointer(to: row)
             let button = try XCTUnwrap(button, "\(row)")
-            XCTAssertEqual(button.convert(button.bounds, to: rows).midY, rows.arrangedSubviews[row].frame.midY, accuracy: 1)
+            XCTAssertEqual(button.frame.midY, rows.arrangedSubviews[row].frame.midY, accuracy: 1)
             button.performClick(nil)
         }
         XCTAssertEqual(asked, Array(lines[inFile]))
