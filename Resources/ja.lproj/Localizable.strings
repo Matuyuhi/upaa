@@ -365,7 +365,7 @@
 "Premium" = "プレミアム";
 "Not signed in to Claude Code" = "Claude Code にログインしていません";
 "Could not read codex (is it installed and signed in?)" = "codex を読めませんでした（インストールとログインを確認してください）";
-"Not signed in to gh (gh auth login)" = "gh にログインしていません（gh auth login）";
+"Not signed in to gh (gh auth login --hostname github.com)" = "gh にログインしていません（gh auth login --hostname github.com）";
 "No answer" = "応答がありません";
 "Unrecognized answer" = "応答の形式が想定と違います";
 "HTTP %lld" = "HTTP %lld";
