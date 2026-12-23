@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # release.yml runs it on its version commit, which must pass before it goes to main.
   workflow_dispatch:
 
@@ -39,6 +40,8 @@ jobs:
   # A pull request is compared with its base, a push to main with the last commit that passed there, since the runs of
   # those between them may have been cancelled. A run by hand, a commit older than that one (its run started again), or a
   # diff that cannot be made (a force push) runs both.
+  # A draft gets no screens, so that a push to it takes one Mac, not two. Marking it ready runs what has not passed on its
+  # commit yet. Whether it is a draft is read now, not taken from the event, for the reason in review.yml.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -47,6 +50,9 @@ jobs:
       contents: read
     outputs:
       parts: ${{ steps.pick.outputs.parts }}
+      # Whether the changed files need the app launched. unit does its share of that on a draft too.
+      app: ${{ steps.pick.outputs.app }}
+      draft: ${{ steps.pick.outputs.draft }}
     steps:
       # The whole history for the diff, without file contents, which the list of changed files does not need.
       - uses: actions/checkout@v7.0.1
@@ -59,6 +65,8 @@ jobs:
         id: pick
         env:
           EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           GH_TOKEN: ${{ github.token }}
@@ -83,6 +91,22 @@ jobs:
             [ -z "$needed" ] || parts='["unit"]'
             [ -z "$(printf '%s\n' "$needed" | grep -vE "$unit_only")" ] || parts='["unit","screens"]'
           fi
+          case "$parts" in *screens*) echo "app=true" >> "$GITHUB_OUTPUT" ;; esac
+          leave_out='[]'
+          if [ "$EVENT" = pull_request ]; then
+            draft="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft)"
+            echo "draft=$draft" | tee -a "$GITHUB_OUTPUT"
+            if [ "$draft" = true ]; then
+              leave_out='["screens"]'
+            elif [ "$ACTION" = ready_for_review ]; then
+              # The jobs of this workflow that passed on this commit the last time they ran there.
+              runs="repos/$GITHUB_REPOSITORY/actions"
+              leave_out="$(for run in $(gh api "$runs/workflows/test.yml/runs?head_sha=$HEAD" --jq '.workflow_runs[].id'); do
+                gh api "$runs/runs/$run/jobs" --jq '.jobs[]'
+              done | jq -cs 'group_by(.name) | map(max_by(.started_at) | select(.conclusion == "success") | .name)')"
+            fi
+          fi
+          parts="$(jq -cn --argjson parts "$parts" --argjson leave_out "$leave_out" '$parts - $leave_out')"
           echo "jobs: $parts"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
 
@@ -194,7 +218,7 @@ jobs:
 
       # What the launches below need, in either job.
       - name: Prepare the launches
-        if: contains(needs.changes.outputs.parts, 'screens')
+        if: needs.changes.outputs.app
         run: |
           # The shell prompt shows the host name, which differs on every runner; one name keeps it out of the comparison.
           sudo scutil --set HostName upaa-ci
@@ -679,7 +703,7 @@ jobs:
       # disowned, as themes start their daemons (powerlevel10k's gitstatusd), and in an idle bash. Fails if the window
       # stays, and keeps a picture of it, or if zsh did not start the job.
       - name: Close without asking
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -722,7 +746,7 @@ jobs:
       # by what Claude Code says it is doing (OSC 7501), and writes what it finds to a file, while this step presses Allow
       # in the sheets that ask. Fails if anything there is wrong, or the script does not get to its end.
       - name: The upaa command
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -829,7 +853,7 @@ jobs:
       # password in the pane typed into (#374). Fails if upaa keeps it on with the system after that, in another app or
       # tab, with the setting off or once it is killed, or if the end of a question undoes the one turned on in the menu.
       - name: Secure Keyboard Entry
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -1091,7 +1115,7 @@ jobs:
       # to close them, when upaa opens one window where the front one was. Two windows are open, the front one moved and
       # resized. Fails if a window comes back elsewhere or at another size.
       - name: Restart
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -1141,7 +1165,7 @@ jobs:
 
       # The newer version installed from the app menu, with a sheet open in the window.
       - name: Update and Restart from the menu
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/update-from-menu.sh
 
       # What was open comes back, however upaa ended (#422).
@@ -1155,7 +1179,7 @@ jobs:
       # The clips take about 70 seconds. A recording once hung until the job's limit (#125), so the step has a limit of
       # its own, a hang only loses the clips, not the test result, and set -x shows the command it stopped on.
       - name: Motion clips
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         timeout-minutes: 5
         continue-on-error: true
         env:
@@ -1201,7 +1225,7 @@ jobs:
           wait "$pid" || true
 
       - name: Keep the launch screenshots or the clips
-        if: always() && contains(needs.changes.outputs.parts, 'screens')
+        if: always() && needs.changes.outputs.app
         uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ matrix.part == 'screens' && 'launch-screenshots' || 'motion-clips' }}
@@ -1220,7 +1244,10 @@ jobs:
 
   # The check that the "main PR" ruleset and release.yml wait for, with lockfile. It passes when each job above passed
   # or was skipped as not needed, so it reports on every commit, also one that changes no file the Mac jobs read.
+  # On a draft it has another name: under this one, it would let the pull request be merged as soon as it is marked ready,
+  # before screens has run.
   test:
+    name: ${{ needs.changes.outputs.draft == 'true' && 'test (draft)' || 'test' }}
     needs: [changes, mac]
     if: always()
     runs-on: ubuntu-latest
@@ -1266,7 +1293,10 @@ jobs:
           # comment, as a newer run may have finished meanwhile.
           [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }
           gh run download "$GITHUB_RUN_ID" --name launch-screenshots --dir shots || { echo "screens kept no pictures"; exit 0; }
-          gh run download "$GITHUB_RUN_ID" --name motion-clips --dir shots || echo "unit kept no clips"
+          # The clips are in the draft's run when unit passed there.
+          clips="$(gh api "repos/$GH_REPO/actions/artifacts?name=motion-clips&per_page=100" \
+            --jq "[.artifacts[] | select(.workflow_run.head_sha == \"$SHA\") | .workflow_run.id][0] // empty")"
+          gh run download "${clips:-$GITHUB_RUN_ID}" --name motion-clips --dir shots || echo "unit kept no clips"
           # main's pictures: those of the commit this pull request was tested on, or else the latest ones of main, of the
           # few latest the first from the same runner image and screen as these (runner.txt, from screens): pictures from
           # another differ all over, so they are not compared. Pictures from before runner.txt count as from the same.
