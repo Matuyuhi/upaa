@@ -2,6 +2,7 @@
 const std = @import("std");
 const c = @import("posix");
 const Pty = @import("core").Pty;
+const file_limit = @import("core").file_limit;
 
 test "a login shell without upaa's startup files, which would not take the key for reports out, is not given it" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
@@ -41,7 +42,11 @@ test "more terminals open than upaa was started with room for files, and their p
     const few = 64;
     var before: c.struct_rlimit = undefined;
     try std.testing.expectEqual(@as(c_int, 0), c.getrlimit(c.RLIMIT_NOFILE, &before));
-    defer _ = c.setrlimit(c.RLIMIT_NOFILE, &before);
+    defer {
+        _ = c.setrlimit(c.RLIMIT_NOFILE, &before);
+        // Or the programs of every later test get the few.
+        file_limit.started_with = null;
+    }
     try std.testing.expectEqual(@as(c_int, 0), c.setrlimit(c.RLIMIT_NOFILE, &.{ .rlim_cur = few, .rlim_max = before.rlim_max }));
 
     const size: Pty.Size = .{ .cols = 80, .rows = 24 };

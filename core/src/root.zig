@@ -16,6 +16,7 @@ pub const Check = @import("link/Check.zig");
 pub const Outbox = @import("term/Outbox.zig");
 pub const TypedEcho = @import("term/TypedEcho.zig");
 pub const Pty = @import("term/Pty.zig");
+pub const file_limit = @import("term/file_limit.zig");
 pub const ShellCommand = @import("term/ShellCommand.zig");
 pub const keymap = @import("term/keymap.zig");
 pub const typed_name = @import("term/typed_name.zig");

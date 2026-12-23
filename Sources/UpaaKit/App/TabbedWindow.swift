@@ -867,9 +867,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// splits (#383). Selects the first with a pane that gets the keyboard (#511), or else the first. A pane gets a new
     /// shell below the screen it had, in which nothing is run but its Claude Code. The tabs all show at once, but their
     /// Claude Codes wait for their turns (AppDelegate.resumeNext); tabs with none started yet show faded (#382). With
-    /// claude = false, their panes are shells too. Each tab is asked for once the one before it is open, so that none after
-    /// one that cannot open is taken out of the closed tabs (ClosedTabs.take).
-    func reopenTabs(_ kept: some Sequence<[LastPane]>, at place: Int? = nil) {
+    /// claude = false, their panes are shells too. Returns how many opened: none after one that cannot. An open one is no
+    /// longer among the closed tabs, so that it does not open from there as well.
+    @discardableResult
+    func reopenTabs(_ kept: some Sequence<[LastPane]>, at place: Int? = nil) -> Int {
         let claude = config().claude
         let blank = place == nil && isBlank ? tabs[0] : nil
         var opened: [Tab] = []
@@ -896,6 +897,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             let own = groups.groups.first { $0.project == tab.project }?.tabs
             tabs.insert(tab, at: own.map { min(max($0.lowerBound, wanted), $0.upperBound) } ?? wanted)
             opened.append(tab)
+            if let id = tabPanes[0].tab.flatMap(UUID.init(uuidString:)) { closed.take(id) }
             select(tab)
             tree.size(top)
             for (terminal, pane) in panes {
@@ -903,12 +905,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             }
             if shown == nil, tabPanes.contains(where: \.focused) { shown = tab }
         }
-        guard let first = opened.first else { return NSSound.beep() }
+        guard let first = opened.first else {
+            NSSound.beep()
+            return 0
+        }
         tabs.removeAll { $0 === blank }
         select(shown ?? first)
         // Not before, as a tab selected starts its own at once, and other windows' may be starting.
         for (tab, pane, resuming) in waiting { tab.resuming[pane] = resuming }
         refresh()
+        return opened.count
     }
 
     /// Types the command that resumes the pane's session from last time into its shell, if it still waits for its turn.
@@ -1001,8 +1007,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     private func reopen(_ id: UUID?) {
-        guard let taken = closed.take(id) else { return NSSound.beep() }
-        reopenTabs([taken.tab.panesToOpen(with: taken.screens)], at: min(max(taken.tab.index, 0), tabs.count))
+        guard let kept = closed.read(id) else { return NSSound.beep() }
+        reopenTabs([kept.tab.panesToOpen(with: kept.screens)], at: min(max(kept.tab.index, 0), tabs.count))
         resumeShown()
     }
 

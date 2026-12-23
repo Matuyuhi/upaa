@@ -27,7 +27,10 @@ final class ClosedTabsSeveralTests: XCTestCase {
     }
 
     private func taken(_ names: String, running: Set<String> = []) -> String {
-        closed.take(ids(names), running: running).map { String($0[0].cwd.dropFirst()) }.joined()
+        closed.read(ids(names), running: running).map { panes in
+            closed.take(panes[0].tab.flatMap(UUID.init(uuidString:)))
+            return String(panes[0].cwd.dropFirst())
+        }.joined()
     }
 
     private var left: String { closed.tabs.map(\.title).joined() }
@@ -83,18 +86,8 @@ final class ClosedTabsSeveralTests: XCTestCase {
         for name in ["a", "b", "c"] { close(name, at: 0) }
         let chosen = ids("abc")
         _ = closed.take(ids("b").first)
-        XCTAssertEqual(closed.take(chosen, running: []).map { $0[0].cwd }, ["/a", "/c"])
-        XCTAssertEqual(left, "")
-    }
-
-    /// A window that cannot open one takes no more, and those after it are still closed tabs.
-    func testATabIsTakenOnlyWhenItIsAskedFor() {
-        for name in ["a", "b", "c"] { close(name, at: 0) }
-        for panes in closed.take(ids("abc"), running: []) {
-            XCTAssertEqual(panes[0].cwd, "/a")
-            break
-        }
-        XCTAssertEqual(left, "cb")
+        XCTAssertEqual(closed.read(chosen, running: []).map { $0[0].cwd }, ["/a", "/c"])
+        XCTAssertEqual(left, "ca", "until they are open")
     }
 
     // MARK: The panes
@@ -102,7 +95,7 @@ final class ClosedTabsSeveralTests: XCTestCase {
     func testASplitTabHasEachPaneWithItsScreenAndPlace() throws {
         close("a", at: 0, sessions: ["one", nil])
         closed = ClosedTabs(days: 1, folder: folder)
-        let panes = try XCTUnwrap(closed.take(ids("a"), running: []).first { _ in true })
+        let panes = try XCTUnwrap(closed.read(ids("a"), running: []).first { _ in true })
         XCTAssertEqual(panes.map(\.session), ["one", nil])
         XCTAssertEqual(panes.map { $0.places.map(\.index) }, [[0], [1]])
         XCTAssertEqual(panes.map(\.focused), [true, false])
