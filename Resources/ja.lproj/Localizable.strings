@@ -139,6 +139,15 @@
 "Issue #%lld" = "Issue #%lld";
 "Discussion #%lld" = "Discussion #%lld";
 "Notion page" = "Notion のページ";
+"CI passed" = "CI 通過";
+"CI running %lld/%lld" = "CI 実行中 %lld/%lld";
+"CI failed" = "CI 失敗";
+"Waiting for review" = "レビュー待ち";
+"Approved" = "承認済み";
+"Changes requested" = "修正依頼";
+"Draft" = "下書き";
+"Merged" = "マージ済み";
+"Closed" = "クローズ済み";
 "Open Link" = "リンクを開く";
 "Copy Link" = "リンクをコピー";
 "looks like %@" = "%@ に似たドメイン";

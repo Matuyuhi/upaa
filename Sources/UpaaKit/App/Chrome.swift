@@ -72,6 +72,9 @@ enum Chrome {
         $0.isDark ? NSColor(srgbRed: 1, green: 0x7b / 255, blue: 0x72 / 255, alpha: 1)
             : NSColor(srgbRed: 0xb3 / 255, green: 0x1d / 255, blue: 0x28 / 255, alpha: 1)
     }
+    /// CI that is running, and a merged pull request, in the links panel (#490).
+    static let running = NSColor(name: nil) { NSColor(rgb: $0.isDark ? 0x0a84ff : 0x0a64d6) }
+    static let merged = NSColor(name: nil) { NSColor(rgb: $0.isDark ? 0xc297ff : 0x7a3fc4) }
     static let addedLine = NSColor(name: nil) {
         NSColor(srgbRed: 46 / 255, green: 160 / 255, blue: 67 / 255, alpha: $0.isDark ? 0.22 : 0.14)
     }
