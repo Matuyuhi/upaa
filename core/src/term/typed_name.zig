@@ -8,7 +8,7 @@ const c = @import("posix");
 pub fn read(pid: c.pid_t, out: []u8) ?[]const u8 {
     var mib = [_]c_int{ c.CTL_KERN, c.KERN_PROCARGS2, pid };
     var len: usize = 0;
-    // Into less room than everything takes, the kernel does not copy the start of it, so ask how much that is.
+    // Into less room than everything takes, the kernel copies only zeros, so ask how much that is.
     if (c.sysctl(&mib, mib.len, null, &len, null, 0) != 0) return null;
     const started = std.heap.c_allocator.alloc(u8, len) catch return null;
     defer std.heap.c_allocator.free(started);
@@ -18,6 +18,9 @@ pub fn read(pid: c.pid_t, out: []u8) ?[]const u8 {
     @memcpy(out[0..name.len], name);
     return out[0..name.len];
 }
+
+/// Python's own variable, after the end of the string before it.
+const python_variable = "\x00__PYVENV_LAUNCHER__=";
 
 /// Finds the name in what KERN_PROCARGS2 gives: the number of arguments, the path that was run, zeros, then the
 /// arguments and the environment, each with a zero after it. The first argument is what was typed, which a program can
@@ -33,7 +36,12 @@ pub fn parse(started: []const u8) ?[]const u8 {
     if (!std.mem.endsWith(u8, path, name)) name = name[0 .. std.mem.indexOfScalar(u8, name, ' ') orelse name.len];
     // With an empty first argument, this is a variable of the environment, which may be a secret.
     if (std.mem.indexOfScalar(u8, name, '=') != null) return null;
-    if (std.mem.lastIndexOfScalar(u8, name, '/')) |slash| name = name[slash + 1 ..];
+    // Python from Homebrew or Xcode replaces python3 with a file named Python, its path in place of what was typed, which
+    // is then only in a variable.
+    if (std.mem.eql(u8, std.fs.path.basename(name), "Python")) {
+        if (std.mem.indexOf(u8, rest, python_variable)) |at| name = std.mem.sliceTo(rest[at + python_variable.len ..], 0);
+    }
+    name = std.fs.path.basename(name);
     // A login shell is started as "-zsh".
     if (std.mem.startsWith(u8, name, "-")) name = name[1..];
     for (name) |byte| if (std.ascii.isControl(byte)) return null;

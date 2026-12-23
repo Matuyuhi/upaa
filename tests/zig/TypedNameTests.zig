@@ -19,6 +19,9 @@ test "the name is what was typed, without its folder, and none when there is not
         // A login shell, and a script, which its interpreter runs.
         .{ started(1, "/bin/zsh", "-zsh\x00HOME=/me\x00"), "zsh" },
         .{ started(2, "/bin/sh", "/bin/sh\x00./build.sh\x00HOME=/me\x00"), "sh" },
+        // Python, which runs another file than was typed and says so in a variable, and one that does not say.
+        .{ started(1, "/lib/Python.app/Python", "/lib/Python.app/Python\x00HOME=/me\x00__PYVENV_LAUNCHER__=/opt/bin/python3\x00"), "python3" },
+        .{ started(1, "/lib/Python.app/Python", "/lib/Python.app/Python\x00HOME=/me\x00"), "Python" },
         // Titles that programs wrote over their arguments.
         .{ started(3, "/opt/bin/node", "npm run ./a/b c=d\x00\x00\x00HOME=/me\x00"), "npm" },
         .{ started(1, "/opt/bin/node", " \x00HOME=/me\x00"), null },

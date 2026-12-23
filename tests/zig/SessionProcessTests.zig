@@ -103,6 +103,16 @@ test "a program is named as it was typed, not after the file that runs (#443)" {
     }
 }
 
+test "python3 is named as it was typed, though it replaces itself with a file named Python (#443)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "/bin/sh" });
+    defer self.destroy();
+    // The answer shows once Python itself runs.
+    self.write("python3 -c 'print(\"upaa\", 40 + 2); input()'\n");
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "upaa 42", &out);
+    try waitForPrograms(self, "python3\n");
+}
+
 test "a shell at its prompt is told from one that starts, runs a builtin or runs a program (#405)" {
     // The sleep stands for a slow startup file: no program of its own in the foreground, and no prompt yet.
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "sleep 0.3; exec /bin/bash" });
