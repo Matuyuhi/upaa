@@ -3,7 +3,8 @@ import Metal
 import XCTest
 @testable import UpaaKit
 
-/// A window of upaa that is never on screen, whose panes run /bin/sh and have the numbers of the order they were made in.
+/// A window of upaa, not on screen until something in it asks a question, whose panes run /bin/sh and have the numbers of the
+/// order they were made in.
 @MainActor
 final class WindowOfNumberedPanes {
     let window: NSWindow
@@ -12,12 +13,15 @@ final class WindowOfNumberedPanes {
     /// The folder each pane was asked to start in.
     private(set) var folders: [String?] = []
     private let cache: RenderCache
+    private let script: String
     var config: Config
 
-    /// Its first tab is in the folder. By default nothing of Claude Code's is read, so that no test reads the user's own.
-    init(config text: String = "claude = false", in folder: String? = nil) throws {
+    /// Its first tab is in the folder. By default nothing of Claude Code's is read, so that no test reads the user's own. The
+    /// panes run script, which first prints ready.
+    init(config text: String = "claude = false", in folder: String? = nil, script: String = "printf ready; read _") throws {
         let config = Config(text: text)
         self.config = config
+        self.script = script
         // AppKit's own code expects the app to be there.
         _ = NSApplication.shared
         // The shaders are in the app, which scripts/test.sh builds before it runs these tests.
@@ -37,7 +41,7 @@ final class WindowOfNumberedPanes {
 
     private func makePane(in folder: String?, below screen: [UInt8]) -> TerminalView? {
         guard let renderer = Renderer(cache: cache),
-              let session = TerminalSession(cols: 80, rows: 24, command: "printf ready; read _", cwd: folder, screen: screen),
+              let session = TerminalSession(cols: 80, rows: 24, command: script, cwd: folder, screen: screen),
               session.waitForText("ready")
         else { return nil }
         let pane = TerminalView(session: session, renderer: renderer)

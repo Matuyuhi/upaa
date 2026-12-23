@@ -6,7 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The file's language and light or dark mode are put in place here, before the first text and window.
     private(set) var config: Config = {
         let config = Config.load()
-        config.applyLanguage()
+        config.applyLanguage(in: .standard, domain: Bundle.main.bundleIdentifier ?? "")
         NSApp.appearance = config.appearance.flatMap(NSAppearance.init(named:))
         AppDelegate.shareClaudePlugin(config)
         return config

@@ -146,11 +146,11 @@ final class Config {
     /// Puts the file's language before the Mac's for this app, in its own defaults as macOS's per-app language does,
     /// so that the text is in it from now on. Called before any text is looked up. The app's own entry from before (a
     /// language chosen for upaa in System Settings, or none) is kept aside, and back on the Mac's language it returns.
-    func applyLanguage() {
-        let defaults = UserDefaults.standard
+    /// domain is the app's own in defaults, which also give what is set for every app.
+    func applyLanguage(in defaults: UserDefaults, domain: String) {
         if let language {
             if defaults.object(forKey: Self.languagesBeforeKey) == nil {
-                let own = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?[Self.languagesKey]
+                let own = defaults.persistentDomain(forName: domain)?[Self.languagesKey]
                 defaults.set(own ?? [String](), forKey: Self.languagesBeforeKey)
             }
             defaults.set([language], forKey: Self.languagesKey)
