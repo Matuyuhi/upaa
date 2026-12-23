@@ -18,6 +18,7 @@ ghostty="$(sed -n 's/^VERSION=//p' scripts/fetch-ghostty-vt.sh)"
 grep -q "^| libghostty-vt | $ghostty |" THIRD_PARTY_LICENSES.md ||
   { echo "THIRD_PARTY_LICENSES.md does not list libghostty-vt $ghostty (scripts/fetch-ghostty-vt.sh)" >&2; exit 1; }
 
+python3 -I tests/probe.py || true
 python3 -I tests/localized-strings.py
 
 # zig build test runs the files that tests/zig/all.zig lists, so one left out would never run and nothing would say so.
