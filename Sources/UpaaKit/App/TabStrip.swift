@@ -14,7 +14,8 @@ import AppKit
 final class TabStrip: NSView {
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
-    var onMove: ((_ from: Int, _ to: Int) -> Void)?
+    /// A tab was dragged past so many others, to the left when negative.
+    var onMove: ((_ tab: UUID, _ by: Int) -> Void)?
     /// Fills a tab's menu (a right click).
     var onMenu: ((Int, NSMenu) -> Void)?
     /// The widest the strip may be, from what the toolbar's buttons leave, which the window sets before the first tab
