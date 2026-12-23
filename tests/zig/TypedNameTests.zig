@@ -24,6 +24,7 @@ test "the name is what was typed, without its folder, and none when there is not
         .{ started(1, "/lib/Python.app/Python", "/lib/Python.app/Python\x00HOME=/me\x00"), "Python" },
         // Titles that programs wrote over their arguments.
         .{ started(3, "/opt/bin/node", "npm run ./a/b c=d\x00\x00\x00HOME=/me\x00"), "npm" },
+        .{ started(1, "/opt/bin/nginx", "nginx: master process nginx\x00HOME=/me\x00"), "nginx" },
         .{ started(1, "/opt/bin/node", " \x00HOME=/me\x00"), null },
         // No arguments, or an empty one, with the environment after it.
         .{ started(0, "/opt/bin/claude", "TOKEN=a/b\x00"), null },

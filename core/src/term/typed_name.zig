@@ -32,8 +32,9 @@ pub fn parse(started: []const u8) ?[]const u8 {
     const path = rest[0 .. std.mem.indexOfScalar(u8, rest, 0) orelse return null];
     const start = std.mem.indexOfNonePos(u8, rest, path.len, &.{0}) orelse return null;
     var name = rest[start .. std.mem.indexOfScalarPos(u8, rest, start, 0) orelse return null];
-    // A program that wrote a title there (npm's is "npm run dev") starts it with its name. A path may have spaces.
-    if (!std.mem.endsWith(u8, path, name)) name = name[0 .. std.mem.indexOfScalar(u8, name, ' ') orelse name.len];
+    // A program that wrote a title there ("npm run dev", "nginx: master process") starts it with its name. What was typed
+    // may have the same characters, and is the end of the path.
+    if (!std.mem.endsWith(u8, path, name)) name = name[0 .. std.mem.indexOfAny(u8, name, " :") orelse name.len];
     // With an empty first argument, this is a variable of the environment, which may be a secret.
     if (std.mem.indexOfScalar(u8, name, '=') != null) return null;
     // Python from Homebrew or Xcode replaces python3 with a file named Python, its path in place of what was typed, which
