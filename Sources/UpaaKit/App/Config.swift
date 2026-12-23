@@ -39,6 +39,8 @@ final class Config {
     let changesPanel: Bool
     let linksPanel: Bool
     let usagePanel: Bool
+    /// Whether the tabs are grouped by the git repository they are in (TabGroups).
+    let tabsByProject: Bool
     /// Whether upaa works with Claude Code: reads what it does in the panes (TabbedWindow.readClaude), has the Claude
     /// tabs and sessions in its menus (UpaaApp.bindKeys) and passes it the plugin (AppDelegate.shareClaudePlugin).
     let claude: Bool
@@ -89,6 +91,7 @@ final class Config {
         changesPanel = values.changes_panel
         linksPanel = values.links_panel
         usagePanel = values.usage_panel
+        tabsByProject = values.tabs_by_project
         claude = values.claude
         claudeKeepAwake = values.claude_keep_awake
         autoUpdate = values.auto_update

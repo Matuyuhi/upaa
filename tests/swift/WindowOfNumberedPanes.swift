@@ -13,7 +13,8 @@ final class WindowOfNumberedPanes {
     private(set) var folders: [String?] = []
     private let cache: RenderCache
 
-    init() throws {
+    /// Its first tab is in the folder.
+    init(in folder: String? = nil) throws {
         // AppKit's own code expects the app to be there.
         _ = NSApplication.shared
         // The shaders are in the app, which scripts/test.sh builds before it runs these tests.
@@ -24,7 +25,7 @@ final class WindowOfNumberedPanes {
                                 fontSize: config.fontSize, scale: 1, shaders: app)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
-        let first = try XCTUnwrap(makePane(in: nil, below: []))
+        let first = try XCTUnwrap(makePane(in: folder, below: []))
         // With 0 days, closed tabs are only kept in memory.
         let closed = ClosedTabs(days: 0, folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         tabs = TabbedWindow(window: window, first: first, config: { config }, closed: closed) { [weak self] folder, screen in
@@ -55,6 +56,12 @@ final class WindowOfNumberedPanes {
             order[entry.tab].append(number + (window.firstResponder === entry.pane ? "*" : ""))
         }
         return order.map { $0.joined(separator: "+") }.joined(separator: " ")
+    }
+
+    /// Waits until the panes are in the order: what the window reads of their folders reaches it a little later.
+    func wait(for order: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        for _ in 0..<500 where self.order != order { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(self.order, order, file: file, line: line)
     }
 
     /// A menu item with the tag that tells its action which tab or edge.

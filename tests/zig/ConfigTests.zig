@@ -98,6 +98,7 @@ test "a switch keeps its default unless the file sets it, and a value it cannot 
         .{ .key = "changes-panel", .field = "changes_panel", .default = true },
         .{ .key = "links-panel", .field = "links_panel", .default = true },
         .{ .key = "usage-panel", .field = "usage_panel", .default = true },
+        .{ .key = "tabs-by-project", .field = "tabs_by_project", .default = true },
     };
     const none = parse("");
     inline for (switches) |s| {

@@ -60,6 +60,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             claudes[ObjectIdentifier(pane)].flatMap { $0.pid == pane.session.foreground ? $0.directory : nil }
                 ?? pane.session.cwd
         }
+        /// Where its panes are, the first's before the others': the folder of its shell, which stays when the Claude Code
+        /// in it goes to another one, then that Claude Code's.
+        var folders: [String] { panes.flatMap { [$0.session.cwd, directory(of: $0)] }.compactMap { $0 } }
         /// Whether the upaa command may read, type into and close its panes, and run a command in a new pane when called
         /// from one of them; set in the tab's menu.
         var access = RemoteAccess.ask
@@ -70,6 +73,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// The Claude Code session from last time that each of its panes opens again, and its folder, until its turn
         /// comes (#382), the panes' shells started.
         var resuming: [ObjectIdentifier: (session: String, cwd: String)] = [:]
+        /// The repository it is grouped under, nil outside one, and the one the focused pane is in with its branch, both
+        /// as last read (TabbedWindow.group).
+        var project: Project?
+        var checkout: GitCheckout?
         /// The focused pane's folder while that pane waits for its turn: the tab shows faded. It is the tab's first with a
         /// session, so its turn comes before the others'.
         var opening: String? { resuming[ObjectIdentifier(focus)]?.cwd }
@@ -92,6 +99,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let config: () -> Config
     private var tabs: [Tab] = []
     private var selected = 0
+    /// The repositories and branches of the folders the panes are in.
+    private let checkouts = GitCheckouts()
+    /// The projects whose tabs are put away in the tab list; nil is the tabs outside a repository.
+    private var folded: Set<Project?> = []
+    /// The tabs by project, in no groups with tabs-by-project = false.
+    private var groups: TabGroups {
+        let byProject = config().tabsByProject
+        return TabGroups(tabs.map { byProject ? $0.project : nil }, folded: folded)
+    }
     /// Closed tabs of every window, for Cmd-Shift-T and File > Recent Tabs.
     private let closed: ClosedTabs
     /// The window closed (its last tab closed, or the window itself).
@@ -217,8 +233,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private var panel: NSSplitViewItem!
     /// Whether the right panel was collapsed at the last resize, to tell when dragging its divider opens it.
     private var panelWasCollapsed = true
-    /// The focused pane's branch, from the last read of the changes.
-    private var branch: String?
 
     /// How far the tab list can be dragged, and the right panel widened.
     private static let tabListWidths = (min: CGFloat(180), max: CGFloat(360))
@@ -303,6 +317,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tabList.onClose = tabStrip.onClose
         tabList.onMove = tabStrip.onMove
         tabList.onMenu = tabStrip.onMenu
+        tabList.onFold = { [weak self] project in
+            guard let self else { return }
+            self.folded.formSymmetricDifference([project])
+            self.refresh()
+        }
+        tabList.onMoveProject = { [weak self] project, by in
+            guard let self else { return }
+            self.arrange(self.groups.order(moving: project, by: by))
+            self.refresh()
+        }
+        checkouts.onChange = { [weak self] in self?.refresh() }
         NotificationCenter.default.addObserver(self, selector: #selector(placeTabs(_:)),
                                                name: NSSplitView.didResizeSubviewsNotification, object: columns.splitView)
         // The header follows the terminal's column through each step of a panel opening or closing, which the split
@@ -314,12 +339,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tabList.onSelect = { [weak self] index in
             guard let self, index != self.selected else { return }
             self.select(index)
-        }
-        changes.onUpdate = { [weak self] branch in
-            guard let self else { return }
-            guard branch != self.branch else { return }
-            self.branch = branch
-            self.refresh()
         }
 
         window.styleMask.insert(.fullSizeContentView)
@@ -777,9 +796,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// show faded (#382). With claude = false, their panes are shells too.
     func reopenTabs(_ kept: [[LastPane]]) {
         let claude = config().claude
-        let replacing = isBlank
-        var first = selected + 1
-        var next = first
+        let blank = isBlank ? tabs[0] : nil
+        var opened: [Tab] = []
         for tabPanes in kept {
             let tree = PaneTree(tabPanes)
             var panes: [(terminal: TerminalView, kept: LastPane)] = []
@@ -793,20 +811,18 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             let tab = Tab(focus)
             tab.top = top
             tab.colors = tabPanes[0].colors
-            tabs.insert(tab, at: next)
-            select(next)
+            // Selecting one groups the tabs, which can move those opened before it.
+            let after = opened.last ?? tabs[selected]
+            tabs.insert(tab, at: tabs.firstIndex { $0 === after }! + 1)
+            opened.append(tab)
+            select(tab)
             tree.size(top)
             for (terminal, pane) in panes {
                 if claude, let session = pane.session { tab.resuming[ObjectIdentifier(terminal)] = (session, pane.cwd) }
             }
-            next += 1
         }
-        guard next > first else { return NSSound.beep() }
-        if replacing {
-            tabs.removeFirst()
-            first -= 1
-            selected = first
-        }
+        guard let first = opened.first else { return NSSound.beep() }
+        tabs.removeAll { $0 === blank }
         select(first)
         // The tab selected may have no session to start with.
         if resumeTimer?.isValid != true { resumeNext() }
@@ -1023,18 +1039,26 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     @objc func showNextTab(_ sender: Any?) {
-        select((selected + 1) % tabs.count)
+        guard let next = groupsShown.next(after: selected) else { return NSSound.beep() }
+        select(next)
     }
 
     @objc func showPreviousTab(_ sender: Any?) {
-        select((selected + tabs.count - 1) % tabs.count)
+        guard let previous = groupsShown.previous(before: selected) else { return NSSound.beep() }
+        select(previous)
     }
 
     /// Cmd-1 to Cmd-9, from the menu item's tag. Cmd-9 is the last tab.
     @objc func showTab(_ sender: NSMenuItem) {
-        let index = sender.tag == 9 ? tabs.count - 1 : sender.tag - 1
-        guard index < tabs.count else { return NSSound.beep() }
+        let shown = groupsShown.shown
+        guard let index = sender.tag == 9 ? shown.last : shown.dropFirst(sender.tag - 1).first else { return NSSound.beep() }
         select(index)
+    }
+
+    /// The groups as the keys above go through them: they pass over the tabs put away, but nothing is put away along the
+    /// top.
+    private var groupsShown: TabGroups {
+        columns.splitViewItems[0].isCollapsed ? TabGroups(tabs.map(\.project), folded: []) : groups
     }
 
     /// The toolbar's find button, and Cmd-F while no pane has the keyboard: the focused pane's find bar.
@@ -1299,7 +1323,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         guard let index = tabs.firstIndex(where: { $0.panes.contains(pane) }),
               let terminal = makeTerminal(directory ?? tabs[index].directory(of: pane), []) else { return nil }
         watch(terminal)
-        tabs.insert(Tab(terminal), at: index + 1)
+        let tab = Tab(terminal)
+        // Until its folder is read (project(of:)): most often it is this one's.
+        tab.project = tabs[index].project
+        tabs.insert(tab, at: index + 1)
         select(index + 1)
         return terminal
     }
@@ -1309,8 +1336,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     func split(_ pane: TerminalView, vertical: Bool, in directory: String? = nil) -> TerminalView? {
         guard let index = tabs.firstIndex(where: { $0.panes.contains(pane) }),
               let terminal = makeTerminal(directory ?? tabs[index].directory(of: pane), []) else { return nil }
-        if index != selected { select(index) }
         let tab = tabs[index]
+        if index != selected { select(index) }
         unzoom(tab)
         watch(terminal)
         let parent: NSSplitView
@@ -1411,8 +1438,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         // The last one goes with the window, so that it is there for the next launch if upaa ends with it (#422).
         guard tabs.count > 1 else { return window.close() }
         tabs[index].top.removeFromSuperview()
+        let current = tabs[selected]
         tabs.remove(at: index)
-        select(index < selected || selected == tabs.count ? selected - 1 : selected)
+        // The one after a selected tab that closed, passing over those put away.
+        let shown = groupsShown.shown
+        select(tabs.firstIndex { $0 === current } ?? shown.first { $0 >= index } ?? shown.last ?? min(index, tabs.count - 1))
     }
 
     /// Keeps a closing tab for Cmd-Shift-T. A tab whose shell has exited has no directory to open again in, and is not
@@ -1432,15 +1462,50 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// A tab dragged to another place, in the tab list or along the top.
     private func moveTab(from: Int, to: Int) {
-        let current = tabs[selected]
-        tabs.insert(tabs.remove(at: from), at: to)
-        selected = tabs.firstIndex { $0 === current }!
+        var order = Array(tabs.indices)
+        order.insert(order.remove(at: from), at: to)
+        arrange(order)
         refresh()
+    }
+
+    /// Puts the tabs in the order, given by their indices.
+    private func arrange(_ order: [Int]) {
+        let current = tabs[selected]
+        tabs = order.map { tabs[$0] }
+        selected = tabs.firstIndex { $0 === current }!
+    }
+
+    /// Finds the tabs' projects and branches, and puts each project's tabs side by side (TabGroups).
+    private func group() {
+        let before = tabs.map(\.project)
+        for tab in tabs {
+            tab.project = project(of: tab)
+            // A folder not read yet leaves the last one's, so that the branch does not go and come back.
+            let folder = tab.directory(of: tab.focus)
+            if folder.map(checkouts.hasRead) != false { tab.checkout = folder.flatMap { checkouts[$0] } }
+        }
+        if config().tabsByProject { arrange(TabGroups.order(of: tabs.map(\.project), before: before)) }
+    }
+
+    /// The repository of the first of the tab's folders that is in one, or until they are read, the one it was.
+    private func project(of tab: Tab) -> Project? {
+        for folder in tab.folders {
+            guard checkouts.hasRead(folder) else { return tab.project }
+            if let checkout = checkouts[folder] { return checkout.project }
+        }
+        return nil
+    }
+
+    private func select(_ tab: Tab) {
+        if let index = tabs.firstIndex(where: { $0 === tab }) { select(index) }
     }
 
     private func select(_ index: Int) {
         let tab = tabs[index]
-        if tab.top.superview == nil { show(tab) }
+        if tab.top.superview == nil {
+            folded.remove(tab.project)
+            show(tab)
+        }
         selected = index
         // A tab from last time that is picked starts its focused pane's Claude Code now, not waiting for its turn.
         resume(tab.focus)
@@ -1595,15 +1660,20 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         refresh()
     }
 
-    /// Reads the git state of the focused pane's directory, for the panel, the change count and the branch; and what
-    /// every pane printed, for the links. A pane in a tab not shown is read too, so each link has the time it came.
+    /// Reads the repository and branch of every pane's folder, for the tabs and the header; the git state of the focused
+    /// pane's, for the panel while it shows; and what every pane printed, for the links. A pane in a tab not shown is read
+    /// too, so each link has the time it came.
     private func readPanels() {
         if config().linksPanel {
             for pane in tabs.flatMap(\.panes) { pane.session.readLinks { [weak self] in self?.showLinks() } }
             showLinks()
         }
+        // Also behind other windows, so that the tabs do not change places once this one comes to the front.
+        checkouts.read(Set(tabs.flatMap(\.folders)))
         guard window.occlusionState.contains(.visible) else { return }
-        changes.refresh(directory: tabs[selected].directory(of: tabs[selected].focus), full: !panel.isCollapsed && !changes.isHidden)
+        if !panel.isCollapsed, !changes.isHidden {
+            changes.refresh(directory: tabs[selected].directory(of: tabs[selected].focus))
+        }
         tabList.readUsage()
         usageInPopover?.refresh()
     }
@@ -1619,24 +1689,26 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     // MARK: Layout
 
-    /// Brings the tab list, the panes and the window's title up to date. A new title from a program leaves the window's
-    /// (naming) to the next one, readInterval later at most: setting it took over a third of the CPU a title cost, and
-    /// Claude Code changes its title several times a second as it works (#377).
+    /// Brings the tab list, the panes and the window's title up to date. A new title from a program leaves the window's and
+    /// the tabs' projects (naming) to the next one, readInterval later at most: setting the window's took over a third of
+    /// the CPU a title cost, and Claude Code changes its title several times a second as it works (#377).
     func refresh(naming: Bool = true) {
+        if naming { group() }
+        let groups = self.groups.groups
         let tab = tabs[selected]
         let titles = tabs.map(name(of:))
         // The title still names the window in the Window menu and Mission Control; the header shows it.
         if naming { window.title = titles[selected] }
-        header.show(name: titles[selected], place: place(of: tab), branch: branch, waiting: waiting(in: tab))
+        header.show(name: titles[selected], place: place(of: tab), branch: tab.checkout?.branch, waiting: waiting(in: tab))
         tabList.show(zip(titles, tabs).map {
-            let (lead, rest) = detail(of: $1)
-            return TabList.Item(title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking,
-                                bell: $1.rings, colors: $1.colors, notice: $1.notice, progress: $1.progress,
+            let (lead, rest) = detail(of: $1, grouped: !groups.isEmpty)
+            return TabList.Item(id: $1.id, title: $0, lead: lead, detail: rest, dot: dot(of: $1),
+                                waiting: $1.claude == .asking, bell: $1.rings, colors: $1.colors, notice: $1.notice, progress: $1.progress,
                                 opening: $1.opening != nil)
-        }, selected: selected)
+        }, groups: groups, selected: selected)
         tabStrip.show(zip(tabs, titles).map {
             (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.rings,
-             colors: $0.colors, progress: $0.progress, opening: $0.opening != nil)
+             colors: $0.colors, progress: $0.progress, opening: $0.opening != nil, project: groups.isEmpty ? nil : $0.project)
         }, selected: selected)
 
         // A split or a closed pane can change which panes are along the top.
@@ -1675,12 +1747,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// The tab list's second line: the focused pane's directory and the program running in it, or its shell while
     /// the shell waits for input. With Claude Code in the tab, what it is doing and then the directory (A3, 2); what it
-    /// is doing is the lead, which the list shortens last (#235). While the tab waits to open a session from last time,
-    /// that it opens soon and the session's folder.
-    private func detail(of tab: Tab) -> (lead: String, rest: String) {
+    /// is doing is the lead, which the list shortens last (#235). With the tabs grouped by project (#489), the branch is in
+    /// the directory's place, unless the pane is in another repository or on no branch. While the tab waits to open a
+    /// session from last time, that it opens soon and the session's folder.
+    private func detail(of tab: Tab, grouped: Bool) -> (lead: String, rest: String) {
         let separator = " · "
         if let folder = tab.opening { return (String(localized: "Opens soon") + separator, Chrome.place(folder)) }
-        let folder = place(of: tab)
+        // Under its project's heading the branch says more than the folder.
+        let branch = grouped && tab.checkout?.project == tab.project ? tab.checkout?.branch : nil
+        let folder = branch ?? place(of: tab)
         let claude: String? = switch tab.claude {
         case .working?: String(localized: "Claude is working")
         case .asking?: Self.asking(tab.asking?.need)

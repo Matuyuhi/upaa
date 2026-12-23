@@ -9,8 +9,6 @@ import AppKit
 /// The repositories inside the folder's (submodules, and ones git does not track), or in a folder that is not one, are
 /// listed in a menu on the heading, which picks the repository shown (#259).
 final class ChangesPanel: NSView {
-    /// After each read: the branch (nil outside a git repository or on a detached HEAD).
-    var onUpdate: ((_ branch: String?) -> Void)?
     /// The config's editor: the bundle identifier of the app files open in (Editor).
     var editor: () -> String = { "" }
 
@@ -25,7 +23,7 @@ final class ChangesPanel: NSView {
     private var whole = false
     private var reading = false
     /// A read asked for while one was running, done once it ends.
-    private var queued: (directory: String, full: Bool)?
+    private var queued: String?
     private let rows = NSStackView()
     /// The diff's lines as shown, in the order of state's diff, for a click to find its line.
     private var diffRows: NSStackView?
@@ -85,29 +83,24 @@ final class ChangesPanel: NSView {
     }
 
     /// Reads git in the background and redraws when something changed. directory nil (unknown) shows nothing.
-    /// With full false (the panel does not show), only the branch is read, for the window's title.
-    func refresh(directory: String?, full: Bool = true) {
+    func refresh(directory: String?) {
         guard let directory else { return apply(nil) }
         folder = directory
-        guard !reading else {
-            queued = (directory, full || queued?.full == true)
-            return
-        }
+        guard !reading else { return queued = directory }
         reading = true
         // Another repository than the one shown lists from the start.
         let selected = selectedPath, commit = selectedCommit, limit = commitLimit, whole = self.whole
         let shown = state?.root, chosen = self.chosen
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let state = full ? GitChanges.read(directory: directory, chosen: chosen, selected: selected, commit: commit,
-                                               limit: limit, shown: shown, whole: whole) : nil
-            let branch = full ? nil : GitChanges.branch(in: directory)
+            let state = GitChanges.read(directory: directory, chosen: chosen, selected: selected, commit: commit,
+                                        limit: limit, shown: shown, whole: whole)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.reading = false
-                if full { self.apply(state, asked: commit) } else { self.onUpdate?(branch) }
+                self.apply(state, asked: commit)
                 guard let next = self.queued else { return }
                 self.queued = nil
-                self.refresh(directory: next.directory, full: next.full)
+                self.refresh(directory: next)
             }
         }
     }
@@ -115,7 +108,6 @@ final class ChangesPanel: NSView {
     /// asked is the commit the read was for: when it is still the one picked but no longer listed, the pick goes back
     /// to the working tree, so it does not come back when the branch does. Another repository's list starts short again.
     private func apply(_ new: GitChanges?, asked: String? = nil) {
-        onUpdate?(new?.folderBranch)
         if selectedCommit == asked { selectedCommit = new?.commit }
         if new?.root != state?.root { commitLimit = GitChanges.commitStep }
         guard new != state else { return }

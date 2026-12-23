@@ -12,22 +12,20 @@ final class ChangesPanelTests: XCTestCase {
     override func tearDown() async throws { try folder.remove() }
 
     /// The words the panel shows once it has read the repository.
-    private func shown(_ repository: String) async -> [String] {
+    private func shown(_ repository: String) async throws -> [String] {
         let panel = ChangesPanel(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
-        await withCheckedContinuation { (read: CheckedContinuation<Void, Never>) in
-            panel.onUpdate = { _ in
-                panel.onUpdate = nil
-                // The rows are made after this.
-                DispatchQueue.main.async { read.resume() }
+        panel.refresh(directory: folder.path(repository))
+        for _ in 0..<1000 {
+            var views: [NSView] = [panel], words: [String] = []
+            while let view = views.popLast() {
+                if let field = view as? NSTextField { words.append(field.stringValue) }
+                views += view.subviews
             }
-            panel.refresh(directory: folder.path(repository))
+            // Every repository has this row.
+            if words.contains("Working Tree") { return words }
+            try await Task.sleep(nanoseconds: 10_000_000)
         }
-        var views: [NSView] = [panel], words: [String] = []
-        while let view = views.popLast() {
-            if let field = view as? NSTextField { words.append(field.stringValue) }
-            views += view.subviews
-        }
-        return words
+        throw XCTestError(.timeoutWhileWaiting)
     }
 
     func testReadsWithoutTheProgramsARepositoryNames() async throws {
@@ -44,7 +42,7 @@ final class ChangesPanelTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: ran), "git by itself runs them")
         try FileManager.default.removeItem(atPath: ran)
 
-        let words = await shown("repo")
+        let words = try await shown("repo")
         XCTAssertFalse(FileManager.default.fileExists(atPath: ran))
         XCTAssertTrue(words.contains("note.txt"), "\(words)")
         XCTAssertTrue(words.contains("before") && words.contains("after"), "\(words)")
@@ -56,12 +54,12 @@ final class ChangesPanelTests: XCTestCase {
         try folder.repository("repo", "SAME\n")
         try folder.write("* filter=capitals\n", to: "repo/.git/info/attributes")
         try folder.write("same\n", to: "repo/note.txt")
-        var words = await shown("repo")
+        var words = try await shown("repo")
         XCTAssertFalse(words.contains("note.txt"), "\(words)")
 
         // Also when the repository names another one in its place.
         try folder.git("config", "filter.capitals.clean", "cat", in: "repo")
-        words = await shown("repo")
+        words = try await shown("repo")
         XCTAssertFalse(words.contains("note.txt"), "\(words)")
     }
 
@@ -76,32 +74,32 @@ final class ChangesPanelTests: XCTestCase {
 
     func testListsASubmoduleWithChangedFiles() async throws {
         try repositoryWithASubmodule()
-        var words = await shown("repo")
+        var words = try await shown("repo")
         XCTAssertFalse(words.contains("sub"), "\(words)")
 
         try folder.write("after\n", to: "repo/sub/note.txt")
-        words = await shown("repo")
+        words = try await shown("repo")
         XCTAssertTrue(words.contains("sub"), "\(words)")
 
         try folder.git("config", "--file", ".gitmodules", "submodule.sub.ignore", "dirty", in: "repo")
-        words = await shown("repo")
+        words = try await shown("repo")
         XCTAssertFalse(words.contains("sub"), "\(words)")
     }
 
     func testListsASubmoduleAtAnotherCommitUnlessAllIsIgnored() async throws {
         try repositoryWithASubmodule()
         try folder.git("commit", "-q", "--allow-empty", "-m", "another", in: "repo/sub")
-        var words = await shown("repo")
+        var words = try await shown("repo")
         XCTAssertTrue(words.contains("sub"), "\(words)")
 
         // What the config says goes over .gitmodules.
         try folder.git("config", "--file", ".gitmodules", "submodule.sub.ignore", "none", in: "repo")
         try folder.git("config", "submodule.sub.ignore", "all", in: "repo")
-        words = await shown("repo")
+        words = try await shown("repo")
         XCTAssertFalse(words.contains("sub"), "\(words)")
 
         try folder.git("add", "sub", in: "repo")
-        words = await shown("repo")
+        words = try await shown("repo")
         XCTAssertTrue(words.contains("sub"), "\(words)")
     }
 }

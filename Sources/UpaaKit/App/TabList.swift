@@ -4,7 +4,9 @@ import AppKit
 /// Claude Code waits for the user, #233; an orange bell for a bell not seen yet, #270), and the directory and program
 /// of its focused pane under them (design M5), under a heading with the buttons for a new Claude tab and a new tab, and
 /// over the design's row of tools, which opens the AI tools' usage and Settings (#157); with the usage turned off the
-/// row is not there, and the rows go down to the card's bottom.
+/// row is not there, and the rows go down to the card's bottom. With the tabs grouped by project (TabGroups), each
+/// project's are under a heading (TabListHeadingRow) with their names a little further in, a click on it puts them away,
+/// and it can be dragged with them to another place; a tab is dragged within its project.
 /// All of it sits on a card of the design's glass color, in from the window's edges (option 1 of #188), and the
 /// selected row is a gray pill, as the right panel's. A row shows a close button while the pointer is on it, the middle
 /// button closes it too, and a row can be dragged up and down to another place, as the tabs along the top can. AppKit's sidebar
@@ -17,9 +19,13 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     var onMove: ((_ from: Int, _ to: Int) -> Void)?
     /// Fills a row's menu (a right click).
     var onMenu: ((Int, NSMenu) -> Void)?
-    private var items: [Item] = []
-    /// What the owner showed while a row was being dragged, shown once the drag ends.
-    private var pending: (items: [Item], selected: Int)?
+    /// A project's tabs are to be put away, or shown again.
+    var onFold: ((Project?) -> Void)?
+    /// A project was dragged past so many others, up when negative.
+    var onMoveProject: ((_ project: Project?, _ by: Int) -> Void)?
+    /// What the owner showed last, which the rows follow, but not while one is being dragged.
+    private var latest: (items: [Item], groups: [TabGroups.Group], selected: Int) = ([], [], 0)
+    private var rows = TabListRows([], groups: [])
     private let table = TabListTable()
     /// Set while the rows are being replaced, so that the new selection is not taken as the user's.
     private var reloading = false
@@ -99,7 +105,6 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         table.style = .plain
         table.backgroundColor = .clear
         table.headerView = nil
-        table.rowHeight = Self.rowHeight
         table.intercellSpacing = NSSize(width: 0, height: Self.rowGap)
         table.allowsEmptySelection = false
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
@@ -107,19 +112,41 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         table.refusesFirstResponder = true
         table.dataSource = self
         table.delegate = self
+        table.onPress = { [weak self] row in
+            if let self, !self.rows.all[row].isHeading { self.table.selectRowIndexes([row], byExtendingSelection: false) }
+        }
+        table.onClick = { [weak self] row in
+            if let self, case .heading(let heading) = self.rows.all[row] { self.onFold?(heading.project) }
+        }
+        table.places = { [weak self] in self?.rows.places(for: $0) ?? [] }
+        // A project is dragged as its heading alone, its tabs put away until it settles.
+        table.onLift = { [weak self] row in
+            guard let self, self.rows.all[row].isHeading else { return }
+            let tabs = self.rows.tabs(under: row)
+            self.reloading = true
+            self.rows.remove(tabs)
+            self.table.removeRows(at: IndexSet(integersIn: tabs), withAnimation: .effectFade)
+            self.select()
+            self.reloading = false
+        }
         // The selection follows the moved row, which is not the user picking another tab.
         table.onMove = { [weak self] from, to in
             guard let self else { return }
-            self.items.insert(self.items.remove(at: from), at: to)
+            self.rows.move(from: from, to: to)
             self.reloading = true
             self.table.moveRow(at: from, to: to)
             self.reloading = false
             self.showClose()
         }
-        table.onMoved = { [weak self] from, to in
+        table.onMoved = { [weak self] row, by in
             guard let self else { return }
-            if from != to { self.onMove?(from, to) }
-            if let pending = self.pending { self.show(pending.items, selected: pending.selected) }
+            if by != 0 {
+                switch self.rows.all[row] {
+                case .heading(let heading): self.onMoveProject?(heading.project, by)
+                case .tab(let index, _): self.onMove?(index, index + by)
+                }
+            }
+            self.update()
             self.showClose()
         }
         table.menu = NSMenu()
@@ -328,6 +355,8 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// notice is a program's notification not seen yet, which takes the second line, and progress how far along a
     /// program in the tab says it is, a line along the row's bottom (#314).
     struct Item: Equatable {
+        /// Tells the tab from the others as they change places.
+        let id: UUID
         var title: String
         var lead: String
         var detail: String
@@ -342,31 +371,70 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         var opening = false
     }
 
-    /// While a row is being dragged, the rows stay as the drag left them, and the last ones shown come once it ends.
-    func show(_ items: [Item], selected: Int) {
-        guard !table.dragging else { return pending = (items, selected) }
-        pending = nil
+    /// groups are the tabs' projects, none for a plain list. While a row is being dragged, the rows stay as the drag left
+    /// them, and the last ones shown come once it ends.
+    func show(_ items: [Item], groups: [TabGroups.Group], selected: Int) {
+        latest = (items, groups, selected)
+        if !table.dragging { update() }
+    }
+
+    private func update() {
         reloading = true
+        let shown = rows
+        rows = TabListRows(latest.items, groups: latest.groups)
+        // With the tabs grouped, a tab that goes to another project, or is put away, does so as macOS moves a list's rows.
+        // The rows of a plain list come and go at once.
+        let steps = rows.all.difference(from: shown.all) { $0.isSame(as: $1) }
+        let effect: NSTableView.AnimationOptions = rows.areGrouped ? .effectFade : []
+        if shown.all.isEmpty {
+            // Before this the table has not counted its rows.
+            table.reloadData()
+        } else if !steps.isEmpty {
+            table.beginUpdates()
+            for step in steps {
+                switch step {
+                case .remove(let row, _, _): table.removeRows(at: [row], withAnimation: effect)
+                case .insert(let row, _, _): table.insertRows(at: [row], withAnimation: effect)
+                }
+            }
+            table.endUpdates()
+        }
         // Rows rebuilt under the pointer would lose its hover, and rebuilding the rows took most of what a title change
-        // cost (Claude Code changes its title as it works), so only the rows that changed are rebuilt, and one whose
-        // name or progress alone changed keeps its views; all of them only when rows come or go.
-        let shown = self.items
-        self.items = items
-        if items.count != shown.count { table.reloadData() }
-        for row in items.indices where items.count == shown.count && items[row] != shown[row] {
-            var renamed = shown[row]
-            renamed.title = items[row].title
-            renamed.progress = items[row].progress
-            if renamed == items[row], let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? TabListRow {
-                cell.textField?.stringValue = items[row].title
-                cell.progress.progress = items[row].progress
+        // cost (Claude Code changes its title as it works), so of the others only the rows that changed are rebuilt, and
+        // one whose name or progress alone changed keeps its views; all of them when the headings come or go, since the
+        // names move in line with them.
+        let kept = shown.all.applying(steps) ?? []
+        for (row, (last, now)) in zip(kept, rows.all).enumerated() {
+            if rows.areGrouped != shown.areGrouped { table.reloadData(forRowIndexes: [row], columnIndexes: [0]) }
+            if last != now { change(row, from: last, to: now) }
+        }
+        select()
+        reloading = false
+    }
+
+    private func change(_ row: Int, from last: TabListRows.Row, to now: TabListRows.Row) {
+        let view = table.view(atColumn: 0, row: row, makeIfNecessary: false)
+        switch (last, now) {
+        case (.tab(_, var renamed), .tab(_, let item)):
+            renamed.title = item.title
+            renamed.progress = item.progress
+            if renamed == item, let cell = view as? TabListRow {
+                cell.textField?.stringValue = item.title
+                cell.progress.progress = item.progress
             } else {
                 table.reloadData(forRowIndexes: [row], columnIndexes: [0])
-                (table.rowView(atRow: row, makeIfNecessary: false) as? TabListPillRow)?.tint = items[row].colors.background
+                (table.rowView(atRow: row, makeIfNecessary: false) as? TabListPillRow)?.tint = item.colors.background
             }
+        case (_, .heading(let heading)):
+            (view as? TabListHeadingRow)?.heading = heading
+        default:
+            break
         }
-        table.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false)
-        reloading = false
+    }
+
+    /// Selects the selected tab's row, or the heading that it is put away under.
+    private func select() {
+        if let row = rows.row(ofTab: latest.selected) { table.selectRowIndexes([row], byExtendingSelection: false) }
     }
 
     /// Shows the close button on the row under the pointer only. A row's own tracking sees the pointer move, not rows
@@ -381,16 +449,32 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let rowView = TabListPillRow()
-        rowView.tint = items[row].colors.background
+        switch rows.all[row] {
+        case .heading: rowView.above = TabListHeadingRow.above
+        case .tab(_, let item): rowView.tint = item.colors.background
+        }
         return rowView
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int {
-        items.count
+        rows.all.count
+    }
+
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        rows.all[row].isHeading ? TabListHeadingRow.above + TabListHeadingRow.line : Self.rowHeight
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let item = items[row]
+        switch rows.all[row] {
+        case .heading(let heading):
+            let view = TabListHeadingRow(heading)
+            view.onFold = { [weak self] in self?.onFold?(heading.project) }
+            return view
+        case .tab(_, let item): return tabRow(item)
+        }
+    }
+
+    private func tabRow(_ item: Item) -> NSView {
         let title = Chrome.label(item.title, size: Chrome.largeText, color: item.colors.text?.textColor ?? .labelColor)
         let line = NSStackView(views: [title])
         line.spacing = Chrome.dotGap
@@ -430,17 +514,19 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         cell.onClose = { [weak self, weak cell] in
             guard let self, let cell else { return }
             let row = self.table.row(for: cell)
-            if row >= 0 { self.onClose?(row) }
+            if row >= 0, case .tab(let index, _) = self.rows.all[row] { self.onClose?(index) }
         }
         cell.addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
         cell.progress.progress = item.progress
+        // In line with the heading's name.
+        let inset = rows.areGrouped ? TabListHeadingRow.nameInset : Self.rowPadding
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: Self.rowPadding),
+            stack.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: inset),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: cell.close.leadingAnchor, constant: -Self.rowInset),
             stack.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             // Along the pill's bottom edge, between its corners.
-            cell.progress.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: Self.rowPadding),
+            cell.progress.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: inset),
             cell.progress.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -Self.rowPadding),
             cell.progress.bottomAnchor.constraint(equalTo: cell.bottomAnchor),
             cell.progress.heightAnchor.constraint(equalToConstant: Chrome.progressHeight),
@@ -451,11 +537,11 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// The menu is made each time for the row clicked.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        if table.clickedRow >= 0 { onMenu?(table.clickedRow, menu) }
+        if table.clickedRow >= 0, case .tab(let index, _) = rows.all[table.clickedRow] { onMenu?(index, menu) }
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        guard !reloading, table.selectedRow >= 0 else { return }
-        onSelect?(table.selectedRow)
+        guard !reloading, table.selectedRow >= 0, case .tab(let index, _) = rows.all[table.selectedRow] else { return }
+        onSelect?(index)
     }
 }

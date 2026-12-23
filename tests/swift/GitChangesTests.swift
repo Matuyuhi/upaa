@@ -195,7 +195,6 @@ final class GitChangesTests: XCTestCase {
         XCTAssertEqual(first.repositories.map(\.name), ["one", "two"])
         XCTAssertEqual(first.repositories.map(\.kind), [.inside, .inside])
         XCTAssertEqual(first.root, first.repositories[0].path)
-        XCTAssertNil(first.folderBranch)
 
         let second = first.repositories[1].path
         XCTAssertEqual(try read("", chosen: (home: first.home, path: second)).root, second)

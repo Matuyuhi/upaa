@@ -45,6 +45,8 @@ claude_plugin: bool = true,
 changes_panel: bool = true,
 links_panel: bool = true,
 usage_panel: bool = true,
+/// Whether the tabs are grouped by the git repository they are in, with a heading for each in the tab list (#489).
+tabs_by_project: bool = true,
 /// Whether upaa works with Claude Code (claude = false turns it off, #287): reads what it does in the panes, has the
 /// Claude tabs and sessions in its menus, and passes it the claude-plugin.
 claude: bool = true,
@@ -214,6 +216,7 @@ pub const Values = extern struct {
     notifications: bool,
     claude_keep_awake: bool,
     auto_secure_input: bool,
+    tabs_by_project: bool,
 };
 
 /// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
@@ -277,6 +280,7 @@ pub fn values(config: *const Config) Values {
         .notifications = config.notifications,
         .claude_keep_awake = config.claude_keep_awake,
         .auto_secure_input = config.auto_secure_input,
+        .tabs_by_project = config.tabs_by_project,
     };
 }
 
@@ -395,6 +399,8 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.links_panel = try boolean(value);
     } else if (std.mem.eql(u8, key, "usage-panel")) {
         config.usage_panel = try boolean(value);
+    } else if (std.mem.eql(u8, key, "tabs-by-project")) {
+        config.tabs_by_project = try boolean(value);
     } else if (std.mem.eql(u8, key, "claude")) {
         config.claude = try boolean(value);
     } else if (std.mem.eql(u8, key, "claude-keep-awake")) {

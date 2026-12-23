@@ -9,7 +9,7 @@ final class TabStripTests: XCTestCase {
     private func labels(of strip: TabStrip, dots: [String?], opening: [Bool]) -> [String?] {
         strip.show(ids.indices.map {
             (id: ObjectIdentifier(ids[$0]), title: "tab\($0)", dot: dots[$0], waiting: false, bell: false,
-             colors: TabColors(), progress: nil, opening: opening[$0])
+             colors: TabColors(), progress: nil, opening: opening[$0], project: nil)
         }, selected: 0)
         return (strip.accessibilityChildren() ?? []).map { ($0 as? NSView)?.accessibilityLabel() }
     }

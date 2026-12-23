@@ -40,6 +40,9 @@ final class TabStripTab: NSView {
         didSet { if opening != oldValue { needsDisplay = true } }
     }
 
+    /// The project it is grouped under (TabStrip.Item).
+    var project: Project?
+
     /// A program's progress, a line between the name and the tab's bottom (#314).
     let progress = ProgressLine()
     /// How far the line's ends stay from the tab's, where its round ends are, and how far it is above the tab's bottom.

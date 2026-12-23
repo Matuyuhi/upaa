@@ -102,6 +102,8 @@ typedef struct {
     bool claude_keep_awake;
     // Whether Secure Keyboard Entry turns on by itself while a program asks for a password (macos-auto-secure-input = true).
     bool auto_secure_input;
+    // Whether the tabs are grouped by the git repository they are in (tabs-by-project = true).
+    bool tabs_by_project;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.
