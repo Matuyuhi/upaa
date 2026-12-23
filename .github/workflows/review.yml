@@ -56,7 +56,9 @@ jobs:
 
       - id: claude
         if: env.DRAFT != 'true'
-        uses: anthropics/claude-code-action@v1.0.298
+        # v1.0.296 has Claude Code 2.1.337, from before the stalls began. It is here until about 40 reviews show whether they
+        # come from 2.1.345 (#553).
+        uses: anthropics/claude-code-action@v1.0.296
         # Most reviews take one or two minutes. About one of seven waits much longer for an answer, whatever the size of the
         # change (#553), so it is stopped early and the next step starts it again.
         timeout-minutes: 5
@@ -82,7 +84,7 @@ jobs:
       # label.
       - id: again
         if: env.DRAFT != 'true' && steps.claude.outcome == 'failure'
-        uses: anthropics/claude-code-action@v1.0.298
+        uses: anthropics/claude-code-action@v1.0.296
         timeout-minutes: 10
         with: *review
 
