@@ -12,6 +12,10 @@ else
     set -e XDG_DATA_DIRS
 end
 
+# The key for the reports below on what the shell runs, which goes no further than this shell.
+set -g __upaa_key $UPAA_REPORT_KEY
+set -e UPAA_REPORT_KEY
+
 status is-interactive; or exit
 
 function __upaa_prompt --on-event fish_prompt --on-event fish_cancel --on-event fish_posterror
@@ -25,7 +29,15 @@ end
 # The list of jobs no longer holds once a command runs: it may replace fish (exec bash, which keeps its pid), and the
 # shell after it may not report. -1 has upaa look at the terminal's processes until the next prompt (#94).
 function __upaa_output --on-event fish_preexec
-    printf '\e]7385;jobs=-1\a\e]133;C\a'
+    # What was typed goes too, with the key that upaa gave this shell, so that no text a program prints passes for it
+    # (core/src/term/ShellCommand.zig): on one line, and only its start, as much as upaa keeps (typed_max there).
+    set -l typed (string replace -ar '[[:cntrl:]]' ' ' -- (string sub -l 256 -- "$argv[1]"))
+    printf '\e]7385;jobs=-1\a\e]7385;run=%s;%s\a\e]133;C\a' "$__upaa_key" "$typed"
+end
+
+# And the command's exit code as it ends.
+function __upaa_ended --on-event fish_postexec
+    printf '\e]7385;end=%s;%s\a' "$__upaa_key" $status
 end
 
 # claude loads upaa's Claude Code plugin, which tells it about the upaa command, when the app gives its folder (#255).

@@ -34,6 +34,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Selecting text with the mouse (double-click for a word, triple-click for a line, Option-drag for a rectangle), Cmd-C, Cmd-A, and Cmd-V that asks first when the text could run a command; files dropped from Finder go in as their escaped paths
 - Copies and pastes from programs that cannot reach the Mac's clipboard, such as tmux and Neovim on the far side of ssh (OSC 52): a copy goes onto the clipboard without asking, and the axolotl says "Copied." in a bubble. When such a program asks to read the clipboard, upaa asks each time, showing how the text begins: only Let It Read gives it the text, while Return and Escape give it an empty clipboard. The question closes by itself after 8 seconds with an empty clipboard for an answer, since a program stops waiting and a later answer would be typed into whatever runs in the pane by then; while it shows, its tab has the bell's mark and counts in the Dock. Neovim 0.10 or later copies this way with `"+y` by itself when the host has no clipboard tool and `clipboard` is not set (`:help clipboard-osc52`), and `"*y` reaches the same clipboard; when it pastes this way (`"+p`), it stops waiting for the answer after about 10 seconds
 - Notifications from programs (OSC 9 and OSC 777): the axolotl says one that comes from the tab you are looking at, another tab shows it with the bell's mark until you look at it, and while upaa is behind other apps it is also one of macOS's notifications, which opens its tab. A program's progress (OSC 9;4) is a line along the bottom of its tab
+- How a long command ended, once you turn it on in Settings: when a command that ran for more than 10 seconds ends in a tab you are not looking at, the tab list says whether it succeeded, with its exit code when not, and how long it took, until you look at it (`zig failed (1) · 48s`); a tab along the top has only its dot. While upaa is behind other apps it is also one of macOS's notifications. In zsh and fish, not in bash or over ssh, and not in a tab with Claude Code, which shows its own state
 - The cursor's shape and color as the program sets them (a bar in Neovim's insert mode), hollow in a pane or window that is not the focused one; a scroll bar at a pane's right edge while you scroll
 - Light and dark mode for programs that follow it: upaa answers which one it shows, and tells a program that asked to hear of a switch (DEC mode 2031, as Neovim 0.11 or later sets), so its colors can change with the app's. A program that asks which terminal it runs in (XTVERSION) learns `upaa` and the version
 - Find through the screen and the scrollback (Cmd-F, Cmd-G, Cmd-Shift-G), with 10 MB of scrollback
@@ -106,7 +107,7 @@ On launch, every hour while it runs, and when you open About upaa, upaa asks Git
 
 ## Configuration
 
-upaa reads `~/.config/upaa/config` (or `$XDG_CONFIG_HOME/upaa/config`) at launch. Each line is `key = value`; lines starting with `#` are comments (a `#` later in a line is part of the value). The keys that Ghostty also has, and the color syntax, are Ghostty's, so those lines can be copied from a Ghostty config; only `auto-update = download` is a line that cannot be read, as upaa only checks.
+upaa reads `~/.config/upaa/config` (or `$XDG_CONFIG_HOME/upaa/config`) at launch. Each line is `key = value`; lines starting with `#` are comments (a `#` later in a line is part of the value). The keys that Ghostty also has, and the color syntax, are Ghostty's, so those lines can be copied from a Ghostty config; only `auto-update = download`, as upaa only checks, and `notify-on-command-finish = always` are lines that cannot be read.
 
 ```
 font-family = JetBrains Mono
@@ -130,6 +131,9 @@ mascot-chime = false
 # a program's notification (OSC 9 or 777) that arrives while upaa is behind other apps goes to macOS's notifications
 # (default true); in upaa, the tab shows it, or the mascot says it in the tab you are looking at
 notifications = false
+# whether the tab list says how a command that ran for more than 10 seconds ended in a tab you are not looking at, in zsh
+# and fish: never or unfocused (default never)
+notify-on-command-finish = unfocused
 # Secure Keyboard Entry (in the upaa menu) turns on by itself while sudo, ssh or another program asks for a password, so that
 # other apps cannot read the keys (default true); not for a password asked for inside ssh, tmux or another full-screen program
 macos-auto-secure-input = false

@@ -94,6 +94,7 @@ test "a switch keeps its default unless the file sets it, and a value it cannot 
         .{ .key = "mascot", .field = "mascot", .default = true },
         .{ .key = "mascot-chime", .field = "mascot_chime", .default = true },
         .{ .key = "notifications", .field = "notifications", .default = true },
+        .{ .key = "notify-on-command-finish", .field = "notify_command_finish", .default = false, .on = "unfocused", .off = "never", .unread = "always" },
         .{ .key = "macos-auto-secure-input", .field = "auto_secure_input", .default = true },
         .{ .key = "changes-panel", .field = "changes_panel", .default = true },
         .{ .key = "links-panel", .field = "links_panel", .default = true },
