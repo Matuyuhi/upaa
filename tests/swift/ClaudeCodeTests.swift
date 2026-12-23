@@ -159,4 +159,16 @@ final class ClaudeCodeTests: XCTestCase {
         XCTAssertEqual(ClaudeCode.pastSessions(limit: 10).map(\.session), [])
         XCTAssertEqual(ClaudeCode.recentFolders(limit: 5), [work.path], "a folder only needs to exist to be recent")
     }
+
+    func testRecentFoldersAreNewestFirstAndAtMostAsManyAsAsked() throws {
+        let folders = ["a", "b", "c"].map { work.appendingPathComponent($0).path }
+        for (age, folder) in folders.enumerated() {
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            let url = try transcript(session, started: folder, [entry(cwd: folder)])
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600 * Double(age + 1))],
+                                                  ofItemAtPath: url.path)
+        }
+        XCTAssertEqual(ClaudeCode.recentFolders(limit: 5), folders)
+        XCTAssertEqual(ClaudeCode.recentFolders(limit: 2), ["a", "b"].map { work.appendingPathComponent($0).path })
+    }
 }

@@ -11,8 +11,8 @@ final class ChangesPanelTests: XCTestCase {
 
     override func tearDown() async throws { try folder.remove() }
 
-    /// The words the panel shows once it has read the repository.
-    private func shown(_ repository: String) async -> [String] {
+    /// The panel once it has read the repository.
+    private func panel(_ repository: String) async -> ChangesPanel {
         let panel = ChangesPanel(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
         await withCheckedContinuation { (read: CheckedContinuation<Void, Never>) in
             panel.onUpdate = { _ in
@@ -22,12 +22,31 @@ final class ChangesPanelTests: XCTestCase {
             }
             panel.refresh(directory: folder.path(repository))
         }
-        var views: [NSView] = [panel], words: [String] = []
+        return panel
+    }
+
+    /// The words the panel shows then.
+    private func shown(_ repository: String) async -> [String] {
+        var views: [NSView] = [await panel(repository)], words: [String] = []
         while let view = views.popLast() {
             if let field = view as? NSTextField { words.append(field.stringValue) }
             views += view.subviews
         }
         return words
+    }
+
+    /// The window's appearance goes by its background, whatever the Mac's is, and changes while the panel is open (#517).
+    func testTheDiffsBoxFollowsLightAndDarkMode() async throws {
+        try folder.repository("repo")
+        try folder.write("after\n", to: "repo/note.txt")
+        let panel = await self.panel("repo")
+        let box = try XCTUnwrap(panel.diffRows?.superview as? Fill)
+        for mode in [NSAppearance.Name.darkAqua, .aqua] {
+            panel.appearance = NSAppearance(named: mode)
+            box.effectiveAppearance.performAsCurrentDrawingAppearance {
+                XCTAssertEqual(box.color.configValue, NSColor.textBackgroundColor.configValue, mode.rawValue)
+            }
+        }
     }
 
     func testReadsWithoutTheProgramsARepositoryNames() async throws {

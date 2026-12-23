@@ -18,6 +18,7 @@ pub const Keybind = extern struct {
         "cmd+n=new_window",
         "cmd+t=new_tab",
         "cmd+shift+t=reopen_closed_tab",
+        "cmd+alt+shift+t=choose_recent_tabs",
         "cmd+d=new_split:right",
         "cmd+shift+d=new_split:down",
         "cmd+w=close_surface",

@@ -4,16 +4,17 @@ import AppKit
 /// in a capsule, and while the tab's Claude Code waits for the user, an orange dot and "Claude is waiting" in another
 /// (#233), or what for and the line Claude Code said about it, in gray (#350). When the line has no room, the place
 /// gives way first, shortened in the middle to a few letters, then Claude Code's line, shortened at its end, so that what
-/// it asks can be read; the branch and the rest of the waiting always show whole.
+/// it asks can be read; the branch and the rest of the waiting always show whole. Under the pointer, a part cut short
+/// shows whole over the line (#444).
 final class Header: NSView {
-    private let name = Chrome.label("", size: Chrome.largeText, weight: .semibold)
+    private let name = Chrome.label("", size: Chrome.largeText, weight: .semibold, expands: true)
     private let chevron = Chrome.label("›", size: Chrome.largeText, color: .secondaryLabelColor)
-    private let place = Chrome.label("", size: Chrome.text, mono: true, color: .secondaryLabelColor)
+    private let place = Chrome.label("", size: Chrome.text, mono: true, color: .secondaryLabelColor, expands: true)
     private let branch = Chrome.label("", size: Chrome.smallText, mono: true)
     private let capsule = Fill(Chrome.pill)
     private let waiting = Fill(Chrome.pill)
     private let says = Chrome.label("", size: Chrome.smallText, color: Chrome.warning)
-    private let line = Chrome.label("", size: Chrome.smallText, color: .secondaryLabelColor)
+    private let line = Chrome.label("", size: Chrome.smallText, color: .secondaryLabelColor, expands: true)
     private let stack: NSStackView
     /// The toolbar does not narrow an item to fit, so the line is given the room left beside the toolbar's buttons, as
     /// the tabs along the top are (TabStrip.room): as wide as its parts, down to the name's start and the branch.
@@ -21,7 +22,8 @@ final class Header: NSView {
         didSet { fit() }
     }
     private var natural: CGFloat = 0
-    private var least: CGFloat = 0
+    /// Before the first tab is shown too: AppKit logs a warning for an item it measures with no width (#516).
+    private var least = Header.leastPart
     private var width: NSLayoutConstraint!
     /// The few letters the place keeps while Claude Code's line still has room to give.
     private let leastPlace: NSLayoutConstraint
@@ -70,7 +72,7 @@ final class Header: NSView {
         super.init(frame: .zero)
         addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        width = widthAnchor.constraint(equalToConstant: 0)
+        width = widthAnchor.constraint(equalToConstant: least)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),

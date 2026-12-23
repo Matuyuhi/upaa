@@ -3,7 +3,8 @@
 # is closed, it quits, or it is killed. Tabs with shells only, splits, a Claude Code (a stand-in) and a second window
 # with a split inside a split (#466) are open. Fails if a pane is missing, is there twice, has moved, is in another window
 # (#436) or in another folder, if a shell comes back without the screen it had, if an empty tab of the new launch stays, or
-# if the windows are not where they were or another pane has the keyboard (#511).
+# if the windows are not where they were or another pane has the keyboard (#511). Then closed tabs chosen from the list of
+# them open together, split and in the order they had (#512).
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures (which has window.swift, from the step Prepare the launches).
 set -euo pipefail
@@ -124,8 +125,8 @@ for way in close quit kill; do
     events "set position of window 1 of $process to {$((x - 40)), $((y - 30))}" > /dev/null
     events "set position of window 2 of $process to {$((x + 40)), $((y + 30))}" > /dev/null
     events "set size of window 2 of $process to {$((width - 40)), $((height - 20))}" > /dev/null
-    first="$(frame_of 1)"
-    second="$(frame_of 2)"
+    first_frame="$(frame_of 1)"
+    second_frame="$(frame_of 2)"
   fi
 
   case "$way" in
@@ -136,7 +137,7 @@ for way in close quit kill; do
     quit) quit ;;
     kill)
       reached panes_kept /usr/libexec 3 || wrong 'the second window was not kept while upaa ran'
-      reached kept_for_next_launch "{{${second%%,*}, " || wrong 'where the second window is was not kept while upaa ran'
+      reached kept_for_next_launch "{{${second_frame%%,*}, " || wrong 'where the second window is was not kept while upaa ran'
       kill -9 "$pid" ;;
   esac
   reached ended || stop 'upaa did not end'
@@ -170,6 +171,27 @@ for way in close quit kill; do
       wait $!
       [ "$(grep -cE '^Restored from |claude --resume' "$work/screen")" = 1 ] || { cat "$work/screen"; wrong "pane $pane does not show it once"; }
     done
+    # Two of the tabs, closed now, and the one of the window closed by hand before, by keys alone.
+    for tab in 3 2; do
+      press "keystroke \"$tab\" using command down"
+      events 'keystroke "w" using {command down, option down}'
+    done
+    first="1 $work idle; 1 /usr/share -; "
+    reached tabs_are "$first" || stop 'the two tabs did not close'
+    press 'keystroke "t" using {command down, option down, shift down}'
+    reached has_sheet || stop 'the list of closed tabs did not show'
+    events 'key code 125 using shift down'
+    events 'key code 125 using shift down'
+    IFS=', ' read -r x y width height <<< "$(frame_of 1)"
+    screencapture -x -R "$x,$y,$width,$height" "$pictures/recent-tabs.png"
+    events 'key code 36'
+    expected="${first}2 /usr/libexec -; 2 /usr/libexec -; 2 /usr/libexec -; 3 /usr/lib -; 3 /usr/lib -; 4 /usr/bin -; "
+    if reached tabs_are "$expected"; then
+      echo 'ok: the closed tabs chosen opened together'
+    else
+      wrong 'the closed tabs chosen are not as they were (< then, > now)'
+      diff <(echo "$expected") <(tabs) || true
+    fi
   fi
   if [ "$way" = kill ]; then
     has_keyboard /usr/lib 2 || wrong "another pane has the keyboard: $(upaa list | cut -f 2-5 | grep -F '*')"
@@ -179,8 +201,8 @@ for way in close quit kill; do
   fi
   if [ "$way" != close ]; then
     # Each window with its own tabs, brought back by the system or not.
-    reached is_at /usr/libexec "$second" || wrong "the second window is not where it was ($second): $(frame_of 1)"
-    reached is_at /usr/lib "$first" || wrong "the first window is not where it was ($first): $(frame_of 1)"
+    reached is_at /usr/libexec "$second_frame" || wrong "the second window is not where it was ($second_frame): $(frame_of 1)"
+    reached is_at /usr/lib "$first_frame" || wrong "the first window is not where it was ($first_frame): $(frame_of 1)"
   fi
   if [ "$way" = quit ]; then
     # The empty tab of a new window would come back with them, one more at each launch.

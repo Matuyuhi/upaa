@@ -158,13 +158,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
-    /// Brings upaa forward with the first pane that matches, in its window and with the keyboard; false when none does.
-    @discardableResult
-    func show(where matches: (TabbedWindow.PaneEntry) -> Bool) -> Bool {
-        guard let pane = windows.flatMap(\.panes).first(where: matches)?.pane else { return false }
+    /// Brings upaa forward with the first pane that matches, if one does, in its window and with the keyboard.
+    func show(where matches: (TabbedWindow.PaneEntry) -> Bool) {
+        guard let pane = windows.flatMap(\.panes).first(where: matches)?.pane else { return }
         NSApp.activate(ignoringOtherApps: true)
         windows.first { $0.contains(pane) }?.focus(pane)
-        return true
     }
 
     /// The window in front of the others, or else the first one.
@@ -416,9 +414,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuItemValidation {
-    /// File > Reopen Tabs from Last Time is off with none, File > Close with no window to close, Window > Show Next Waiting
-    /// Tab with none to go to, and Update and Restart with no newer version that this copy can install, and while it is
-    /// being installed, which it says as the notice's button does.
+    /// File > Reopen Tabs from Last Time and Choose from Recent Tabs are off with none, File > Close with no window to close,
+    /// Window > Show Next Waiting Tab with none to go to, and Update and Restart with no newer version that this copy can
+    /// install, and while it is being installed, which it says as the notice's button does.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(closePane(_:)) { return NSApp.keyWindow?.styleMask.contains(.closable) == true }
         if item.action == #selector(showNextWaitingTab(_:)) { return nextWaitingPane != nil }
@@ -426,6 +424,7 @@ extension AppDelegate: NSMenuItemValidation {
             item.title = update.installing ? String(localized: "Updating…") : String(localized: "Update and Restart…")
             return update.installable != nil
         }
+        if item.action == #selector(chooseRecentTabs(_:)) { return hasRecentTabs }
         return item.action != #selector(reopenLastTabs(_:)) || !lastPanes.isEmpty
     }
 }

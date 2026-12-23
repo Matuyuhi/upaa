@@ -180,13 +180,14 @@ final class LinksPanel: NSView {
     }
 
     /// A short name for an address, and, on GitHub, its repository.
-    private static func describe(_ url: URL) -> (title: String, place: String?) {
+    static func describe(_ url: URL) -> (title: String, place: String?) {
         let host = url.host?.lowercased() ?? ""
         let parts = url.path.split(separator: "/").map(String.init)
         if host == "github.com" || host == "www.github.com" {
             let repository = parts.prefix(2).joined(separator: "/")
             var title = parts.dropFirst(2).joined(separator: "/")
-            if parts.count >= 4, let number = Int(parts[3]) {
+            // As text, since a number put into a text gets the language's thousands separator.
+            if parts.count >= 4, let number = Int(parts[3]).map(String.init) {
                 switch parts[2] {
                 case "pull": title = String(localized: "PR #\(number)")
                 case "issues": title = String(localized: "Issue #\(number)")

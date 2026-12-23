@@ -17,12 +17,13 @@ struct LastPane {
     let index: Int
     /// The way to its pane from the tab's outermost split view.
     let places: [PanePlace]
-    /// It had its window's keyboard: the tab that showed, and the pane of it (#511).
-    var isShown = false
     /// Where its window was, and its size; nil in full screen, and in an entry from before this was kept (#511).
     var frame: NSRect?
     /// What shows above its new shell (ClosedTabs.take), which its entry does not have.
     var screen: [UInt8] = []
+    /// Whether it gets the keyboard when its tab opens again. Of the panes from last time, only the one that had its
+    /// window's does, in the tab that is selected again (#511); none in entries from before this was kept.
+    var focused = false
 
     private static let sessionKey = "session"
     private static let cwdKey = "cwd"
@@ -30,7 +31,7 @@ struct LastPane {
     private static let tabKey = "tab"
     private static let indexKey = "index"
     private static let placesKey = "places"
-    private static let shownKey = "shown"
+    private static let focusedKey = "focused"
     private static let frameKey = "frame"
     /// The furthest from the main screen that the system puts a window, in points (NSWindow).
     private static let farthest: CGFloat = 16_000
@@ -52,7 +53,7 @@ struct LastPane {
         self.init(session: entries[Self.sessionKey], cwd: cwd, colors: TabColors(entries: entries),
                   window: entries[Self.windowKey].flatMap(Int.init) ?? 0, tab: entries[Self.tabKey],
                   index: entries[Self.indexKey].flatMap(Int.init) ?? 0, places: places ?? [])
-        isShown = entries[Self.shownKey] != nil
+        focused = entries[Self.focusedKey] != nil
         frame = entries[Self.frameKey].flatMap(Self.frame(from:))
     }
 
@@ -73,7 +74,7 @@ struct LastPane {
         entries[Self.tabKey] = tab
         if window > 0 { entries[Self.windowKey] = String(window) }
         if index > 0 { entries[Self.indexKey] = String(index) }
-        if isShown { entries[Self.shownKey] = "yes" }
+        if focused { entries[Self.focusedKey] = "yes" }
         entries[Self.frameKey] = frame.map(NSStringFromRect)
         if !places.isEmpty {
             // Sorted, so that the same places are the same string each time and are not written again.
@@ -91,12 +92,13 @@ struct LastPane {
         return pane
     }
 
-    /// The panes still offered once a tab of theirs opens from File > Recent Tabs, which opens one pane of it: those that
-    /// were beside it, with their screens, which went with the tab.
+    /// The panes still offered once a tab of theirs opens from File > Recent Tabs: with it from a file that kept one pane of
+    /// it (ClosedTabs.Tab.panesToOpen), those that were beside that one, with their screens, which went with the tab.
     static func offered(_ panes: [LastPane], without opened: ClosedTabs.Tab, screens: [[UInt8]]) -> [LastPane] {
-        panes.compactMap { pane in
+        let back = Set(opened.panesToOpen(with: screens).map(\.index))
+        return panes.compactMap { pane in
             guard pane.tab == opened.id.uuidString else { return pane }
-            return pane.index == opened.pane ? nil : pane.with(screens)
+            return back.contains(pane.index) ? nil : pane.with(screens)
         }
     }
 
