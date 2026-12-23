@@ -50,7 +50,7 @@ final class PaneQuestionsTests: XCTestCase {
     func testEachQuestionThatShowsCallsForTheUserInTheDock() throws {
         let window = try WindowOfNumberedPanes(config: "")
         var calls = 0
-        window.tabs.onBells = { if $0 { calls += 1 } }
+        window.tabs.onBells = { if $0 == .question { calls += 1 } }
         let takeBackFirst = ask("a@first's password: ", in: window[1])
         XCTAssertEqual(calls, 1)
         let takeBackSecond = ask("a@second's password: ", in: window[1])
