@@ -173,6 +173,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             problemButton.toolTip = problems.joined(separator: "\n")
         }
     }
+    /// In the footer beside the main keys.
+    private let updatingNote = UpdatingNote()
     /// Puts the main keys in the footer as the config binds them (⌘D Split); a command with no key is left out.
     func showKeys(_ config: Config) {
         let commands = [("new_split:right", String(localized: "Split")), ("start_search", String(localized: "Find")),
@@ -184,10 +186,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// its own after the title, apart from the buttons that act on the panes.
     var update = UpdateState(canInstall: false) {
         didSet {
+            updatingNote.installing = update.installing
             updateNotice?.installing = update.installing
             rename(Self.updateButton, updateName)
+            // Later closes the notice also when the footer opened it after an earlier Later.
+            if let notice = updateNotice, update.noticed == nil || update.noticed != oldValue.noticed {
+                window.contentViewController?.dismiss(notice)
+            }
             guard update.noticed != oldValue.noticed else { return }
-            if let notice = updateNotice { window.contentViewController?.dismiss(notice) }
             show(Self.updateButton, update.noticed != nil)
         }
     }
@@ -561,12 +567,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// the main keys, its text in line with the terminal's.
     private func terminalArea() -> NSViewController {
         let space = Chrome.spacer()
-        // The keys are a reminder, so where the footer is narrow they give way first, then the problem.
+        // The keys are a reminder, so where the footer is narrow they give way first, then the problem, then Updating….
         keysLabel.lineBreakMode = .byTruncatingTail
         keysLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         let footer = NSStackView(views: [
             Chrome.label(Self.shell, size: Chrome.smallText, color: .secondaryLabelColor), sizeLabel,
-            Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), space, problemButton, keysLabel,
+            Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), space, problemButton, updatingNote,
+            keysLabel,
         ])
         footer.spacing = Self.footerSpacing
         problemButton.isBordered = false
@@ -751,10 +758,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if hostEdges[0].constant != edge { hostEdges.forEach { $0.animator().constant = edge } }
     }
 
-    /// The toolbar's update button: the notice, in a sheet under the title bar (#187), the same with the tabs on the side
-    /// or along the top. Its Later closes it.
+    /// The toolbar's update button, and the footer's Updating…, which is there after Later too: the notice, in a sheet
+    /// under the title bar (#187), the same with the tabs on the side or along the top. Its Later closes it.
     @objc func showUpdate(_ sender: Any?) {
-        guard let tag = update.noticed, updateNotice == nil else { return }
+        guard let tag = update.tag, updateNotice == nil else { return }
         window.contentViewController?.presentAsSheet(UpdateNotice(tag: tag, installing: update.installing))
     }
 
