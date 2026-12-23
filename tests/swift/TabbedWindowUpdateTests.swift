@@ -36,7 +36,7 @@ final class TabbedWindowUpdateTests: XCTestCase {
 
     func testItShowsWholeBesideAProblemTooLongForTheFooter() throws {
         let window = try WindowOfNumberedPanes()
-        window.tabs.problems = [String(repeating: "a problem in the config ", count: 20)]
+        window.tabs.footer.problems = [String(repeating: "a problem in the config ", count: 20)]
         window.tabs.update = installing()
         window.window.contentViewController?.view.layoutSubtreeIfNeeded()
         let button = try XCTUnwrap(updating(in: window))

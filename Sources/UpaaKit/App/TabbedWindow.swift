@@ -183,36 +183,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private var hostEdges: [NSLayoutConstraint] = []
     /// Holds the selected tab's view.
     private let host = PaneHost()
-    private let sizeLabel = Chrome.label("", size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
-    /// The main keys, as the config binds them (showKeys).
-    private let keysLabel = Chrome.label("", size: Chrome.smallText, color: .secondaryLabelColor)
-    /// The first of the problems, and how many more. A click opens Settings, which lists them all.
-    private let problemButton = NSButton(title: "", image: NSImage(systemSymbolName: "exclamationmark.triangle.fill",
-                                                                   accessibilityDescription: nil)!,
-                                         target: nil, action: #selector(AppDelegate.showSettings(_:)))
-    /// What in the config could not be used. The footer shows it until a reload of the config finds none.
-    var problems: [String] = [] {
-        didSet {
-            problemButton.isHidden = problems.isEmpty
-            guard let first = problems.first else { return }
-            problemButton.title = problems.count == 1 ? first : String(localized: "\(first) (\(problems.count - 1) more)")
-            problemButton.toolTip = problems.joined(separator: "\n")
-        }
-    }
-    /// In the footer beside the main keys.
-    private let updatingNote = UpdatingNote()
-    /// Puts the main keys in the footer as the config binds them (⌘D Split); a command with no key is left out.
-    func showKeys(_ config: Config) {
-        let commands = [("new_split:right", String(localized: "Split")), ("start_search", String(localized: "Find")),
-                        ("toggle_tab_bar", String(localized: "Tabs"))]
-        keysLabel.stringValue = commands.compactMap { command, name in config.keys(for: command).map { "\($0) \(name)" } }
-            .joined(separator: " · ")
-    }
+    let footer = Footer()
     /// The newer version, if there is one. The toolbar has a button that opens its notice, until Later, in a capsule of
     /// its own after the title, apart from the buttons that act on the panes.
     var update = UpdateState(canInstall: false) {
         didSet {
-            updatingNote.installing = update.installing
+            footer.installing = update.installing
             updateNotice?.update = update
             rename(Self.updateButton, updateName)
             guard update.noticed != oldValue.noticed else { return }
@@ -305,9 +281,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// How often the tabs and the panel read the panes' directories, programs, files and links, and the app keeps the
     /// Claude Code sessions read (AppDelegate.keepPanes).
     static let readInterval: TimeInterval = 3
-    /// The footer (A3, 2): the space between its parts and the problem button's symbol.
-    private static let footerSpacing: CGFloat = 14
-    private static let problemSymbolSize: CGFloat = 10
 
     /// config is the config the window's ground is drawn with, read each time it is drawn.
     init(window: NSWindow, first: TerminalView, config: @escaping () -> Config, closed: ClosedTabs,
@@ -320,7 +293,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         super.init()
         changes.editor = { config().editor }
         links.config = config
-        showKeys(config())
+        footer.showKeys(config())
 
         // The window was made to fit the terminal; the parts around it are added here.
         let terminalSize = window.contentRect(forFrameRect: window.frame).size
@@ -537,27 +510,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         onClose?()
     }
 
-    /// The middle of the window: the selected tab, and the footer under it with the shell, the focused pane's size and
-    /// the main keys, its text in line with the terminal's.
+    /// The middle of the window: the selected tab, and the footer under it, its text in line with the terminal's.
     private func terminalArea() -> NSViewController {
-        let space = Chrome.spacer()
-        // The keys are a reminder, so where the footer is narrow they give way first, then the problem, then Updating….
-        keysLabel.lineBreakMode = .byTruncatingTail
-        keysLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
-        let footer = NSStackView(views: [
-            Chrome.label(Self.shell, size: Chrome.smallText, color: .secondaryLabelColor), sizeLabel,
-            Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), space, problemButton, updatingNote,
-            keysLabel,
-        ])
-        footer.spacing = Self.footerSpacing
-        problemButton.isBordered = false
-        problemButton.imagePosition = .imageLeading
-        problemButton.font = .systemFont(ofSize: Chrome.smallText)
-        problemButton.symbolConfiguration = .init(pointSize: Self.problemSymbolSize, weight: .regular)
-        problemButton.contentTintColor = Chrome.warning
-        problemButton.lineBreakMode = .byTruncatingTail
-        problemButton.setContentCompressionResistancePriority(.init(2), for: .horizontal)
-        problemButton.isHidden = problems.isEmpty
         host.wantsLayer = true
         host.layer?.masksToBounds = true
         let view = NSView(frame: NSRect(origin: .zero, size: Chrome.startSize))
@@ -1388,12 +1342,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private func showSize() {
         guard selected < tabs.count else { return }
         let size = tabs[selected].focus.gridSize
-        sizeLabel.stringValue = "\(size.cols)×\(size.rows)"
+        footer.show(cols: size.cols, rows: size.rows)
     }
-
-    /// The shell the panes start, as the footer and the tab list name it.
-    private static let shell =
-        ProcessInfo.processInfo.environment["SHELL"].map { ($0 as NSString).lastPathComponent } ?? "sh"
 
     /// The title the focused pane's program set, or else the name of the program, as in the tab list's second line; the
     /// folder's name while the tab waits to open a session from last time.
@@ -1402,15 +1352,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             ?? tab.focus.session.title ?? tab.focus.session.running.flatMap { $0.isEmpty ? nil : $0 } ?? "upaa"
     }
 
-    /// The tab list's second line: the focused pane's directory, and its shell while that waits for input. With the tabs
-    /// grouped by project (#489), the branch is in the directory's place, unless the pane is in another repository or on no
-    /// branch.
+    /// The tab list's second line: the focused pane's directory and the program running in it, or its shell while that waits
+    /// for input. With the tabs grouped by project (#489), the branch is in the directory's place, unless the pane is in
+    /// another repository or on no branch.
     private func detail(of tab: Tab, grouped: Bool) -> TabDetail {
         if let folder = tab.opening { return TabDetail(openingIn: folder) }
         // Under its project's heading the branch says more than the folder.
         let branch = grouped && tab.checkout?.project == tab.project ? tab.checkout?.branch : nil
-        return TabDetail(place: branch ?? place(of: tab), program: tab.focus.session.running ?? Self.shell, claude: tab.claude,
-                         need: tab.asking?.need)
+        return TabDetail(place: branch ?? place(of: tab), program: tab.focus.session.running ?? Footer.shell,
+                         claude: tab.claude, need: tab.asking?.need)
     }
 
     /// The focused pane's directory, with ~ for home.

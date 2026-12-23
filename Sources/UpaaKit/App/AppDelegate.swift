@@ -299,7 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Each window puts the mascot in one of its panes, or in none when it is turned off.
         for window in windows {
             window.refresh()
-            window.showKeys(config)
+            window.footer.showKeys(config)
         }
         for window in NSApp.windows where window.delegate is TabbedWindow {
             window.appearance = config.backgroundIsDark.map { NSAppearance(named: $0 ? .darkAqua : .aqua)! }
@@ -319,7 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fontFamily = config.fontFamily
         fontMissing = false
         applyFont()
-        for window in windows { window.problems = problems.map(\.text) }
+        for window in windows { window.footer.problems = problems.map(\.text) }
     }
 
     /// Puts the font in every open terminal, which steps its window's size by the new cell (TerminalView.fontChanged).
@@ -387,7 +387,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // One that the system brings back takes the number it had after this (didDecodeRestorableState).
         let taken = Set(windows.map(\.number))
         tabs.number = (0...taken.count).first { !taken.contains($0) }!
-        tabs.problems = problems.map(\.text)
+        tabs.footer.problems = problems.map(\.text)
         tabs.update = update
         tabs.lastTabs = lastTabs
         windows.append(tabs)
