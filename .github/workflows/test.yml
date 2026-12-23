@@ -172,6 +172,11 @@ jobs:
       - name: Put Zig on the PATH
         run: echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
 
+      - name: TEMPORARY probe
+        if: matrix.part == 'unit'
+        continue-on-error: true
+        run: swiftc -o "$RUNNER_TEMP/probe" .github/tmp-mac/probe.swift && perl -e 'alarm 90; exec @ARGV' "$RUNNER_TEMP/probe"
+
       - name: Test
         if: matrix.part == 'unit'
         run: sh scripts/test.sh
