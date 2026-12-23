@@ -135,7 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         closedTabs.follow(open: [])
         Self.keptPanes.keep(panesToKeep(in: windows), quitting: true)
         quitting = true
-        if let window = NSApp.orderedWindows.first(where: { $0.delegate is TabbedWindow }) { TabbedWindow.saveFrame(of: window) }
+        if let window = NSApp.orderedWindows.first(where: { $0.delegate is TabbedWindow }) { WindowFrame.save(of: window) }
         if restartingWith != nil { UpdateCheck.relaunch() }
     }
 
@@ -199,8 +199,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func show(_ window: NSWindow) {
         if let current = NSApp.keyWindow ?? NSApp.orderedWindows.first(where: { $0 !== window && $0.delegate is TabbedWindow }) {
             window.cascade(from: current)
-        } else if window.setFrameUsingName(TabbedWindow.frameName) {
-            TabbedWindow.keepOnScreen(window)
+        } else if window.setFrameUsingName(WindowFrame.name) {
+            WindowFrame.keepOnScreen(window)
         } else {
             window.center()
         }

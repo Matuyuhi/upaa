@@ -490,7 +490,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if state.containsValue(forKey: Self.numberKey) { number = state.decodeInteger(forKey: Self.numberKey) }
         guard let frame = state.decodeObject(of: NSString.self, forKey: "frame") else { return }
         window.setFrame(from: frame as String)
-        Self.keepOnScreen(window)
+        WindowFrame.keepOnScreen(window)
     }
 
     /// The window's close button asks first while a program runs in one of its panes. Its tabs are kept for
@@ -533,41 +533,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     func windowWillClose(_ notification: Notification) {
-        Self.saveFrame(of: window)
+        WindowFrame.save(of: window)
         timer?.invalidate()
         onClose?()
-    }
-
-    /// The name of the frame that a launch opens its window at when the system brings back none.
-    static let frameName = "upaa"
-
-    /// Keeps where the window is and its size for the next launch, unless it is full screen, which fills its screen.
-    /// The window closed or quit last wins.
-    static func saveFrame(of window: NSWindow) {
-        guard !window.styleMask.contains(.fullScreen) else { return }
-        window.saveFrame(usingName: frameName)
-    }
-
-    /// A window that a frame saved with other screens would leave partly off the screen comes back onto the screen it
-    /// is mostly on, or the main one, made smaller if it does not fit.
-    static func keepOnScreen(_ window: NSWindow) {
-        let frame = onScreen(window.frame)
-        if frame != window.frame { window.setFrame(frame, display: false) }
-    }
-
-    /// The frame that keepOnScreen gives a window with this one.
-    private static func onScreen(_ frame: NSRect) -> NSRect {
-        func shared(_ screen: NSScreen) -> CGFloat {
-            let part = screen.frame.intersection(frame)
-            return part.width * part.height
-        }
-        let screen = NSScreen.screens.filter { shared($0) > 0 }.max { shared($0) < shared($1) } ?? NSScreen.main
-        guard let visible = screen?.visibleFrame else { return frame }
-        var frame = frame
-        frame.size = NSSize(width: min(frame.width, visible.width), height: min(frame.height, visible.height))
-        frame.origin = NSPoint(x: min(max(frame.minX, visible.minX), visible.maxX - frame.width),
-                               y: min(max(frame.minY, visible.minY), visible.maxY - frame.height))
-        return frame
     }
 
     /// The middle of the window: the selected tab, and the footer under it with the shell, the focused pane's size and
@@ -831,7 +799,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// this returns.
     func move(to place: NSRect) {
         guard frame != nil else { return }
-        window.setFrame(Self.onScreen(place), display: true, animate: window.isVisible)
+        window.setFrame(WindowFrame.onScreen(place), display: true, animate: window.isVisible)
     }
 
     /// Gives the window the keyboard, in front of the others.
