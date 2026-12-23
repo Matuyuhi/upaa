@@ -23,10 +23,7 @@ final class HeaderTests: XCTestCase {
 
     /// The label with the text, and how much of the text's width it shows, from 0 to 1.
     private func label(_ text: String, in header: Header) throws -> (view: NSTextField, shown: CGFloat) {
-        func labels(in view: NSView) -> [NSTextField] {
-            view.subviews.flatMap { ($0 as? NSTextField).map { [$0] } ?? labels(in: $0) }
-        }
-        let label = try XCTUnwrap(labels(in: header).first { $0.stringValue == text }, text)
+        let label = try header.label(text)
         return (label, min(1, (label.frame.width + 1) / label.intrinsicContentSize.width))
     }
 
@@ -60,5 +57,13 @@ final class HeaderTests: XCTestCase {
         let header = header(room: little / 2, waiting: false)
         XCTAssertLessThan(try label(place, in: header).shown, 1)
         XCTAssertEqual(try label(title, in: header).shown, 1)
+    }
+
+    func testAPartShowsWholeUnderThePointerOnlyWhileItIsCutShort() throws {
+        let waiting = header(room: little), narrow = header(room: 0, waiting: false), whole = header(room: plenty)
+        for (header, part, cut) in [(waiting, title, false), (waiting, place, true), (waiting, line, true),
+                                    (narrow, title, true), (whole, title, false), (whole, place, false), (whole, line, false)] {
+            XCTAssertEqual(try header.label(part).expandsUnderThePointer, cut, "\(part) in \(header.room)")
+        }
     }
 }

@@ -1291,6 +1291,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/update-from-menu.sh
 
+      # A path and a name cut short show whole under the pointer (#444).
+      - name: Whole text under the pointer
+        if: matrix.part == 'screens'
+        run: bash tests/screens/whole-text.sh build/screenshots
+
       # What was open comes back, however upaa ended (#422).
       - name: Reopen the tabs from last time
         if: matrix.part == 'screens'
@@ -1511,6 +1516,7 @@ jobs:
           done <<'SHOTS'
           default|Without a config file
           config|With a config file
+          whole-path|The header's path cut short, whole under the pointer
           plain|background-gradient = 0 and appearance = dark, with the runner in light mode
           clear|background-opacity = 0.6, over the desktop
           panels|changes-panel, usage-panel and claude = false: the links button alone, no row of tools under the tab list, no New Claude Tab button
