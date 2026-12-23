@@ -420,9 +420,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         columns.splitViewItems[0].allowsFullHeightLayout = false
     }
 
-    /// A notification that came to the selected tab while another of upaa's windows was the key one is seen (#314), and its
-    /// Claude Code from last time does not wait for its turn, whose command would go into what is typed.
+    /// A notification that came to the selected tab while another of upaa's windows was the key one is seen (#314), and so
+    /// is its Claude Code that finished (#514). Its Claude Code from last time does not wait for its turn, whose command
+    /// would go into what is typed.
     func windowDidBecomeKey(_ notification: Notification) {
+        if selected < tabs.count, tabs[selected].unseen != nil {
+            tabs[selected].unseen = nil
+            refresh()
+        }
         seeBell()
         resumeShown()
     }
@@ -1310,7 +1315,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             tab.said[id] = self.config().claude ? ClaudeReport(said) : nil
             let now = tab.status(of: terminal)
             if !had, now != nil { tab.unseen = tab.unseen?.afterClaudeStarts }
-            if let now, now.isNews(after: last, file: tab.claudes[id]?.status), tab !== self.tabs[self.selected] {
+            if let now, now.isNews(after: last, file: tab.claudes[id]?.status), !self.isLookedAt(tab) {
                 tab.unseen = Unseen(after: tab.unseen, claude: now)
             }
             self.refresh()
@@ -1822,7 +1827,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         return tab.ended?.command.line ?? tab.unseen?.words
     }
 
-    /// A Claude Code tab gets the dot once its turn ends, or it starts to ask for an answer, while another tab is shown,
+    /// A Claude Code tab gets the dot once its turn ends, or it starts to ask for an answer, while it is not looked at,
     /// not for its output (watch), so the output before Claude Code was first read does not count. With Claude Code in
     /// several panes, any one's change counts, even while another works. With claude = false none is read, so the
     /// tabs show no Claude Code, keep no session and follow the shells' directories.
@@ -1841,7 +1846,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             })
             if tab.claude == nil, !now.isEmpty { tab.unseen = tab.unseen?.afterClaudeStarts }
             // A pane whose Claude Code says what it is doing had its change counted when it said it.
-            for (id, claude) in now where tab !== tabs[selected] && tab.said[id] == nil
+            for (id, claude) in now where !isLookedAt(tab) && tab.said[id] == nil
                 && claude.status.isNews(after: nil, file: tab.claudes[id]?.status) {
                 tab.unseen = Unseen(after: tab.unseen, claude: claude.status)
             }
