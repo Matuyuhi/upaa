@@ -145,7 +145,7 @@ usage-panel = false
 # whether upaa checks for a newer release: check or off (default check)
 auto-update = off
 # whether upaa works with Claude Code (default true): its state in the tab list and the header, tabs that follow its
-# folder and resume its session, File's Claude items, the button on a line of the changes, and the skill below
+# folder and resume its session, the menus' Claude items, the button on a line of the changes, and the skill below
 claude = false
 # whether the Mac is kept from sleeping by itself while Claude Code works in a pane (default false); the display still
 # turns off, and once Claude Code waits for you or is done, the Mac sleeps as usual
