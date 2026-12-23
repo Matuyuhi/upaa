@@ -41,6 +41,8 @@ final class Config {
     let changesPanel: Bool
     let linksPanel: Bool
     let usagePanel: Bool
+    /// Whether the tabs are grouped by the git repository they are in (TabGroups).
+    let tabsByProject: Bool
     /// Whether upaa works with Claude Code: reads what it does in the panes (TabbedWindow.readClaude), has the Claude
     /// tabs and sessions in its menus (UpaaApp.bindKeys) and passes it the plugin (AppDelegate.shareClaudePlugin).
     let claude: Bool
@@ -92,6 +94,7 @@ final class Config {
         changesPanel = values.changes_panel
         linksPanel = values.links_panel
         usagePanel = values.usage_panel
+        tabsByProject = values.tabs_by_project
         claude = values.claude
         claudeKeepAwake = values.claude_keep_awake
         autoUpdate = values.auto_update
@@ -143,11 +146,11 @@ final class Config {
     /// Puts the file's language before the Mac's for this app, in its own defaults as macOS's per-app language does,
     /// so that the text is in it from now on. Called before any text is looked up. The app's own entry from before (a
     /// language chosen for upaa in System Settings, or none) is kept aside, and back on the Mac's language it returns.
-    func applyLanguage() {
-        let defaults = UserDefaults.standard
+    /// domain is the app's own in defaults, which also give what is set for every app.
+    func applyLanguage(in defaults: UserDefaults, domain: String) {
         if let language {
             if defaults.object(forKey: Self.languagesBeforeKey) == nil {
-                let own = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?[Self.languagesKey]
+                let own = defaults.persistentDomain(forName: domain)?[Self.languagesKey]
                 defaults.set(own ?? [String](), forKey: Self.languagesBeforeKey)
             }
             defaults.set([language], forKey: Self.languagesKey)

@@ -104,6 +104,8 @@ typedef struct {
     bool auto_secure_input;
     // Whether a tab not looked at says how a long command ended (notify-on-command-finish = unfocused).
     bool notify_command_finish;
+    // Whether the tabs are grouped by the git repository they are in (tabs-by-project = true).
+    bool tabs_by_project;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.

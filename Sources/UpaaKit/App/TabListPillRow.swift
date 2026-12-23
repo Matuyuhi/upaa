@@ -10,6 +10,8 @@ final class TabListPillRow: GrayRow {
     var tint: TabColor? {
         didSet { needsDisplay = true }
     }
+    /// The space over what the row shows, which the pill leaves out: a heading's.
+    var above: CGFloat = 0
 
     override var isSelected: Bool {
         didSet { weigh() }
@@ -31,9 +33,14 @@ final class TabListPillRow: GrayRow {
 
     private func fillPill(_ color: NSColor) {
         color.setFill()
-        // The row's view takes the space between rows too, which stays clear.
-        let pill = bounds.insetBy(dx: 0, dy: TabList.rowGap / 2)
-        NSBezierPath(roundedRect: pill, xRadius: Self.radius, yRadius: Self.radius).fill()
+        NSBezierPath(roundedRect: pill(in: bounds), xRadius: Self.radius, yRadius: Self.radius).fill()
+    }
+
+    /// The pill's place in the row's frame, in flipped coordinates. The row's view takes the space between rows too,
+    /// which stays clear.
+    func pill(in row: NSRect) -> NSRect {
+        let whole = row.insetBy(dx: 0, dy: TabList.rowGap / 2)
+        return NSRect(x: whole.minX, y: whole.minY + above, width: whole.width, height: whole.height - above)
     }
 
     private func weigh() {

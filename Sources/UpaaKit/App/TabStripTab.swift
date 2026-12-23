@@ -3,7 +3,7 @@ import AppKit
 /// One tab along the top: its name, a dot before it for output not seen yet, and a close button at its left while the
 /// pointer is on it, in place of the dot. A name cut short shows whole under the pointer (#444).
 final class TabStripTab: NSView {
-    let id: ObjectIdentifier
+    let id: UUID
     /// 1 while the tab is open, 0 once it is closing, and how far it has come toward that.
     var target: CGFloat = 1
     var shown: CGFloat = 0
@@ -53,6 +53,9 @@ final class TabStripTab: NSView {
         }
     }
 
+    /// The project it is grouped under (TabStrip.Item).
+    var project: Project?
+
     private let label = Chrome.label("", size: Chrome.text, expands: true)
     /// What a label keeps free on each side of its text.
     private static let labelMargin: CGFloat = 2
@@ -78,7 +81,7 @@ final class TabStripTab: NSView {
         }
     }
 
-    init(id: ObjectIdentifier) {
+    init(id: UUID) {
         self.id = id
         super.init(frame: .zero)
         wantsLayer = true

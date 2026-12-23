@@ -176,7 +176,8 @@ test "the view moves up by prompts that upaa's zsh startup files mark (#265)" {
 }
 
 /// Runs commands in a shell with the test prompt, and checks what upaa hears of them, and that they do not get the key.
-fn expectCommandsHeard(command: [*:0]const u8) !void {
+/// unread is what it hears of a line that the shell cannot read.
+fn expectCommandsHeard(command: [*:0]const u8, comptime unread: []const u8) !void {
     var heard: HeardCommands = .{};
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command, .callbacks = heard.callbacks() });
     defer self.destroy();
@@ -188,11 +189,22 @@ fn expectCommandsHeard(command: [*:0]const u8) !void {
     try heard.waitFor(self, first);
     self.write("sh -c 'echo \"key-${UPAA_REPORT_KEY:-none}\"'\n");
     try waitForText(self, "key-none", &out);
-    try heard.waitFor(self, first ++ "started\n0 sh -c 'echo \"key-${UPAA_REPORT_KEY:-none}\"'\n");
+    const second = first ++ "started\n0 sh -c 'echo \"key-${UPAA_REPORT_KEY:-none}\"'\n";
+    try heard.waitFor(self, second);
+    // Ctrl-Z does not end a command. The shell computes the text, so its echo of the line does not pass for it.
+    self.write("sh -c 'echo up-$((40+2)); exec sleep 30'\n");
+    try waitForText(self, "up-42", &out);
+    self.write("\x1a");
+    try waitForPrograms(self, "\n");
+    self.write("true\n");
+    const third = second ++ "started\nstarted\n0 true\n";
+    try heard.waitFor(self, third);
+    self.write("echo )\n");
+    try heard.waitFor(self, third ++ unread);
 }
 
 test "zsh and fish with upaa's startup files report each command's end, and keep the key to themselves" {
-    try expectCommandsHeard("UPAA_ZDOTDIR=\"$PWD/tests/zsh\" ZDOTDIR=\"$PWD/Resources/shell-integration/zsh\" exec zsh -i");
+    try expectCommandsHeard("UPAA_ZDOTDIR=\"$PWD/tests/zsh\" ZDOTDIR=\"$PWD/Resources/shell-integration/zsh\" exec zsh -i", "1 \n");
     try skipUnless("command -v fish >/dev/null");
-    try expectCommandsHeard("XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i");
+    try expectCommandsHeard("XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i", "started\n127 \n");
 }

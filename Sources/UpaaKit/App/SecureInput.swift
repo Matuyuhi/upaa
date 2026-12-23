@@ -18,17 +18,16 @@ final class SecureInput: NSObject, NSMenuItemValidation {
     /// Whether upaa has secure input on with the system now, so each enable is matched by one disable.
     private var enabled = false
     private var timer: Timer?
-    /// The pane that takes only letters now, and the input source that was on before, which macOS does not bring back.
+    /// The pane with the keyboard, while it takes only letters.
     private var limited: TerminalView?
-    private var sourceBefore: TISInputSource?
 
     /// Follows upaa becoming and leaving the active app from launch.
     func start() {
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(look), name: name, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(lookSoon), name: name, object: nil)
         }
         for name in [NSApplication.willResignActiveNotification, NSApplication.willTerminateNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(unlimit), name: name, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(leave), name: name, object: nil)
         }
         look()
     }
@@ -39,10 +38,16 @@ final class SecureInput: NSObject, NSMenuItemValidation {
         look()
     }
 
-    /// Called when the pane with the keyboard has output, and when a pane takes or loses the keyboard. A program can hide
-    /// the typing just after it writes its question, and shows it again without writing anything, so the pane is looked
-    /// at once more later, and then for as long as it asks for a password. Nothing runs while no pane does.
-    @objc func look() {
+    /// Called when a pane takes or loses the keyboard. Only after that does the window name the pane its first responder,
+    /// and macOS put on the input source that a pane has of its own.
+    @objc func lookSoon() {
+        DispatchQueue.main.async { self.look() }
+    }
+
+    /// Called when the pane with the keyboard has output, and through lookSoon. A program can hide the typing just after it
+    /// writes its question, and shows it again without writing anything, so the pane is looked at once more later, and then
+    /// for as long as it asks for a password. Nothing runs while no pane does.
+    func look() {
         update()
         timer?.invalidate()
         guard automatic, NSApp.isActive else { return }
@@ -57,9 +62,11 @@ final class SecureInput: NSObject, NSMenuItemValidation {
     /// Turns secure input on or off with the system by what holds now. Returns whether a password is asked for.
     @discardableResult
     private func update() -> Bool {
-        let pane = NSApp.keyWindow?.firstResponder as? TerminalView
-        let asked = automatic && NSApp.isActive && pane?.session.hidesInput == true
-        limit(asked ? pane : nil)
+        let pane = NSApp.isActive ? NSApp.keyWindow?.firstResponder as? TerminalView : nil
+        let asked = automatic && pane?.session.hidesInput == true
+        if limited !== pane { leave() }
+        if let pane { limit(pane, asked) }
+        limited = asked ? pane : nil
         let wanted = asked || isOn && NSApp.isActive
         if wanted != enabled {
             enabled = wanted
@@ -68,27 +75,36 @@ final class SecureInput: NSObject, NSMenuItemValidation {
         return asked
     }
 
-    /// Has the pane take only letters, and the one before it anything again, with the input source that was on. As in
-    /// macOS's own password fields, an input method would show the password while composing it. What it was composing before
-    /// the question is dropped, as sudo and su drop what was typed before they ask.
-    private func limit(_ pane: TerminalView?) {
-        guard pane !== limited else { return }
-        limited?.inputContext?.allowedInputSourceLocales = nil
-        if let sourceBefore { TISSelectInputSource(sourceBefore) }
-        sourceBefore = nil
-        if let pane {
-            sourceBefore = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+    /// Has the pane take only letters while it asks, and then anything again, with the input source that was on, which
+    /// macOS does not bring back. As in macOS's own password fields, an input method would show the password while
+    /// composing it. What it was composing before the question is dropped, as sudo and su drop what was typed before.
+    private func limit(_ pane: TerminalView, _ asked: Bool) {
+        guard asked != (pane.sourceBefore != nil) else { return }
+        if asked {
+            pane.sourceBefore = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
             pane.inputContext?.discardMarkedText()
             pane.unmarkText()
             pane.inputContext?.allowedInputSourceLocales = [NSAllRomanInputSourcesLocaleIdentifier]
+        } else {
+            pane.inputContext?.allowedInputSourceLocales = nil
+            TISSelectInputSource(pane.sourceBefore)
+            pane.sourceBefore = nil
         }
-        limited = pane
     }
 
-    /// Before upaa stops being the active app or quits, so that the input source comes back for upaa and not for the app
-    /// after it, which has its own when macOS switches to a document's input source.
-    @objc private func unlimit() {
-        limit(nil)
+    /// The keyboard goes from the pane that asks to another pane or app, or upaa quits, so the input source that was on
+    /// comes back. Not when macOS keeps one for each document, since that would change the one of what the keyboard goes to
+    /// (#558): the pane stays limited, and gets its source back once it has the keyboard and no longer asks.
+    @objc private func leave() {
+        if let limited, !Self.sourcePerDocument { limit(limited, false) }
+        limited = nil
+    }
+
+    /// System Settings > Keyboard > Input Sources > Automatically switch to a document's input source. Not there until it
+    /// is turned on once.
+    private static var sourcePerDocument: Bool {
+        let settings = UserDefaults(suiteName: "com.apple.HIToolbox")?.dictionary(forKey: "AppleGlobalTextInputProperties")
+        return settings?["TextInputGlobalPropertyPerContextInput"] as? Bool ?? false
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {

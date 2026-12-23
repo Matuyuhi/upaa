@@ -3,7 +3,8 @@ import Metal
 import XCTest
 @testable import UpaaKit
 
-/// A window of upaa that is never on screen, whose panes run /bin/sh and have the numbers of the order they were made in.
+/// A window of upaa, not on screen until something in it asks a question, whose panes run /bin/sh and have the numbers of the
+/// order they were made in.
 @MainActor
 final class WindowOfNumberedPanes {
     let window: NSWindow
@@ -12,30 +13,35 @@ final class WindowOfNumberedPanes {
     /// The folder each pane was asked to start in.
     private(set) var folders: [String?] = []
     private let cache: RenderCache
+    private let script: String
+    var config: Config
 
-    /// By default nothing of Claude Code's is read, so that no test reads the user's own.
-    init(config text: String = "claude = false") throws {
+    /// Its first tab is in the folder. By default nothing of Claude Code's is read, so that no test reads the user's own. The
+    /// panes run script, which first prints ready.
+    init(config text: String = "claude = false", in folder: String? = nil, script: String = "printf ready; read _") throws {
+        let config = Config(text: text)
+        self.config = config
+        self.script = script
         // AppKit's own code expects the app to be there.
         _ = NSApplication.shared
         // The shaders are in the app, which scripts/test.sh builds before it runs these tests.
         let checkout = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let app = try XCTUnwrap(Bundle(url: checkout.appendingPathComponent("build/upaa.app")), "build upaa.app first")
-        let config = Config(text: text)
         cache = try RenderCache(device: try XCTUnwrap(MTLCreateSystemDefaultDevice()), fontName: config.fontFamily,
                                 fontSize: config.fontSize, scale: 1, shaders: app)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
-        let first = try XCTUnwrap(makePane(in: nil, below: []))
+        let first = try XCTUnwrap(makePane(in: folder, below: []))
         // With 0 days, closed tabs are only kept in memory.
         let closed = ClosedTabs(days: 0, folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
-        tabs = TabbedWindow(window: window, first: first, config: { config }, closed: closed) { [weak self] folder, screen in
+        tabs = TabbedWindow(window: window, first: first, config: { [weak self] in self?.config ?? config }, closed: closed) { [weak self] folder, screen in
             self?.makePane(in: folder, below: screen)
         }
     }
 
     private func makePane(in folder: String?, below screen: [UInt8]) -> TerminalView? {
         guard let renderer = Renderer(cache: cache),
-              let session = TerminalSession(cols: 80, rows: 24, command: "printf ready; read _", cwd: folder, screen: screen),
+              let session = TerminalSession(cols: 80, rows: 24, command: script, cwd: folder, screen: screen),
               session.waitForText("ready")
         else { return nil }
         let pane = TerminalView(session: session, renderer: renderer)
@@ -56,6 +62,20 @@ final class WindowOfNumberedPanes {
             order[entry.tab].append(number + (window.firstResponder === entry.pane ? "*" : ""))
         }
         return order.map { $0.joined(separator: "+") }.joined(separator: " ")
+    }
+
+    /// The tab list's rows.
+    var list: TabListTable {
+        func table(in view: NSView) -> TabListTable? {
+            view as? TabListTable ?? view.subviews.lazy.compactMap { table(in: $0) }.first
+        }
+        return table(in: window.contentView!)!
+    }
+
+    /// Drags a row of the tab list to another's place.
+    func drag(row: Int, to place: Int) {
+        list.onMove?(row, place)
+        list.onMoved?(place, place - row)
     }
 
     /// A menu item with the tag that tells its action which tab or edge.

@@ -2,8 +2,9 @@
 # The tabs open when upaa ends come back with File > Reopen Tabs from Last Time (#422), however it ends: its last window
 # is closed, it quits, or it is killed. Tabs with shells only, splits, a Claude Code (a stand-in) and a second window
 # with a split inside a split (#466) are open. Fails if a pane is missing, is there twice, has moved, is in another window
-# (#436) or in another folder, if a shell comes back without the screen it had, or if an empty tab of the new launch stays.
-# Then closed tabs chosen from the list of them open together, split and in the order they had (#512).
+# (#436) or in another folder, if a shell comes back without the screen it had, if an empty tab of the new launch stays, or
+# if the windows are not where they were or another pane has the keyboard (#511). Then closed tabs chosen from the list of
+# them, narrowed by typing, open together, split and in the order they had (#512).
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures (which has window.swift, from the step Prepare the launches).
 set -euo pipefail
@@ -41,35 +42,28 @@ SH
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="$work/claude" PATH="$work/bin:$PATH"
 
 . "$(dirname "$0")/keys.sh"
-has_sheet() { [ "$(events "exists sheet 1 of window 1 of $process" 2>/dev/null)" = true ]; }
 asks_to_quit() { [ "$(events "exists button \"Quit\" of window 1 of $process" 2>/dev/null)" = true ]; }
-ended() { ! kill -0 "$pid" 2>/dev/null; }
-upaa() { UPAA_SOCKET="${TMPDIR%/}/upaa-$pid.sock" "$app/Contents/Resources/bin/upaa" "$@"; }
 # A line per window, in the order of the text: for each pane its tab, its folder, and what its Claude Code does.
 tabs() {
   upaa list | awk -F '\t' '{ windows[$2] = windows[$2] $3 " " $5 " " $9 "; " } END { for (window in windows) print windows[window] }' | sort
 }
 tabs_are() { [ "$(tabs)" = "$1" ]; }
 panes_in() { [ "$(upaa list | cut -f 5 | grep -cxF "$1")" = "$2" ]; }
-# Where the window is that has the keyboard, and its size.
-front_frame() { events "get {position, size} of window 1 of $process"; }
+# Where a window is, from the front, and its size.
+frame_of() { events "get {position, size} of window $1 of $process"; }
+# Gives the keyboard to the last of the panes in the folder.
+focus_in() { upaa focus --pane "$(upaa list | awk -F '\t' -v folder="$1" '$5 == folder { pane = $1 } END { print pane }')"; }
 # Whether the window with the panes in the folder is there.
-is_at() {
-  upaa focus --pane "$(upaa list | awk -F '\t' -v folder="$1" '$5 == folder { pane = $1 } END { print pane }')" &&
-    [ "$(front_frame)" = "$2" ]
+is_at() { focus_in "$1" && [ "$(frame_of 1)" = "$2" ]; }
+# Whether the pane that has the keyboard is this one of those in the folder, from 1.
+has_keyboard() {
+  [ "$(upaa list | awk -F '\t' -v folder="$1" '$5 == folder { pane++; if ($4 == "*") print pane }')" = "$2" ]
 }
 has_tab_in() { upaa list | cut -f 5 | grep -qxF "$1"; }
 panes_kept() { [ "$(defaults export "$domain" - | grep -cF "<string>$1</string>")" = "$2" ]; }
 kept_for_next_launch() { defaults export "$domain" - | grep -q "$1"; }
 wrong() { echo "wrong: $way: $1"; failed=1; }
 stop() { echo "$way: $1"; exit 1; }
-
-start() {
-  "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' &
-  pid=$!
-  process="(first process whose unix id is $pid)"
-  reached has_window || stop 'upaa showed no window'
-}
 
 quit() {
   press 'keystroke "q" using command down'
@@ -92,6 +86,7 @@ for way in close quit kill; do
   type_line ". $work/open"
   expected="1 $work idle; 1 /usr/share -; 2 /usr/lib -; 2 /usr/lib -; 3 /usr/bin -; "
   reached tabs_are "$expected" || { tabs; stop 'the tabs did not open'; }
+  first_frame="$(frame_of 1)"
   press 'keystroke "n" using command down'
   reached has_tab_in "$HOME" || stop 'no second window'
   type_line 'cd /usr/libexec'
@@ -113,6 +108,16 @@ for way in close quit kill; do
     by_hand=1
   else
     expected="$(printf '%s\n' "$expected" '1 /usr/libexec -; 1 /usr/libexec -; 1 /usr/libexec -; ' | sort)"
+    # The first window in front of it, with another tab than its first and another pane than the tab's first, and neither
+    # where a launch or Cmd-N puts one.
+    focus_in /usr/lib
+    reached has_keyboard /usr/lib 2 || stop 'could not go to another tab'
+    IFS=', ' read -r x y width height <<< "$(frame_of 1)"
+    events "set position of window 1 of $process to {$((x - 40)), $((y - 30))}" > /dev/null
+    events "set position of window 2 of $process to {$((x + 40)), $((y + 30))}" > /dev/null
+    events "set size of window 2 of $process to {$((width - 40)), $((height - 20))}" > /dev/null
+    first_frame="$(frame_of 1)"
+    second_frame="$(frame_of 2)"
   fi
 
   case "$way" in
@@ -120,11 +125,12 @@ for way in close quit kill; do
       press 'keystroke "w" using {command down, shift down}'
       reached has_sheet || stop 'closing the window did not ask about Claude Code'
       events 'key code 36' ;;
-    quit)
-      frame="$(front_frame)"
-      quit ;;
+    quit) quit ;;
     kill)
       reached panes_kept /usr/libexec 3 || wrong 'the second window was not kept while upaa ran'
+      # With its size, which was set last: the panes are kept every few seconds, also between the lines that set the frames.
+      reached kept_for_next_launch "{{${second_frame%%,*}, .*}, {${second_frame#*, *, }}}" ||
+        wrong 'where the second window is was not kept while upaa ran'
       kill -9 "$pid" ;;
   esac
   reached ended || stop 'upaa did not end'
@@ -134,6 +140,8 @@ for way in close quit kill; do
   if [ "$way" = close ]; then
     id="$(swift "$pictures/window.swift" "$pid" wait)"
     screencapture -x -o -l "$id" "$pictures/last-tabs.png"
+    # Not where it was, as after a crash, since only a close or a quit keeps where a launch opens its window.
+    events "set position of window 1 of $process to {60, 60}" > /dev/null
   elif [ "$way" = quit ]; then
     reached tabs_are "$(printf '1 %s -; \n' "$HOME" "$HOME")" || { tabs; wrong 'the system did not bring both windows back'; }
   fi
@@ -150,12 +158,15 @@ for way in close quit kill; do
   [ "$recent" = "$by_hand" ] || wrong "File > Recent Tabs has $recent tabs, not $by_hand"
   if [ "$way" = close ]; then
     screencapture -x -o -l "$id" "$pictures/last-tabs-reopened.png"
-    for pane in $(upaa list | awk -F '\t' '$5 ~ "^/usr/" { print $1 }'); do
+    # A shell has the screen from before, and Claude Code's the line that resumes it, not twice (#483).
+    for pane in $(upaa list | cut -f 1); do
       upaa read --pane "$pane" > "$work/screen" &
       reached has_sheet || stop 'upaa read did not ask'
       events "click button \"Allow\" of sheet 1 of window 1 of $process" > /dev/null
       wait $!
-      grep -q '^Restored from ' "$work/screen" || wrong "pane $pane has no screen from before"
+      # Joined, as a narrow pane wraps the line.
+      [ "$(tr -d '\n' < "$work/screen" | grep -oE 'Restored from |claude ?--resume' | grep -c .)" = 1 ] ||
+        { cat "$work/screen"; wrong "pane $pane does not show it once"; }
     done
     # Two of the tabs, closed now, and the one of the window closed by hand before, by keys alone.
     for tab in 3 2; do
@@ -168,10 +179,13 @@ for way in close quit kill; do
     reached has_sheet || stop 'the list of closed tabs did not show'
     events 'key code 125 using shift down'
     events 'key code 125 using shift down'
-    IFS=', ' read -r x y width height <<< "$(front_frame)"
+    IFS=', ' read -r x y width height <<< "$(frame_of 1)"
     screencapture -x -R "$x,$y,$width,$height" "$pictures/recent-tabs.png"
+    # Words typed without a click leave the two tabs whose folder has them.
+    events 'keystroke "lib"'
+    events 'key code 125 using shift down'
     events 'key code 36'
-    expected="${first}2 /usr/libexec -; 2 /usr/libexec -; 2 /usr/libexec -; 3 /usr/lib -; 3 /usr/lib -; 4 /usr/bin -; "
+    expected="${first}2 /usr/libexec -; 2 /usr/libexec -; 2 /usr/libexec -; 3 /usr/lib -; 3 /usr/lib -; "
     if reached tabs_are "$expected"; then
       echo 'ok: the closed tabs chosen opened together'
     else
@@ -180,13 +194,16 @@ for way in close quit kill; do
     fi
   fi
   if [ "$way" = kill ]; then
+    has_keyboard /usr/lib 2 || wrong "another pane has the keyboard: $(upaa list | cut -f 2-5 | grep -F '*')"
     # The front window with the edges of the one behind it.
-    IFS=', ' read -r x y width height <<< "$(front_frame)"
+    IFS=', ' read -r x y width height <<< "$(frame_of 1)"
     screencapture -x -R "$x,$y,$((width + 40)),$((height + 40))" "$pictures/last-tabs-windows.png"
   fi
+  # Each window with its own tabs, brought back by the system or not.
+  [ "$way" = close ] || reached is_at /usr/libexec "$second_frame" ||
+    wrong "the second window is not where it was ($second_frame): $(frame_of 1)"
+  reached is_at /usr/lib "$first_frame" || wrong "the first window is not where it was ($first_frame): $(frame_of 1)"
   if [ "$way" = quit ]; then
-    # Each window that the system brought back has its own tabs again.
-    reached is_at /usr/libexec "$frame" || wrong "the second window is not where it was ($frame): $(front_frame)"
     # The empty tab of a new window would come back with them, one more at each launch.
     press 'keystroke "n" using command down'
     reached has_tab_in "$HOME" || stop 'no new window'

@@ -4,6 +4,7 @@
 const ShellCommand = @This();
 
 const std = @import("std");
+const c = @import("posix");
 
 key: Key,
 /// What was typed for it, as much as fits: typed[0..typed_len].
@@ -11,6 +12,8 @@ typed: [typed_max]u8 = undefined,
 typed_len: usize = 0,
 /// When it started, on the clock that take is given. null while none runs.
 started_ms: ?u64 = null,
+/// The exit code reported last. null before the first report, which zsh sends with its first prompt.
+code: ?i32 = null,
 
 pub const Key = [key_bytes * 2]u8;
 /// How many random bytes a key is made from; it is written in hex.
@@ -20,6 +23,12 @@ const typed_max = 256;
 
 const run_prefix = "7385;run=";
 const end_prefix = "7385;end=";
+/// What a shell adds to a signal's number for the exit code of what it ended or stopped.
+const signal_base = 128;
+/// The code of a command that Ctrl-Z stopped. It has not ended. upaa's fish startup file sends this number too.
+const stopped = signal_base + c.SIGTSTP;
+/// zsh's code after Ctrl-C at its prompt, where nothing ran.
+const interrupted = signal_base + c.SIGINT;
 /// The longest report to keep. What was typed may come cut to it.
 pub const sequence_max = run_prefix.len + @sizeOf(Key) + 1 + typed_max;
 
@@ -38,8 +47,11 @@ pub const Report = union(enum) {
 /// typed is valid until the next command starts.
 pub const Ended = struct { typed: []const u8, code: i32, ran_ms: u64 };
 
-/// Reads an OSC sequence that came at now_ms. null when it is not a report of this shell's, or is an end with no start,
-/// as of an empty line in zsh.
+/// Reads an OSC sequence that came at now_ms. null when it is not a report of this shell's, or of no command's end.
+///
+/// zsh reports an end with no start before each prompt that follows no command. Another code than the one before is of a
+/// line that zsh could not read, which ended without running. The same code is of an empty line, or of a line like that
+/// after a command that failed, whose code zsh leaves.
 pub fn take(self: *ShellCommand, sequence: []const u8, now_ms: u64) ?Report {
     if (self.value(sequence, run_prefix)) |typed| {
         self.typed_len = @min(typed.len, typed_max);
@@ -48,9 +60,16 @@ pub fn take(self: *ShellCommand, sequence: []const u8, now_ms: u64) ?Report {
         return .started;
     }
     const code = std.fmt.parseInt(i32, self.value(sequence, end_prefix) orelse return null, 10) catch return null;
-    const started_ms = self.started_ms orelse return null;
+    const before = self.code;
+    const started_ms = self.started_ms;
+    self.code = code;
     self.started_ms = null;
-    return .{ .ended = .{ .typed = self.typed[0..self.typed_len], .code = code, .ran_ms = now_ms -| started_ms } };
+    if (code == stopped) return null;
+    if (started_ms) |start| {
+        return .{ .ended = .{ .typed = self.typed[0..self.typed_len], .code = code, .ran_ms = now_ms -| start } };
+    }
+    if (before == null or before == code or code == interrupted) return null;
+    return .{ .ended = .{ .typed = "", .code = code, .ran_ms = 0 } };
 }
 
 /// What follows the prefix, the key and a semicolon. null without the prefix or with another key.
