@@ -295,7 +295,7 @@ jobs:
           echo 'Opened https://github.com/Matuyuhi/upaa/pull/70 for review.'
           echo 'It closes [#16](https://github.com/Matuyuhi/upaa/issues/16).'
           echo 'Badge: [![test](https://github.com/Matuyuhi/upaa/actions/workflows/test.yml/badge.svg)](https://github.com/Matuyuhi/upaa/actions/workflows/test.yml)'
-          echo 'Next: https://github.com/Matuyuhi/upaa/pull/71 https://github.com/Matuyuhi/upaa/pull/72'
+          echo 'Next: https://github.com/Matuyuhi/upaa/pull/71 https://github.com/Matuyuhi/notes/pull/72'
           echo 'Notes: https://www.notion.so/matuyuhi/upaa-design-notes-0123456789abcdef0123456789abcdef'
           echo 'See https://developer.apple.com/documentation/appkit/nssplitviewitem/inspector-with-view-controller-swift.type.method'
           printf '\033]8;;https://github.com/Matuyuhi/upaa/pull/64\033\\%s\033]8;;\033\\\n' 'a hyperlinked label'
@@ -312,7 +312,8 @@ jobs:
           read -r _; echo '{"jsonrpc":"2.0","id":2,"result":{"rateLimits":{"primary":{"usedPercent":42,"windowDurationMins":300,"resetsAt":'$((now + 7800))'},"secondary":{"usedPercent":76,"windowDurationMins":10080,"resetsAt":'$((now + 302400))'}}}}'
           SH
           # For the links shot: a gh there too, which answers only upaa's question about the pull requests (#490), as GitHub
-          # does: one whose CI passed and that waits for a review, one whose CI runs, one whose CI failed, and one merged.
+          # does: one whose CI passed and that waits for a review, one whose CI runs, one whose CI failed, and one merged. The
+          # failed one is of another repository, so each row says its repository.
           cat > "$HOME/.local/bin/gh" <<'SH'
           #!/bin/sh
           [ "$1 $2" = "api graphql" ] || exit 1
