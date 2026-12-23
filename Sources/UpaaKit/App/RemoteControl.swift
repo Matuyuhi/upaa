@@ -1,11 +1,5 @@
 import AppKit
 
-/// Whether the upaa command may read, type into and close a tab's panes (#65), and run a command in a new pane when it is
-/// called from one of them (#405). Kept in memory only.
-enum RemoteAccess: Int {
-    case allow, ask, deny
-}
-
 /// The upaa command's way into the app from a pane (#65). With remote-control = true in the config, the app listens on
 /// a Unix socket of its own (UPAA_SOCKET, which every pane's shell gets); `upaa list`, `focus`, `new-tab`, `split`,
 /// `color`, `notify`, `wait`, `read`, `close` and `send` send their arguments there and print what comes back. The
