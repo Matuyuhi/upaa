@@ -3,11 +3,12 @@
 # the update's own notice, or another one after Later took the notice away. Escape closes the notice and leaves its
 # button in the toolbar. A quit kept back once the version is installed leaves it too (#579), and only the restart is
 # left, which the button, the notice and the menu say (#593): the third round. They say it as well once `upaa update` in
-# a pane has replaced the app (#605): the fourth. The installer is a stand-in that writes down what it was asked for and
-# waits, so that the toolbar's button can be seen to say Updating…, also after Later; in the last two rounds it then puts a
-# newer app in place, as install.sh does. The footer says Updating… too, and opens the notice again after a Later during the
-# update. Fails if upaa does not ask, does not say so, does not quit or does not come back. Also takes pictures of the
-# notice: with the footer while the version is being installed, and once only the restart is left.
+# a pane has replaced the app (#605), and so does About upaa (#612): the fourth. The installer is a stand-in that writes
+# down what it was asked for and waits, so that the toolbar's button can be seen to say Updating…, also after Later; in the
+# last two rounds it then puts a newer app in place, as install.sh does. The footer says Updating… too, and opens the
+# notice again after a Later during the update. Fails if upaa does not ask, does not say so, does not quit or does not come
+# back. Also takes pictures of the notice: with the footer while the version is being installed, and once only the restart
+# is left.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
@@ -90,6 +91,20 @@ newer_app() {
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${newer#v}" "$work/new/upaa.app/Contents/Info.plist"
   codesign --force --sign - "$work/new/upaa.app"
 }
+# Whether the front window has a text with $1 in it.
+says() {
+  osascript -e "tell application \"System Events\" to tell $process" \
+    -e 'repeat with candidate in (get entire contents of window 1)' -e 'try' \
+    -e 'if (value of candidate as text) contains "'"$1"'" then return true' \
+    -e 'end try' -e 'end repeat' -e 'error "no such text"' -e 'end tell' > /dev/null 2>&1
+}
+says_no() { ! says "$1"; }
+about_says() {
+  click_menu 'About upaa' 2 > /dev/null
+  reached says "$1" || stop "About upaa does not say $1"
+  events "click (first button of window 1 of $process whose subrole is \"AXCloseButton\")" > /dev/null
+  reached says_no "$1" || stop 'About upaa did not close'
+}
 # Only the restart is left: the toolbar, the notice and the menu say so, and nothing is installed again.
 restart_only() {
   open_notice 'Restart to Update'
@@ -133,6 +148,8 @@ for round in 'with the notice open' 'with another sheet open' 'with no sheet ope
     touch "$work/go"
     expected=update
     type_line "'$app/Contents/Resources/bin/upaa' update"
+    reached button 'toolbar 1 of window 1' 'Restart to Update' 'role of candidate' 2> /dev/null || stop 'the toolbar does not say so'
+    about_says "Restart to use ${newer#v}"
     restart_only
   else
     update 'Update and Restart…' 'Update and Restart'

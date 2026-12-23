@@ -73,9 +73,8 @@ final class UpdateNotice: NSViewController {
         guard let tag = update.tag else { return }
         let current = String(cString: upaa_version())
         installButton.isEnabled = !update.installing
-        guard update.installing || !update.needsOnlyRestart else {
-            let installed = String(tag.trimmingPrefix("v"))
-            titleLabel.stringValue = String(localized: "Restart to use \(installed)")
+        if let title = update.restartTitle {
+            titleLabel.stringValue = title
             detail.stringValue = String(localized: "It is installed. \(current) is still running.")
             installButton.title = String(localized: "Restart")
             return

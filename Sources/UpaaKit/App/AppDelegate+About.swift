@@ -1,7 +1,7 @@
 import AppKit
 import CUpaaCore
 
-/// About upaa, with whether a newer version is out.
+/// About upaa, with whether a newer version is out, or installed so that only the restart is left.
 extension AppDelegate {
     /// About upaa, the system's panel with a line under the version that says whether a newer one is out. While the check
     /// is on, it asks GitHub each time it opens, and puts the answer in the panel while it is still open.
@@ -19,12 +19,18 @@ extension AppDelegate {
             // nothing is shown once the check is turned off.
             if let tag, tag != known, upaa_version_is_newer(tag), config.autoUpdate { update.tag = tag }
             guard panel?.isVisible == true else { return }
-            switch tag {
-            case let tag? where upaa_version_is_newer(tag):
-                showAbout(line: String(localized: "\(tag) is available"), color: .systemOrange)
-            case .some: showAbout(line: String(localized: "This is the latest version"), color: .systemGreen)
-            case nil: showAbout(line: String(localized: "Could not check for a new version"), color: .secondaryLabelColor)
-            }
+            let answer = Self.aboutLine(latest: tag, update)
+            showAbout(line: answer.text, color: answer.color)
+        }
+    }
+
+    /// The line for GitHub's answer, nil when there was none. What is installed is known without it.
+    static func aboutLine(latest tag: String?, _ update: UpdateState) -> (text: String, color: NSColor) {
+        if let title = update.restartTitle { return (title, .systemOrange) }
+        return switch tag {
+        case let tag? where upaa_version_is_newer(tag): (String(localized: "\(tag) is available"), .systemOrange)
+        case .some: (String(localized: "This is the latest version"), .systemGreen)
+        case nil: (String(localized: "Could not check for a new version"), .secondaryLabelColor)
         }
     }
 
