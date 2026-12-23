@@ -111,6 +111,7 @@
 "The text contains a line break or a control sequence, so the shell may run it as soon as it is pasted." = "改行か制御シーケンスが含まれているため、ペーストしたとたんにシェルが実行するかもしれません。";
 "Characters not shown: %lld" = "表示していない文字: %lld";
 "Lines not shown: %lld" = "表示していない行: %lld";
+"%@. Then presses Return." = "%@。最後に Return を押します。";
 "Lines in all: %lld. Scroll to see the rest." = "全部で %lld 行。スクロールで続きを見られます。";
 "Let the program read the clipboard?" = "クリップボードを読ませますか？";
 "The program in “%@” asks for what the clipboard holds now." = "「%@」のプログラムが、いまの中身を求めています。";
