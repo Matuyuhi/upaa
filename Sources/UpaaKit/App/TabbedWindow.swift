@@ -248,15 +248,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The sheet of File > Open Past Claude Session or Choose from Recent Tabs while it shows, which goes with the window if
     /// the window closes first. One at a time.
     var listSheet: ListSheet?
-    private let changes = ChangesPanel()
-    private let links = LinksPanel()
-    private var panel: NSSplitViewItem!
-    /// Whether the right panel was collapsed at the last resize, to tell when dragging its divider opens it.
-    private var panelWasCollapsed = true
+    private let sidePanel: SidePanel
 
-    /// How far the tab list can be dragged, and the right panel widened.
+    /// How far the tab list can be dragged.
     private static let tabListWidths = (min: CGFloat(180), max: CGFloat(360))
-    private static let sidePanelMaxWidth: CGFloat = 480
     /// The toolbar's buttons' widths, which the toolbar does not give (#290): as their accessibility frames have them on
     /// macOS 27, the update, new tab and usage buttons' as the last sessions'. The toolbar moves its buttons into its
     /// overflow menu rather than narrow the header or the tabs along the top, so those are given the room the buttons
@@ -290,9 +285,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         self.makeTerminal = makeTerminal
         self.config = config
         tabList = TabList(config: config)
+        sidePanel = SidePanel(config: config)
         super.init()
-        changes.editor = { config().editor }
-        links.config = config
         footer.showKeys(config())
 
         // The window was made to fit the terminal; the parts around it are added here.
@@ -307,23 +301,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let sidebar = NSSplitViewItem(sidebarWithViewController: tabList)
         sidebar.minimumThickness = Self.tabListWidths.min
         sidebar.maximumThickness = Self.tabListWidths.max
-        // The panel holds both views, one of them hidden.
-        let sides = NSView()
-        for view in [changes, links] {
-            sides.addSubview(view)
-            view.pin(to: sides)
-        }
-        links.isHidden = true
-        if #available(macOS 14.0, *) {
-            panel = NSSplitViewItem(inspectorWithViewController: Self.controller(sides, inset: Chrome.sideInset))
-        } else {
-            panel = NSSplitViewItem(viewController: Self.controller(sides, inset: Chrome.sideInset))
-            panel.canCollapse = true
-        }
-        panel.minimumThickness = Chrome.sidePanelWidth
-        panel.maximumThickness = Self.sidePanelMaxWidth
-        panel.isCollapsed = true
-        columns.splitViewItems = [sidebar, NSSplitViewItem(viewController: terminalArea()), panel]
+        columns.splitViewItems = [sidebar, NSSplitViewItem(viewController: terminalArea()), sidePanel.item]
         tabStrip.onSelect = { [weak self] index in
             guard let self, index != self.selected else { return }
             self.select(index)
@@ -360,7 +338,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             guard let self, index != self.selected else { return }
             self.select(index)
         }
-        changes.onAsk = { [weak self] in self?.ask($0) }
+        sidePanel.changes.onAsk = { [weak self] in self?.ask($0) }
 
         window.styleMask.insert(.fullSizeContentView)
         window.titlebarAppearsTransparent = true
@@ -405,7 +383,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// it, those in the toolbar now: all of them while the right panel is hidden, else those left of the panel.
     @objc private func fitToolbar() {
         let column = columns.splitViewItems[1].viewController.view.frame.width
-        let overPanel: Set = panel.isCollapsed ? [] : [Self.panelSwitch, Self.panelButton]
+        let overPanel: Set = sidePanel.isOpen ? [Self.panelSwitch, Self.panelButton] : []
         let buttons = window.toolbar?.items.map(\.itemIdentifier).filter { !overPanel.contains($0) }
             .compactMap { Self.buttonWidths[$0] }.reduce(0, +) ?? 0
         header.room = max(0, column - buttons - Self.headerMargin)
@@ -534,22 +512,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         return controller
     }
 
-    /// A controller whose view holds content inside its safe area (below the toolbar), inset on the other sides.
-    private static func controller(_ content: NSView, inset: CGFloat) -> NSViewController {
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: Chrome.sidePanelWidth, height: Chrome.startSize.height))
-        content.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(content)
-        NSLayoutConstraint.activate([
-            content.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            content.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
-            content.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
-            content.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
-        let controller = NSViewController()
-        controller.view = view
-        return controller
-    }
-
     // MARK: Toolbar
 
     private static let tabsEdge = NSToolbarItem.Identifier("tabsEdge")
@@ -595,7 +557,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
                 images: zip(["plus.forwardslash.minus", "link"], names).map { NSImage(systemSymbolName: $0, accessibilityDescription: $1) ?? NSImage() },
                 selectionMode: .selectOne, labels: names, target: self, action: #selector(switchPanel(_:)))
             for (sub, name) in zip(item.subitems, names) { sub.toolTip = name }
-            item.controlRepresentation = panel.isCollapsed ? .collapsed : .expanded
+            item.controlRepresentation = sidePanel.isOpen ? .expanded : .collapsed
             item.selectedIndex = panelSwitchIndex
             return item
         case Self.updateButton:
@@ -642,8 +604,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     @objc private func placeTabs(_ notification: Notification) {
         showPanelSwitch()
         // Nothing was read for the panel while it was collapsed, so one that opens reads what it shows.
-        if panelWasCollapsed, !panel.isCollapsed { readPanels() }
-        panelWasCollapsed = panel.isCollapsed
+        if sidePanel.hasOpened() { readPanels() }
         guard let toolbar = window.toolbar else { return }
         let top = columns.splitViewItems[0].isCollapsed
         if top != UserDefaults.standard.bool(forKey: Self.tabsOnTopKey) { UserDefaults.standard.set(top, forKey: Self.tabsOnTopKey) }
@@ -827,7 +788,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// The toolbar's panel button, and the ✕ in the panel's heading: hides the panel, or shows it with the view it last had.
     @objc func togglePanel(_ sender: Any?) {
-        togglePanel(links: !links.isHidden)
+        togglePanel(links: sidePanel.showsLinks)
     }
 
     /// The changes and links buttons: shows that view, or hides the panel if it shows it.
@@ -836,7 +797,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// The shown view's button, or with the panel hidden the one that opens it, which the folded button shows.
-    private var panelSwitchIndex: Int { links.isHidden ? 0 : 1 }
+    private var panelSwitchIndex: Int { sidePanel.showsLinks ? 1 : 0 }
 
     /// Selects the shown view's button. With the panel hidden, its divider dragged shut too, the two are folded into
     /// one button with a menu, so the buttons' shape tells whether the panel shows. A group whose representation changes
@@ -845,7 +806,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         guard let toolbar = window.toolbar,
               let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.panelSwitch }),
               let item = toolbar.items[index] as? NSToolbarItemGroup else { return }
-        guard item.controlRepresentation == (panel.isCollapsed ? .collapsed : .expanded) else {
+        guard item.controlRepresentation == (sidePanel.isOpen ? .expanded : .collapsed) else {
             toolbar.removeItem(at: index)
             return toolbar.insertItem(withItemIdentifier: Self.panelSwitch, at: index)
         }
@@ -859,26 +820,19 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// Takes out the views the config turns off (changes-panel, links-panel, usage-panel), with their buttons, and
-    /// puts back those it turns on; their menu items are off with them (validateMenuItem). A panel open on a view
-    /// turned off closes at once, not sliding, so the other view does not show in it on the way, and opens next with
-    /// the other view, if that is on. The tab list's New Claude Tab button follows claude.
+    /// puts back those it turns on; their menu items are off with them (validateMenuItem). The tab list's New Claude Tab
+    /// button follows claude.
     /// Called with each refresh, so a change to the file comes in without one of its own.
     private func applyPanels() {
         let config = config()
         tabList.hasClaude = config.claude
-        let either = config.changesPanel || config.linksPanel
-        if links.isHidden ? !config.changesPanel : !config.linksPanel {
-            if !panel.isCollapsed { panel.isCollapsed = true }
-            if either {
-                links.isHidden.toggle()
-                changes.isHidden.toggle()
-            }
-        }
+        sidePanel.follow(config)
         tabList.hasUsage = config.usagePanel
         if !config.usagePanel { usagePopover.close() }
         guard let toolbar = window.toolbar,
               let find = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.findButton }) else { return }
         let count = toolbar.items.count
+        let either = config.changesPanel || config.linksPanel
         var at = find + 1
         for (identifier, shown) in [(Self.panelEdge, either), (Self.panelSwitch, config.changesPanel && config.linksPanel),
                                     (Self.panelButton, either)] {
@@ -907,8 +861,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         if item.action == #selector(toggleSidePanel(_:)) || item.action == #selector(toggleLinksPanel(_:)) {
             let isLinks = item.action == #selector(toggleLinksPanel(_:))
-            let shown = isLinks ? links : changes
-            item.state = !panel.isCollapsed && !shown.isHidden ? .on : .off
+            item.state = sidePanel.isOpen && sidePanel.showsLinks == isLinks ? .on : .off
             return isLinks ? config().linksPanel : config().changesPanel
         }
         if item.action == #selector(toggleUsagePanel(_:)) {
@@ -920,30 +873,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     private func togglePanel(links: Bool) {
-        let opening = panel.isCollapsed
-        let closing = !opening && self.links.isHidden == !links
-        if !opening, !closing, let sides = changes.superview {
-            // Switching views in the open panel fades one into the other.
-            sides.wantsLayer = true
-            let fade = CATransition()
-            fade.duration = Chrome.animation
-            sides.layer?.add(fade, forKey: "switch")
-        }
-        if !closing {
-            self.links.isHidden = !links
-            changes.isHidden = links
-        }
-        if opening || closing {
-            // The panes keep their grids while the panel slides (TerminalView.gridHolds).
-            let panes = tabs[selected].panes
-            panes.forEach { $0.gridHolds += 1 }
-            NSAnimationContext.runAnimationGroup({ _ in panel.animator().isCollapsed = closing }) {
-                panes.forEach { $0.gridHolds -= 1 }
-            }
-        }
+        let switched = sidePanel.toggle(links: links, beside: tabs[selected].panes)
         showPanelSwitch()
         // A panel that opens reads in placeTabs, and one that closes needs nothing new.
-        if !opening, !closing { readPanels() }
+        if switched { readPanels() }
     }
 
     // MARK: Tabs and panes
@@ -1250,10 +1183,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         // Also behind other windows, so that the tabs do not change places once this one comes to the front.
         checkouts.read(Set(tabs.flatMap(\.folders)))
         guard window.occlusionState.contains(.visible) else { return }
-        if !panel.isCollapsed {
-            if !links.isHidden { links.readPullRequests() }
-            if !changes.isHidden { changes.refresh(directory: tabs[selected].directory(of: tabs[selected].focus)) }
-        }
+        sidePanel.read(tabs[selected].directory(of: tabs[selected].focus))
         tabList.readUsage()
         usagePopover.refresh()
     }
@@ -1273,13 +1203,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         _ = pane.session.paste(mention.text(in: folder), allowUnsafe: false)
     }
 
-    /// The selected tab's links, newest first. One printed in two panes is listed once, from when it first came.
+    /// The selected tab's links.
     private func showLinks() {
         guard selected < tabs.count else { return }
-        var listed = Set<String>()
-        let shown = tabs[selected].panes.flatMap(\.session.links).sorted { $0.seen < $1.seen }
-            .filter { listed.insert($0.address).inserted }.reversed()
-        links.show(Array(shown))
+        sidePanel.list(tabs[selected].panes.flatMap(\.session.links))
     }
 
     // MARK: Layout
@@ -1306,7 +1233,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             (id: $0.id, title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.rings,
              colors: $0.colors, progress: $0.progress, opening: $0.opening != nil, project: groups.isEmpty ? nil : $0.project)
         }, selected: selected)
-        changes.claude = tab.asked.flatMap(tab.status(of:))
+        sidePanel.changes.claude = tab.asked.flatMap(tab.status(of:))
 
         // A split or a closed pane can change which panes are along the top.
         host.needsLayout = true
