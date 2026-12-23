@@ -85,6 +85,24 @@ test "a program the shell runs in the foreground is told from the shell" {
     try std.testing.expectEqualStrings("sleep", name[0..@intCast(@max(n, 0))]);
 }
 
+test "a program is named as it was typed, not after the file that runs (#443)" {
+    var folder = std.testing.tmpDir(.{});
+    defer folder.cleanup();
+    // As npm installs Claude Code: claude is a link to a file named claude.exe.
+    try folder.dir.symLink(std.testing.io, "/bin/sleep", "typed", .{});
+    const path = try folder.dir.realPathFileAlloc(std.testing.io, ".", std.testing.allocator);
+    defer std.testing.allocator.free(path);
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "PATH=$PATH:$PWD exec /bin/sh", .cwd = path });
+    defer self.destroy();
+    // The last one is a job in the background.
+    for ([_][]const u8{ "typed 60\n", "./typed 60\n", "\"$PWD/typed\" 60\n", "typed 60 &\n" }) |line| {
+        self.write(line);
+        try waitForPrograms(self, "typed\n");
+        self.write("\x03kill $!\n");
+        try waitForPrograms(self, "");
+    }
+}
+
 test "a shell at its prompt is told from one that starts, runs a builtin or runs a program (#405)" {
     // The sleep stands for a slow startup file: no program of its own in the foreground, and no prompt yet.
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "sleep 0.3; exec /bin/bash" });
