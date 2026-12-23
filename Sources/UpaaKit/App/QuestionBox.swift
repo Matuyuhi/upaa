@@ -69,6 +69,8 @@ final class QuestionBox: NSView, NSTextFieldDelegate {
         }
         let heading = NSStackView(views: [lock, words])
         heading.alignment = .top
+        // The words take the whole width. By default they would be as wide as the shortest line that does not wrap.
+        heading.distribution = .fill
         heading.spacing = Self.lineSpacing
 
         let parts = NSStackView()

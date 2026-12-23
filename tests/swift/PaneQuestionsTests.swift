@@ -79,6 +79,16 @@ final class PaneQuestionsTests: XCTestCase {
         }
     }
 
+    func testTheWordsTakeTheWholeWidth() throws {
+        let window = try WindowOfNumberedPanes(config: "")
+        _ = ask("The authenticity of host 'b (1.2.3.4)' can't be established.\n"
+            + "ED25519 key fingerprint is SHA256:LNJ6oTJGGwUHnkjdJ1q2HEVmSKGWpoOdDd+WorxU74c.", in: window[1])
+        let box = try XCTUnwrap(window[1].questions.box)
+        let fingerprint = try box.label("SHA256:LNJ6oTJGGwUHnkjdJ1q2HEVmSKGWpoOdDd+WorxU74c")
+        XCTAssertGreaterThanOrEqual(fingerprint.frame.width, fingerprint.cell?.cellSize.width ?? .infinity, "in one line")
+        XCTAssertEqual(fingerprint.convert(fingerprint.bounds, to: box).maxX, box.bounds.maxX, accuracy: 20)
+    }
+
     func testCancelGivesNoAnswer() throws {
         let window = try WindowOfNumberedPanes(config: "")
         _ = ask("a@b's password: ", in: window[1])
