@@ -1137,6 +1137,16 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/tabs-by-project.sh build/screenshots
 
+      # Temporary: the pictures in the log, to look at them. Goes before the review.
+      - name: TMP pictures
+        if: always() && matrix.part == 'screens'
+        run: |
+          for name in projects projects-folded projects-top; do
+            [ -f "build/screenshots/$name.png" ] || continue
+            sips -Z 1400 -s format jpeg -s formatOptions 75 "build/screenshots/$name.png" --out "/tmp/$name.jpg" > /dev/null
+            echo "PICTURE-BEGIN $name"; base64 -i "/tmp/$name.jpg" | fold -w 3000; echo "PICTURE-END"
+          done
+
       # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
       # window's place on the screen with screencapture -v, so anything over the window would show too.
       # screenshots-comment puts them on the page its comment links to. A clip that could not be made does not fail here.
