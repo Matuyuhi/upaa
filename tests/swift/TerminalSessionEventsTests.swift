@@ -119,6 +119,22 @@ final class TerminalSessionEventsTests: XCTestCase {
         XCTAssertNil(session.lastCommand)
     }
 
+    func testASubmittedCommandDoesNotPassForTheOneBeforeIt() throws {
+        let session = try run(#"""
+            printf '\033]7385;run=%s;make\007\033]7385;end=%s;0\007done' "$UPAA_REPORT_KEY" "$UPAA_REPORT_KEY"
+            """#)
+        XCTAssertTrue(session.waitForText("done"))
+        runWhatWaits()
+        XCTAssertEqual(session.lastCommand?.code, 0)
+        let submitted = expectation(description: "the command was typed")
+        Task {
+            _ = await session.submit("make test") { true }
+            submitted.fulfill()
+        }
+        wait(for: [submitted], timeout: 5)
+        XCTAssertNil(session.lastCommand)
+    }
+
     func testTheShellsEndIsHeard() throws {
         let session = try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: "exit 3"))
         let ended = expectation(description: "the shell ended")

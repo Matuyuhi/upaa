@@ -99,7 +99,8 @@ final class TerminalSession {
         set { events.onCommand = newValue }
     }
 
-    /// How the last such command ended; nil while one runs, before the first, and in a shell that does not report them.
+    /// How the last such command ended; nil while one runs or is stopped, once submit types the next, before the first,
+    /// and in a shell that does not report them.
     var lastCommand: CommandEnd? { events.lastCommand }
 
     /// If command is nil, starts the login shell; otherwise starts /bin/sh -c command. cwd nil starts in the home directory
@@ -202,6 +203,8 @@ final class TerminalSession {
             _ = await lastSubmit?.value
             for part in [text, TabbedWindow.enter] {
                 guard let self, isOpen() else { return false }
+                // The shell may take a moment to start it, and until then the one before it is not its result.
+                self.events.lastCommand = nil
                 self.write(part)
                 try? await Task.sleep(for: Self.returnDelay)
             }

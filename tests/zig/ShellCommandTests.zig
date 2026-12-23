@@ -27,12 +27,34 @@ test "a command's end tells what was typed, its exit code and how long it ran" {
     }
 }
 
-test "an end without a start is no report, as after an empty line or a second end" {
+test "an end without a start and with the same code is no report, as after an empty line" {
     var command: ShellCommand = .{ .key = key.* };
     try testing.expectEqual(null, command.take(end ++ "0", 1000));
     _ = command.take(run ++ "make", 2000);
     try expectEnded("make", 0, 1000, command.take(end ++ "0", 3000));
     try testing.expectEqual(null, command.take(end ++ "0", 4000));
+}
+
+test "an end without a start, but with another code, is of a line the shell could not read" {
+    var command: ShellCommand = .{ .key = key.* };
+    // The first prompt's code is of the user's startup files.
+    try testing.expectEqual(null, command.take(end ++ "1", 0));
+    _ = command.take(run ++ "true", 0);
+    try expectEnded("true", 0, 1, command.take(end ++ "0", 1));
+    try expectEnded("", 1, 0, command.take(end ++ "1", 2));
+    try testing.expectEqual(null, command.take(end ++ "1", 3));
+    // Ctrl-C at the prompt.
+    try testing.expectEqual(null, command.take(end ++ "130", 4));
+}
+
+test "a command that Ctrl-Z stopped has not ended, and what comes next is not its end" {
+    var command: ShellCommand = .{ .key = key.* };
+    _ = command.take(run ++ "make", 0);
+    // 128 and macOS's SIGTSTP; the second is of an empty line.
+    for (0..2) |_| try testing.expectEqual(null, command.take(end ++ "146", 20_000));
+    try expectEnded("", 1, 0, command.take(end ++ "1", 30_000));
+    _ = command.take(run ++ "fg", 40_000);
+    try expectEnded("fg", 0, 10_000, command.take(end ++ "0", 50_000));
 }
 
 test "a report without the shell's key, cut off or broken changes nothing" {
