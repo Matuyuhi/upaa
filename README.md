@@ -80,7 +80,7 @@ Larger numbers suit a connection that drops out for a while and comes back.
 
 ### Passphrases while Claude Code runs
 
-When an ssh that Claude Code runs (a `git fetch`, a tool of a plugin) asks for a key's passphrase, a password or whether to trust a new host, upaa asks you in a box over the pane, and you go on typing to Claude Code meanwhile. Click the field to answer. When upaa is behind other apps, its icon in the Dock bounces, once until you come back to upaa. What you type there goes back to that ssh: upaa keeps it in no file or log, and Claude Code does not see it. As in the terminal, answer only what you expect: the box says what runs the ssh. Cancel makes only that ssh fail. git over https has no box: it uses your credential helper, and fails without one. `ssh-add`, and git signing a commit with an SSH key, do not ask either: add the key to the agent first.
+When an ssh that Claude Code runs (a `git fetch`, a tool of a plugin) asks for a key's passphrase, a password or whether to trust a new host, upaa asks you in a box over the pane, and you go on typing to Claude Code meanwhile. Click the field to answer. When upaa is behind other apps, its icon in the Dock bounces for each question. What you type there goes back to that ssh: upaa keeps it in no file or log, and Claude Code does not see it. As in the terminal, answer only what you expect: the box says what runs the ssh. Cancel makes only that ssh fail. git over https has no box: it uses your credential helper, and fails without one. `ssh-add`, and git signing a commit with an SSH key, do not ask either: add the key to the agent first.
 
 This is for `claude` started in a zsh or fish pane; an ssh you type yourself asks in the terminal as before. upaa sets `SSH_ASKPASS`, `SSH_ASKPASS_REQUIRE` and `GIT_TERMINAL_PROMPT` for Claude Code only. If you have set one of the first two, or have a `claude` function or alias of your own, it changes nothing.
 
@@ -114,7 +114,7 @@ Without `--pane`, a command acts on the pane it runs in; `wait` needs it, since 
 
 Claude Code started in a zsh or fish pane, by hand or from File > New Claude Tab, knows these commands: upaa passes it a plugin with a skill for them (`claude --plugin-dir`). It also turns off Claude Code's scroll acceleration (`--settings`), as Claude Code does by itself in Ghostty and Terminal.app, unless your `~/.claude/settings.json` sets `wheelScrollAccelerationEnabled` (a project's settings do not count for this) or you pass a `--settings` of your own. Nothing in `~/.claude` changes, and your own `claude` function or alias, if you have one, is left as it is. Set `claude-plugin = false` in the config to turn both off.
 
-On launch, every hour while it runs, and when you open About upaa, upaa asks GitHub whether a newer release exists. It only tells you; it never updates on its own. Set `auto-update = off` in the config, or `UPAA_NO_UPDATE_CHECK=1` in the environment, to turn the check off.
+On launch, every hour while it runs, and when you open About upaa, upaa asks GitHub whether a newer release exists. It only tells you; it never updates on its own. Set `auto-update = off` in the config, or `UPAA_NO_UPDATE_CHECK=1` in the environment, to turn the check off. Escape closes its notice; Later also takes the button off the toolbar until the next launch.
 
 ## Configuration
 

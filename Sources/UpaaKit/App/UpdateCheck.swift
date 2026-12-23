@@ -124,7 +124,7 @@ enum UpdateCheck {
 
 /// The update notice, in a sheet under the title bar: which version is out and which one runs, then Update and Restart
 /// (or, where this copy cannot install a release, the command with a button that copies it), and Later, which takes the
-/// toolbar's button away until the next launch. The buttons are stacked to the text's width, as macOS's alerts are
+/// toolbar's button away until the next launch. Escape only closes the notice (#579). The buttons are stacked to the text's width, as macOS's alerts are
 /// (#187). The type sizes are the panels' (A3, 1).
 final class UpdateNotice: NSViewController {
     private static let insets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
@@ -160,7 +160,6 @@ final class UpdateNotice: NSViewController {
         detail.font = .systemFont(ofSize: Chrome.smallText)
         detail.textColor = .secondaryLabelColor
         let later = NSButton(title: String(localized: "Later"), target: nil, action: #selector(AppDelegate.hideUpdate(_:)))
-        later.keyEquivalent = NSButton.escapeKey
         var views: [NSView] = [title, detail]
         var buttons = [later]
         if UpdateCheck.canInstall {
@@ -178,7 +177,8 @@ final class UpdateNotice: NSViewController {
             ]))
         }
         views += buttons
-        let stack = NSStackView(views: views)
+        let stack = EscapeStack(views: views)
+        stack.onEscape = { [weak self] in self?.dismiss(nil) }
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = Self.spacing

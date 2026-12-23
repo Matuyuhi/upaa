@@ -188,7 +188,7 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        openTitle == nil ? nil : BlueRow()
+        BlueRow()
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
