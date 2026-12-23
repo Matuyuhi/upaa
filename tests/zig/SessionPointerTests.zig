@@ -183,6 +183,13 @@ test "mouse events go to programs that ask for them" {
     self.reportMouse(press);
     // Left button pressed on column 3, row 4 (1-based). The terminal echoes the escape as ^[.
     try waitForText(self, "[<0;3;4M", &out);
+
+    // The wheel up, down, left and right.
+    for ([_][]const u8{ "[<64;3;4M", "[<65;3;4M", "[<66;3;4M", "[<67;3;4M" }, 4..) |expected, button| {
+        press.button = @intCast(button);
+        self.reportMouse(press);
+        try waitForText(self, expected, &out);
+    }
 }
 
 test "the wheel sends up and down keys to a full-screen program that does not ask for the mouse (#310)" {

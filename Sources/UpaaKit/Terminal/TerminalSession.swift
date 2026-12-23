@@ -235,7 +235,8 @@ final class TerminalSession {
     /// Whether the program asked for mouse events (vim with mouse=a, htop, ...).
     var wantsMouse: Bool { upaa_session_wants_mouse(handle) }
 
-    /// Sends a mouse event to the program. A wheel step is a press of button 4 (up) or 5 (down).
+    /// Sends a mouse event to the program. A wheel step is a press of button 4 (up), 5 (down),
+    /// 6 (left) or 7 (right).
     func reportMouse(_ pointer: UpaaPointer) {
         var pointer = pointer
         upaa_session_report_mouse(handle, &pointer)

@@ -147,7 +147,7 @@ pub const KeyEvent = extern struct {
 /// A mouse event, for selecting text or for reporting to the program. Same layout as UpaaPointer in Sources/CUpaaCore.
 pub const Pointer = extern struct {
     kind: Kind,
-    /// GhosttyMouseButton (1 left, 2 right, 3 middle, 4 wheel up, 5 wheel down). Only used for reporting.
+    /// GhosttyMouseButton (1 left, 2 right, 3 middle, 4 to 7 wheel up, down, left, right). Only used for reporting.
     button: u8 = 0,
     /// KeyEvent.Mods values added together. Only used for reporting.
     mods: u8 = 0,
@@ -682,7 +682,7 @@ pub fn title(self: *Session, out: []u8) usize {
     return text.len;
 }
 
-/// Sends a mouse event to the program in the format and mode it asked for. A wheel step is a press of button 4 or 5.
+/// Sends a mouse event to the program in the format and mode it asked for. A wheel step is a press of button 4 to 7.
 pub fn reportMouse(self: *Session, p: Pointer) void {
     var buf: [64]u8 = undefined;
     var len: usize = 0;
