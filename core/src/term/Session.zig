@@ -42,8 +42,8 @@ mouse_encoder: vt.GhosttyMouseEncoder,
 mouse_event: vt.GhosttyMouseEvent,
 mutex: std.c.pthread_mutex_t = .{},
 thread: std.Thread,
-/// Pipe to the read thread. A byte written to it wakes poll, to stop the thread (wake_stop) or to have it watch for room
-/// for what waits in outbox (wake_send).
+/// Pipe to the read thread. A byte written to it wakes poll, to stop the thread (wake_stop), to have it watch for room
+/// for what waits in outbox (wake_send), or to have it compress the scrollback again (wake_read).
 wake_pipe: [2]c_int,
 /// Calls on_wakeup only when the screen change has not been reported yet. takeDirty resets it.
 dirty: std.atomic.Value(bool) = .init(false),
@@ -265,8 +265,9 @@ pub fn send(self: *Session, sender: Outbox.Sender, bytes: []const u8) void {
 
 const wake_stop = 's';
 const wake_send = 'w';
+pub const wake_read = 'r';
 
-fn wake(self: *Session, why: u8) void {
+pub fn wake(self: *Session, why: u8) void {
     _ = c.write(self.wake_pipe[1], &why, 1);
 }
 
@@ -592,8 +593,8 @@ fn changed(self: *Session) void {
     }
 }
 
-/// How long after the last output the scrollback is compressed. Longer than the pauses of a program that is still
-/// printing, so that it does not wait for the lock.
+/// How long after the last output, or after it was read (history), the scrollback is compressed. Longer than the pauses
+/// of a program that is still printing, so that it does not wait for the lock.
 const compress_after_ms = 5_000;
 /// The pause between two parts, so that a key or a frame that waits for the lock gets it.
 const compress_pause_ms = 1;
@@ -637,6 +638,7 @@ fn readLoop(self: *Session) void {
         if (fds[1].revents != 0) {
             const woken = c.read(self.wake_pipe[0], &buf, buf.len);
             if (woken <= 0 or std.mem.indexOfScalar(u8, buf[0..@intCast(woken)], wake_stop) != null) return;
+            wait_ms = compress_after_ms;
         }
         if (fds[0].revents & c.POLLOUT != 0) self.outbox.flush(self.pty);
         if (fds[0].revents & ~@as(c_short, c.POLLOUT) == 0) continue;

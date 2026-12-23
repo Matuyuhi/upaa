@@ -3,7 +3,7 @@ import AppKit
 /// Tabs closed in any window, newest first, for File > Reopen Closed Tab and File > Recent Tabs (#137), and those open when
 /// upaa quit, which File > Reopen Tabs from Last Time opens all at once (#422). Each keeps its name, when it closed, and its
 /// panes with their screens and the scrollback above them (TerminalSession.history), which show above the new shells of a
-/// tab opened again.
+/// tab opened again. The open tabs have their files among them too, for the launch after a crash (OpenScreens).
 ///
 /// With a retention of days, each tab is a file in the user's Caches folder, which only the user can read since a
 /// screen can hold secrets, and is deleted once it is older or past the newest `limit`: at launch, when a tab closes,
@@ -35,6 +35,10 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
     private(set) var tabs: [Tab] = []
     /// The screens kept in memory: with no retention, or when the file could not be written.
     private var screens: [UUID: Data] = [:]
+    /// The tabs open now, whose files are not in the list.
+    private var open: Set<UUID> = []
+    /// Where the open tabs' screens are read and written: milliseconds for a long one, which would hold up the main thread.
+    private static let writing = DispatchQueue(label: "com.matuyuhi.upaa.open-tabs", qos: .utility)
     private var timer: Timer?
 
     /// A tab was taken out to open again, with its panes' screens (take).
@@ -64,13 +68,46 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
     /// Keeps a tab that has just closed, with its panes and their screens; pane is the one that gets the keyboard when it
     /// opens again.
     func add(id: UUID, title: String, index: Int, screens: [[UInt8]], panes: [LastPane], pane: LastPane) {
-        let tab = Tab(id: id, title: title, cwd: pane.cwd, closed: Date(), index: index, claude: pane.session,
-                      colors: pane.colors, lengths: screens.map(\.count), pane: pane.index, panes: panes.map(\.entries))
-        let screen = Array(screens.joined())
+        let tab = Tab(id: id, title: title, index: index, closed: Date(), screens: screens, panes: panes, pane: pane)
         tabs.insert(tab, at: 0)
-        if days == 0 || !write(tab, screen: screen) { self.screens[tab.id] = Data(screen) }
+        open.remove(id)
+        if days == 0 || !put(Self.write(tab, screens: screens, in: folder), for: id) {
+            self.screens[id] = Data(screens.joined())
+        }
         prune()
     }
+
+    /// Which tabs are open now. The file of one that is not any more is deleted, unless it was kept as it closed (add).
+    func follow(open ids: Set<UUID>) {
+        let ended = open.subtracting(ids)
+        open = ids
+        if !ended.isEmpty { prune() }
+    }
+
+    /// Writes the file of an open tab (follow) with its screens as they are, dated now, in place of its last one. Nothing is
+    /// written with no retention.
+    func write(_ tab: OpenTab, now: Date) {
+        guard days > 0 else { return }
+        let folder = folder
+        Self.writing.async {
+            let screens = tab.screens()
+            let new = Self.write(Tab(id: tab.id, title: tab.title, index: 0, closed: now, screens: screens, panes: tab.panes,
+                                     pane: tab.pane), screens: screens, in: folder)
+            DispatchQueue.main.async { [self] in
+                // It may have closed meanwhile, with a newer file, or the retention may be none by now.
+                if days > 0, open.contains(tab.id) {
+                    _ = put(new, for: tab.id)
+                } else if let new {
+                    try? FileManager.default.removeItem(at: new)
+                }
+            }
+        }
+    }
+
+    /// Whether the tab has its file.
+    func hasFile(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: file(of: id).path) }
+
+    private func file(of id: UUID) -> URL { folder.appendingPathComponent(id.uuidString) }
 
     /// Takes a tab out of the list, with what to show above each pane's new shell: its screen, then a line saying when it
     /// closed. The newest without an id. No screens for a tab whose file is gone.
@@ -78,7 +115,7 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         let index = id.map { id in tabs.firstIndex { $0.id == id } } ?? tabs.indices.first
         guard let index else { return nil }
         let tab = tabs.remove(at: index)
-        let file = folder.appendingPathComponent(tab.id.uuidString)
+        let file = file(of: tab.id)
         let saved = screens.removeValue(forKey: tab.id)
             ?? (try? Data(contentsOf: file)).flatMap { data in data.firstIndex(of: Self.headerEnd).map { data[($0 + 1)...] } }
         try? FileManager.default.removeItem(at: file)
@@ -100,12 +137,13 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
 
     /// File > Recent Tabs > Clear Recent Tabs.
     @objc func clear(_ sender: Any?) {
-        for tab in tabs { try? FileManager.default.removeItem(at: folder.appendingPathComponent(tab.id.uuidString)) }
+        for tab in tabs { try? FileManager.default.removeItem(at: file(of: tab.id)) }
         tabs = []
         screens = [:]
     }
 
-    /// Deletes the tabs past the retention and past the newest `limit`, and with no retention every file.
+    /// Deletes the tabs past the retention and past the newest `limit`, and with no retention every file. Those of open tabs
+    /// stay otherwise, and do not count.
     private func prune() {
         let oldest = Date().addingTimeInterval(-Double(days) * Self.secondsPerDay)
         let dropped = tabs.enumerated().filter { $0.offset >= Self.limit || (days > 0 && $0.element.closed < oldest) }
@@ -113,21 +151,30 @@ final class ClosedTabs: NSObject, NSMenuDelegate {
         // With no retention, the tabs kept on disk go with their files, so that none is listed without its screen.
         if days == 0 { tabs.removeAll { screens[$0.id] == nil } }
         for (_, tab) in dropped { screens[tab.id] = nil }
-        let keep = days == 0 ? [] : Set(tabs.map(\.id.uuidString))
+        let keep = days == 0 ? [] : Set(open.union(tabs.map(\.id)).map(\.uuidString))
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         for file in files where !keep.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
     }
 
-    /// Writes the tab's file, readable only by the user. false if it could not.
-    private func write(_ tab: Tab, screen: [UInt8]) -> Bool {
+    /// Writes a file for the tab, readable only by the user, under a name of its own (put). nil if it could not.
+    private nonisolated static func write(_ tab: Tab, screens: [[UInt8]], in folder: URL) -> URL? {
         let manager = FileManager.default
         guard (try? manager.createDirectory(at: folder, withIntermediateDirectories: true,
-                                             attributes: [.posixPermissions: Self.folderMode])) != nil,
-              (try? manager.setAttributes([.posixPermissions: Self.folderMode], ofItemAtPath: folder.path)) != nil,
-              let header = try? JSONEncoder().encode(tab)
-        else { return false }
-        return manager.createFile(atPath: folder.appendingPathComponent(tab.id.uuidString).path,
-                                  contents: header + [Self.headerEnd] + screen, attributes: [.posixPermissions: Self.fileMode])
+                                             attributes: [.posixPermissions: folderMode])) != nil,
+              (try? manager.setAttributes([.posixPermissions: folderMode], ofItemAtPath: folder.path)) != nil,
+              var data = try? JSONEncoder().encode(tab)
+        else { return nil }
+        data.append(headerEnd)
+        for screen in screens { data.append(contentsOf: screen) }
+        let file = folder.appendingPathComponent(UUID().uuidString)
+        return manager.createFile(atPath: file.path, contents: data, attributes: [.posixPermissions: fileMode]) ? file : nil
+    }
+
+    /// Puts a new file in the place of the tab's last one, in one step, so that one of them is there whole however upaa ends.
+    /// false if it could not.
+    private func put(_ new: URL?, for id: UUID) -> Bool {
+        guard let new else { return false }
+        return rename(new.path, file(of: id).path) == 0
     }
 
     /// The tab a file keeps, or nil if it is not one.
