@@ -2,6 +2,7 @@
 //! scripts/test.sh fails when one in this folder is not.
 comptime {
     _ = @import("CheckTests.zig");
+    _ = @import("ConfigTests.zig");
     _ = @import("KeymapTests.zig");
     _ = @import("OutboxTests.zig");
     _ = @import("SessionHoldTests.zig");

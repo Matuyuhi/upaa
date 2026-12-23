@@ -398,7 +398,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func cache(scale: Double) -> RenderCache? {
         if let cache = caches[scale] { return cache }
         func makeCache(device: MTLDevice) -> RenderCache? {
-            try? RenderCache(device: device, fontName: fontFamily, fontSize: fontSize, scale: scale)
+            try? RenderCache(device: device, fontName: fontFamily, fontSize: fontSize, scale: scale, shaders: .main)
         }
         guard let device = MTLCreateSystemDefaultDevice(),
               let cache = makeCache(device: device) ?? {

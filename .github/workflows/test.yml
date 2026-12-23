@@ -381,12 +381,12 @@ jobs:
           # Which runner image and screen took the pictures. Pictures from another differ all over (the window's size, the
           # edges of the text), so screenshots-comment compares these only with main's from the same.
           echo "${ImageOS:-} ${ImageVersion:-}, screen $(osascript -e 'tell application "Finder" to get bounds of window of desktop' || true)" | tee "$dir/runner.txt"
-          for name in default config plain clear panels top top-many top-panel tabs colors colors-top split reopen recent past find ja changes links usage usage-top copied notice notice-top notice-here dark usage-dark close close-ja update waiting colors-dark; do
+          for name in default config plain clear panels top top-many tabs colors split reopen recent past find ja changes links usage usage-top copied notice notice-here dark close close-ja update waiting colors-dark; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one rings the bell and prints a line, for its bell mark (#270).
-            # top-many, top-panel: no config file, with the tab list hidden (Cmd-B) and eleven more tabs opened there
-            # (Cmd-T), more than fit, so they scroll with the last one, which is selected, in view (#293); top-panel with
-            # the right panel shown too (Cmd-J), which leaves the tabs the room left of it.
+            # top-many: no config file, with the tab list hidden (Cmd-B) and eleven more tabs opened there (Cmd-T), more
+            # than fit, so they scroll with the last one, which is selected, in view (#293). Then top-panel, with the
+            # right panel shown too (Cmd-J), which leaves the tabs the room left of it.
             # tabs: no config file, with a second tab (Cmd-T) showing /etc/shells in less, whose screen is the same on every run, while the first one prints a line, for its dot of new output.
             # split: no config file, with a second tab (Cmd-T) split right (Cmd-D), so that the one mascot of the window shows
             # in its right pane only.
@@ -398,24 +398,24 @@ jobs:
             # find: no config file, with a line echoed and the find bar (Cmd-F) looking for a word in it.
             # changes: no config file, in the repository above, with the right panel shown (Cmd-J).
             # links: no config file, with the script above run and the links panel shown (Shift-Cmd-J).
-            # usage, usage-dark: no config file, with the usage shown under the tab list (Option-Cmd-J); usage-dark in dark mode.
+            # usage: no config file, with the usage shown under the tab list (Option-Cmd-J).
             # usage-top: the same with the tab list hidden (Cmd-B), so the usage shows in a popover under the toolbar's button.
             # copied: no config file, with a program's copy arriving (OSC 52), so the mascot says so in its bubble (#320).
             # ja: with the config file, in Japanese, and its Settings window (Cmd-,) as well, so the problems show in Japanese.
             # plain, clear, panels: the config files above. clear is photographed with what is behind the window.
             # The others are in English.
-            # dark: no config file, with the runner switched to dark mode.
+            # dark: no config file, with the runner switched to dark mode. Then usage-dark, with the usage shown (Option-Cmd-J).
             # close, close-ja: no config file, in zsh with upaa's startup files, with a job left in the background and
             # Cmd-W pressed, so the sheet asking whether to close the window shows over it, in English and in Japanese.
             # waiting: no config file, in English, with the stand-in Claude Code above waiting in the repository above,
             # for the tab list's second line and the header, which show what for and its line (#350), and the count beside
             # the list's heading; shown again with Shift-Cmd-A from a second tab (Cmd-T) (#488).
-            # colors, colors-top, colors-dark: remote control on, with the script above coloring the tabs (#302); colors-top
-            # with the tab list hidden (Cmd-B), colors-dark in dark mode, as every shot after dark is.
-            # notice, notice-top: a program in the first tab sends a notification and its progress at 62% (OSC 9 and
+            # colors, colors-dark: remote control on, with the script above coloring the tabs (#302); colors-dark in dark
+            # mode, as every shot after dark is. After colors, colors-top, with the tab list hidden (Cmd-B).
+            # notice: a program in the first tab sends a notification and its progress at 62% (OSC 9 and
             # OSC 9;4) while a second tab (Cmd-T) is shown, where the cursor is set to a bar: the first tab's bell mark, the
-            # notification's words on its second line and the line along its bottom (#314), and the bar (#313);
-            # notice-top with the tab list hidden (Cmd-B).
+            # notification's words on its second line and the line along its bottom (#314), and the bar (#313).
+            # Then notice-top, with the tab list hidden (Cmd-B).
             # notice-here: the mascot off, with a program's notification in the one tab, the one looked at: it stays on
             # the tab, with the bell's mark (#314).
             # update: no config file, in Japanese, with the update check's last result a newer version, checked just now
@@ -427,7 +427,7 @@ jobs:
             case "$name" in close*) shell=/bin/zsh ;; esac
             case "$name" in top* | tabs | split | reopen | recent | past | find | changes | links | usage* | copied | close | waiting) conf=default ;; esac
             case "$name" in colors*) conf=remote ;; esac
-            case "$name" in notice*) conf=quiet ;; esac
+            if [ "$name" = notice ]; then conf=quiet; fi
             if [ "$name" = notice-here ]; then conf=alone; fi
             if [ "$name" = ja ]; then conf=config; lang=ja; fi
             if [ "$name" = close-ja ] || [ "$name" = update ]; then conf=default; lang=ja; fi
@@ -472,7 +472,7 @@ jobs:
                 -e 'tell application "System Events" to keystroke "t" using command down' || echo "could not press Cmd-B, Cmd-T"
               settle=4
             fi
-            if [ "$name" = top-many ] || [ "$name" = top-panel ]; then
+            if [ "$name" = top-many ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "b" using command down' \
                 -e 'delay 1' \
@@ -480,8 +480,6 @@ jobs:
                 -e 'tell application "System Events" to keystroke "t" using command down' \
                 -e 'delay 0.5' \
                 -e 'end repeat' || echo "could not press Cmd-B, Cmd-T"
-              [ "$name" = top-many ] || osascript -e 'tell application "System Events" to keystroke "j" using command down' ||
-                echo "could not press Cmd-J"
               settle=4
             fi
             if [ "$name" = tabs ]; then
@@ -583,10 +581,6 @@ jobs:
                 -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/colors.sh\"" \
                 -e 'tell application "System Events" to key code 36' || echo "could not type sh"
               reached test -e "$dir/colored" || { echo "the colors script did not end, so an upaa command in it did not return"; exit 1; }
-              if [ "$name" = colors-top ]; then
-                osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                  -e 'tell application "System Events" to keystroke "b" using command down' || echo "could not press Cmd-B"
-              fi
               settle=4 ;;
             esac
             if [ "$name" = copied ]; then
@@ -601,7 +595,7 @@ jobs:
                 -e 'tell application "System Events" to keystroke "printf \\\\033]9\\;Tests\\ passed\\\\a"' \
                 -e 'tell application "System Events" to key code 36' || echo "could not type printf"
             fi
-            case "$name" in notice | notice-top)
+            if [ "$name" = notice ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "sleep 3; printf \\\\033]9\\;Tests\\ passed\\\\a\\\\033]9\\;4\\;1\\;62\\\\a; sleep 60"' \
                 -e 'tell application "System Events" to key code 36' \
@@ -610,11 +604,8 @@ jobs:
                 -e 'delay 1' \
                 -e 'tell application "System Events" to keystroke "printf \\\\033[6\\ q"' \
                 -e 'tell application "System Events" to key code 36' || echo "could not type printf, press Cmd-T"
-              if [ "$name" = notice-top ]; then
-                osascript -e 'tell application "System Events" to keystroke "b" using command down' || echo "could not press Cmd-B"
-              fi
-              settle=6 ;;
-            esac
+              settle=6
+            fi
             if [ "$name" = waiting ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e "tell application \"System Events\" to keystroke \"cd $repo && sh $PWD/$dir/waiting.sh\"" \
@@ -661,6 +652,20 @@ jobs:
               bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x -o -l "$id"
             fi
             sips -g pixelWidth -g pixelHeight "$dir/$name.png"; wc -c "$dir/$name.png"
+            # The shots that are this one with one more key pressed.
+            case "$name" in
+              top-many) more=top-panel key='"j" using command down' ;;
+              colors) more=colors-top key='"b" using command down' ;;
+              notice) more=notice-top key='"b" using command down' ;;
+              dark) more=usage-dark key='"j" using {command down, option down}' ;;
+              *) more= ;;
+            esac
+            if [ -n "$more" ]; then
+              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+                -e "tell application \"System Events\" to keystroke $key" || echo "could not press the key for $more"
+              settle=4
+              bash "$dir/shoot.sh" "$dir/$more.png" "$settle" -x -o -l "$id"
+            fi
             if [ "$name" = ja ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "," using command down' || echo "could not press Cmd-,"
@@ -858,16 +863,21 @@ jobs:
           front
           # Settings shows every General switch as the defaults have it, from the top: the mascot, its chime, notifications,
           # passwords, the three panels, Claude Code, keeping the Mac awake (off) and the check for a new version.
+          # Looks again for a while, since a busy runner takes its time to open the window.
           events 'keystroke "," using command down'
-          sleep 2
-          switches="$(osascript -e "tell application \"System Events\" to tell $process" -e 'set found to ""' \
-            -e 'repeat with candidate in (get entire contents of window "Settings")' \
-            -e 'set theRole to (role of candidate as text) & " " & (subrole of candidate as text)' -e 'set theValue to "?"' \
-            -e 'try' -e 'set theValue to (value of candidate as text)' -e 'end try' -e 'log theRole & ": " & theValue' \
-            -e 'if theRole contains "Switch" or theRole contains "CheckBox" or theRole contains "Toggle" then' \
-            -e 'set found to found & theValue & " "' -e 'end if' \
-            -e 'end repeat' -e 'return found' -e 'end tell' | sed 's/true/1/g; s/false/0/g')"
-          if [ "$switches" = "1 1 1 1 1 1 1 1 0 1 " ]; then
+          default='1 1 1 1 1 1 1 1 0 1 '
+          for _ in $(seq 10); do
+            sleep 1
+            switches="$(osascript -e "tell application \"System Events\" to tell $process" -e 'set found to ""' \
+              -e 'repeat with candidate in (get entire contents of window "Settings")' \
+              -e 'set theRole to (role of candidate as text) & " " & (subrole of candidate as text)' -e 'set theValue to "?"' \
+              -e 'try' -e 'set theValue to (value of candidate as text)' -e 'end try' -e 'log theRole & ": " & theValue' \
+              -e 'if theRole contains "Switch" or theRole contains "CheckBox" or theRole contains "Toggle" then' \
+              -e 'set found to found & theValue & " "' -e 'end if' \
+              -e 'end repeat' -e 'return found' -e 'end tell' | sed 's/true/1/g; s/false/0/g')"
+            [ "$switches" != "$default" ] || break
+          done
+          if [ "$switches" = "$default" ]; then
             echo "ok: the switches in Settings"
           else
             echo "wrong: the switches in Settings ($switches)"

@@ -21,7 +21,6 @@ comptime {
     _ = @import("font/Atlas.zig");
     _ = @import("render/Frame.zig");
     _ = @import("render/Mascot.zig");
-    _ = @import("Config.zig");
     _ = @import("link/Check.zig");
 }
 

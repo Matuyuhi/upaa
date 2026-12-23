@@ -54,24 +54,11 @@ enum Usage {
         }
         let answer = get("https://api.anthropic.com/api/oauth/usage",
                          ["Authorization": "Bearer \(token)", "anthropic-beta": "oauth-2025-04-20"])
-        guard let limits = (answer.json as? [String: Any])?["limits"] as? [[String: Any]] else {
+        guard let limits = claudeLimits(in: answer.json) else {
             tool.problem = answer.problem
             return tool
         }
-        for limit in limits {
-            guard let percent = limit["percent"] as? Double else { continue }
-            let name: String
-            switch limit["kind"] as? String {
-            case "session": name = String(localized: "5h")
-            case "weekly_all": name = String(localized: "Week")
-            case "weekly_scoped":
-                let model = ((limit["scope"] as? [String: Any])?["model"] as? [String: Any])?["display_name"] as? String
-                name = String(localized: "Week (\(model ?? "?"))")
-            default: continue
-            }
-            tool.limits.append(Limit(name: name, usedPercent: percent,
-                                     resets: (limit["resets_at"] as? String).flatMap(date(iso:))))
-        }
+        tool.limits = limits
         return tool
     }
 
@@ -84,32 +71,13 @@ enum Usage {
         ]
         let answer = run("codex", ["app-server"], messages: messages)?.split(separator: "\n")
             .first { $0.contains(#""id":2"#) }
-        guard let answer, let limits = ((json(String(answer)) as? [String: Any])?["result"] as? [String: Any])?["rateLimits"]
-            as? [String: Any]
-        else {
+        guard let answer, let limits = codexLimits(in: json(String(answer))) else {
             tool.problem = String(localized: "Could not read codex (is it installed and signed in?)")
             return tool
         }
-        if let month = limits["individualLimit"] as? [String: Any], let left = month["remainingPercent"] as? Double {
-            tool.limits.append(Limit(name: String(localized: "Month"), usedPercent: whole - left,
-                                     resets: (month["resetsAt"] as? Double).map(Date.init(timeIntervalSince1970:))))
-        }
-        // Some plans have a short window and a weekly one instead. The names are the app-server's (RateLimitWindow in
-        // codex-rs/app-server-protocol, v2), and resetsAt is in seconds since 1970, as individualLimit's is.
-        for key in ["primary", "secondary"] {
-            guard let window = limits[key] as? [String: Any], let used = window["usedPercent"] as? Double else { continue }
-            let week = (window["windowDurationMins"] as? Double ?? 0) >= minutesInWeek
-            tool.limits.append(Limit(name: week ? String(localized: "Week") : String(localized: "5h"), usedPercent: used,
-                                     resets: (window["resetsAt"] as? Double).map(Date.init(timeIntervalSince1970:))))
-        }
+        tool.limits = limits
         return tool
     }
-
-    /// All of a quota, in percent. Codex and Copilot give what is left, which is turned into what is used.
-    private static let whole: Double = 100
-
-    /// A window this long or longer is a week's.
-    private static let minutesInWeek: Double = 7 * 24 * 60
 
     private static func copilot() -> Tool {
         var tool = Tool(name: "Copilot")
@@ -118,19 +86,11 @@ enum Usage {
             return tool
         }
         let answer = get("https://api.github.com/copilot_internal/user", ["Authorization": "token \(token)"])
-        guard let body = answer.json as? [String: Any],
-              let premium = (body["quota_snapshots"] as? [String: Any])?["premium_interactions"] as? [String: Any]
-        else {
+        guard let limits = copilotLimits(in: answer.json) else {
             tool.problem = answer.problem
             return tool
         }
-        if (premium["unlimited"] as? Bool) != true, let left = premium["percent_remaining"] as? Double {
-            let day = DateFormatter()
-            day.dateFormat = "yyyy-MM-dd"
-            day.timeZone = TimeZone(identifier: "UTC")
-            tool.limits.append(Limit(name: String(localized: "Premium"), usedPercent: whole - left,
-                                     resets: (body["quota_reset_date"] as? String).flatMap(day.date(from:))))
-        }
+        tool.limits = limits
         return tool
     }
 
@@ -212,14 +172,7 @@ enum Usage {
         return printed.isEmpty ? nil : String(decoding: printed, as: UTF8.self)
     }
 
-    private static func json(_ text: String) -> Any? {
+    static func json(_ text: String) -> Any? {
         try? JSONSerialization.jsonObject(with: Data(text.utf8))
-    }
-
-    /// An ISO 8601 time, with or without fractions of a second (Claude's have six digits, more than the formatter takes).
-    private static func date(iso text: String) -> Date? {
-        let formatter = ISO8601DateFormatter()
-        let whole = text.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)
-        return formatter.date(from: whole)
     }
 }
