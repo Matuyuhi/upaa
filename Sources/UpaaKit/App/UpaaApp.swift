@@ -10,15 +10,13 @@ import CUpaaCore
 ///   -v, --version                        Print the version and exit
 ///   --snapshot <png> [--command <command>] [--input <string>]
 ///                                        Send a string to the shell (or to --command if given), write the resulting screen to a PNG, and exit
-///   --compare-png <baseline> <current> [--max-diff <ratio>]
-///                                        Compare two PNGs. Fail if the ratio of differing pixels exceeds the limit (default 0.01)
+///   --compare-png <baseline> <current>
+///                                        Compare two PNGs. Fail if any pixel differs clearly (Snapshot.difference)
 ///   --bench-headless <file> [--max-frame-ms <ms>] [--min-mb-per-s <MB/s>]
 ///                                        Without a window, measure how fast the file is cat'ed and how long one frame takes to build. Fail if outside the upper or lower limit
 public enum UpaaApp {
     /// The start of the argument that older macOS adds when Finder or the Dock opens an app (-psn_0_12345).
     private static let processSerialNumber = "-psn_"
-    /// --compare-png's limit without --max-diff.
-    private static let defaultMaxDiff = 0.01
 
     public static func main() -> Never {
         let arguments = CommandLine.arguments
@@ -47,9 +45,8 @@ public enum UpaaApp {
             if let index = arguments.firstIndex(of: "--compare-png"), index + 2 < arguments.count {
                 let difference = try Snapshot.difference(
                     URL(fileURLWithPath: arguments[index + 1]), URL(fileURLWithPath: arguments[index + 2]))
-                let limit = value(after: "--max-diff", in: arguments).flatMap(Double.init) ?? defaultMaxDiff
-                print(String(format: "Differing pixels: %.4f%% (limit %.4f%%)", difference * 100, limit * 100))
-                exit(difference <= limit ? 0 : 1)
+                print(String(format: "Differing pixels: %.4f%%", difference * 100))
+                exit(difference == 0 ? 0 : 1)
             }
 
             if let file = value(after: "--bench-headless", in: arguments) {

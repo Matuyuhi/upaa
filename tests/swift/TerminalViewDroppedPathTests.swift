@@ -28,16 +28,17 @@ final class TerminalViewDroppedPathTests: XCTestCase {
             "/tmp/a \u{301}b", "/tmp/a*\u{FE0F}\u{20E3}b", "/tmp/a>\u{3099}b",
         ]
         for path in paths {
+            // Not only /bin/sh, since it is the user's own shell that reads the path.
             for shell in ["/bin/zsh", "/bin/bash", "/bin/sh"] {
                 let process = Process(), output = Pipe()
                 process.executableURL = URL(fileURLWithPath: shell)
-                // Without the user's startup files. "." after it, so that a line break at its end would be seen.
-                process.arguments = (shell == "/bin/zsh" ? ["-f"] : []) + ["-c", "printf '%s.' " + TerminalView.shellEscaped(path)]
+                // Without the user's startup files.
+                process.arguments = (shell == "/bin/zsh" ? ["-f"] : []) + ["-c", "printf %s " + TerminalView.shellEscaped(path)]
                 process.standardOutput = output
                 try process.run()
                 let read = output.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
-                XCTAssertEqual(String(decoding: read, as: UTF8.self), path + ".", shell)
+                XCTAssertEqual(String(decoding: read, as: UTF8.self), path, shell)
             }
         }
     }
