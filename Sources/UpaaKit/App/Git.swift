@@ -9,7 +9,8 @@ enum Git {
     typealias Settings = [(key: String, value: String)]
 
     private static let always: Settings = [("core.hooksPath", "/dev/null"), ("log.showSignature", "false")]
-    private static let environment = ["GIT_OPTIONAL_LOCKS": "0", "GIT_ALLOW_PROTOCOL": ""]
+    /// A path is only that file, whatever characters are in its name.
+    private static let environment = ["GIT_OPTIONAL_LOCKS": "0", "GIT_ALLOW_PROTOCOL": "", "GIT_LITERAL_PATHSPECS": "1"]
     /// git takes a run's config from its environment too, where a key may hold any character: how many there are, then
     /// each key and value by number.
     private static let settingCount = "GIT_CONFIG_COUNT", settingKey = "GIT_CONFIG_KEY_", settingValue = "GIT_CONFIG_VALUE_"

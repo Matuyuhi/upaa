@@ -7,7 +7,7 @@ import Foundation
 enum OldIdentifier {
     private static let identifier = "local.upaa"
     /// Set in the old defaults once copied, so that the copy is made only once, even after the new defaults are
-    /// deleted (scripts/measure.sh and the screens job do that before each launch).
+    /// deleted (scripts/measure.sh and the test workflow do that before each launch).
     private static let copiedKey = "UpaaCopiedToNewIdentifier"
 
     static func copy() {

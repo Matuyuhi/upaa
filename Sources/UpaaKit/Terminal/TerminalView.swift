@@ -590,7 +590,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     /// Characters a shell reads as more than part of a word. Each gets a backslash in front in a dropped path, as in
     /// Ghostty, so that the path stays one argument.
-    private static let shellSpecials = Set("\\ ()[]{}<>\"'`!#$&;|*?\t")
+    private static let shellSpecials = Set("\\ ()[]{}<>\"'`!#$&;|*?\t".unicodeScalars)
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         droppedPaths(sender).isEmpty ? [] : .copy
@@ -612,10 +612,13 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     /// The path with a backslash before each of shellSpecials, also for a file opened with upaa (AppDelegate.run).
     static func shellEscaped(_ path: String) -> String {
-        path.reduce(into: "") { escaped, character in
-            if shellSpecials.contains(character) { escaped.append("\\") }
-            escaped.append(character)
+        var escaped = String.UnicodeScalarView()
+        // By scalar, not by Character, as the shell reads it.
+        for scalar in path.unicodeScalars {
+            if shellSpecials.contains(scalar) { escaped.append("\\") }
+            escaped.append(scalar)
         }
+        return String(escaped)
     }
 
     // MARK: Find
