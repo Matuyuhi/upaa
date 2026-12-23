@@ -10,10 +10,12 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run still going for its earlier commit. Other runs are never cancelled.
+# A new push to a pull request cancels the run for its earlier commit. On main, one run goes at a time, and GitHub
+# cancels one that still waits for it when a newer commit comes. One that has started goes on there, or no run would end
+# while commits come faster than a run takes. A run by hand is never cancelled: release.yml waits for the one it starts.
 concurrency:
-  group: test-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: test-${{ github.event.pull_request.number || github.event_name == 'push' && 'main' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Check that the actions still use the commits pinned in actions.lock.
@@ -34,11 +36,15 @@ jobs:
 
   # Picks the Mac jobs the changed files need: unit (scripts/test.sh) and screens (the app launched and photographed).
   # With screens, unit goes on with the launches that main's pictures are not compared with, so that both take about as long.
-  # A pull request is compared with its base, a push to main with the commit before it. A run by hand, or a diff that
-  # cannot be made (a force push), runs both.
+  # A pull request is compared with its base, a push to main with the last commit that passed there, since the runs of
+  # those between them may have been cancelled. A run by hand, a commit older than that one (its run started again), or a
+  # diff that cannot be made (a force push) runs both.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       parts: ${{ steps.pick.outputs.parts }}
     steps:
@@ -53,9 +59,14 @@ jobs:
         id: pick
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [ "$EVENT" = push ]; then
+            BASE="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha')" && git merge-base --is-ancestor "$BASE" "$HEAD" || BASE=unknown
+          fi
           # Without renames, a file moved lists both its old and new paths, so moving one out of Sources/ is not skipped.
           # Files that neither the app nor this workflow's jobs read. Other workflows test what they change themselves.
           others='^(\.github/|\.claude/|docs/|README\.md$|CLAUDE\.md$|\.gitignore$|install\.sh$|scripts/measure(\.sh$|/))'
@@ -1167,6 +1178,11 @@ jobs:
           done
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
           [ -z "$failed" ]
+
+      # The newer version installed from the app menu, with a sheet open in the window.
+      - name: Update and Restart from the menu
+        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        run: bash tests/screens/update-from-menu.sh
 
       # What was open comes back, however upaa ended (#422).
       - name: Reopen the tabs from last time

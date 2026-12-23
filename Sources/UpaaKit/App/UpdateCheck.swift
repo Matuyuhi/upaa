@@ -134,10 +134,16 @@ final class UpdateNotice: NSViewController {
     /// The text's width, which the buttons take too. A longer message wraps whatever the language.
     private static let textWidth: CGFloat = 260
     private let tag: String
+    /// The release is being installed, also when the app menu started it: the button says so.
+    var installing: Bool {
+        didSet { showInstalling() }
+    }
+    private let installButton = NSButton(title: "", target: nil, action: #selector(AppDelegate.installUpdate(_:)))
     private let copyButton = NSButton()
 
-    init(tag: String) {
+    init(tag: String, installing: Bool) {
         self.tag = tag
+        self.installing = installing
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -158,15 +164,9 @@ final class UpdateNotice: NSViewController {
         var views: [NSView] = [title, detail]
         var buttons = [later]
         if UpdateCheck.canInstall {
-            let install = NSButton(title: String(localized: "Update and Restart"), target: nil,
-                                   action: #selector(AppDelegate.installUpdate(_:)))
-            install.keyEquivalent = "\r"
-            // Opened again while the release is being installed, it shows that instead of a second Update and Restart.
-            if (NSApp.delegate as? AppDelegate)?.installingUpdate == true {
-                install.isEnabled = false
-                install.title = String(localized: "Updating…")
-            }
-            buttons.insert(install, at: 0)
+            installButton.keyEquivalent = "\r"
+            showInstalling()
+            buttons.insert(installButton, at: 0)
         } else {
             copyButton.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: String(localized: "Copy"))
             copyButton.toolTip = String(localized: "Copy")
@@ -191,6 +191,11 @@ final class UpdateNotice: NSViewController {
         // Mac); it is as wide as the text and both insets.
         stack.widthAnchor.constraint(equalToConstant: Self.textWidth + Self.insets.left + Self.insets.right).isActive = true
         view = stack
+    }
+
+    private func showInstalling() {
+        installButton.isEnabled = !installing
+        installButton.title = installing ? String(localized: "Updating…") : String(localized: "Update and Restart")
     }
 
     @objc private func copyCommand(_ sender: Any?) {
