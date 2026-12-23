@@ -42,7 +42,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Mouse input for programs that ask for it (vim with `mouse=a`, htop); hold Shift to select instead. In a full-screen program that does not, such as less or man, the wheel moves it by lines (it sends the up and down keys)
 - Programs that ask are told when their pane takes the keyboard and gives it up (focus events): Vim and Neovim read again the files changed outside them (`autoread`), and tmux passes it on with `focus-events on`
 - Settings (Cmd-,) and a config file for the font, colors and window size (see Configuration)
-- A notice in the toolbar when a new release is out, with Update and Restart
+- A notice in the toolbar when a new release is out, with Update and Restart, which is in the upaa menu too
 
 ## Install
 

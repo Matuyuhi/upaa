@@ -14,6 +14,7 @@ final class TerminalViewDroppedPathTests: XCTestCase {
             "/tmp/it's \"it\"": "/tmp/it\\'s\\ \\\"it\\\"",
             "/tmp/copy (1) [2] {3}": "/tmp/copy\\ \\(1\\)\\ \\[2\\]\\ \\{3\\}",
             "/tmp/👨‍👩‍👧 1️⃣": "/tmp/👨‍👩‍👧\\ 1️⃣",
+            "/tmp/com~apple~CloudDocs": "/tmp/com\\~apple\\~CloudDocs",
         ]
         for (path, expected) in typed {
             // By scalar, since two strings that look the same are equal.
@@ -24,16 +25,16 @@ final class TerminalViewDroppedPathTests: XCTestCase {
     func testTheShellReadsItAsOneArgument() throws {
         let paths = [
             "/tmp/plain", "/tmp/two words", "/tmp/日本語", "/tmp/$HOME `id` $(id)", "/tmp/a;b|c&d<e>f", "/tmp/it's \"it\"",
-            "/tmp/back\\slash", "/tmp/[a]{b,c}(d)*?!#", "/tmp/tab\there", "/tmp/~user",
+            "/tmp/back\\slash", "/tmp/[a]{b,c}(d)*?!#", "/tmp/tab\there", "/tmp/~user", "/tmp/a^b~c",
             "/tmp/a \u{301}b", "/tmp/a*\u{FE0F}\u{20E3}b", "/tmp/a>\u{3099}b",
         ]
         for path in paths {
-            // Not only /bin/sh, since it is the user's own shell that reads the path.
-            for shell in ["/bin/zsh", "/bin/bash", "/bin/sh"] {
+            // Not only /bin/sh, since it is the user's own shell that reads the path. zsh is without the user's startup
+            // files, and with the option that has it read the most into a word.
+            for (shell, options) in [("/bin/zsh", ["-f", "-o", "extendedglob"]), ("/bin/bash", []), ("/bin/sh", [])] {
                 let process = Process(), output = Pipe()
                 process.executableURL = URL(fileURLWithPath: shell)
-                // Without the user's startup files.
-                process.arguments = (shell == "/bin/zsh" ? ["-f"] : []) + ["-c", "printf %s " + TerminalView.shellEscaped(path)]
+                process.arguments = options + ["-c", "printf %s " + TerminalView.shellEscaped(path)]
                 process.standardOutput = output
                 try process.run()
                 let read = output.fileHandleForReading.readDataToEndOfFile()

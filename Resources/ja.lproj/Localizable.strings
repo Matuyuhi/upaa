@@ -2,6 +2,7 @@
 
 /* Menus */
 "About upaa" = "upaaについて";
+"Update and Restart…" = "アップデートして再起動…";
 "Licenses" = "ライセンス";
 "Settings…" = "設定…";
 "Secure Keyboard Entry" = "セキュリティ保護されたキーボード入力";

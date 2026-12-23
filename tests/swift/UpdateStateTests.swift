@@ -1,0 +1,47 @@
+import XCTest
+@testable import UpaaKit
+
+/// When the toolbar tells of a newer version, and when the app menu's Update and Restart is on.
+final class UpdateStateTests: XCTestCase {
+    private func found(_ tag: String?, canInstall: Bool = true) -> UpdateState {
+        var update = UpdateState(canInstall: canInstall)
+        update.tag = tag
+        return update
+    }
+
+    func testLaterTakesOnlyTheNoticeAway() {
+        var update = found("v2.0.0")
+        XCTAssertEqual(update.noticed, "v2.0.0")
+        update.hideNotice()
+        XCTAssertNil(update.noticed)
+        XCTAssertEqual(update.installable, "v2.0.0")
+    }
+
+    func testAVersionFoundAfterLaterHasANoticeAgain() {
+        var update = found("v2.0.0")
+        update.hideNotice()
+        update.tag = "v3.0.0"
+        XCTAssertEqual(update.noticed, "v3.0.0")
+        XCTAssertEqual(update.installable, "v3.0.0")
+    }
+
+    func testThereIsNothingToInstallWithoutANewerVersion() {
+        XCTAssertNil(found(nil).noticed)
+        XCTAssertNil(found(nil).installable)
+    }
+
+    func testACopyThatCannotInstallStillTellsOfTheVersion() {
+        let update = found("v2.0.0", canInstall: false)
+        XCTAssertEqual(update.noticed, "v2.0.0")
+        XCTAssertNil(update.installable)
+    }
+
+    func testASecondInstallWaitsForTheFirstToEnd() {
+        var update = found("v2.0.0")
+        update.installing = true
+        XCTAssertNil(update.installable)
+        // A failed one can be tried again.
+        update.installing = false
+        XCTAssertEqual(update.installable, "v2.0.0")
+    }
+}

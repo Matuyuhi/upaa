@@ -7,7 +7,10 @@ const Config = @This();
 
 const std = @import("std");
 const vt = @import("ghostty");
-const Mods = @import("term/Session.zig").KeyEvent.Mods;
+const Action = @import("config/Action.zig").Action;
+pub const Keybind = @import("config/Keybind.zig").Keybind;
+pub const Theme = @import("config/Theme.zig");
+pub const Trigger = @import("config/Trigger.zig");
 
 /// The font, then its fallbacks, one per line, as in Ghostty: each font-family line after the first adds a fallback,
 /// and an empty one starts the list again. NUL-terminated. The last byte is never written.
@@ -76,7 +79,7 @@ option_as_alt: OptionAsAlt = .false,
 foreground: ?vt.GhosttyColorRgb = null,
 background: ?vt.GhosttyColorRgb = null,
 palette: [256]?vt.GhosttyColorRgb = @splat(null),
-/// The keys bound to actions: default_keybinds, then the keybind lines, each taking the place of its key's earlier
+/// The keys bound to actions: Keybind.defaults, then the keybind lines, each taking the place of its key's earlier
 /// one. In order, so that an action's first key is the one its menu item shows.
 keybinds: [keybind_capacity]Keybind = undefined,
 keybind_count: u16 = 0,
@@ -101,85 +104,6 @@ pub const Language = enum(u8) { system = 0, en = 1, ja = 2 };
 pub const Appearance = enum(u8) { system = 0, light = 1, dark = 2 };
 /// Same values as UPAA_OPTION_AS_ALT_* in Sources/CUpaaCore.
 pub const OptionAsAlt = enum(u8) { false = 0, true = 1, left = 2, right = 3 };
-
-/// What a keybind line can bind a key to: Ghostty's name where Ghostty has the same command. The Swift side names its
-/// menu items with these (UpaaApp.makeMainMenu).
-pub const Action = enum {
-    open_config,
-    toggle_secure_input,
-    hide,
-    hide_others,
-    quit,
-    new_window,
-    new_tab,
-    new_claude_tab,
-    reopen_closed_tab,
-    reopen_claude_sessions,
-    open_past_claude_session,
-    @"new_split:right",
-    @"new_split:down",
-    close_surface,
-    close_tab,
-    close_window,
-    copy_to_clipboard,
-    paste_from_clipboard,
-    paste_from_selection,
-    select_all,
-    clear_screen,
-    start_search,
-    @"navigate_search:next",
-    @"navigate_search:previous",
-    search_selection,
-    toggle_tab_bar,
-    toggle_changes_panel,
-    toggle_links_panel,
-    toggle_usage_panel,
-    @"jump_to_prompt:-1",
-    @"jump_to_prompt:1",
-    scroll_page_up,
-    scroll_page_down,
-    scroll_to_top,
-    scroll_to_bottom,
-    reset_font_size,
-    @"increase_font_size:1",
-    @"decrease_font_size:1",
-    toggle_fullscreen,
-    minimize,
-    @"goto_split:previous",
-    @"goto_split:next",
-    @"goto_split:up",
-    @"goto_split:down",
-    @"goto_split:left",
-    @"goto_split:right",
-    toggle_split_zoom,
-    equalize_splits,
-    @"resize_split:up,10",
-    @"resize_split:down,10",
-    @"resize_split:left,10",
-    @"resize_split:right,10",
-    previous_tab,
-    next_tab,
-    @"goto_tab:1",
-    @"goto_tab:2",
-    @"goto_tab:3",
-    @"goto_tab:4",
-    @"goto_tab:5",
-    @"goto_tab:6",
-    @"goto_tab:7",
-    @"goto_tab:8",
-    last_tab,
-};
-
-/// A key bound to an action. Same layout as UpaaKeybind in Sources/CUpaaCore.
-pub const Keybind = extern struct {
-    /// The action's name (Action). Static.
-    action: [*:0]const u8,
-    /// A character, or AppKit's code for a key that has none (NSUpArrowFunctionKey and the like), so that the Swift
-    /// side takes it as a menu item's key equivalent as it is. A letter is lowercase, with its Shift in mods.
-    key: u32,
-    /// Mods values added together.
-    mods: u8,
-};
 
 /// What the Swift side reads. Same layout as UpaaConfigValues in Sources/CUpaaCore. The pointers live as long as the Config.
 pub const Values = extern struct {
@@ -228,7 +152,7 @@ pub const Colors = extern struct {
 
 pub fn parse(text: []const u8) Config {
     var config: Config = .{};
-    for (default_keybinds) |line| config.keybind(line) catch unreachable;
+    for (Keybind.defaults) |line| config.keybind(line) catch unreachable;
     var lines = std.mem.splitScalar(u8, text, '\n');
     var number: usize = 0;
     while (lines.next()) |raw| {
@@ -288,29 +212,6 @@ pub fn values(config: *const Config) Values {
 pub fn trustedDomains(config: *const Config) [:0]const u8 {
     return std.mem.sliceTo(config.link_trusted_domains[0 .. config.link_trusted_domains.len - 1 :0], 0);
 }
-
-/// Design A3's colors for light and dark mode, for what the file does not name.
-pub const Theme = struct {
-    foreground: vt.GhosttyColorRgb,
-    background: vt.GhosttyColorRgb,
-    /// Palette 2 to 5: green, yellow, blue, magenta. The others keep libghostty-vt's defaults.
-    palette: [4]vt.GhosttyColorRgb,
-
-    pub const light: Theme = .{
-        .foreground = hex(0x1d1d1f),
-        .background = hex(0xffffff),
-        .palette = .{ hex(0x1a7f1a), hex(0x8a6a00), hex(0x0a49c9), hex(0x9b2393) },
-    };
-    pub const dark: Theme = .{
-        .foreground = hex(0xf2f2f7),
-        .background = hex(0x18181c),
-        .palette = .{ hex(0x7ccf7c), hex(0xe5c07b), hex(0x6aa8ff), hex(0xd79be0) },
-    };
-
-    fn hex(value: u24) vt.GhosttyColorRgb {
-        return .{ .r = @truncate(value >> 16), .g = @truncate(value >> 8), .b = @truncate(value) };
-    }
-};
 
 /// The terminal's default background in light or dark mode.
 pub fn defaultBackground(config: *const Config, dark: bool) vt.GhosttyColorRgb {
@@ -458,7 +359,7 @@ fn keybind(config: *Config, value: []const u8) error{InvalidValue}!void {
         return;
     }
     const eq = std.mem.lastIndexOfScalar(u8, value, '=') orelse return error.InvalidValue;
-    const bind = try trigger(value[0..eq]);
+    const bind = try Trigger.parse(value[0..eq]);
     const name = value[eq + 1 ..];
     const action: ?Action = if (std.mem.eql(u8, name, "unbind")) null else std.meta.stringToEnum(Action, name) orelse
         return error.InvalidValue;
@@ -475,157 +376,6 @@ fn keybind(config: *Config, value: []const u8) error{InvalidValue}!void {
     config.keybind_count += 1;
 }
 
-pub const Trigger = struct { key: u32, mods: u8 };
-
-/// A key and its modifiers as Ghostty writes them: the modifiers' names, then the key, joined with +, as cmd+shift+d.
-fn trigger(text: []const u8) error{InvalidValue}!Trigger {
-    var mods: u8 = 0;
-    const plus = std.mem.lastIndexOfScalar(u8, text, '+');
-    if (plus) |at| {
-        var names = std.mem.splitScalar(u8, text[0..at], '+');
-        next: while (names.next()) |part| {
-            for (modifier_names) |modifier| {
-                if (!std.mem.eql(u8, part, modifier.name)) continue;
-                mods |= modifier.mods;
-                continue :next;
-            }
-            return error.InvalidValue;
-        }
-    }
-    const name = if (plus) |at| text[at + 1 ..] else text;
-    if (name.len == 0) return error.InvalidValue;
-    for (key_names) |key| if (std.mem.eql(u8, name, key.name)) return .{ .key = key.code, .mods = mods };
-    if (name.len > 1 and name[0] == 'f') {
-        const number = std.fmt.parseInt(u8, name[1..], 10) catch return error.InvalidValue;
-        if (number < 1 or number > function_keys) return error.InvalidValue;
-        return .{ .key = f1_function_key + number - 1, .mods = mods };
-    }
-    // Else one character. A capital letter is the letter with Shift, as a menu takes it.
-    const len = std.unicode.utf8ByteSequenceLength(name[0]) catch return error.InvalidValue;
-    if (len != name.len) return error.InvalidValue;
-    const code = std.unicode.utf8Decode(name) catch return error.InvalidValue;
-    if (code <= ' ' or code == std.ascii.control_code.del) return error.InvalidValue;
-    if (code < 0x80 and std.ascii.isUpper(@intCast(code)))
-        return .{ .key = std.ascii.toLower(@intCast(code)), .mods = mods | Mods.shift };
-    return .{ .key = code, .mods = mods };
-}
-
-/// The modifiers' names in a keybind line, Ghostty's.
-const modifier_names = [_]struct { name: []const u8, mods: u8 }{
-    .{ .name = "shift", .mods = Mods.shift },
-    .{ .name = "ctrl", .mods = Mods.ctrl },
-    .{ .name = "control", .mods = Mods.ctrl },
-    .{ .name = "alt", .mods = Mods.alt },
-    .{ .name = "opt", .mods = Mods.alt },
-    .{ .name = "option", .mods = Mods.alt },
-    .{ .name = "cmd", .mods = Mods.super },
-    .{ .name = "command", .mods = Mods.super },
-    .{ .name = "super", .mods = Mods.super },
-};
-
-/// The keys a keybind line names, by Ghostty's names, with the character or AppKit's code (NSUpArrowFunctionKey and the
-/// like) a menu item takes for them. Config.swift's keySymbols shows the codes.
-const key_names = [_]struct { name: []const u8, code: u32 }{
-    .{ .name = "enter", .code = '\r' },
-    .{ .name = "return", .code = '\r' },
-    .{ .name = "tab", .code = '\t' },
-    .{ .name = "backspace", .code = std.ascii.control_code.bs },
-    .{ .name = "escape", .code = std.ascii.control_code.esc },
-    .{ .name = "space", .code = ' ' },
-    .{ .name = "plus", .code = '+' },
-    .{ .name = "equal", .code = '=' },
-    .{ .name = "minus", .code = '-' },
-    .{ .name = "comma", .code = ',' },
-    .{ .name = "period", .code = '.' },
-    .{ .name = "bracket_left", .code = '[' },
-    .{ .name = "bracket_right", .code = ']' },
-    .{ .name = "arrow_up", .code = 0xF700 },
-    .{ .name = "up", .code = 0xF700 },
-    .{ .name = "arrow_down", .code = 0xF701 },
-    .{ .name = "down", .code = 0xF701 },
-    .{ .name = "arrow_left", .code = 0xF702 },
-    .{ .name = "left", .code = 0xF702 },
-    .{ .name = "arrow_right", .code = 0xF703 },
-    .{ .name = "right", .code = 0xF703 },
-    .{ .name = "delete", .code = 0xF728 },
-    .{ .name = "home", .code = 0xF729 },
-    .{ .name = "end", .code = 0xF72B },
-    .{ .name = "page_up", .code = 0xF72C },
-    .{ .name = "page_down", .code = 0xF72D },
-};
-/// F1 to F12 (f1 in a keybind line), from AppKit's code for F1 (NSF1FunctionKey) on.
-const function_keys = 12;
-const f1_function_key: u32 = 0xF704;
-
-/// The keys bound before the file's keybind lines, in the menus' order, as the first key for an action is the one its
-/// menu item shows. Most are Ghostty's keys on macOS.
-const default_keybinds = [_][]const u8{
-    "cmd+,=open_config",
-    "cmd+h=hide",
-    "cmd+alt+h=hide_others",
-    "cmd+q=quit",
-    "cmd+n=new_window",
-    "cmd+t=new_tab",
-    "cmd+shift+t=reopen_closed_tab",
-    "cmd+d=new_split:right",
-    "cmd+shift+d=new_split:down",
-    "cmd+w=close_surface",
-    "cmd+alt+w=close_tab",
-    "cmd+shift+w=close_window",
-    "cmd+c=copy_to_clipboard",
-    "cmd+v=paste_from_clipboard",
-    "cmd+shift+v=paste_from_selection",
-    "cmd+a=select_all",
-    "cmd+k=clear_screen",
-    "cmd+f=start_search",
-    "cmd+g=navigate_search:next",
-    "cmd+shift+g=navigate_search:previous",
-    "cmd+e=search_selection",
-    "cmd+b=toggle_tab_bar",
-    "cmd+j=toggle_changes_panel",
-    "cmd+shift+j=toggle_links_panel",
-    "cmd+alt+j=toggle_usage_panel",
-    "cmd+up=jump_to_prompt:-1",
-    "cmd+down=jump_to_prompt:1",
-    "cmd+shift+up=jump_to_prompt:-1",
-    "cmd+shift+down=jump_to_prompt:1",
-    "cmd+page_up=scroll_page_up",
-    "cmd+page_down=scroll_page_down",
-    "cmd+home=scroll_to_top",
-    "cmd+end=scroll_to_bottom",
-    "cmd+0=reset_font_size",
-    "cmd+plus=increase_font_size:1",
-    // Cmd-= as well, since + needs Shift on a US keyboard.
-    "cmd+equal=increase_font_size:1",
-    "cmd+minus=decrease_font_size:1",
-    "cmd+ctrl+f=toggle_fullscreen",
-    // Cmd-Return as well, as in Ghostty.
-    "cmd+enter=toggle_fullscreen",
-    "cmd+m=minimize",
-    "cmd+[=goto_split:previous",
-    "cmd+]=goto_split:next",
-    "cmd+alt+up=goto_split:up",
-    "cmd+alt+down=goto_split:down",
-    "cmd+alt+left=goto_split:left",
-    "cmd+alt+right=goto_split:right",
-    "cmd+shift+enter=toggle_split_zoom",
-    "cmd+ctrl+equal=equalize_splits",
-    "cmd+ctrl+up=resize_split:up,10",
-    "cmd+ctrl+down=resize_split:down,10",
-    "cmd+ctrl+left=resize_split:left,10",
-    "cmd+ctrl+right=resize_split:right,10",
-    "cmd+{=previous_tab",
-    "cmd+}=next_tab",
-    "cmd+1=goto_tab:1",
-    "cmd+2=goto_tab:2",
-    "cmd+3=goto_tab:3",
-    "cmd+4=goto_tab:4",
-    "cmd+5=goto_tab:5",
-    "cmd+6=goto_tab:6",
-    "cmd+7=goto_tab:7",
-    "cmd+8=goto_tab:8",
-    "cmd+9=last_tab",
-};
 /// The keys bound at once: the defaults and about two hundred more.
 const keybind_capacity = 256;
 
