@@ -72,7 +72,6 @@ jobs:
             [ -z "$needed" ] || parts='["unit"]'
             [ -z "$(printf '%s\n' "$needed" | grep -vE "$unit_only")" ] || parts='["unit","screens"]'
           fi
-          parts='["screens"]'
           echo "jobs: $parts"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
 
@@ -181,101 +180,6 @@ jobs:
       - name: Build
         if: matrix.part == 'screens'
         run: CONFIG=release sh scripts/build-app.sh
-
-      - name: Temporary check of an update onto the hardened runtime
-        if: matrix.part == 'screens'
-        run: |
-          dir="$RUNNER_TEMP/after"
-          mkdir -p "$dir/config/upaa" "$dir/apps" "$dir/bin" "$dir/new" "$dir/ssh" "$dir/check" "$dir/plain"
-          echo 'remote-control = true' > "$dir/config/upaa/config"
-          app="$dir/apps/upaa.app"
-          export UPAA_APP_DIR="$dir/apps" UPAA_BIN_DIR="$dir/bin"
-          swiftc -o "$dir/window" - <<'SWIFT'
-          import CoreGraphics
-          let pid = Int(CommandLine.arguments[1])!
-          let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
-          if windows.contains(where: { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 }) { print("yes") }
-          SWIFT
-          ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/host"
-          ssh-keygen -q -t ed25519 -N '' -f "$dir/ssh/user"
-          cp "$dir/ssh/user.pub" "$dir/ssh/authorized"
-          printf '%s\n' 'Port 2222' 'ListenAddress 127.0.0.1' "HostKey $dir/ssh/host" "AuthorizedKeysFile $dir/ssh/authorized" 'StrictModes no' "PidFile $dir/ssh/pid" > "$dir/ssh/config"
-          sudo /usr/sbin/sshd -f "$dir/ssh/config" -E "$dir/ssh/log"
-          cat > "$dir/pane.sh" <<'SH'
-          dir="$1" out="$2"
-          exec > "$out" 2>&1
-          ssh -tt -p 2222 -i "$dir/ssh/user" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes 127.0.0.1 'echo in ssh; uname' < /dev/null
-          echo "ssh: exit $?"
-          "$dir/bin/upaa" list; echo "upaa list: exit $?"
-          # Shown by macOS once upaa is behind another app.
-          open -a Finder; sleep 2
-          "$dir/bin/upaa" notify "first words"; echo "upaa notify: exit $?"
-          case "$out" in *before*) sleep 10 ;; *) sleep 2 ;; esac
-          printf '\033]9;second words\a' > /dev/tty
-          sleep 2
-          echo end
-          SH
-          ps -axo pid=,comm= | grep -i notif || true
-          cat > "$dir/kept.py" <<'PY'
-          # Prints what macOS keeps on upaa's notifications; with "allow", turns them on, as a press on Allow does.
-          import glob, os, plistlib, sys
-          ALLOWED = 1 << 25
-          for path in glob.glob(os.path.expanduser("~/Library/Preferences/com.apple.ncprefs.plist")) + glob.glob(os.path.expanduser("~/Library/Group Containers/group.com.apple.usernoted/Library/Preferences/*.plist")):
-              try: kept = plistlib.load(open(path, "rb"))
-              except Exception as error: print(path, error); continue
-              for one in kept.get("apps", []):
-                  if isinstance(one, dict) and "upaa" in str(one.get("bundle-id")):
-                      if "allow" in sys.argv: one["flags"] |= ALLOWED
-                      print("kept in", os.path.basename(path), {k: (v if isinstance(v, (int, str)) else type(v).__name__) for k, v in one.items()})
-              if "allow" in sys.argv: plistlib.dump(kept, open(path, "wb"), fmt=plistlib.FMT_BINARY)
-          PY
-          # Launches the app through its login item's path, and runs the script above in its pane.
-          look() {
-            echo "== $1: $("$app/Contents/MacOS/upaa" --version), $(codesign -dv "$app" 2>&1 | grep -o 'flags=[^ ]*')"
-            item="$(osascript -e 'tell application "System Events" to get path of login item "upaa"')" || true
-            echo "login item: $item"
-            open -n "$item" --env "XDG_CONFIG_HOME=$dir/config" --env UPAA_NO_UPDATE_CHECK=1 --args -AppleLanguages '(en)'
-            pid=
-            for _ in $(seq 60); do
-              pid="$(pgrep -f "$app/Contents/MacOS/upaa" | head -1)" || true
-              [ -z "$pid" ] || [ -z "$("$dir/window" "$pid")" ] || break
-              sleep 0.5
-            done
-            sleep 2
-            start="$(date '+%Y-%m-%d %H:%M:%S')"
-            osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-              -e "tell application \"System Events\" to keystroke \"sh $dir/pane.sh $dir $dir/$1.txt\"" -e 'tell application "System Events" to key code 36'
-            for _ in $(seq 40); do ! grep -qx end "$dir/$1.txt" 2> /dev/null || break; sleep 1; done
-            cat "$dir/$1.txt" || true
-            /usr/bin/python3 -I "$dir/kept.py" || true
-            # What macOS made of the notification.
-            log show --info --style compact --start "$start" --predicate 'process == "usernoted" OR subsystem == "com.apple.UserNotifications"' 2> /dev/null \
-              | grep -i upaa | grep -E 'didGrant|(Delivering|Presenting) <' | cut -c 1-230 | tail -12 || true
-            [ "$1" = after ] || kill "$pid" || true
-            sleep 2
-          }
-          defaults delete com.matuyuhi.upaa 2> /dev/null || true
-          UPAA_VERSION=v1.13.1 sh install.sh
-          osascript -e "tell application \"System Events\" to make login item at end with properties {path:\"$app\", hidden:false}"
-          look before
-          /usr/bin/python3 -I "$dir/kept.py" allow
-          killall cfprefsd usernoted || true
-          sleep 2
-          look allowed
-          # The app built here without the hardened runtime, as any update up to now, to tell apart what the runtime changes.
-          ditto build/upaa.app "$dir/plain/upaa.app"
-          codesign --force --sign - "$dir/plain/upaa.app"
-          ditto -c -k --keepParent "$dir/plain/upaa.app" "$dir/new/upaa-macos-arm64.zip"
-          (cd "$dir/new" && shasum -a 256 upaa-macos-arm64.zip > SHA256SUMS)
-          UPAA_DOWNLOAD_BASE="file://$dir/new" sh install.sh
-          look plain
-          rm "$dir/new/upaa-macos-arm64.zip"
-          # The app built here, put in its place by the same installer.
-          ditto -c -k --keepParent build/upaa.app "$dir/new/upaa-macos-arm64.zip"
-          (cd "$dir/new" && shasum -a 256 upaa-macos-arm64.zip > SHA256SUMS)
-          UPAA_DOWNLOAD_BASE="file://$dir/new" sh install.sh
-          look after
-          echo "This run only looks"; exit 1
 
       # What the launches below need, in either job.
       - name: Prepare the launches
