@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
         } else if let restoreFailure {
-            say(StartFailure.reopen, because: restoreFailure, on: front?.window)
+            say(StartFailure.reopenWindow, because: restoreFailure, on: front?.window)
         }
         NSApp.servicesProvider = self
         // The other apps' services that take text get the selection (TerminalView.writeSelection).

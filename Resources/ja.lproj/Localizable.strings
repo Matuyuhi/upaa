@@ -103,6 +103,7 @@
 "Could not split the pane" = "ペインを分割できません";
 "Could not open a new window" = "新しいウィンドウを開けません";
 "Could not reopen a tab" = "タブを開き直せません";
+"Could not reopen a window" = "ウィンドウを開き直せません";
 "This Mac has no terminals left: %lld can be open at once, and upaa has %lld of them. Close tabs that you do not use, or quit other apps that use terminals, then try again." = "この Mac で一度に開ける端末（%lld 個）を使い切っています。upaa が使っているのは %lld 個です。使っていないタブを閉じるか、端末を使うほかのアプリを終了してから、もう一度開いてください。";
 "upaa has as many files open as it can. Close tabs that you do not use, then try again." = "upaa が一度に開けるファイルの数を使い切っています。使っていないタブを閉じてから、もう一度開いてください。";
 "Could not start a shell." = "シェルを起動できませんでした。";

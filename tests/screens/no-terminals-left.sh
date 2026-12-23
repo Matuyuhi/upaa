@@ -84,7 +84,7 @@ quit
 take_all_but 1
 start
 reached has_sheet || stop 'the launch did not say why a window is not back'
-[[ "$(sheet_says)" = *"Could not reopen a tab"* && "$(sheet_says)" = *"$reason"* ]] || stop "the launch says: $(sheet_says)"
+[[ "$(sheet_says)" = *"Could not reopen a window"* && "$(sheet_says)" = *"$reason"* ]] || stop "the launch says: $(sheet_says)"
 tabs_are 1 || stop 'the launch opened another number of windows'
 give_back
 echo 'ok: upaa said that no terminals were left, and opened a tab once some were'

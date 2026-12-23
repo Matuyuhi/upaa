@@ -15,6 +15,7 @@ enum StartFailure: Error {
     static let split = String(localized: "Could not split the pane")
     static let newWindow = String(localized: "Could not open a new window")
     static let reopen = String(localized: "Could not reopen a tab")
+    static let reopenWindow = String(localized: "Could not reopen a window")
 
     /// How many terminals macOS allows, in all apps together.
     static var mostTerminals: Int {
