@@ -1575,17 +1575,17 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Keeps a closing tab for Cmd-Shift-T, with the sessions of its Claude Codes, read while they still run.
     private func keep(_ tab: Tab, at index: Int) {
         if config().claude { tab.claudes = claudes(in: tab) }
-        guard let open = openTab(tab) else { return }
+        guard let open = asKept(tab) else { return }
         closed.add(id: open.id, title: open.title, index: index, screens: open.screens(), panes: open.panes, pane: open.pane)
     }
 
     /// The tabs as keepTabs would keep them now, for the launch after a crash (OpenScreens).
-    var openTabs: [OpenTab] { isBlank ? [] : tabs.compactMap(openTab) }
+    var openTabs: [OpenTab] { isBlank ? [] : tabs.compactMap(asKept) }
 
     /// A tab whose shell has exited has no directory to open again in, and is not kept. The keyboard goes to the first pane
     /// with a session when it opens again (the focused pane before the others), so that the session starts at once; with
     /// none, to the focused pane.
-    private func openTab(_ tab: Tab) -> OpenTab? {
+    private func asKept(_ tab: Tab) -> OpenTab? {
         let panes = lastPanes(of: tab)
         let focused = panes.first { tab.panes[$0.index] === tab.focus }
         guard let pane = ([focused].compactMap { $0 } + panes).first(where: { $0.session != nil }) ?? focused else { return nil }

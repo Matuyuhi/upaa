@@ -2,7 +2,6 @@ import Foundation
 
 /// Writes the open tabs' screens to the disk while upaa runs, so that the launch after a crash has them too (#511), in the
 /// files the tabs get when they close or upaa quits (ClosedTabs), which are not written after a crash.
-@MainActor
 final class OpenScreens {
     /// How often, so at most this much of what was printed is missing after a crash.
     static let interval: TimeInterval = 30
