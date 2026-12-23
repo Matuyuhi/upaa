@@ -209,6 +209,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         let item = window.toolbar?.items.first { $0.itemIdentifier == button }
         item?.label = name
         item?.toolTip = name
+        item?.image?.accessibilityDescription = name
     }
 
     /// Puts a button of its own after the header into the toolbar, or takes it out.
