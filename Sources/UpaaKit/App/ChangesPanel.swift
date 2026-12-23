@@ -32,7 +32,7 @@ final class ChangesPanel: NSView {
     /// A read asked for while one was running, done once it ends.
     private var queued: String?
     private let rows = NSStackView()
-    private var diffRows: DiffRows?
+    private(set) var diffRows: DiffRows?
     private let openButton = NSButton(title: String(localized: "Open in Editor"), target: nil, action: nil)
     private let wholeButton = NSButton(title: String(localized: "Whole Diff"), target: nil, action: nil)
     private let buttons = NSStackView()
@@ -49,6 +49,12 @@ final class ChangesPanel: NSView {
     private static let chip = (padding: NSEdgeInsets(top: 3, left: 10, bottom: 3, right: 10), radius: CGFloat(10),
                                inset: CGFloat(2), above: CGFloat(8))
     private static let diffBox = (padding: CGFloat(6), radius: CGFloat(10), opacity: 0.8, above: CGFloat(8))
+    /// A system color with an opacity stays the one of the mode it was made in, so this makes it for each (#517).
+    private static let diffBoxColor = NSColor(name: nil) { appearance in
+        var color = NSColor.textBackgroundColor
+        appearance.performAsCurrentDrawingAppearance { color = color.withAlphaComponent(diffBox.opacity) }
+        return color
+    }
     private static let diffFontSize: CGFloat = 11.5
     static let diffLineHeight: CGFloat = 17
     private static let diffLineInset: CGFloat = 10
@@ -296,7 +302,7 @@ final class ChangesPanel: NSView {
         }
         diff.claude = claude
         diffRows = diff
-        let box = Fill(.textBackgroundColor.withAlphaComponent(Self.diffBox.opacity), cornerRadius: Self.diffBox.radius)
+        let box = Fill(Self.diffBoxColor, cornerRadius: Self.diffBox.radius)
         box.addSubview(diff)
         diff.pin(to: box)
         box.toolTip = String(localized: "Click a line to open the file there")
