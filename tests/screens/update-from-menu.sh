@@ -87,7 +87,8 @@ for sheet in 'the notice' 'another sheet' 'no sheet'; do
   defaults delete "$domain" 2>/dev/null || true
   # The version that an earlier check found, which a launch tells of at once.
   defaults write "$domain" updateCheck.latestTag "$newer"
-  XDG_CONFIG_HOME="$work/config" "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' &
+  # Without a window that macOS kept from an earlier launch, whose size the pictures would have (#597).
+  XDG_CONFIG_HOME="$work/config" "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES &
   pid=$!
   process="(first process whose unix id is $pid)"
   reached shows 'window 1' || stop 'upaa showed no window'
