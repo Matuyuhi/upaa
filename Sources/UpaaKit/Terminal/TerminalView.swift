@@ -92,7 +92,6 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             // A link may have moved under the pointer, or away from it, with the output.
             self?.showLink()
             self?.onOutput?()
-            self?.questions.place()
             // A program that asks for a password writes its question.
             if self?.focused == true { SecureInput.shared.look() }
         }
@@ -289,6 +288,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             viewport: (Int(drawableSize.width), Int(drawableSize.height)))
         commandBuffer.present(drawable)
         commandBuffer.commit()
+        questions.place()
         if finding { findBar?.show(count: session.findCount) }
         scroller.show(
             total: renderer.scroll.total, top: renderer.scroll.top, visible: renderer.scroll.visible,

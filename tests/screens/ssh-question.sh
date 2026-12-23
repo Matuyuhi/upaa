@@ -44,8 +44,9 @@ server=$!
 cat > "$work/bin/claude" <<SH
 #!/bin/sh
 clear
+tty > "$work/tty"
 stty -icanon -echo
-printf '\\033[16;1H> \\033[?25l'
+printf '\\033[20;1H> \\033[?25l'
 (
   n=1
   while :; do
@@ -73,7 +74,12 @@ n=0
 # Has the stand-in run a line.
 run() { n=$((n + 1)); echo "$1" > "$work/do.new"; mv "$work/do.new" "$work/do-$n"; }
 # Whether it has ended, with success or not.
-ended() { [ -s "$work/code-$n" ] && { [ "$1" = well ] && [ "$(cat "$work/code-$n")" = 0 ] || [ "$1" = badly ] && [ "$(cat "$work/code-$n")" != 0 ]; }; }
+ended() {
+  [ -s "$work/code-$n" ] || return 1
+  local as=badly
+  [ "$(cat "$work/code-$n")" != 0 ] || as=well
+  [ "$as" = "$1" ]
+}
 
 sudo dscl . -create "/Users/$USER" UserShell /bin/zsh
 defaults delete "$domain" 2>/dev/null || true
@@ -101,14 +107,17 @@ reached no_box || stop 'the box stayed after the answer'
 events 'keystroke " again"'
 reached typed 'hello again' || stop "after the answer Claude Code got: $(cat -v "$work/typed")"
 
-# With Claude Code's input at the top, as right after it starts, the box goes to the bottom.
-top="${at#* }"
-run "printf '\033[3;1H' > /dev/tty; $ssh new true"
+run "$ssh new true"
 reached box 'First connection to new' || stop 'no box for a new host'
 box "$(ssh-keygen -lf "$work/host.pub" | awk '{print $2}')" || stop "the box does not show the host's fingerprint"
+# Claude Code's input goes to the top, as after its screen is cleared, and the box to the bottom.
+button Connect
+top="${at#* }"
+printf '\033[3;1H' > "$(cat "$work/tty")"
+lower() { button Connect && [ "${at#* }" -gt "$top" ]; }
+reached lower || stop "the box stayed over Claude Code's input"
 button Connect && click
 reached field || stop 'no box for the passphrase after the new host'
-[ "${at#* }" -gt "$top" ] || stop "the box stayed over Claude Code's input"
 # The server takes a password too, which ssh would ask for next.
 button Cancel && click
 reached ended badly || stop 'ssh went on after Cancel'
