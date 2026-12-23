@@ -27,6 +27,11 @@ struct UpdateState {
         hidden = true
     }
 
+    /// The check is turned off: no window tells of a version any more, but for one that is being installed.
+    mutating func forget() {
+        if !installing { tag = nil }
+    }
+
     /// Takes back Later.
     mutating func showNotice() {
         hidden = false

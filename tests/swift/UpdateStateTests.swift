@@ -47,6 +47,15 @@ final class UpdateStateTests: XCTestCase {
         }
     }
 
+    func testTheCheckTurnedOffForgetsTheVersionUnlessItIsBeingInstalled() {
+        for installing in [false, true] {
+            var update = found("v2.0.0")
+            update.installing = installing
+            update.forget()
+            XCTAssertEqual(update.noticed, installing ? "v2.0.0" : nil)
+        }
+    }
+
     func testThereIsNothingToInstallWithoutANewerVersion() {
         XCTAssertNil(found(nil).noticed)
         XCTAssertNil(found(nil).installable)
