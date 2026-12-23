@@ -22,6 +22,7 @@ rm -f "$ran"
 reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; return 1; }
 events() { osascript -e "tell application \"System Events\" to $1"; }
 has_window() { [ "$(events "exists window 1 of $process" 2>/dev/null)" = true ]; }
+in_front() { [ "$(events "get frontmost of $process" 2>/dev/null)" = true ]; }
 asks() { [ "$(events "exists $question" 2>/dev/null)" = true ]; }
 
 UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
@@ -37,11 +38,13 @@ text="$(printf '%s\n' "touch $ran" 'export NODE_ENV=production' \
   'echo git\0342\0200\0213 status' 'echo "\0033[31mNG\0033[0m"' 'cd /tmp' 'ls -d .' 'echo 8' 'echo 9' 'echo 10' 'echo 11')"
 printf '%b' "$text" | LC_CTYPE=UTF-8 pbcopy
 events "set frontmost of $process to true"
+reached in_front || { echo 'upaa did not come to the front'; exit 1; }
 events 'keystroke "v" using command down'
 reached asks || { echo 'upaa did not ask before the paste'; exit 1; }
 frame="$(events "get {position, size} of $question")"
 bash "$pictures/shoot.sh" "$pictures/paste.png" 2 -x -R "${frame// /}"
 [ ! -e "$ran" ] || { echo 'the text ran before the answer'; exit 1; }
+in_front || { echo 'upaa is no longer in front'; exit 1; }
 events 'key code 36'
 reached test -e "$ran" || { echo 'Return did not paste the text'; exit 1; }
 echo 'ok: upaa asked, and Return pasted the text'
