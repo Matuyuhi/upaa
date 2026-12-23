@@ -39,6 +39,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// Fires when the mascot's picture changes, or the search has more scrollback to go through, since neither waits
     /// on the screen changing.
     private var redrawTimer: Timer?
+    private lazy var firstFrames = FirstFrames { [weak self] in self?.redraw(wakingMascot: false) }
     /// A redraw is waiting to run after the current event.
     private var redrawQueued = false
     /// Something other than redrawTimer asked for the next frame, so the mascot goes on moving rather than resting.
@@ -288,6 +289,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             session: session, preedit: markedText.string, commandBuffer: commandBuffer, pass: pass,
             viewport: (Int(drawableSize.width), Int(drawableSize.height)))
         commandBuffer.present(drawable)
+        firstFrames.follow(commandBuffer)
         commandBuffer.commit()
         questions.place()
         if finding { findBar?.show(count: session.findCount) }

@@ -1,5 +1,4 @@
 import AppKit
-import Metal
 import XCTest
 @testable import UpaaKit
 
@@ -29,11 +28,7 @@ final class WindowOfNumberedPanes {
         self.script = script
         // AppKit's own code expects the app to be there.
         _ = NSApplication.shared
-        // The shaders are in the app, which scripts/test.sh builds before it runs these tests.
-        let checkout = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let app = try XCTUnwrap(Bundle(url: checkout.appendingPathComponent("build/upaa.app")), "build upaa.app first")
-        cache = try RenderCache(device: try XCTUnwrap(MTLCreateSystemDefaultDevice()), fontName: config.fontFamily,
-                                fontSize: config.fontSize, scale: 1, shaders: app)
+        cache = try RenderCache(ofBuiltApp: config)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         // With 0 days, closed tabs are only kept in memory.
