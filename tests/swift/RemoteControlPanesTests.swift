@@ -64,7 +64,7 @@ final class RemoteControlPanesTests: XCTestCase {
     /// Chooses what the command may do in the tab, in the tab's menu.
     private func choose(_ access: RemoteAccess, tab index: Int) throws {
         let menu = NSMenu()
-        window.tabs.fillMenu(menu, tab: index)
+        window.tabs.tabMenu.fill(menu, for: window.tabs.tabs[index])
         let item = try XCTUnwrap(menu.items.first { $0.representedObject != nil && $0.tag == access.rawValue })
         let action = try XCTUnwrap(item.action)
         XCTAssertTrue(NSApp.sendAction(action, to: item.target, from: item))

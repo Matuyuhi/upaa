@@ -129,7 +129,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate, NSTableViewDat
         select(problems.first.map { Page.of($0.key) } ?? .general)
         // At the size it was given last, also in an earlier launch, or smaller where the screen has no room for that.
         window.setFrameUsingName(Self.frameName)
-        TabbedWindow.keepOnScreen(window)
+        WindowFrame.keepOnScreen(window)
         window.center()
         // From here on, so that a size made to fit a small screen does not take the place of the one it was given.
         window.delegate = self

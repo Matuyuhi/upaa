@@ -96,7 +96,7 @@ final class TabbedWindowTabsTests: XCTestCase {
 
     func testTheLastTabClosesTheWindow() throws {
         // Closing the window keeps its place, in the defaults of the test runner, not upaa's.
-        let place = "NSWindow Frame \(TabbedWindow.frameName)", before = UserDefaults.standard.string(forKey: place)
+        let place = "NSWindow Frame \(WindowFrame.name)", before = UserDefaults.standard.string(forKey: place)
         defer { UserDefaults.standard.set(before, forKey: place) }
         let window = try makeWindow(tabs: 2, selected: 1)
         var closed = 0

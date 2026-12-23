@@ -135,7 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         closedTabs.follow(open: [])
         Self.keptPanes.keep(panesToKeep(in: windows), quitting: true)
         quitting = true
-        if let window = NSApp.orderedWindows.first(where: { $0.delegate is TabbedWindow }) { TabbedWindow.saveFrame(of: window) }
+        if let window = NSApp.orderedWindows.first(where: { $0.delegate is TabbedWindow }) { WindowFrame.save(of: window) }
         if restartingWith != nil { UpdateCheck.relaunch() }
     }
 
@@ -164,7 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let running = windows.flatMap(\.running)
         guard !running.isEmpty, !(restartingWith.map { Set(running).isSubset(of: $0) } ?? false) else { return .terminateNow }
-        let alert = TabbedWindow.alert(String(localized: "Quit upaa?"), button: String(localized: "Quit"), running: running)
+        let alert = EndingAlert.make(String(localized: "Quit upaa?"), button: String(localized: "Quit"), running: running)
         guard alert.runModal() == .alertFirstButtonReturn else {
             // A restart kept back here is not one any more: a later quit does not open upaa again.
             restartingWith = nil
@@ -199,8 +199,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func show(_ window: NSWindow) {
         if let current = NSApp.keyWindow ?? NSApp.orderedWindows.first(where: { $0 !== window && $0.delegate is TabbedWindow }) {
             window.cascade(from: current)
-        } else if window.setFrameUsingName(TabbedWindow.frameName) {
-            TabbedWindow.keepOnScreen(window)
+        } else if window.setFrameUsingName(WindowFrame.name) {
+            WindowFrame.keepOnScreen(window)
         } else {
             window.center()
         }

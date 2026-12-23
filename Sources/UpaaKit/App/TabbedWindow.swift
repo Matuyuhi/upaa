@@ -175,6 +175,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let tabList: TabList
     /// The tabs in the toolbar while the tab list is hidden.
     private let tabStrip = TabStrip()
+    /// A tab's menu, in either place.
+    private(set) lazy var tabMenu = TabMenu { [weak self] in self?.refresh() }
     /// The selected tab's name, place and branch in the toolbar, while the tabs are in the tab list.
     private let header = Header()
     /// The host's left and right edges, moved in from the window's edges while the tabs are along the top.
@@ -361,7 +363,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         tabStrip.onClose = { [weak self] in self?.askToClose(tab: $0) }
         tabStrip.onMove = { [weak self] in self?.moveTab($0, by: $1) }
-        tabStrip.onMenu = { [weak self] index, menu in self?.fillMenu(menu, tab: index) }
+        tabStrip.onMenu = { [weak self] index, menu in
+            guard let self else { return }
+            self.tabMenu.fill(menu, for: self.tabs[index])
+        }
         tabList.onClose = tabStrip.onClose
         tabList.onMove = tabStrip.onMove
         tabList.onMenu = tabStrip.onMenu
@@ -490,7 +495,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if state.containsValue(forKey: Self.numberKey) { number = state.decodeInteger(forKey: Self.numberKey) }
         guard let frame = state.decodeObject(of: NSString.self, forKey: "frame") else { return }
         window.setFrame(from: frame as String)
-        Self.keepOnScreen(window)
+        WindowFrame.keepOnScreen(window)
     }
 
     /// The window's close button asks first while a program runs in one of its panes. Its tabs are kept for
@@ -527,65 +532,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private func ask(_ question: String, about panes: [TerminalView], then: @escaping () -> Void) {
         let running = panes.flatMap(\.session.programs)
         guard !running.isEmpty else { return then() }
-        Self.alert(question, button: String(localized: "Close"), running: running).beginSheetModal(for: window) {
+        EndingAlert.make(question, button: String(localized: "Close"), running: running).beginSheetModal(for: window) {
             if $0 == .alertFirstButtonReturn { then() }
         }
     }
 
-    /// Asks whether to end the programs named, with the button that does it and Cancel.
-    static func alert(_ question: String, button: String, running: [String]) -> NSAlert {
-        let alert = NSAlert()
-        alert.messageText = question
-        alert.informativeText = ending(running)
-        alert.addButton(withTitle: button)
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        return alert
-    }
-
-    /// Which of the programs closing ends, in a sentence. The upaa command's sheet for closing a pane says it too.
-    static func ending(_ running: [String]) -> String {
-        let names = running.filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        return names.isEmpty
-            ? String(localized: "A program is running. Closing will end it.")
-            : String(localized: "\(ListFormatter.localizedString(byJoining: names)) is running. Closing will end it.")
-    }
-
     func windowWillClose(_ notification: Notification) {
-        Self.saveFrame(of: window)
+        WindowFrame.save(of: window)
         timer?.invalidate()
         onClose?()
-    }
-
-    /// The name of the frame that a launch opens its window at when the system brings back none.
-    static let frameName = "upaa"
-
-    /// Keeps where the window is and its size for the next launch, unless it is full screen, which fills its screen.
-    /// The window closed or quit last wins.
-    static func saveFrame(of window: NSWindow) {
-        guard !window.styleMask.contains(.fullScreen) else { return }
-        window.saveFrame(usingName: frameName)
-    }
-
-    /// A window that a frame saved with other screens would leave partly off the screen comes back onto the screen it
-    /// is mostly on, or the main one, made smaller if it does not fit.
-    static func keepOnScreen(_ window: NSWindow) {
-        let frame = onScreen(window.frame)
-        if frame != window.frame { window.setFrame(frame, display: false) }
-    }
-
-    /// The frame that keepOnScreen gives a window with this one.
-    private static func onScreen(_ frame: NSRect) -> NSRect {
-        func shared(_ screen: NSScreen) -> CGFloat {
-            let part = screen.frame.intersection(frame)
-            return part.width * part.height
-        }
-        let screen = NSScreen.screens.filter { shared($0) > 0 }.max { shared($0) < shared($1) } ?? NSScreen.main
-        guard let visible = screen?.visibleFrame else { return frame }
-        var frame = frame
-        frame.size = NSSize(width: min(frame.width, visible.width), height: min(frame.height, visible.height))
-        frame.origin = NSPoint(x: min(max(frame.minX, visible.minX), visible.maxX - frame.width),
-                               y: min(max(frame.minY, visible.minY), visible.maxY - frame.height))
-        return frame
     }
 
     /// The middle of the window: the selected tab, and the footer under it with the shell, the focused pane's size and
@@ -849,7 +804,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// this returns.
     func move(to place: NSRect) {
         guard frame != nil else { return }
-        window.setFrame(Self.onScreen(place), display: true, animate: window.isVisible)
+        window.setFrame(WindowFrame.onScreen(place), display: true, animate: window.isVisible)
     }
 
     /// Gives the window the keyboard, in front of the others.
@@ -1031,7 +986,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(closeTab(_:)) { return panelInFront == nil }
         if item.action == #selector(reopenClosedTab(_:)) { return !closed.tabs.isEmpty }
-        if item.action == #selector(clearColors(_:)) { return (item.representedObject as? Tab)?.colors != TabColors() }
         if item.action == #selector(showNextPane(_:)) || item.action == #selector(showPreviousPane(_:)) {
             return tabs[selected].panes.count > 1
         }
@@ -1376,55 +1330,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         for pane in tab.top.terminals where pane.gridSize == (0, 0) { pane.fitGrid() }
     }
 
-    // MARK: A tab's menu
-
-    /// The tab's menu, in the tab list and along the top: the tab's colors (#302), a row of swatches for the name and
-    /// one for the background, and whether the upaa command may read, type into and close the tab's panes, which starts
-    /// at Ask Each Time and is not kept.
-    func fillMenu(_ menu: NSMenu, tab index: Int) {
-        let tab = tabs[index]
-        let colors = NSMenu()
-        let parts: [(String, WritableKeyPath<TabColors, TabColor?>)] = [
-            (String(localized: "Text"), \.text), (String(localized: "Background"), \.background),
-        ]
-        for (title, part) in parts {
-            let item = NSMenuItem()
-            item.view = SwatchRow(title, chosen: tab.colors[keyPath: part]) { [weak self] color in
-                tab.colors[keyPath: part] = color
-                self?.refresh()
-            }
-            colors.addItem(item)
-        }
-        colors.addItem(.separator())
-        let clear = colors.addItem(withTitle: String(localized: "Clear Color"), action: #selector(clearColors(_:)),
-                                   keyEquivalent: "")
-        clear.target = self
-        clear.representedObject = tab
-        menu.addItem(withTitle: String(localized: "Tab Color"), action: nil, keyEquivalent: "").submenu = colors
-        menu.addItem(.separator())
-        menu.addItem(withTitle: String(localized: "Remote Control"), action: nil, keyEquivalent: "")
-        let choices: [(RemoteAccess, String)] = [
-            (.allow, String(localized: "Allow")), (.ask, String(localized: "Ask Each Time")), (.deny, String(localized: "Deny")),
-        ]
-        for (access, title) in choices {
-            let item = menu.addItem(withTitle: title, action: #selector(setAccess(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = access.rawValue
-            item.representedObject = tab
-            item.state = tab.access == access ? .on : .off
-            item.indentationLevel = 1
-        }
-    }
-
-    @objc private func setAccess(_ item: NSMenuItem) {
-        (item.representedObject as? Tab)?.access = RemoteAccess(rawValue: item.tag) ?? .ask
-    }
-
-    @objc private func clearColors(_ item: NSMenuItem) {
-        (item.representedObject as? Tab)?.colors = TabColors()
-        refresh()
-    }
-
     /// Reads the repository and branch of every pane's folder, for the tabs and the header; the git state of the focused
     /// pane's, for the panel while it shows; and what every pane printed, for the links. A pane in a tab not shown is read
     /// too, so each link has the time it came.
@@ -1483,8 +1388,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         if naming { window.title = titles[selected] }
         header.show(name: titles[selected], place: place(of: tab), branch: tab.checkout?.branch, waiting: waiting(in: tab))
         tabList.show(zip(titles, tabs).map {
-            let (lead, rest) = detail(of: $1, grouped: !groups.isEmpty)
-            return TabList.Item(id: $1.id, title: $0, lead: lead, detail: rest, dot: dot(of: $1),
+            let detail = detail(of: $1, grouped: !groups.isEmpty)
+            return TabList.Item(id: $1.id, title: $0, lead: detail.lead, detail: detail.rest, dot: dot(of: $1),
                                 waiting: $1.claude == .asking, bell: $1.rings, colors: $1.colors, notice: $1.notice,
                                 ended: $1.ended?.command, progress: $1.progress, opening: $1.opening != nil)
         }, groups: groups, selected: selected)
@@ -1542,28 +1447,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             ?? tab.focus.session.title ?? tab.focus.session.running.flatMap { $0.isEmpty ? nil : $0 } ?? "upaa"
     }
 
-    /// The tab list's second line: the focused pane's directory and the program running in it, or its shell while
-    /// the shell waits for input. With Claude Code in the tab, what it is doing and then the directory (A3, 2); what it
-    /// is doing is the lead, which the list shortens last (#235). With the tabs grouped by project (#489), the branch is in
-    /// the directory's place, unless the pane is in another repository or on no branch. While the tab waits to open a
-    /// session from last time, that it opens soon and the session's folder.
-    private func detail(of tab: Tab, grouped: Bool) -> (lead: String, rest: String) {
-        let separator = " · "
-        if let folder = tab.opening { return (String(localized: "Opens soon") + separator, Chrome.place(folder)) }
+    /// The tab list's second line: the focused pane's directory, and its shell while that waits for input. With the tabs
+    /// grouped by project (#489), the branch is in the directory's place, unless the pane is in another repository or on no
+    /// branch.
+    private func detail(of tab: Tab, grouped: Bool) -> TabDetail {
+        if let folder = tab.opening { return TabDetail(openingIn: folder) }
         // Under its project's heading the branch says more than the folder.
         let branch = grouped && tab.checkout?.project == tab.project ? tab.checkout?.branch : nil
-        let folder = branch ?? place(of: tab)
-        let claude: String? = switch tab.claude {
-        case .working?: String(localized: "Claude is working")
-        case .asking?: Self.asking(tab.asking?.need)
-        case .idle?: "Claude"
-        case nil: nil
-        }
-        guard let claude else {
-            let parts = [folder, tab.focus.session.running ?? Self.shell]
-            return ("", parts.filter { !$0.isEmpty }.joined(separator: separator))
-        }
-        return (folder.isEmpty ? claude : claude + separator, folder)
+        return TabDetail(place: branch ?? place(of: tab), program: tab.focus.session.running ?? Self.shell, claude: tab.claude,
+                         need: tab.asking?.need)
     }
 
     /// The focused pane's directory, with ~ for home.
