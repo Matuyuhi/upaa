@@ -37,15 +37,6 @@ SH
 chmod +x "$work/bin/claude"
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="$work/claude" PATH="$work/bin:$PATH"
 
-# The middle of the first element of the window with the role ($1) whose value or description ($2) is $3, as "x y".
-place() {
-  osascript -e "tell application \"System Events\" to tell $process" \
-    -e 'repeat with candidate in (get entire contents of window 1)' \
-    -e "if role of candidate is \"$1\" and $2 of candidate is \"$3\" then" \
-    -e 'set {x, y} to position of candidate' -e 'set {w, h} to size of candidate' \
-    -e 'return ((x + w div 2) as text) & " " & ((y + h div 2) as text)' \
-    -e 'end if' -e 'end repeat' -e 'error "none"' -e 'end tell' 2>/dev/null
-}
 line() { at="$(place AXStaticText value 'let gap = 4')"; }
 button() { at="$(place AXButton description 'Ask Claude About This Line')"; }
 # $at is the place found last.

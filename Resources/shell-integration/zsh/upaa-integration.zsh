@@ -53,10 +53,18 @@ precmd_functions+=(_upaa_precmd)
 preexec_functions+=(_upaa_preexec)
 
 # claude loads upaa's Claude Code plugin, which tells it about the upaa command, when the app gives its folder (#255).
+# And an ssh that it runs asks for a passphrase in upaa, not in the terminal, where the question would land on Claude Code's
+# screen and share its keys (#540): ssh starts the program in SSH_ASKPASS for it. Not when the user has set that up in a way
+# of their own. git gets no question of its own into the terminal either, which it would ask when ssh's way fails for it.
 # The user's own claude wins: a function from their .zshenv, read before this file, or a function or alias from their
 # .zshrc, read after it. The function keyword keeps an alias of that name from being expanded here.
-if [[ -d $UPAA_CLAUDE_PLUGIN ]] && (( ! ${+functions[claude]} )); then
+if [[ -d $UPAA_CLAUDE_PLUGIN || -x $UPAA_ASKPASS ]] && (( ! ${+functions[claude]} )); then
   function claude {
-    command claude --plugin-dir "$UPAA_CLAUDE_PLUGIN" "$@"
+    local -a plugin
+    [[ ! -d $UPAA_CLAUDE_PLUGIN ]] || plugin=(--plugin-dir "$UPAA_CLAUDE_PLUGIN")
+    if [[ -x $UPAA_ASKPASS ]] && (( ! ${+SSH_ASKPASS} && ! ${+SSH_ASKPASS_REQUIRE} )); then
+      local -x SSH_ASKPASS=$UPAA_ASKPASS SSH_ASKPASS_REQUIRE=force GIT_TERMINAL_PROMPT=${GIT_TERMINAL_PROMPT-0}
+    fi
+    command claude "${plugin[@]}" "$@"
   }
 fi

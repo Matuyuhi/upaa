@@ -54,10 +54,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// What the tab's Claude Code that asks said about it: the focused pane's, or else the first pane's; nil when
         /// none said, as one known only from its status file.
         var asking: ClaudeReport? {
-            ([focus] + panes).lazy.compactMap { self.said[ObjectIdentifier($0)] }.first { $0.status == .asking }
+            ([focus] + panes).lazy.compactMap(self.report(of:)).first { $0.status == .asking }
         }
+        /// What a pane's Claude Code said, or, while an ssh that it runs asks (#540), the question.
+        func report(of pane: TerminalView) -> ClaudeReport? {
+            pane.questions.current.map { ClaudeReport(question: $0.title) } ?? said[ObjectIdentifier(pane)]
+        }
+        /// What a pane's Claude Code is doing, where an ssh that it runs and that asks counts as it asking.
+        func state(of pane: TerminalView) -> ClaudeStatus? { pane.questions.current == nil ? status(of: pane) : .asking }
         /// The Claude Code that needs the user most, nil without one.
-        var claude: ClaudeStatus? { panes.compactMap(status(of:)).max() }
+        var claude: ClaudeStatus? { panes.compactMap(state(of:)).max() }
         /// The Claude Code in a pane, not one on the far side of ssh. It is read every few seconds, so one that has since
         /// quit no longer counts.
         func running(in pane: TerminalView) -> ClaudeCode? {
@@ -1359,6 +1365,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             if !NSApp.isActive { self.onNotice?(self.name(of: tab), end.notice, terminal) }
         }
         terminal.onKey = { [weak self] in self?.seeBell() }
+        terminal.questions.onChange = { [weak self] in self?.refresh() }
         terminal.session.onProgress = { [weak self] in self?.refresh() }
         // What Claude Code says it is doing (#350) changes the tab at once, as readClaude does a few seconds later
         // from its status file.
@@ -1669,7 +1676,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         for (index, tab) in tabs.enumerated() {
             for pane in tab.panes {
                 panes.append((pane: pane, tab: index, focused: window.isKeyWindow && index == selected && pane === tab.focus,
-                              directory: tab.directory(of: pane), claude: tab.status(of: pane)))
+                              directory: tab.directory(of: pane), claude: tab.state(of: pane)))
             }
         }
         return panes
@@ -1843,7 +1850,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         // A split or a closed pane can change which panes are along the top.
         host.needsLayout = true
         let panes = tab.panes
-        for pane in panes { pane.alphaValue = panes.count == 1 || pane === tab.focus ? 1 : Chrome.inactivePaneAlpha }
+        for pane in panes {
+            // One that asks is not faded, or its question would look as if it could not be answered.
+            let stands = panes.count == 1 || pane === tab.focus || pane.questions.current != nil
+            pane.alphaValue = stands ? 1 : Chrome.inactivePaneAlpha
+        }
         // One mascot in the window, whatever its tabs and splits (#144): in each tab's last pane, or its zoomed one, at
         // the window's bottom-right corner, where a single pane has it. The hidden tabs keep theirs, so a switch does
         // not greet.
@@ -1862,7 +1873,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         for tab in tabs {
             tab.waits = Dictionary(uniqueKeysWithValues: tab.panes.compactMap { pane in
                 let id = ObjectIdentifier(pane)
-                return ClaudeWait(tab.status(of: pane), said: tab.said[id], after: tab.waits[id], now: now).map { (id, $0) }
+                return ClaudeWait(tab.state(of: pane), said: tab.report(of: pane), after: tab.waits[id], now: now).map { (id, $0) }
             })
         }
     }
@@ -1914,6 +1925,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         case .permission?: String(localized: "Claude wants permission")
         case .answer?: String(localized: "Claude has a question")
         case .login?: String(localized: "Claude needs a login")
+        case .ssh?: String(localized: "ssh has a question")
         case .unsaid?, nil: String(localized: "Claude is waiting")
         }
     }
@@ -1932,7 +1944,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// dot is a bell then (#270); with a program's notification, it says the notification (#314). A question about the
     /// clipboard that shows comes before those (#356), and how a long command ended after them.
     private func dot(of tab: Tab) -> String? {
-        if tab.claude == .asking { return String(localized: "Claude is waiting") }
+        if tab.claude == .asking {
+            return tab.asking?.need == .ssh ? Self.asking(.ssh) : String(localized: "Claude is waiting")
+        }
         if tab.asksClipboard { return String(localized: "A program asks to read the clipboard") }
         if tab.bell { return tab.notice ?? String(localized: "Bell") }
         return tab.ended?.command.line ?? tab.unseen?.words

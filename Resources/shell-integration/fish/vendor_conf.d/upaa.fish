@@ -53,11 +53,19 @@ function __upaa_unread --on-event fish_posterror
     printf '\e]7385;run=%s;\a\e]7385;end=%s;127\a' "$__upaa_key" "$__upaa_key"
 end
 
-# claude loads upaa's Claude Code plugin, which tells it about the upaa command, when the app gives its folder (#255).
-# The user's own claude wins: one in their functions folder (functions -q loads it), or one their config.fish defines,
-# which fish reads after this file.
-if test -d "$UPAA_CLAUDE_PLUGIN"; and not functions -q claude
+# claude loads upaa's Claude Code plugin, which tells it about the upaa command, when the app gives its folder (#255), and
+# an ssh that it runs asks for a passphrase in upaa, unless the user has set SSH_ASKPASS up in a way of their own (#540), as
+# in zsh (zsh/upaa-integration.zsh). The user's own claude wins: one in their functions folder (functions -q loads it), or
+# one their config.fish defines, which fish reads after this file.
+if test -d "$UPAA_CLAUDE_PLUGIN" -o -x "$UPAA_ASKPASS"; and not functions -q claude
     function claude
-        command claude --plugin-dir "$UPAA_CLAUDE_PLUGIN" $argv
+        set -l plugin
+        test -d "$UPAA_CLAUDE_PLUGIN"; and set plugin --plugin-dir "$UPAA_CLAUDE_PLUGIN"
+        if test -x "$UPAA_ASKPASS"; and not set -q SSH_ASKPASS; and not set -q SSH_ASKPASS_REQUIRE
+            set -fx SSH_ASKPASS "$UPAA_ASKPASS"
+            set -fx SSH_ASKPASS_REQUIRE force
+            set -q GIT_TERMINAL_PROMPT; or set -fx GIT_TERMINAL_PROMPT 0
+        end
+        command claude $plugin $argv
     end
 end

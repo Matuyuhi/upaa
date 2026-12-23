@@ -78,6 +78,14 @@ Host my-server
 
 Larger numbers suit a connection that drops out for a while and comes back.
 
+### Passphrases while Claude Code runs
+
+When an ssh that Claude Code runs (a `git fetch`, a tool of a plugin) asks for a key's passphrase, a password or whether to trust a new host, upaa asks you in a box over the pane, and you go on typing to Claude Code meanwhile. Click the field to answer. What you type there goes back to that ssh: upaa keeps it in no file or log, and Claude Code does not see it. As in the terminal, answer only what you expect: the box says what runs the ssh. Cancel makes only that ssh fail. git over https has no box: it uses your credential helper, and fails without one. `ssh-add`, and git signing a commit with an SSH key, do not ask either: add the key to the agent first.
+
+This is for `claude` started in a zsh or fish pane; an ssh you type yourself asks in the terminal as before. upaa sets `SSH_ASKPASS`, `SSH_ASKPASS_REQUIRE` and `GIT_TERMINAL_PROMPT` for Claude Code only. If you have set one of the first two, or have a `claude` function or alias of your own, it changes nothing.
+
+To be asked less often, keep the passphrase in the keychain: `ssh-add --apple-use-keychain ~/.ssh/id_ed25519`, and `UseKeychain yes` under the host in `~/.ssh/config`.
+
 ### From a pane
 
 With `remote-control = true` in the config, a shell, a script or Claude Code in a pane can act on the other tabs and panes:

@@ -459,10 +459,12 @@ typedef struct {
     // Incremented every time the atlas image changes. If it differs from last time, the texture is updated.
     uint64_t atlas_generation;
     // The cell with the cursor, the left half when it is on a wide character. Used as the position for the candidate window.
-    // Meaningless when cursor_visible is false.
+    // Meaningless when cursor_in_view is false.
     uint16_t cursor_col;
     uint16_t cursor_row;
     bool cursor_visible;
+    // The cell is in view, also while the program hides the cursor, as Claude Code does with it at its input.
+    bool cursor_in_view;
     // The find bar's search has more of the scrollback to go through: draw again soon.
     bool searching;
     // Milliseconds until the screen should be drawn again: the mascot changes, blinking text goes on or off, or a

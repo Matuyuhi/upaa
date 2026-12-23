@@ -63,13 +63,14 @@ fn waitForPrompt(self: *Session, cols: u16, out: []u8) !void {
     try waitForText(self, line[0 .. dashes + 9], out);
 }
 
-fn expectClaudeGetsPlugin(command: [*:0]const u8) !void {
+/// Types claude in the shell and waits for what the stand-in for it prints.
+fn expectClaudePrints(command: [*:0]const u8, printed: []const u8) !void {
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command });
     defer self.destroy();
     var out: [8192]u8 = undefined;
     try waitForPrompt(self, 80, &out);
     self.write("claude\n");
-    try waitForText(self, "got --plugin-dir claude-plugin", &out);
+    try waitForText(self, printed, &out);
 }
 
 test "a zsh prompt that fills the width is drawn once after the width changes, as upaa's startup files mark it (#59)" {
@@ -146,15 +147,50 @@ test "fish with upaa's startup file reports its jobs, but not the ones it disown
     try waitForPrograms(self, "sleep\n");
 }
 
+const zsh = "UPAA_ZDOTDIR=\"$PWD/tests/zsh\" ZDOTDIR=\"$PWD/Resources/shell-integration/zsh\" exec zsh -i";
+const fish = "XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i";
+
+/// Puts a stand-in for claude, a script with this line, first on the PATH.
+fn standIn(comptime line: []const u8) []const u8 {
+    return "d=$(mktemp -d) && printf '#!/bin/sh\\n%s\\n' '" ++ line ++ "' > \"$d/claude\" && " ++
+        "chmod +x \"$d/claude\" && PATH=\"$d:$PATH\" ";
+}
+
 test "claude typed in zsh or fish with upaa's startup files gets upaa's Claude Code plugin (#255)" {
-    // A stand-in for claude, first on the PATH, that prints its first argument and the name of its second.
-    const claude = "d=$(mktemp -d) && printf '#!/bin/sh\\necho \"got $1 ${2##*/}\"\\n' > \"$d/claude\" && " ++
-        "chmod +x \"$d/claude\" && PATH=\"$d:$PATH\" UPAA_CLAUDE_PLUGIN=\"$PWD/Resources/claude-plugin\" ";
-    try expectClaudeGetsPlugin(claude ++
-        "UPAA_ZDOTDIR=\"$PWD/tests/zsh\" ZDOTDIR=\"$PWD/Resources/shell-integration/zsh\" exec zsh -i");
+    // It prints its first argument and the name of its second.
+    const claude = comptime standIn("echo \"got $1 ${2##*/}\"") ++ "UPAA_CLAUDE_PLUGIN=\"$PWD/Resources/claude-plugin\" ";
+    try expectClaudePrints(claude ++ zsh, "got --plugin-dir claude-plugin");
     try skipUnless("command -v fish >/dev/null");
-    try expectClaudeGetsPlugin(claude ++
-        "XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i");
+    try expectClaudePrints(claude ++ fish, "got --plugin-dir claude-plugin");
+}
+
+test "an ssh that claude runs from zsh or fish asks through upaa, unless the user chose a way of their own (#540)" {
+    const claude = comptime standIn("echo \"asks ${SSH_ASKPASS-none} ${SSH_ASKPASS_REQUIRE-none} ${GIT_TERMINAL_PROMPT-none} $#\"") ++
+        "UPAA_ASKPASS=/bin/ls ";
+    const mine = "SSH_ASKPASS=/bin/cat ";
+    try expectClaudePrints(claude ++ zsh, "asks /bin/ls force 0 0");
+    try expectClaudePrints(claude ++ "GIT_TERMINAL_PROMPT=1 " ++ zsh, "asks /bin/ls force 1 0");
+    try expectClaudePrints(claude ++ mine ++ zsh, "asks /bin/cat none none 0");
+    try expectClaudePrints(claude ++ "SSH_ASKPASS_REQUIRE=never " ++ zsh, "asks none never none 0");
+    try skipUnless("command -v fish >/dev/null");
+    try expectClaudePrints(claude ++ fish, "asks /bin/ls force 0 0");
+    try expectClaudePrints(claude ++ "GIT_TERMINAL_PROMPT=1 " ++ fish, "asks /bin/ls force 1 0");
+    try expectClaudePrints(claude ++ mine ++ fish, "asks /bin/cat none none 0");
+    try expectClaudePrints(claude ++ "SSH_ASKPASS_REQUIRE=never " ++ fish, "asks none never none 0");
+}
+
+test "an ssh typed in zsh or fish itself asks in the terminal, also after claude ran (#540)" {
+    const claude = comptime standIn("echo ran") ++ "UPAA_ASKPASS=/bin/ls ";
+    const shells = [_][*:0]const u8{ claude ++ zsh, claude ++ fish };
+    for (shells, 0..) |command, index| {
+        if (index > 0) try skipUnless("command -v fish >/dev/null");
+        const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command });
+        defer self.destroy();
+        var out: [8192]u8 = undefined;
+        try waitForPrompt(self, 80, &out);
+        self.write("claude; /bin/sh -c 'echo \"mine ${SSH_ASKPASS-none} ${SSH_ASKPASS_REQUIRE-none} ${GIT_TERMINAL_PROMPT-none}\"'\n");
+        try waitForText(self, "mine none none none", &out);
+    }
 }
 
 test "the view moves up by prompts that upaa's zsh startup files mark (#265)" {
