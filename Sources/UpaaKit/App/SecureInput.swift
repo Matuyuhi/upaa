@@ -27,6 +27,9 @@ final class SecureInput: NSObject, NSMenuItemValidation {
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(look), name: name, object: nil)
         }
+        for name in [NSApplication.willResignActiveNotification, NSApplication.willTerminateNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(unlimit), name: name, object: nil)
+        }
         look()
     }
 
@@ -80,6 +83,12 @@ final class SecureInput: NSObject, NSMenuItemValidation {
             pane.inputContext?.allowedInputSourceLocales = [NSAllRomanInputSourcesLocaleIdentifier]
         }
         limited = pane
+    }
+
+    /// Before upaa stops being the active app or quits, so that the input source comes back for upaa and not for the app
+    /// after it, which has its own when macOS switches to a document's input source.
+    @objc private func unlimit() {
+        limit(nil)
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
