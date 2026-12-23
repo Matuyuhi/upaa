@@ -521,12 +521,12 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         }
     }
 
-    /// Asks before pasting text that could run a command as soon as it is pasted, showing how it begins.
+    /// Asks before pasting text that could run a command as soon as it is pasted, showing its lines.
     private func confirmUnsafePaste(_ text: String) -> Bool {
         let alert = NSAlert()
         alert.messageText = String(localized: "Paste text that may run commands?")
         alert.informativeText = String(localized: "The text contains a line break or a control sequence, so the shell may run it as soon as it is pasted.")
-            + "\n\n" + TypedText.start(of: text)
+        alert.accessoryView = TypedLinesView(TypedLines(text))
         alert.addButton(withTitle: String(localized: "Paste"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         return alert.runModal() == .alertFirstButtonReturn
