@@ -17,6 +17,9 @@ struct LastPane {
     let index: Int
     /// The way to its pane from the tab's outermost split view.
     let places: [PanePlace]
+    /// The repository its tab was grouped under, so that the tab opens at its place among that one's before its folder is
+    /// read again (#489); nil outside one, and in an entry from before it.
+    let project: Project?
     /// Where its window was, and its size; nil in full screen, and in an entry from before this was kept (#511).
     var frame: NSRect?
     /// What shows above its new shell (ClosedTabs.take), which its entry does not have.
@@ -31,12 +34,14 @@ struct LastPane {
     private static let tabKey = "tab"
     private static let indexKey = "index"
     private static let placesKey = "places"
+    private static let projectKey = "project"
     private static let focusedKey = "focused"
     private static let frameKey = "frame"
     /// The furthest from the main screen that the system puts a window, in points (NSWindow).
     private static let farthest: CGFloat = 16_000
 
-    init(session: String?, cwd: String, colors: TabColors, window: Int, tab: String?, index: Int, places: [PanePlace]) {
+    init(session: String?, cwd: String, colors: TabColors, window: Int, tab: String?, index: Int, places: [PanePlace],
+         project: Project? = nil) {
         self.session = session
         self.cwd = cwd
         self.colors = colors
@@ -44,6 +49,7 @@ struct LastPane {
         self.tab = tab
         self.index = index
         self.places = places
+        self.project = project
     }
 
     /// From an entry in the defaults; nil without a directory. Places that cannot be read are left out.
@@ -52,7 +58,8 @@ struct LastPane {
         let places = entries[Self.placesKey].flatMap { try? JSONDecoder().decode([PanePlace].self, from: Data($0.utf8)) }
         self.init(session: entries[Self.sessionKey], cwd: cwd, colors: TabColors(entries: entries),
                   window: entries[Self.windowKey].flatMap(Int.init) ?? 0, tab: entries[Self.tabKey],
-                  index: entries[Self.indexKey].flatMap(Int.init) ?? 0, places: places ?? [])
+                  index: entries[Self.indexKey].flatMap(Int.init) ?? 0, places: places ?? [],
+                  project: entries[Self.projectKey].map(Project.init(path:)))
         focused = entries[Self.focusedKey] != nil
         frame = entries[Self.frameKey].flatMap(Self.frame(from:))
     }
@@ -72,6 +79,7 @@ struct LastPane {
         entries[Self.sessionKey] = session
         entries[Self.cwdKey] = cwd
         entries[Self.tabKey] = tab
+        entries[Self.projectKey] = project?.path
         if window > 0 { entries[Self.windowKey] = String(window) }
         if index > 0 { entries[Self.indexKey] = String(index) }
         if focused { entries[Self.focusedKey] = "yes" }

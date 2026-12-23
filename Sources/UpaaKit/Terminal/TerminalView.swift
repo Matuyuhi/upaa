@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CUpaaCore
 import MetalKit
 
@@ -29,10 +30,11 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             session.reportFocus(focused)
             renderer.focused = focused
             redraw(wakingMascot: false)
-            // Once the window has named the view that took the keyboard its first responder.
-            DispatchQueue.main.async { SecureInput.shared.look() }
+            SecureInput.shared.lookSoon()
         }
     }
+    /// The input source that was on before a password was asked for, while the pane takes only letters (SecureInput).
+    var sourceBefore: TISInputSource?
     /// Sees Cmd pressed and released while the view is in a window, also when another pane has the keyboard.
     private var modifierMonitor: Any?
     /// Fires when the mascot's picture changes, or the search has more scrollback to go through, since neither waits
@@ -50,7 +52,11 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     private var scrollerTop: NSLayoutConstraint?
     /// The find bar (Cmd-F), floating over the bottom of the pane. Made the first time it opens.
     private var findBar: FindBar?
-    private var finding = false
+    private(set) var finding = false
+    /// What an ssh that runs in the pane asks (#540).
+    private(set) lazy var questions = PaneQuestions(in: self)
+    /// Where the pane's own part starts, below the chrome that floats over its top (topInset).
+    var contentTop: NSLayoutYAxisAnchor { scroller.topAnchor }
     /// The shared font at a screen scale (RenderCache), for when the view moves to a screen of another scale.
     var cacheForScale: ((Double) -> RenderCache?)?
     /// This view took the keyboard (a click on it, or the window choosing it).
@@ -284,6 +290,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             viewport: (Int(drawableSize.width), Int(drawableSize.height)))
         commandBuffer.present(drawable)
         commandBuffer.commit()
+        questions.place()
         if finding { findBar?.show(count: session.findCount) }
         scroller.show(
             total: renderer.scroll.total, top: renderer.scroll.top, visible: renderer.scroll.visible,
@@ -913,13 +920,19 @@ extension TerminalView: NSTextInputClient {
     /// Screen rect of the cursor cell (where composition starts). The input method shows its candidate window below it.
     func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
         guard let window, let cursor else { return .zero }
+        return window.convertToScreen(convert(frame(of: cursor), to: nil))
+    }
+
+    /// The cursor's cell as of the last frame, also while the program hides the cursor.
+    var cursorFrame: NSRect? { renderer.cursorCell.map(frame(of:)) }
+
+    private func frame(of cursor: (col: Int, row: Int)) -> NSRect {
         // Renderer works in drawable pixels from the top-left; the view is in points from the bottom-left.
         let cell = renderer.cellSize
         let x = CGFloat(renderer.padding.horizontal + cursor.col * cell.width) / scale
         let top = CGFloat(renderer.padding.top + cursor.row * cell.height) / scale
         let height = CGFloat(cell.height) / scale
-        let rect = NSRect(x: x, y: bounds.height - top - height, width: CGFloat(cell.width) / scale, height: height)
-        return window.convertToScreen(convert(rect, to: nil))
+        return NSRect(x: x, y: bounds.height - top - height, width: CGFloat(cell.width) / scale, height: height)
     }
 
     func characterIndex(for point: NSPoint) -> Int {

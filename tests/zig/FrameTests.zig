@@ -103,6 +103,20 @@ test "cells carry glyphs, colors and the cursor" {
     try std.testing.expectEqual(@as(u16, 1), info.cursor_col);
     try std.testing.expectEqual(@as(u16, 1), info.cursor_row);
 
+    // Where it is stays known while the program hides it.
+    const hide = "\x1b[?25l";
+    vt.ghostty_terminal_vt_write(terminal, hide, hide.len);
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
+    const hidden = frame.build(state, face, &atlas, "", &.{}, null, true, &cells);
+    try std.testing.expect(!hidden.cursor_visible);
+    try std.testing.expect(hidden.cursor_in_view);
+    try std.testing.expectEqual(@as(u16, 1), hidden.cursor_col);
+    try std.testing.expectEqual(@as(u16, 1), hidden.cursor_row);
+    try std.testing.expectEqual(empty.bg, cells[11].bg);
+    const show = "\x1b[?25h";
+    vt.ghostty_terminal_vt_write(terminal, show, show.len);
+    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
+
     // The composing string overlays from the cursor position (row 2, column 2) with an underline, and the cursor moves after it.
     const composing = frame.build(state, face, &atlas, "かa", &.{}, null, true, &cells);
     try std.testing.expectEqual(@as(u32, 30), composing.cell_count);

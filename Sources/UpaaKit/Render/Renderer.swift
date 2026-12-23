@@ -34,6 +34,8 @@ final class Renderer {
     /// The last frame's place in the scrollback, in rows: how many there are (the scrollback and the screen), the one
     /// at the top of the view, and how many are in view.
     private(set) var scroll = (total: 0, top: 0, visible: 0)
+    /// The last frame's cell with the cursor, also while the program hides it. nil when it is not in view.
+    private(set) var cursorCell: (col: Int, row: Int)?
 
     /// How much of the default background color covers what is behind the view (0 to 1).
     let backgroundOpacity: Double
@@ -119,7 +121,8 @@ final class Renderer {
         pass.colorAttachments[0].clearColor = MTLClearColor(
             red: Double(bg.0) / 255 * alpha, green: Double(bg.1) / 255 * alpha, blue: Double(bg.2) / 255 * alpha, alpha: alpha)
         pass.colorAttachments[0].loadAction = .clear
-        let cursor = frame.cursor_visible ? (col: Int(frame.cursor_col), row: Int(frame.cursor_row)) : nil
+        cursorCell = frame.cursor_in_view ? (col: Int(frame.cursor_col), row: Int(frame.cursor_row)) : nil
+        let cursor = frame.cursor_visible ? cursorCell : nil
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return cursor }
         defer { encoder.endEncoding() }
         guard frame.cell_count > 0 else { return cursor }

@@ -56,10 +56,14 @@ jobs:
 
       - id: claude
         if: env.DRAFT != 'true'
-        uses: anthropics/claude-code-action@v1.0.298
-        # Shorter than the job's limit, so that a review that runs out of time still gets the label.
-        timeout-minutes: 15
-        with:
+        # v1.0.296 has Claude Code 2.1.337, from before the stalls began. It is here until about 40 reviews show whether they
+        # come from 2.1.345 (#553).
+        uses: anthropics/claude-code-action@v1.0.296
+        # Most reviews take one or two minutes. About one of seven waits much longer for an answer, whatever the size of the
+        # change (#553), so it is stopped early and the next step starts it again.
+        timeout-minutes: 5
+        continue-on-error: true
+        with: &review
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           # Claude Code before 2.1.354 (action v1.0.296 has 2.1.337) takes opus as Opus 5.5, and runs a model it does not
@@ -76,6 +80,14 @@ jobs:
             Review this pull request as .github/review.md says.
             Post the summary with `gh pr review --comment --body "<summary>" ${{ github.event.pull_request.number }}`.
 
+      # Its limit and the first one's add up to less than the job's, so that a review that runs out of time still gets the
+      # label.
+      - id: again
+        if: env.DRAFT != 'true' && steps.claude.outcome == 'failure'
+        uses: anthropics/claude-code-action@v1.0.296
+        timeout-minutes: 10
+        with: *review
+
       # Reads the last verdict line in the reviews this run posted on this commit. GitHub lists each inline comment as a
       # review of its own with an empty body, which may come after the summary. The label is needs-human when the review did
       # not finish, a request fails, the line is anything else, or the pull request touches the paths below or moves a file
@@ -83,7 +95,7 @@ jobs:
       - name: Label the verdict
         if: ${{ !cancelled() && env.DRAFT != 'true' }}
         env:
-          REVIEWED: ${{ steps.claude.outcome }}
+          REVIEWED: ${{ steps.claude.outcome == 'failure' && steps.again.outcome || steps.claude.outcome }}
         run: |
           label=needs-human
           if [ "$REVIEWED" = success ] &&

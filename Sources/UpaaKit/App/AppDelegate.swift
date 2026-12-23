@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let config = Config.load()
         config.applyLanguage(in: .standard, domain: Bundle.main.bundleIdentifier ?? "")
         NSApp.appearance = config.appearance.flatMap(NSAppearance.init(named:))
-        AppDelegate.shareClaudePlugin(config)
+        AppDelegate.shareWithClaude(config)
         return config
     }()
     private lazy var fontFamily = config.fontFamily
@@ -30,6 +30,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The socket the upaa command reaches the app through from a pane, open while the config turns it on. Made with
     /// the delegate, so that the panes' shells get its path from the first one on.
     private let remote = RemoteControl()
+    /// The socket for the questions of the ssh's that Claude Code runs, made with the delegate for the same reason.
+    private let askpass = AskpassServer()
     /// macOS's notifications, for a program's notification that arrives while upaa is behind other apps (#314).
     private let notifications = Notifications()
     private let keepAwake = KeepAwake()
@@ -92,26 +94,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         notifications.onOpen = { [weak self] shell in self?.show { $0.pane.session.pid == shell } }
         remote.enabled = config.remoteControl
+        askpass.windows = remote.windows
+        askpass.enabled = config.claude
         if config.autoUpdate { checkForUpdate() }
         scheduleChime()
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// Puts the folder of the Claude Code plugin with the skill for the upaa command in UPAA_CLAUDE_PLUGIN, which the
-    /// panes' shells take from this process's environment, as UPAA_SOCKET. The startup files for zsh and fish pass it
-    /// to claude (#255). Unset when the config turns it off (claude-plugin, or claude for all of upaa's Claude Code
-    /// parts), and outside the .app, where the folder is not; panes already open keep what they got.
-    private static func shareClaudePlugin(_ config: Config) {
-        let name = "UPAA_CLAUDE_PLUGIN"
-        if config.claude, config.claudePlugin, let path = Bundle.main.path(forResource: "claude-plugin", ofType: nil) {
-            setenv(name, path, 1)
-        } else {
-            unsetenv(name)
+    /// Puts the folder of the Claude Code plugin with the skill for the upaa command in UPAA_CLAUDE_PLUGIN, and the program
+    /// that asks ssh's questions in UPAA_ASKPASS, which the panes' shells take from this process's environment, as
+    /// UPAA_SOCKET. The startup files for zsh and fish pass them to claude (#255, #540). Unset when the config turns them off
+    /// (claude-plugin, or claude for all of upaa's Claude Code parts), and outside the .app, where they are not; panes
+    /// already open keep what they got.
+    private static func shareWithClaude(_ config: Config) {
+        let shared = [
+            "UPAA_CLAUDE_PLUGIN": config.claudePlugin ? Bundle.main.path(forResource: "claude-plugin", ofType: nil) : nil,
+            Askpass.programVariable: Bundle.main.path(forResource: Askpass.name, ofType: nil, inDirectory: "bin"),
+        ]
+        for (name, path) in shared {
+            if config.claude, let path { setenv(name, path, 1) } else { unsetenv(name) }
         }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         remote.enabled = false
+        askpass.enabled = false
         windows.forEach { $0.keepTabs() }
         keepPanes()
         quitting = true
@@ -268,8 +275,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             update.tag = nil
         }
         remote.enabled = config.remoteControl
+        askpass.enabled = config.claude
         SecureInput.shared.automatic = config.autoSecureInput
-        Self.shareClaudePlugin(config)
+        Self.shareWithClaude(config)
         closedTabs.days = config.closedTabDays
         for terminal in terminals.allObjects {
             terminal.session.config = config

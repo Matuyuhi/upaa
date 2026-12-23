@@ -17,29 +17,23 @@ final class RemoteControl {
     static let path = FileManager.default.temporaryDirectory.appendingPathComponent("upaa-\(getpid()).sock").path
     /// The app's windows, in the order they opened.
     var windows: () -> [TabbedWindow] = { [] }
-    private var listener: DispatchSourceRead?
-    private var connections: [ObjectIdentifier: Connection] = [:]
+    private var listener: SocketListener?
+    private var connections: [ObjectIdentifier: SocketConnection] = [:]
 
-    /// How many commands may wait to be accepted at once.
-    private static let backlog: Int32 = 8
-    /// How long an answer may wait for a command that does not read it.
-    private static let answerTimeout = 10
-    /// How many parents of the socket's other end are looked at for a pane's shell.
-    private static let maxParents = 64
     /// The most characters of a notification: more than any place that shows it has room for.
     private static let noticeLength = 500
     /// The exit code for a command that is not understood. The same as USAGE_CODE in scripts/upaa-launcher.sh, for
     /// upaa update.
     static let usageCode: UInt8 = 2
     /// How much is read from the socket at once.
-    fileprivate static let chunkSize = 64 * 1024
+    static let chunkSize = 64 * 1024
     /// A length in the request and the answer: 4 bytes, little-endian.
-    fileprivate static let lengthSize = MemoryLayout<UInt32>.size
+    static let lengthSize = MemoryLayout<UInt32>.size
     /// The answer starts with the exit code (1 byte) and the text's length.
     private static let answerHeader = 1 + lengthSize
 
     /// The length at the start of bytes, which hold at least lengthSize.
-    fileprivate static func length(_ bytes: ArraySlice<UInt8>) -> Int {
+    static func length(_ bytes: ArraySlice<UInt8>) -> Int {
         bytes.prefix(lengthSize).enumerated().reduce(0) { $0 | Int($1.element) << (UInt8.bitWidth * $1.offset) }
     }
 
@@ -47,7 +41,7 @@ final class RemoteControl {
     var enabled = false {
         didSet {
             guard enabled != oldValue else { return }
-            if enabled { start() } else { stop() }
+            listener = enabled ? SocketListener(path: Self.path) { [weak self] in self?.serve($0) } : nil
         }
     }
 
@@ -58,48 +52,13 @@ final class RemoteControl {
         unlink(Self.path)
     }
 
-    private func start() {
-        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { return }
-        unlink(Self.path)
-        // Only this user may connect (0600).
-        let mask = umask(0o077)
-        let bound = Self.withAddress(Self.path, { bind(fd, $0, $1) })
-        umask(mask)
-        guard bound == 0, listen(fd, Self.backlog) == 0 else {
-            NSLog("upaa: cannot open %@: %s", Self.path, strerror(errno))
-            Darwin.close(fd)
-            return
-        }
-        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
-        source.setEventHandler { [weak self] in
-            let client = accept(fd, nil, nil)
-            guard client >= 0 else { return }
-            self?.serve(client)
-        }
-        source.setCancelHandler { Darwin.close(fd) }
-        source.resume()
-        listener = source
-    }
-
-    private func stop() {
-        listener?.cancel()
-        listener = nil
-        unlink(Self.path)
-    }
-
     private func serve(_ fd: Int32) {
-        var one: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-        // A command that is stopped and never goes on gives up its answer after this, instead of holding a thread.
-        var limit = timeval(tv_sec: Self.answerTimeout, tv_usec: 0)
-        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
         var panes: [Int32: TerminalView] = [:]
         for window in windows() {
             for entry in window.panes { panes[entry.pane.session.pid] = entry.pane }
         }
         let caller = Self.caller(of: fd, among: panes)
-        let connection = Connection(fd: fd, onRequest: { [weak self] connection, arguments in
+        let connection = SocketConnection(fd: fd, onRequest: { [weak self] connection, arguments in
             self?.handle(arguments, from: connection, caller: caller)
         }, onEnd: { [weak self] connection in
             self?.connections[ObjectIdentifier(connection)] = nil
@@ -111,19 +70,7 @@ final class RemoteControl {
     /// pane's shell. The default for --pane, the sheet's words and the tab whose setting --run follows come from it.
     /// Whether a pane may be read, typed into or closed does not.
     private static func caller(of fd: Int32, among panes: [Int32: TerminalView]) -> TerminalView? {
-        var pid: pid_t = 0
-        var size = socklen_t(MemoryLayout<pid_t>.size)
-        var next: pid_t? = getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0 ? pid : nil
-        for _ in 0..<maxParents {
-            guard let current = next, current > 1 else { return nil }
-            if let pane = panes[current] { return pane }
-            var info = kinfo_proc()
-            var length = MemoryLayout<kinfo_proc>.stride
-            var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, current]
-            guard sysctl(&mib, u_int(mib.count), &info, &length, nil, 0) == 0, length > 0 else { return nil }
-            next = info.kp_eproc.e_ppid
-        }
-        return nil
+        Processes.peer(of: fd).flatMap { Processes.line(from: $0).lazy.compactMap { panes[$0] }.first }
     }
 
     /// The commands that go to the app.
@@ -165,7 +112,7 @@ final class RemoteControl {
             + "\n"
     }
 
-    private func handle(_ arguments: [String], from connection: Connection, caller: TerminalView?) {
+    private func handle(_ arguments: [String], from connection: SocketConnection, caller: TerminalView?) {
         var rest = arguments[...]
         let command = rest.popFirst() ?? ""
         var id: String?
@@ -328,7 +275,7 @@ final class RemoteControl {
     }
 
     /// Answers with how the pane ended (PaneWait), with its command's result if asked for, or closed once it is gone.
-    private func wait(for pane: TerminalView, timeout: TimeInterval?, result: Bool, _ connection: Connection) {
+    private func wait(for pane: TerminalView, timeout: TimeInterval?, result: Bool, _ connection: SocketConnection) {
         let start = Date()
         let wait = PaneWait()
         let timer = Timer.scheduledTimer(withTimeInterval: PaneWait.interval, repeats: true) { [weak self, weak pane] _ in
@@ -388,14 +335,6 @@ final class RemoteControl {
         guard let path = ProcessInfo.processInfo.environment["UPAA_SOCKET"], !path.isEmpty else {
             return fail(String(localized: "Run this in an upaa pane."))
         }
-        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { return fail(String(cString: strerror(errno))) }
-        var one: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-        guard withAddress(path, { connect(fd, $0, $1) }) == 0 else {
-            guard errno == ENOENT || errno == ECONNREFUSED else { return fail(String(cString: strerror(errno))) }
-            return fail(String(localized: "Remote control is off. Add “remote-control = true” to \(Config.fileURL.path)."))
-        }
         // A folder is named from where the command runs, which the app does not know.
         var arguments = arguments
         if opening.contains(command) {
@@ -403,12 +342,40 @@ final class RemoteControl {
                 arguments[index] = URL(fileURLWithPath: arguments[index]).path
             }
         }
+        do {
+            let (code, text) = try exchange(arguments, at: path)
+            // A reader that closed first, such as head, asked for no more, which is no failure of the command.
+            guard writeAll(code == 0 ? STDOUT_FILENO : STDERR_FILENO, Array(text)) || errno == EPIPE else {
+                return fail(String(cString: strerror(errno)))
+            }
+            return Int32(code)
+        } catch let error as SocketError {
+            switch error {
+            case .closed:
+                return fail(String(localized: "Remote control is off. Add “remote-control = true” to \(Config.fileURL.path)."))
+            case .unanswered: return fail(String(localized: "upaa did not answer."))
+            case .cutOff: return fail(String(localized: "The answer from upaa was cut off."))
+            case .system(let code): return fail(String(cString: strerror(code)))
+            }
+        } catch {
+            return fail(error.localizedDescription)
+        }
+    }
+
+    /// Sends the arguments to the app's socket at path and waits for its answer: the exit code and the text to print.
+    static func exchange(_ arguments: [String], at path: String) throws -> (code: UInt8, text: ArraySlice<UInt8>) {
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw SocketError.system(errno) }
+        defer { Darwin.close(fd) }
+        var one: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+        guard withAddress(path, { connect(fd, $0, $1) }) == 0 else {
+            throw errno == ENOENT || errno == ECONNREFUSED ? SocketError.closed : .system(errno)
+        }
         // The request: its length (lengthSize), then each argument followed by a NUL.
         let payload: [UInt8] = arguments.flatMap { Array($0.utf8) + [0] }
         let length: [UInt8] = withUnsafeBytes(of: UInt32(payload.count).littleEndian) { Array($0) }
-        guard writeAll(fd, length + payload) else {
-            return fail(String(cString: strerror(errno)))
-        }
+        guard writeAll(fd, length + payload) else { throw SocketError.system(errno) }
         // The answer, until the app closes the socket: the exit code (1 byte), the text's length (lengthSize), then
         // the text to print. Less than that means the app gave up on it, so nothing is printed.
         var answer: [UInt8] = []
@@ -419,14 +386,9 @@ final class RemoteControl {
             guard n > 0 else { break }
             answer += chunk[..<n]
         }
-        guard answer.count >= answerHeader else { return fail(String(localized: "upaa did not answer.")) }
-        let count = Self.length(answer[1...])
-        guard answer.count == answerHeader + count else { return fail(String(localized: "The answer from upaa was cut off.")) }
-        // A reader that closed first, such as head, asked for no more, which is no failure of the command.
-        guard writeAll(answer[0] == 0 ? STDOUT_FILENO : STDERR_FILENO, Array(answer[answerHeader...])) || errno == EPIPE else {
-            return fail(String(cString: strerror(errno)))
-        }
-        return Int32(answer[0])
+        guard answer.count >= answerHeader else { throw SocketError.unanswered }
+        guard answer.count == answerHeader + Self.length(answer[1...]) else { throw SocketError.cutOff }
+        return (answer[0], answer[answerHeader...])
     }
 
     /// Prints text to standard error, if something still reads it. FileHandle's write throws an exception that Swift cannot
@@ -436,7 +398,7 @@ final class RemoteControl {
     }
 
     /// Calls body with the socket address for path, or returns nil if the path is too long for one.
-    fileprivate static func withAddress(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Int32? {
+    static func withAddress(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Int32? {
         var address = sockaddr_un()
         let bytes = Array(path.utf8)
         guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { return nil }
@@ -447,7 +409,7 @@ final class RemoteControl {
         return withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { body($0, size) } }
     }
 
-    fileprivate static func writeAll(_ fd: Int32, _ bytes: [UInt8]) -> Bool {
+    static func writeAll(_ fd: Int32, _ bytes: [UInt8]) -> Bool {
         var offset = 0
         while offset < bytes.count {
             let n = bytes[offset...].withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
@@ -456,65 +418,5 @@ final class RemoteControl {
             offset += n
         }
         return true
-    }
-}
-
-/// One run of the upaa command, from its request to its one answer. The command going away (Ctrl-C) ends it, and
-/// takes down a sheet still asking.
-private final class Connection {
-    private let fd: Int32
-    private let source: DispatchSourceRead
-    private var bytes: [UInt8] = []
-    private var asked = false
-    private let onEnd: (Connection) -> Void
-    /// The longest request taken, so that a stray client cannot fill the app's memory.
-    private static let maxRequest = 1 << 20
-    /// Takes down the sheet asking about this request, or ends its wait.
-    var withdraw: (() -> Void)?
-    private(set) var isOpen = true
-
-    init(fd: Int32, onRequest: @escaping (Connection, [String]) -> Void, onEnd: @escaping (Connection) -> Void) {
-        self.fd = fd
-        self.onEnd = onEnd
-        source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
-        source.setEventHandler { [weak self] in
-            guard let self else { return }
-            var chunk = [UInt8](repeating: 0, count: RemoteControl.chunkSize)
-            let n = read(fd, &chunk, chunk.count)
-            guard n > 0 else { return self.end() }
-            guard !self.asked else { return }
-            self.bytes += chunk[..<n]
-            let start = RemoteControl.lengthSize
-            guard self.bytes.count >= start else { return }
-            let length = RemoteControl.length(self.bytes[...])
-            guard length <= Connection.maxRequest else { return self.answer(RemoteControl.usageCode, "upaa: request too long\n") }
-            guard self.bytes.count >= start + length else { return }
-            self.asked = true
-            let arguments = self.bytes[start..<(start + length)].split(separator: 0, omittingEmptySubsequences: false)
-                .dropLast().map { String(decoding: $0, as: UTF8.self) }
-            onRequest(self, Array(arguments))
-        }
-        source.setCancelHandler { Darwin.close(fd) }
-        source.resume()
-    }
-
-    /// Sends the exit code, the text's length and the text (RemoteControl.run reads them), and closes the socket.
-    func answer(_ code: UInt8, _ text: String) {
-        let bytes = Array(text.utf8)
-        end(sending: [code] + withUnsafeBytes(of: UInt32(bytes.count).littleEndian) { Array($0) } + bytes)
-    }
-
-    /// The bytes are written off the main thread, since a command that is stopped (Ctrl-Z) or does not read would
-    /// otherwise hold the app once the answer is more than the socket holds.
-    private func end(sending bytes: [UInt8] = []) {
-        guard isOpen else { return }
-        isOpen = false
-        withdraw?()
-        withdraw = nil
-        onEnd(self)
-        DispatchQueue.global().async { [fd, source] in
-            _ = RemoteControl.writeAll(fd, bytes)
-            source.cancel()
-        }
     }
 }

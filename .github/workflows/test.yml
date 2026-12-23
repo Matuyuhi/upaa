@@ -1069,6 +1069,77 @@ jobs:
           kill "$pid"
           wait "$pid" || true
           expect "" "off without upaa"
+          # With an input source for each document (in System Settings > Keyboard > Input Sources), a tab and another app
+          # keep theirs when the tab that asks is left (#558). Only this function of HIToolbox's turns that on for the login
+          # session, which does not look at the defaults again.
+          cat > "$dir/per-document.swift" <<'SWIFT'
+          import Carbon
+          let carbon = dlopen("/System/Library/Frameworks/Carbon.framework/Carbon", RTLD_NOW)
+          let set = unsafeBitCast(dlsym(carbon, "TSMSetTextInputGlobalProperty"), to: (@convention(c) (CFString, CFTypeRef) -> Void).self)
+          set("TextInputGlobalPropertyPerContextInput" as CFString, CommandLine.arguments[1] == "on" ? kCFBooleanTrue : kCFBooleanFalse)
+          CFRunLoopRunInMode(.defaultMode, 1, false)
+          SWIFT
+          swift "$dir/per-document.swift" on
+          XDG_CONFIG_HOME="$PWD/$dir/secure" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
+          other=$!
+          swift "$dir/window.swift" "$other" wait > /dev/null
+          XDG_CONFIG_HOME="$PWD/$dir/secure" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
+          pid=$!
+          swift "$dir/window.swift" "$pid" wait > /dev/null
+          sleep 1
+          process="(first process whose unix id is $pid)"
+          front_other() { events "set frontmost of (first process whose unix id is $other) to true"; }
+          tab() { events "keystroke \"$1\" using command down"; }
+          looks=typing
+          # The keys a Japanese keyboard has for the two: 104 for Japanese, 102 for letters.
+          front_other
+          events 'key code 102'
+          front
+          tab t
+          events 'key code 102'
+          tab 1
+          # After su, a question that comes up and goes away while the other app is in front.
+          hidden="sh -c 'stty -echo; sleep 8; stty echo'"
+          events "keystroke \"sleep 5; su root -c true; read word; sleep 3; echo asks > $PWD/$dir/word.txt; $hidden; echo done > $PWD/$dir/word.txt\""
+          events 'key code 36'
+          events 'key code 104'
+          expect Japanese "a source of its own: Japanese input before su asks"
+          expect letters "a source of its own: letters while su asks"
+          # Leaves the tab that asks for the other tab, and then for the other app.
+          looks=holder
+          tab 2
+          expect "" "a source of its own: off in the other tab"
+          tab 1
+          expect "$pid" "a source of its own: on again in the tab that asks"
+          front_other
+          expect "" "a source of its own: off in the other app"
+          front
+          expect "$pid" "a source of its own: on again back in upaa"
+          looks=typing
+          events 'key code 36'
+          expect Japanese "a source of its own: Japanese input again after the password"
+          tab 2
+          expect letters "a source of its own: letters still in the other tab"
+          tab 1
+          expect Japanese "a source of its own: Japanese input still in the tab that asked"
+          events 'key code 36'
+          front_other
+          expect letters "a source of its own: letters still in the other app"
+          looks=word
+          expect asks "a source of its own: a question while the other app is in front"
+          front
+          looks=holder
+          expect "$pid" "a source of its own: on for it back in upaa"
+          front_other
+          looks=word
+          expect done "a source of its own: the question gone while the other app is in front"
+          front
+          looks=typing
+          expect Japanese "a source of its own: Japanese input after it back in upaa"
+          swift "$dir/per-document.swift" off
+          "$dir/input" com.apple.keylayout.US
+          kill "$pid" "$other"
+          wait "$pid" "$other" || true
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
           [ -z "$failed" ]
 
@@ -1313,6 +1384,10 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/ask-about-a-line.sh build/screenshots
 
+      - name: Tabs by project
+        if: matrix.part == 'screens'
+        run: bash tests/screens/tabs-by-project.sh build/screenshots
+
       # The questions before a paste that may run commands and before upaa send, with the text's lines (#506, #525).
       - name: Ask before a text is typed
         if: matrix.part == 'screens'
@@ -1322,6 +1397,11 @@ jobs:
       - name: Update and Restart from the menu
         if: matrix.part == 'screens'
         run: bash tests/screens/update-from-menu.sh build/screenshots
+
+      # What an ssh that Claude Code runs asks shows over the pane, and only its answer reaches it (#540).
+      - name: Ask ssh's questions over the pane
+        if: matrix.part == 'screens'
+        run: bash tests/screens/ssh-question.sh build/screenshots
 
       # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
       # window's place on the screen with screencapture -v, so anything over the window would show too.
@@ -1546,6 +1626,9 @@ jobs:
           last-tabs-reopened|The same once it is pressed: the tabs as they were, the shells below their screens|0.35
           last-tabs-windows|The tabs of two windows reopened after upaa was killed: each in a window of its own again|0.35
           recent-tabs|File > Choose from Recent Tabs with three closed tabs, all of them chosen|0.35
+          projects|Tabs in two repositories, a worktree of the first and a folder outside, one with Claude Code waiting
+          projects-folded|The same with the second repository's tabs put away
+          projects-top|The same along the top (Cmd-B), the second repository dragged to the first place
           past|File > Open Past Claude Session, with two sessions renamed with /rename
           find|Find (Cmd-F)
           paste|Cmd-V with a text that may run commands: its lines in the question, one wrapped, and characters that would not be seen

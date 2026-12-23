@@ -3,6 +3,8 @@ import CUpaaCore
 
 /// Entry point of the app. The executable (Sources/upaa/main.swift) calls only this.
 ///
+/// Started as upaa-askpass, it asks a question of ssh's and nothing else (Askpass).
+///
 /// Arguments:
 ///   list, focus, new-tab, split, color, notify, wait, read, close, send ...
 ///                                        From a pane, act on the app's tabs and panes (RemoteControl)
@@ -20,6 +22,7 @@ public enum UpaaApp {
 
     public static func main() -> Never {
         let arguments = CommandLine.arguments
+        if (arguments[0] as NSString).lastPathComponent == Askpass.name { exit(Askpass.run(Array(arguments.dropFirst()))) }
         let first = arguments.count > 1 ? arguments[1] : nil
         if let first, !first.hasPrefix("-") {
             exit(RemoteControl.run(Array(arguments.dropFirst())))
