@@ -108,6 +108,8 @@
 "Paste text that may run commands?" = "コマンドが実行されるかもしれないテキストをペーストしますか？";
 "The text contains a line break or a control sequence, so the shell may run it as soon as it is pasted." = "改行か制御シーケンスが含まれているため、ペーストしたとたんにシェルが実行するかもしれません。";
 "Characters not shown: %lld" = "表示していない文字: %lld";
+"Lines not shown: %lld" = "表示していない行: %lld";
+"Lines in all: %lld. Scroll to see the rest." = "全部で %lld 行。スクロールで続きを見られます。";
 "Let the program read the clipboard?" = "クリップボードを読ませますか？";
 "The program in “%@” asks for what the clipboard holds now." = "「%@」のプログラムが、いまの中身を求めています。";
 "A program asks to read the clipboard" = "プログラムがクリップボードを読もうとしています";
@@ -139,6 +141,15 @@
 "Issue #%lld" = "Issue #%lld";
 "Discussion #%lld" = "Discussion #%lld";
 "Notion page" = "Notion のページ";
+"CI passed" = "CI 通過";
+"CI running %lld/%lld" = "CI 実行中 %lld/%lld";
+"CI failed" = "CI 失敗";
+"Waiting for review" = "レビュー待ち";
+"Approved" = "承認済み";
+"Changes requested" = "修正依頼";
+"Draft" = "下書き";
+"Merged" = "マージ済み";
+"Closed" = "クローズ済み";
 "Open Link" = "リンクを開く";
 "Copy Link" = "リンクをコピー";
 "looks like %@" = "%@ に似たドメイン";
@@ -316,7 +327,7 @@
 "Clear Recent Tabs" = "最近閉じたタブを消去";
 "Choose from Recent Tabs…" = "最近閉じたタブから選んで開く…";
 "Search Names and Folders" = "名前とフォルダーを検索";
-"Closed" = "閉じた時刻";
+"Date Closed" = "閉じた時刻";
 "Open 1 Tab" = "1 個のタブを開く";
 "Open %lld Tabs" = "%lld 個のタブを開く";
 "⇧ for a range, ⌘ for one at a time" = "⇧ で範囲、⌘ で1つずつ選べます";

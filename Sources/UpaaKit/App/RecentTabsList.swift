@@ -8,7 +8,7 @@ enum RecentTabsList {
     static func show(on window: NSWindow, tabs: [ClosedTabs.Tab], onOpen: @escaping (Set<UUID>) -> Void,
                      onClose: @escaping () -> Void) -> ListSheet {
         let columns: [(name: String, width: CGFloat)] = [
-            (String(localized: "Name"), widths.name), (String(localized: "Folder"), widths.folder), (String(localized: "Closed"), 0),
+            (String(localized: "Name"), widths.name), (String(localized: "Folder"), widths.folder), (String(localized: "Date Closed"), 0),
         ]
         let sheet = ListSheet(on: window, columns: columns, placeholder: String(localized: "Search Names and Folders"),
                               openTitle: openTitle, onClose: onClose)

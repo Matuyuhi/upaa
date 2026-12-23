@@ -1622,6 +1622,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             showLinks()
         }
         guard window.occlusionState.contains(.visible) else { return }
+        if !panel.isCollapsed, !links.isHidden { links.readPullRequests() }
         changes.refresh(directory: tabs[selected].directory(of: tabs[selected].focus), full: !panel.isCollapsed && !changes.isHidden)
         tabList.readUsage()
         usageInPopover?.refresh()
