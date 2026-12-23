@@ -14,9 +14,8 @@ final class PullRequestMark: NSView {
                                   radius: CGFloat(1.6), width: CGFloat(1.2))
     private static let branch = (top: NSPoint(x: -3.4, y: -3), bottom: NSPoint(x: -3.4, y: 3), end: NSPoint(x: 2, y: 0.6),
                                  bend: (NSPoint(x: -2.9, y: -0.6), NSPoint(x: -1.1, y: 0.6)))
-    /// Behind a white check or cross: in dark mode darker than the words' green and red, which white is hard to see on.
-    private static let passed = NSColor(name: nil) { NSColor(rgb: $0.isDark ? 0x3f9a4a : 0x1a7f1a) }
-    private static let failed = NSColor(name: nil) { NSColor(rgb: $0.isDark ? 0xd9544c : 0xb31d28) }
+    /// Behind a white check or cross in dark mode, where white is hard to see on the words' green and red.
+    private static let dark = (passed: NSColor(rgb: 0x3f9a4a), failed: NSColor(rgb: 0xd9544c))
     /// A full turn, and the top of the ring, where it starts to fill.
     private static let turn: CGFloat = 360, top: CGFloat = -90
 
@@ -34,11 +33,12 @@ final class PullRequestMark: NSView {
     override var intrinsicContentSize: NSSize { NSSize(width: Self.size, height: Self.size) }
 
     override func draw(_ dirtyRect: NSRect) {
+        let isDark = effectiveAppearance.isDark
         switch (state.stage, state.checks) {
         case (.merged, _): drawMerged()
         case (.closed, _): draw("xmark.circle.fill", .secondaryLabelColor)
-        case (.open, .passed?): draw("checkmark.circle.fill", Self.passed)
-        case (.open, .failed?): draw("xmark.circle.fill", Self.failed)
+        case (.open, .passed?): draw("checkmark.circle.fill", isDark ? Self.dark.passed : Chrome.added)
+        case (.open, .failed?): draw("xmark.circle.fill", isDark ? Self.dark.failed : Chrome.removed)
         case (.open, .running(let done, let all)?): drawRing(CGFloat(done) / CGFloat(all))
         case (.open, nil): drawRing(0)
         }

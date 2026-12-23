@@ -129,14 +129,14 @@ final class LinksPanel: NSView {
         let title = Chrome.label(about.title, size: Chrome.largeText)
         var second = Chrome.label(meta, size: Chrome.smallText, mono: true, color: check.verdict == .warn ? Chrome.warning : .secondaryLabelColor)
         var mark: [NSView] = []
-        // What a click opens.
-        var page = link.address
+        // The failed check's page, which a click opens in place of the link.
+        var page: String?
         if let (pullRequest, state) = standing {
             if !state.title.isEmpty { title.stringValue = state.title }
             title.lineBreakMode = .byTruncatingTail
             second = Self.standing(of: pullRequest, state)
             mark = [PullRequestMark(state)]
-            if case .failed(_, let failed?)? = state.checks { page = failed }
+            if case .failed(_, let failed)? = state.checks { page = failed }
         }
         let lines = NSStackView(views: [title, second])
         lines.orientation = .vertical
@@ -152,9 +152,9 @@ final class LinksPanel: NSView {
                             padding: Self.linkPadding)
         // With a mark or a sign beside the lines, the row would take its height from that.
         row.heightAnchor.constraint(equalTo: lines.heightAnchor, constant: Self.linkPadding.top + Self.linkPadding.bottom).isActive = true
-        row.toolTip = check.verdict == .warn ? "\(link.address)\n\(check.problem)" : page
+        row.toolTip = [link.address, check.verdict == .warn ? check.problem : page].compactMap { $0 }.joined(separator: "\n")
         let open = { [weak self] (address: String) in LinkOpener.open(address, config: self?.config() ?? Config(), window: self?.window) }
-        row.onClick = { open(page) }
+        row.onClick = { open(page ?? link.address) }
         var items: [(title: String, action: () -> Void)] = [
             (String(localized: "Open Link"), { open(link.address) }),
             (String(localized: "Copy Link"), {
