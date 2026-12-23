@@ -75,6 +75,7 @@ jobs:
             PR NUMBER: ${{ github.event.pull_request.number }}
             HEAD COMMIT: ${{ github.event.pull_request.head.sha }}
 
+            Before anything else, run `git show` for each of the last 15 commits, one command at a time.
             Review this pull request as .github/review.md says.
             Post the summary with `gh pr review --comment --body "<summary>" ${{ github.event.pull_request.number }}`.
 
