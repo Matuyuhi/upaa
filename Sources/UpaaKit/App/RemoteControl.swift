@@ -341,7 +341,7 @@ final class RemoteControl {
     }
 
     /// One line per pane, tab-separated: its ID, its window and tab (from 1), * if it has the keyboard, its directory,
-    /// the program it runs, its title, its size, and what the Claude Code in it is doing (ClaudeState). - stands for what
+    /// the program it runs, its title, its size, and what the Claude Code in it is doing (ClaudeStatus.word). - stands for what
     /// is not known or not running.
     private func list(_ windows: [TabbedWindow]) -> String {
         var lines = ""
@@ -351,7 +351,7 @@ final class RemoteControl {
                 let size = entry.pane.gridSize
                 let fields = [String(session.pid), String(number + 1), String(entry.tab + 1), entry.focused ? "*" : "-",
                               entry.directory ?? "", session.running ?? "", session.title ?? "", "\(size.cols)x\(size.rows)",
-                              entry.claude.map { ClaudeState($0).rawValue } ?? ""]
+                              entry.claude?.word ?? ""]
                 lines += fields.map { field in
                     field.isEmpty ? "-" : field.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ")
                 }.joined(separator: "\t") + "\n"
