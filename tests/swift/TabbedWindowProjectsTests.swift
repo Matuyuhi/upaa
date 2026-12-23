@@ -109,7 +109,7 @@ final class TabbedWindowProjectsTests: XCTestCase {
     func testTabsFromLastTimeComeBackInTheirProjectsInTheOrderTheyHad() async throws {
         let last = try makeWindow("two", "one")
         try await expect(last.order, toBecome: "2 3* 1")
-        let window = try WindowOfNumberedPanes(in: folder.path(""))
+        let window = try WindowOfNumberedPanes()
         window.tabs.reopenTabs(LastPane.byTab(last.tabs.lastPanes()))
         XCTAssertEqual(window.order, "2 3* 4")
         XCTAssertEqual(try [heading("two", in: window), heading("one", in: window)], [0, 2])

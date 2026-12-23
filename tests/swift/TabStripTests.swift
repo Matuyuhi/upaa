@@ -58,7 +58,8 @@ final class TabStripTests: XCTestCase {
             (id: ids[$0], title: "tab\($0)", dot: nil, waiting: false, bell: false, colors: TabColors(), progress: nil,
              opening: false, project: Project(path: $0 < 2 ? "/a/.git" : "/b/.git"))
         }, selected: 0)
-        strip.layoutSubtreeIfNeeded()
+        // At once: without a window, the tabs do not get where they slide to.
+        strip.layout()
     }
 
     private func event(_ type: NSEvent.EventType, at x: CGFloat) throws -> NSEvent {
