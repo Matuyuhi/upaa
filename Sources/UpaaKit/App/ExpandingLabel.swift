@@ -17,7 +17,7 @@ final class ExpandingLabel: NSTextField {
         set { super.cellClass = newValue }
     }
 
-    /// The label's width and the one its text needs, as AppKit last saw them.
+    /// The label's width and the one its text needs, at the last layout.
     private var widths: [CGFloat] = []
 
     /// AppKit looks whether a label is cut short when the label moves, not when only its width or its text changes, so

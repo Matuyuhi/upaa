@@ -94,6 +94,7 @@ test "a switch keeps its default unless the file sets it, and a value it cannot 
         .{ .key = "mascot", .field = "mascot", .default = true },
         .{ .key = "mascot-chime", .field = "mascot_chime", .default = true },
         .{ .key = "notifications", .field = "notifications", .default = true },
+        .{ .key = "notify-on-command-finish", .field = "notify_command_finish", .default = false, .on = "unfocused", .off = "never", .unread = "always" },
         .{ .key = "macos-auto-secure-input", .field = "auto_secure_input", .default = true },
         .{ .key = "changes-panel", .field = "changes_panel", .default = true },
         .{ .key = "links-panel", .field = "links_panel", .default = true },
@@ -190,7 +191,7 @@ test "keybind lines bind keys over the defaults, a later line for a key taking i
         \\keybind = cmd+t=unbind
         \\keybind = cmd+D=quit
         \\keybind = cmd+==reset_font_size
-        \\keybind = "ctrl+opt+f5=toggle_usage_panel"
+        \\keybind = "ctrl+opt+f20=toggle_usage_panel"
     );
     try std.testing.expectEqual(@as(u8, 0), config.problem_count);
     try std.testing.expectEqual(defaults.keybind_count, config.keybind_count);
@@ -201,7 +202,7 @@ test "keybind lines bind keys over the defaults, a later line for a key taking i
     try std.testing.expectEqual(Trigger{ .key = '+', .mods = cmd }, firstKey(&config, "increase_font_size:1").?);
     const last = config.keybinds[config.keybind_count - 1];
     try std.testing.expectEqualStrings("toggle_usage_panel", std.mem.span(last.action));
-    try std.testing.expectEqual(Trigger{ .key = 0xF708, .mods = Mods.ctrl | Mods.alt }, Trigger{ .key = last.key, .mods = last.mods });
+    try std.testing.expectEqual(Trigger{ .key = 0xF717, .mods = Mods.ctrl | Mods.alt }, Trigger{ .key = last.key, .mods = last.mods });
 
     const cleared = parse("keybind = cmd+b=new_tab\nkeybind = clear\nkeybind = opt+up=goto_split:up");
     try std.testing.expectEqual(@as(usize, 1), cleared.values().keybind_count);
@@ -213,7 +214,7 @@ test "keybind lines bind keys over the defaults, a later line for a key taking i
         \\keybind = cmd+b=new_tabs
         \\keybind = cmd+bb=new_tab
         \\keybind = cmd+=new_tab
-        \\keybind = cmd+f13=new_tab
+        \\keybind = cmd+f21=new_tab
     );
     try std.testing.expectEqual(@as(u8, 6), bad.problem_count);
     for (bad.problems[0..bad.problem_count]) |problem| try std.testing.expectEqual(Problem.Kind.invalid_value, problem.kind);

@@ -4,16 +4,19 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # release.yml runs it on its version commit, which must pass before it goes to main.
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run still going for its earlier commit. Other runs are never cancelled.
+# A new push to a pull request cancels the run for its earlier commit. On main, one run goes at a time, and GitHub
+# cancels one that still waits for it when a newer commit comes. One that has started goes on there, or no run would end
+# while commits come faster than a run takes. A run by hand is never cancelled: release.yml waits for the one it starts.
 concurrency:
-  group: test-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: test-${{ github.event.pull_request.number || github.event_name == 'push' && 'main' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Check that the actions still use the commits pinned in actions.lock.
@@ -34,13 +37,22 @@ jobs:
 
   # Picks the Mac jobs the changed files need: unit (scripts/test.sh) and screens (the app launched and photographed).
   # With screens, unit goes on with the launches that main's pictures are not compared with, so that both take about as long.
-  # A pull request is compared with its base, a push to main with the commit before it. A run by hand, or a diff that
-  # cannot be made (a force push), runs both.
+  # A pull request is compared with its base, a push to main with the last commit that passed there, since the runs of
+  # those between them may have been cancelled. A run by hand, a commit older than that one (its run started again), or a
+  # diff that cannot be made (a force push) runs both.
+  # A draft gets no screens, so that a push to it takes one Mac, not two. Marking it ready runs what has not passed on its
+  # commit yet. Whether it is a draft is read now, not taken from the event, for the reason in review.yml.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       parts: ${{ steps.pick.outputs.parts }}
+      # Whether the changed files need the app launched. unit does its share of that on a draft too.
+      app: ${{ steps.pick.outputs.app }}
+      draft: ${{ steps.pick.outputs.draft }}
     steps:
       # The whole history for the diff, without file contents, which the list of changed files does not need.
       - uses: actions/checkout@v7.0.1
@@ -53,9 +65,16 @@ jobs:
         id: pick
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          ACTION: ${{ github.event.action }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [ "$EVENT" = push ]; then
+            BASE="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha')" && git merge-base --is-ancestor "$BASE" "$HEAD" || BASE=unknown
+          fi
           # Without renames, a file moved lists both its old and new paths, so moving one out of Sources/ is not skipped.
           # Files that neither the app nor this workflow's jobs read. Other workflows test what they change themselves.
           others='^(\.github/|\.claude/|docs/|README\.md$|CLAUDE\.md$|\.gitignore$|install\.sh$|scripts/measure(\.sh$|/))'
@@ -72,6 +91,22 @@ jobs:
             [ -z "$needed" ] || parts='["unit"]'
             [ -z "$(printf '%s\n' "$needed" | grep -vE "$unit_only")" ] || parts='["unit","screens"]'
           fi
+          case "$parts" in *screens*) echo "app=true" >> "$GITHUB_OUTPUT" ;; esac
+          leave_out='[]'
+          if [ "$EVENT" = pull_request ]; then
+            draft="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft)"
+            echo "draft=$draft" | tee -a "$GITHUB_OUTPUT"
+            if [ "$draft" = true ]; then
+              leave_out='["screens"]'
+            elif [ "$ACTION" = ready_for_review ]; then
+              # The jobs that passed the last time this workflow ran them for this commit.
+              actions="repos/$GITHUB_REPOSITORY/actions"
+              runs="$(gh api "$actions/workflows/test.yml/runs?head_sha=$HEAD&event=pull_request" --jq '.workflow_runs[].id')"
+              for run in $runs; do gh api "$actions/runs/$run/jobs" --jq '.jobs[]'; done > "$RUNNER_TEMP/jobs"
+              leave_out="$(jq -cs 'group_by(.name) | map(max_by(.started_at) | select(.conclusion == "success") | .name)' "$RUNNER_TEMP/jobs")"
+            fi
+          fi
+          parts="$(jq -cn --argjson parts "$parts" --argjson leave_out "$leave_out" '$parts - $leave_out')"
           echo "jobs: $parts"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
 
@@ -183,12 +218,12 @@ jobs:
 
       # What the launches below need, in either job.
       - name: Prepare the launches
-        if: contains(needs.changes.outputs.parts, 'screens')
+        if: needs.changes.outputs.app
         run: |
           # The shell prompt shows the host name, which differs on every runner; one name keeps it out of the comparison.
           sudo scutil --set HostName upaa-ci
           dir=build/screenshots
-          mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/plain/upaa" "$dir/clear/upaa" "$dir/panels/upaa" "$dir/remote/upaa" "$dir/quiet/upaa" "$dir/alone/upaa" "$dir/zsh"
+          mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/plain/upaa" "$dir/clear/upaa" "$dir/panels/upaa" "$dir/remote/upaa" "$dir/quiet/upaa" "$dir/alone/upaa" "$dir/ended/upaa" "$dir/zsh"
           # zsh's own startup files for the launches that start zsh: none, so zsh does not ask to make them.
           : > "$dir/zsh/.zshrc"
           printf '%s\n' 'font-family = Menlo' 'font-family = Apple Color Emoji' 'font-size = 16' 'foreground = #cdd6f4' 'background = #1e1e2e' 'window-width = 100' \
@@ -205,6 +240,7 @@ jobs:
           # For the notice shots: no macOS notification, which would ask the runner for permission if upaa were not in front.
           echo 'notifications = false' > "$dir/quiet/upaa/config"
           printf '%s\n' 'notifications = false' 'mascot = false' > "$dir/alone/upaa/config"
+          printf '%s\n' 'notifications = false' 'notify-on-command-finish = unfocused' > "$dir/ended/upaa/config"
           # Prints the id of the window owned by the given process, to photograph that window alone.
           # With "wait", it first waits up to 15 seconds for the window to show, for a launch to go on as soon as it has,
           # and fails if none shows, so a launch with no window stops the step instead of passing a later check.
@@ -228,7 +264,8 @@ jobs:
 
       # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
       # for the footer and Settings to show.
-      # Only a launch failure, a crash, a missing window or an upaa command that does not return (#387) fails here;
+      # Only a launch failure, a crash, a missing window, an upaa command that does not return (#387) or a tab that does not
+      # say how its command ended (#496) fails here;
       # screenshots-comment compares the pictures with main's.
       - name: Launch screenshots
         if: matrix.part == 'screens'
@@ -252,12 +289,13 @@ jobs:
           # A repository inside it that git does not track, for the heading's repository menu (#259).
           git init -q "$repo/plugin"
           # Addresses for the links shot: in sentences and Markdown (a badge too: an image in a link), one too long for a line, a hyperlink (OSC 8) whose label
-          # is no address, and one printed twice.
+          # is no address, and one printed twice. The pull requests are those the stand-in gh below knows.
           cat > "$dir/links.sh" <<'SH'
           clear
           echo 'Opened https://github.com/Matuyuhi/upaa/pull/70 for review.'
           echo 'It closes [#16](https://github.com/Matuyuhi/upaa/issues/16).'
           echo 'Badge: [![test](https://github.com/Matuyuhi/upaa/actions/workflows/test.yml/badge.svg)](https://github.com/Matuyuhi/upaa/actions/workflows/test.yml)'
+          echo 'Next: https://github.com/Matuyuhi/upaa/pull/71 https://github.com/Matuyuhi/upaa/pull/72'
           echo 'Notes: https://www.notion.so/matuyuhi/upaa-design-notes-0123456789abcdef0123456789abcdef'
           echo 'See https://developer.apple.com/documentation/appkit/nssplitviewitem/inspector-with-view-controller-swift.type.method'
           printf '\033]8;;https://github.com/Matuyuhi/upaa/pull/64\033\\%s\033]8;;\033\\\n' 'a hyperlinked label'
@@ -265,7 +303,7 @@ jobs:
           SH
           # For the usage shots: a codex in the first folder upaa looks in, which answers upaa's two requests as
           # codex app-server does, with a 5-hour and a weekly limit, so the panel has bars. Claude Code and gh are not
-          # signed in on the runner, so their rows show why they could not be read.
+          # signed in, so their rows show why they could not be read.
           mkdir -p "$HOME/.local/bin"
           cat > "$HOME/.local/bin/codex" <<'SH'
           #!/bin/sh
@@ -273,7 +311,28 @@ jobs:
           now=$(date +%s)
           read -r _; echo '{"jsonrpc":"2.0","id":2,"result":{"rateLimits":{"primary":{"usedPercent":42,"windowDurationMins":300,"resetsAt":'$((now + 7800))'},"secondary":{"usedPercent":76,"windowDurationMins":10080,"resetsAt":'$((now + 302400))'}}}}'
           SH
-          chmod +x "$HOME/.local/bin/codex"
+          # For the links shot: a gh there too, which answers only upaa's question about the pull requests (#490), as GitHub
+          # does: one whose CI passed and that waits for a review, one whose CI runs, one whose CI failed, and one merged.
+          cat > "$HOME/.local/bin/gh" <<'SH'
+          #!/bin/sh
+          [ "$1 $2" = "api graphql" ] || exit 1
+          run() { printf '{"name":"%s","conclusion":%s,"detailsUrl":"https://github.com/Matuyuhi/upaa/actions"},' "$1" "$2"; }
+          good='"SUCCESS"'
+          printf '{"data":{"rateLimit":{"limit":5000,"remaining":4999,"resetAt":"2026-12-23T01:00:00Z"}'
+          printf '%s\n' "$*" | sed -n 's/^\(p[0-9]*\): .*number: \([0-9]*\).*/\1 \2/p' | while read -r name number; do
+            state=OPEN asked=0 checks=
+            case "$number" in
+              64) title='Keep the newest link first' state=MERGED ;;
+              70) title='Make the margins of the changes panel even' asked=1 checks="$(run lint "$good")$(run unit "$good")" ;;
+              71) title='Add --enter to send' checks="$(for name in lint docs unit; do run "$name" "$good"; done)$(run screens null)$(run clips null)" ;;
+              72) title='Let About upaa close with Escape, as every other window of its kind does' checks="$(run lint "$good")$(run unit '"FAILURE"')" ;;
+            esac
+            printf ',"%s":{"pullRequest":{"title":"%s","state":"%s","reviewRequests":{"totalCount":%s},' "$name" "$title" "$state" "$asked"
+            printf '"commits":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"nodes":[%s]}}}}]}}}' "${checks%,}"
+          done
+          printf '}}'
+          SH
+          chmod +x "$HOME/.local/bin/codex" "$HOME/.local/bin/gh"
           # For the past shot: three sessions of Claude Code in the repository above, written as Claude Code writes them. The
           # newest was renamed with /rename after it got its title; the next has its name only in the file Claude Code
           # keeps beside the transcript, as when the name is in neither end of a long one; the oldest was not renamed. The
@@ -374,7 +433,7 @@ jobs:
           # Which runner image and screen took the pictures. Pictures from another differ all over (the window's size, the
           # edges of the text), so screenshots-comment compares these only with main's from the same.
           echo "${ImageOS:-} ${ImageVersion:-}, screen $(osascript -e 'tell application "Finder" to get bounds of window of desktop' || true)" | tee "$dir/runner.txt"
-          for name in default config plain clear panels top top-many tabs colors split reopen recent past find ja changes links usage usage-top copied notice notice-here dark close close-ja update waiting colors-dark; do
+          for name in default config plain clear panels top top-many tabs colors split reopen recent past find ja changes links usage usage-top copied notice notice-here ended dark close close-ja update waiting colors-dark; do
             # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
             # while the first one rings the bell and prints a line, for its bell mark (#270).
             # top-many: no config file, with the tab list hidden (Cmd-B) and eleven more tabs opened there (Cmd-T), more
@@ -390,7 +449,8 @@ jobs:
             # past: no config file, with File > Open Past Claude Session showing the sessions above.
             # find: no config file, with a line echoed and the find bar (Cmd-F) looking for a word in it.
             # changes: no config file, in the repository above, with the right panel shown (Cmd-J).
-            # links: no config file, with the script above run and the links panel shown (Shift-Cmd-J).
+            # links: no config file, with the script above run and the links panel shown (Shift-Cmd-J), with how the pull
+            # requests stand (#490).
             # usage: no config file, with the usage shown under the tab list (Option-Cmd-J).
             # usage-top: the same with the tab list hidden (Cmd-B), so the usage shows in a popover under the toolbar's button.
             # copied: no config file, with a program's copy arriving (OSC 52), so the mascot says so in its bubble (#320).
@@ -410,18 +470,22 @@ jobs:
             # Then notice-top, with the tab list hidden (Cmd-B).
             # notice-here: the mascot off, with a program's notification in the one tab, the one looked at: it stays on
             # the tab, with the bell's mark (#314).
+            # ended: in Japanese, in zsh with upaa's startup files, with two stand-in commands that take more than 10 seconds
+            # in the first two tabs, one that succeeds and one that fails, while a third (Cmd-T) is shown: the first two
+            # tabs' second lines. Then ended-dark, with the runner switched to dark mode and back.
             # update: no config file, in Japanese, with the update check's last result a newer version, checked just now
             # so that GitHub is not asked, for the toolbar's update button and its notice. It runs a copy outside the
             # checkout, as an installed app, so that the notice has Update and Restart in place of the command.
             conf="$name"
             lang=en
             shell="$login"
-            case "$name" in close*) shell=/bin/zsh ;; esac
+            case "$name" in close* | ended) shell=/bin/zsh ;; esac
             case "$name" in top* | tabs | split | reopen | recent | past | find | changes | links | usage* | copied | close | waiting) conf=default ;; esac
             case "$name" in colors*) conf=remote ;; esac
             if [ "$name" = notice ]; then conf=quiet; fi
             if [ "$name" = notice-here ]; then conf=alone; fi
             if [ "$name" = ja ]; then conf=config; lang=ja; fi
+            if [ "$name" = ended ]; then lang=ja; fi
             if [ "$name" = close-ja ] || [ "$name" = update ]; then conf=default; lang=ja; fi
             if [ "$name" = dark ]; then
               conf=default
@@ -450,7 +514,8 @@ jobs:
             pid=$!
             swift "$dir/window.swift" "$pid" wait > /dev/null
             sleep 1
-            sudo dscl . -create "/Users/$USER" UserShell "$login"
+            # ended's other tabs open in zsh too, before this.
+            [ "$name" = ended ] || sudo dscl . -create "/Users/$USER" UserShell "$login"
             kill -0 "$pid" || { echo "upaa exited during launch ($name)"; exit 1; }
             # How many seconds the screen may still change once a shot's keys are pressed, for shoot.sh to wait out: the
             # tab list, the panels and Claude Code are read every 3 seconds.
@@ -598,6 +663,24 @@ jobs:
                 -e 'tell application "System Events" to key code 36' || echo "could not type printf, press Cmd-T"
               settle=6
             fi
+            if [ "$name" = ended ]; then
+              printf '#!/bin/sh\nsleep 12\n' > "$dir/ended/gradle"
+              printf '#!/bin/sh\nsleep 11; exit 1\n' > "$dir/ended/zig"
+              chmod +x "$dir/ended/gradle" "$dir/ended/zig"
+              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+                -e "tell application \"System Events\" to keystroke \"$PWD/$dir/ended/gradle\"" \
+                -e 'tell application "System Events" to key code 36' \
+                -e 'delay 0.5' \
+                -e 'tell application "System Events" to keystroke "t" using command down' \
+                -e 'delay 1' \
+                -e "tell application \"System Events\" to keystroke \"$PWD/$dir/ended/zig\"" \
+                -e 'tell application "System Events" to key code 36' \
+                -e 'delay 0.5' \
+                -e 'tell application "System Events" to keystroke "t" using command down' \
+                -e 'delay 1' || echo "could not type the commands, press Cmd-T"
+              sudo dscl . -create "/Users/$USER" UserShell "$login"
+              settle=14
+            fi
             if [ "$name" = waiting ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e "tell application \"System Events\" to keystroke \"cd $repo && sh $PWD/$dir/waiting.sh\"" \
@@ -653,6 +736,28 @@ jobs:
               settle=4
               bash "$dir/shoot.sh" "$dir/$more.png" "$settle" -x -o -l "$id"
             fi
+            if [ "$name" = ended ]; then
+              osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
+              settle=4
+              bash "$dir/shoot.sh" "$dir/ended-dark.png" "$settle" -x -o -l "$id"
+              osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
+              # The tabs say so, as VoiceOver reads them, until they are looked at.
+              texts() {
+                osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid)" -e 'set found to ""' \
+                  -e 'repeat with part in (get entire contents of window 1)' \
+                  -e 'try' -e 'if role of part is "AXStaticText" then set found to found & (value of part) & linefeed' -e 'end try' \
+                  -e 'end repeat' -e 'return found' -e 'end tell'
+              }
+              before="$(texts)"
+              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+                -e 'tell application "System Events" to keystroke "1" using command down' -e 'delay 1' \
+                -e 'tell application "System Events" to keystroke "2" using command down' -e 'delay 1'
+              after="$(texts)"
+              for line in 'gradle 成功 · ' 'zig 失敗 (1) · '; do
+                case "$before" in *"$line"*) ;; *) printf 'no tab says "%s":\n%s\n' "$line" "$before"; exit 1 ;; esac
+                case "$after" in *"$line"*) printf 'a tab looked at still says "%s":\n%s\n' "$line" "$after"; exit 1 ;; esac
+              done
+            fi
             if [ "$name" = ja ]; then
               osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
                 -e 'tell application "System Events" to keystroke "," using command down' || echo "could not press Cmd-,"
@@ -668,7 +773,7 @@ jobs:
       # disowned, as themes start their daemons (powerlevel10k's gitstatusd), and in an idle bash. Fails if the window
       # stays, and keeps a picture of it, or if zsh did not start the job.
       - name: Close without asking
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -711,7 +816,7 @@ jobs:
       # by what Claude Code says it is doing (OSC 7501), and writes what it finds to a file, while this step presses Allow
       # in the sheets that ask. Fails if anything there is wrong, or the script does not get to its end.
       - name: The upaa command
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -818,7 +923,7 @@ jobs:
       # password in the pane typed into (#374). Fails if upaa keeps it on with the system after that, in another app or
       # tab, with the setting off or once it is killed, or if the end of a question undoes the one turned on in the menu.
       - name: Secure Keyboard Entry
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -849,10 +954,11 @@ jobs:
           }
           front
           # Settings shows every General switch as the defaults have it, from the top: the mascot, its chime, notifications,
-          # passwords, the three panels, Claude Code, keeping the Mac awake (off) and the check for a new version.
+          # how a long command ended (off), passwords, the three panels, Claude Code, keeping the Mac awake (off) and the
+          # check for a new version.
           # Looks again for a while, since a busy runner takes its time to open the window.
           events 'keystroke "," using command down'
-          default='1 1 1 1 1 1 1 1 0 1 '
+          default='1 1 1 0 1 1 1 1 1 0 1 '
           for _ in $(seq 10); do
             sleep 1
             switches="$(osascript -e "tell application \"System Events\" to tell $process" -e 'set found to ""' \
@@ -1080,7 +1186,7 @@ jobs:
       # to close them, when upaa opens one window where the front one was. Two windows are open, the front one moved and
       # resized. Fails if a window comes back elsewhere or at another size.
       - name: Restart
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         env:
           UPAA_NO_UPDATE_CHECK: "1"
         run: |
@@ -1128,10 +1234,25 @@ jobs:
           defaults delete com.matuyuhi.upaa 2>/dev/null || true
           [ -z "$failed" ]
 
+      # The newer version installed from the app menu, with a sheet open in the window.
+      - name: Update and Restart from the menu
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/update-from-menu.sh
+
       # What was open comes back, however upaa ended (#422).
       - name: Reopen the tabs from last time
         if: matrix.part == 'screens'
         run: bash tests/screens/reopen-tabs.sh build/screenshots
+
+      # A line of the changes goes into Claude Code's input (#491).
+      - name: Ask about a line of the changes
+        if: matrix.part == 'screens'
+        run: bash tests/screens/ask-about-a-line.sh build/screenshots
+
+      # The question before a paste that may run commands, with the text's lines (#506).
+      - name: Ask before a paste
+        if: matrix.part == 'screens'
+        run: bash tests/screens/paste.sh build/screenshots
 
       # A path and a name cut short show whole under the pointer (#444).
       - name: Whole text under the pointer
@@ -1144,7 +1265,7 @@ jobs:
       # The clips take about 70 seconds. A recording once hung until the job's limit (#125), so the step has a limit of
       # its own, a hang only loses the clips, not the test result, and set -x shows the command it stopped on.
       - name: Motion clips
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         timeout-minutes: 5
         continue-on-error: true
         env:
@@ -1190,7 +1311,7 @@ jobs:
           wait "$pid" || true
 
       - name: Keep the launch screenshots or the clips
-        if: always() && contains(needs.changes.outputs.parts, 'screens')
+        if: always() && needs.changes.outputs.app
         uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ matrix.part == 'screens' && 'launch-screenshots' || 'motion-clips' }}
@@ -1209,7 +1330,10 @@ jobs:
 
   # The check that the "main PR" ruleset and release.yml wait for, with lockfile. It passes when each job above passed
   # or was skipped as not needed, so it reports on every commit, also one that changes no file the Mac jobs read.
+  # On a draft it has another name: under this one, it would let the pull request be merged as soon as it is marked ready,
+  # before screens has run.
   test:
+    name: ${{ needs.changes.outputs.draft == 'true' && 'test (draft)' || 'test' }}
     needs: [changes, mac]
     if: always()
     runs-on: ubuntu-latest
@@ -1255,7 +1379,10 @@ jobs:
           # comment, as a newer run may have finished meanwhile.
           [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }
           gh run download "$GITHUB_RUN_ID" --name launch-screenshots --dir shots || { echo "screens kept no pictures"; exit 0; }
-          gh run download "$GITHUB_RUN_ID" --name motion-clips --dir shots || echo "unit kept no clips"
+          # The clips are in the draft's run when unit passed there.
+          clips="$(gh api "repos/$GH_REPO/actions/artifacts?name=motion-clips&per_page=100" \
+            --jq "[.artifacts[] | select(.workflow_run.head_sha == \"$SHA\") | .workflow_run.id][0] // empty")"
+          gh run download "${clips:-$GITHUB_RUN_ID}" --name motion-clips --dir shots || echo "unit kept no clips"
           # main's pictures: those of the commit this pull request was tested on, or else the latest ones of main, of the
           # few latest the first from the same runner image and screen as these (runner.txt, from screens): pictures from
           # another differ all over, so they are not compared. Pictures from before runner.txt count as from the same.
@@ -1351,11 +1478,14 @@ jobs:
           recent|File > Recent Tabs with two closed tabs
           last-tabs|A launch after the last window was closed with its tabs open: the toolbar's button to reopen them
           last-tabs-reopened|The same once it is pressed: the tabs as they were, the shells below their screens|0.35
+          last-tabs-windows|The tabs of two windows reopened after upaa was killed: each in a window of its own again|0.35
           past|File > Open Past Claude Session, with two sessions renamed with /rename
           find|Find (Cmd-F)
+          paste|Cmd-V with a text that may run commands: its lines in the question, one wrapped, and characters that would not be seen
           ja|In Japanese, with the config file
           changes|Changes panel with lines wider than it (Cmd-J)
-          links|Links panel with addresses printed, wrapped and hyperlinked (Shift-Cmd-J)|0.35
+          ask|The button on the changed line under the pointer, which passes it to the tab's Claude Code
+          links|Links panel with addresses printed, wrapped and hyperlinked, and how the pull requests stand (Shift-Cmd-J)|0.35
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
           usage-top|The same in a popover, with the tabs along the top (Cmd-B)
           copied|A program's copy arrived (OSC 52): the mascot says "Copied."
@@ -1366,6 +1496,8 @@ jobs:
           dark|In dark mode
           close|Cmd-W in zsh with a job in the background
           close-ja|The same in Japanese
+          ended|A long command that succeeded and one that failed, in tabs not looked at, in Japanese
+          ended-dark|The same once the Mac is in dark mode
           update|A newer version published, in Japanese
           whole-path|The header's path cut short, whole under the pointer
           waiting|Claude Code waiting for a permission, with its line, in a folder with a long path

@@ -12,7 +12,7 @@ domain=com.matuyuhi.upaa
 # The same on every run, since the picture shows it.
 work=/private/tmp/whole-text
 folder="$work/client-portal/packages/apps/web/login"
-name="Fix the login of the client portal on the web and in the app"
+name="Fix the login of the client portal on the web and in the app, and then its tests"
 pid=
 trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true; defaults delete "$domain" 2>/dev/null || true; rm -rf "$work"' EXIT
 . "$here/keys.sh"

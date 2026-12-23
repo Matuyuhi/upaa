@@ -1,0 +1,18 @@
+//! What a pane's shell is started with.
+const std = @import("std");
+const Pty = @import("core").Pty;
+
+test "a login shell without upaa's startup files, which would not take the key for reports out, is not given it" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    for ([_]struct { command: ?[*:0]const u8, has_files: bool, given: bool }{
+        .{ .command = null, .has_files = false, .given = false },
+        .{ .command = null, .has_files = true, .given = true },
+        .{ .command = "exit", .has_files = false, .given = true },
+    }) |case| {
+        const env = try Pty.childEnv(arena.allocator(), case.command, if (case.has_files) .{ .name = "ZDOTDIR", .value = "/upaa/zsh" } else null, "the key");
+        var given = false;
+        for (env) |entry| given = given or std.mem.eql(u8, std.mem.span(entry.?), "UPAA_REPORT_KEY=the key");
+        try std.testing.expectEqual(case.given, given);
+    }
+}

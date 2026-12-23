@@ -14,7 +14,7 @@ import AppKit
 /// text below it.
 /// The menu actions reach this object through the responder chain, as the window's delegate.
 final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation, NSPopoverDelegate {
-    private final class Tab {
+    final class Tab {
         /// The terminal, or the split view that holds the tab's panes.
         var top: NSView
         /// The pane that has (or last had) the keyboard.
@@ -28,6 +28,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         /// The newest notification a program in the tab sent while the tab was not being looked at, until it is seen
         /// with its bell (#314).
         var notice: String?
+        /// How the last long command that ended while the tab was not being looked at did, and its pane, until the tab is
+        /// seen with its bell or that pane runs another.
+        var ended: (pane: ObjectIdentifier, command: CommandEnd)?
         /// The question about a program's clipboard read, asked from one of its panes, shows on the window (#356).
         var asksClipboard = false
         /// Whether the tab has the bell's mark and counts in the Dock.
@@ -53,20 +56,25 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         }
         /// The Claude Code that needs the user most, nil without one.
         var claude: ClaudeStatus? { panes.compactMap(status(of:)).max() }
-        /// A pane's directory: where its Claude Code works (a worktree, or a folder it moved to), else the shell's. The
-        /// changes, the branch, the place shown, and new tabs and panes follow it. Claude Code is read every few seconds,
-        /// so one that has since quit no longer counts.
-        func directory(of pane: TerminalView) -> String? {
-            claudes[ObjectIdentifier(pane)].flatMap { $0.pid == pane.session.foreground ? $0.directory : nil }
-                ?? pane.session.cwd
+        /// The Claude Code in a pane, not one on the far side of ssh. It is read every few seconds, so one that has since
+        /// quit no longer counts.
+        func running(in pane: TerminalView) -> ClaudeCode? {
+            claudes[ObjectIdentifier(pane)].flatMap { $0.pid == pane.session.foreground ? $0 : nil }
         }
+        /// A pane's directory: where its Claude Code works (a worktree, or a folder it moved to), else the shell's. The
+        /// changes, the branch, the place shown, and new tabs and panes follow it.
+        func directory(of pane: TerminalView) -> String? {
+            running(in: pane)?.directory ?? pane.session.cwd
+        }
+        /// The pane whose Claude Code gets the lines of the changes (#491): the focused one, or else the first with one.
+        var asked: TerminalView? { ([focus] + panes).first { running(in: $0) != nil } }
         /// Whether the upaa command may read, type into and close its panes, and run a command in a new pane when called
         /// from one of them; set in the tab's menu.
         var access = RemoteAccess.ask
         /// The name's color and the background's, set in the tab's menu or with the upaa command (#302).
         var colors = TabColors()
         /// While the focused pane fills the tab (Shift-Cmd-Return), what holds its place among the other panes.
-        var zoom: ZoomSlot?
+        fileprivate var zoom: ZoomSlot?
         /// The Claude Code session from last time that each of its panes opens again, and its folder, until its turn
         /// comes (#382), the panes' shells started.
         var resuming: [ObjectIdentifier: (session: String, cwd: String)] = [:]
@@ -90,8 +98,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     private let makeTerminal: (String?, [UInt8]) -> TerminalView?
     /// The app's config, as it is now: which panels the window has (applyPanels).
     private let config: () -> Config
-    private var tabs: [Tab] = []
+    private(set) var tabs: [Tab] = []
     private var selected = 0
+    /// Tells the window from the others open, and the system keeps it with the window: the tabs from last time open in the
+    /// window that has their number (LastPane.windows).
+    var number = 0 {
+        didSet { window.invalidateRestorableState() }
+    }
     /// Closed tabs of every window, for Cmd-Shift-T and File > Recent Tabs.
     private let closed: ClosedTabs
     /// The window closed (its last tab closed, or the window itself).
@@ -101,8 +114,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     var onBells: ((_ rang: Bool) -> Void)?
     /// How many of its tabs have a bell not seen yet, or a question about the clipboard that shows.
     var bells: Int { tabs.filter(\.rings).count }
-    /// A program's notification arrived while upaa is behind other apps (#314): its tab's name, its words and its pane.
+    /// A program's notification arrived, or a long command ended, while upaa is behind other apps (#314): its tab's name,
+    /// its words and its pane.
     var onNotice: ((_ tab: String, _ words: String, _ pane: TerminalView) -> Void)?
+    /// The Claude Code of a tab from last time started, at its turn or before it (ResumeTurns).
+    var onResume: (() -> Void)?
     /// The tabs where Claude Code waits for an answer.
     var waitingTabs: Int { tabs.filter { $0.claude == .asking }.count }
     /// What the Claude Code in each pane is doing, also those a tab does not show: it shows the one that needs the user
@@ -114,12 +130,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         for tab in tabs { tab.panes.forEach { $0.say(words) } }
     }
     private var timer: Timer?
-    /// Until the next tab from last time starts its Claude Code (resume).
-    private var resumeTimer: Timer?
-    /// Between two of those tabs starting their Claude Codes. Started together, their Claude Codes start their MCP
-    /// servers at once, and an app that several of them launch (Xcode, for xcrun mcpbridge) answers all but the first
-    /// with a "not responding" dialog.
-    private static let claudeSessionGap: TimeInterval = 5
 
     /// The tab list, the selected tab and the right panel, side by side.
     private let columns = NSSplitViewController()
@@ -155,13 +165,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         keysLabel.stringValue = commands.compactMap { command, name in config.keys(for: command).map { "\($0) \(name)" } }
             .joined(separator: " · ")
     }
-    /// A newer version's tag (UpdateCheck). The toolbar has a button that opens its notice while it is set, in a capsule
-    /// of its own after the title, apart from the buttons that act on the panes.
-    var update: String? {
+    /// The newer version, if there is one. The toolbar has a button that opens its notice, until Later, in a capsule of
+    /// its own after the title, apart from the buttons that act on the panes.
+    var update = UpdateState(canInstall: false) {
         didSet {
-            guard update != oldValue else { return }
+            guard update.noticed != oldValue.noticed else {
+                updateNotice?.installing = update.installing
+                return
+            }
             if let notice = updateNotice { window.contentViewController?.dismiss(notice) }
-            show(Self.updateButton, update != nil)
+            show(Self.updateButton, update.noticed != nil)
         }
     }
     /// How many tabs the last quit left to open again (#147, #422). The toolbar has a button that opens them while there
@@ -321,6 +334,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             self.branch = branch
             self.refresh()
         }
+        changes.onAsk = { [weak self] in self?.ask($0) }
 
         window.styleMask.insert(.fullSizeContentView)
         window.titlebarAppearsTransparent = true
@@ -391,10 +405,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         columns.splitViewItems[0].allowsFullHeightLayout = false
     }
 
-    /// A notification that came to the selected tab while another of upaa's windows was the key one is seen (#314).
+    /// A notification that came to the selected tab while another of upaa's windows was the key one is seen (#314), and its
+    /// Claude Code from last time does not wait for its turn, whose command would go into what is typed.
     func windowDidBecomeKey(_ notification: Notification) {
         seeBell()
+        resumeShown()
     }
+
+    private static let numberKey = "number"
 
     /// The frame kept for the system's saved window (willEncodeRestorableState) is kept again after a move or a resize.
     func windowDidMove(_ notification: Notification) {
@@ -404,11 +422,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The system's saved window comes back at the frame it had when it was made, so the frame is kept here as well
     /// and put back once the system has restored the window. A full-screen window is left to the system.
     func window(_ window: NSWindow, willEncodeRestorableState state: NSCoder) {
+        state.encode(number, forKey: Self.numberKey)
         guard !window.styleMask.contains(.fullScreen) else { return }
         state.encode(window.frameDescriptor, forKey: "frame")
     }
 
     func window(_ window: NSWindow, didDecodeRestorableState state: NSCoder) {
+        if state.containsValue(forKey: Self.numberKey) { number = state.decodeInteger(forKey: Self.numberKey) }
         guard let frame = state.decodeObject(of: NSString.self, forKey: "frame") else { return }
         window.setFrame(from: frame as String)
         Self.keepOnScreen(window)
@@ -474,7 +494,6 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     func windowWillClose(_ notification: Notification) {
         Self.saveFrame(of: window)
         timer?.invalidate()
-        resumeTimer?.invalidate()
         onClose?()
     }
 
@@ -696,8 +715,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// The toolbar's update button: the notice, in a sheet under the title bar (#187), the same with the tabs on the side
     /// or along the top. Its Later closes it.
     @objc func showUpdate(_ sender: Any?) {
-        guard let update, updateNotice == nil else { return }
-        window.contentViewController?.presentAsSheet(UpdateNotice(tag: update))
+        guard let tag = update.noticed, updateNotice == nil else { return }
+        window.contentViewController?.presentAsSheet(UpdateNotice(tag: tag, installing: update.installing))
     }
 
     /// Shows a popover under the toolbar button (on macOS 13, under the toolbar), or closes the one shown.
@@ -773,13 +792,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// Opens the tabs from last time, in order after the selected tab, or in place of the only one while nothing was done
     /// in it (#422), each pane in its folder and each tab with its colors and splits (#383), and selects the first. A
     /// pane without a session gets a new shell below the screen it had, in which nothing is run. The tabs all show at
-    /// once, but their Claude Codes start one at a time (resume), the selected tab's first; tabs with none started yet
-    /// show faded (#382). With claude = false, their panes are shells too.
+    /// once, but their Claude Codes wait for their turns (AppDelegate.resumeNext); tabs with none started yet show faded
+    /// (#382). With claude = false, their panes are shells too.
     func reopenTabs(_ kept: [[LastPane]]) {
         let claude = config().claude
         let replacing = isBlank
         var first = selected + 1
         var next = first
+        var waiting: [(tab: Tab, pane: ObjectIdentifier, resuming: (session: String, cwd: String))] = []
         for tabPanes in kept {
             let tree = PaneTree(tabPanes)
             var panes: [(terminal: TerminalView, kept: LastPane)] = []
@@ -797,7 +817,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             select(next)
             tree.size(top)
             for (terminal, pane) in panes {
-                if claude, let session = pane.session { tab.resuming[ObjectIdentifier(terminal)] = (session, pane.cwd) }
+                if claude, let session = pane.session { waiting.append((tab, ObjectIdentifier(terminal), (session, pane.cwd))) }
             }
             next += 1
         }
@@ -808,30 +828,45 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             selected = first
         }
         select(first)
-        // The tab selected may have no session to start with.
-        if resumeTimer?.isValid != true { resumeNext() }
+        // Not before, as a tab selected starts its own at once, and other windows' may be starting.
+        for (tab, pane, resuming) in waiting { tab.resuming[pane] = resuming }
+        refresh()
     }
 
-    /// Types the command that resumes the pane's session from last time into its shell, if it still waits for its turn,
-    /// and starts the next pane that waits claudeSessionGap from now, also when this one was picked before its turn.
+    /// Types the command that resumes the pane's session from last time into its shell, if it still waits for its turn.
     private func resume(_ pane: TerminalView) {
         guard let resuming = tab(of: pane)?.resuming.removeValue(forKey: ObjectIdentifier(pane)) else { return }
         pane.session.write(ClaudeCode.command(resuming: resuming.session) + Self.enter)
-        resumeTimer?.invalidate()
-        resumeTimer = nil
-        guard tabs.contains(where: { !$0.resuming.isEmpty }) else { return }
-        resumeTimer = Timer.scheduledTimer(withTimeInterval: Self.claudeSessionGap, repeats: false) { [weak self] _ in
-            self?.resumeNext()
-        }
+        onResume?()
+        refresh()
     }
 
-    /// Resumes the first pane that waits for its turn, the selected tab's before the others'.
-    private func resumeNext() {
-        guard let next = ([tabs[selected]] + tabs).lazy.compactMap({ tab in
+    /// Resumes the session of the pane that has the window's keyboard, not waiting for its turn.
+    private func resumeShown() {
+        if selected < tabs.count { resume(tabs[selected].focus) }
+    }
+
+    /// Resumes the session of the first pane that waits for its turn, in the selected tab or else among all of them; false
+    /// with none there.
+    func resumeNext(inSelected: Bool) -> Bool {
+        guard let next = (inSelected ? [tabs[selected]] : tabs).lazy.compactMap({ tab in
             tab.panes.first { tab.resuming[ObjectIdentifier($0)] != nil }
-        }).first else { return }
+        }).first else { return false }
         resume(next)
-        refresh()
+        return true
+    }
+
+    /// Shows the window behind the other, slightly below and to the right of it, without giving it the keyboard.
+    func show(behind other: TabbedWindow) {
+        window.cascade(from: other.window)
+        window.order(.below, relativeTo: other.window.windowNumber)
+    }
+
+    /// Gives the window the keyboard, in front of the others.
+    func bringForward() {
+        window.makeKeyAndOrderFront(nil)
+        // It may have had the keyboard before.
+        resumeShown()
     }
 
     /// The panes to keep for the next launch, with their Claude Code sessions, running, as last read, or waiting for
@@ -840,13 +875,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tabs.filter { !waitingOnly || !$0.resuming.isEmpty }.flatMap { tab -> [LastPane] in
             tab.panes.enumerated().compactMap { index, pane -> LastPane? in
                 let id = ObjectIdentifier(pane)
-                let running = tab.claudes[id].flatMap { $0.pid == pane.session.foreground ? $0.session : nil }
+                let running = tab.running(in: pane)?.session
                 if waitingOnly, running != nil { return nil }
                 guard let cwd = tab.resuming[id]?.cwd ?? pane.session.cwd else { return nil }
                 // A zoomed pane's place is among the others.
                 let view: NSView = tab.zoom.flatMap { $0.pane === pane ? $0 : nil } ?? pane
                 return LastPane(session: tab.resuming[id]?.session ?? running, cwd: cwd, colors: tab.colors,
-                                tab: tab.id.uuidString, index: index, places: PanePlace.way(to: view, in: tab.top))
+                                window: number, tab: tab.id.uuidString, index: index,
+                                places: PanePlace.way(to: view, in: tab.top))
             }
         }
     }
@@ -1224,15 +1260,28 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         terminal.session.onNotify = { [weak self, weak terminal] title, body in
             let words = [title, body].filter { !$0.isEmpty }.joined(separator: ": ")
             guard let self, let terminal, let tab = self.tab(of: terminal), !words.isEmpty else { return }
-            if terminal.session.config?.mascot == true, NSApp.isActive, self.window.isKeyWindow,
-               self.selected < self.tabs.count, tab === self.tabs[self.selected] {
-                return self.say(words)
-            }
+            if terminal.session.config?.mascot == true, self.isLookedAt(tab) { return self.say(words) }
             tab.notice = words
+            tab.ended = nil
             tab.bell = true
             self.refresh()
             self.onBells?(true)
             if !NSApp.isActive { self.onNotice?(self.name(of: tab), words, terminal) }
+        }
+        // A long command ended (notify-on-command-finish, #496): a tab not looked at says how, in the place of a notification
+        // from before, and with upaa behind other apps it goes to the app as well, as a notification does.
+        terminal.session.onCommand = { [weak self, weak terminal] end in
+            guard let self, let terminal, let tab = self.tab(of: terminal) else { return }
+            let pane = ObjectIdentifier(terminal)
+            if tab.ended?.pane == pane {
+                tab.ended = nil
+                self.refresh()
+            }
+            guard let end, self.config().notifyCommandFinish, end.isNews(claude: tab.claude, isLookedAt: self.isLookedAt(tab))
+            else { return }
+            tab.ended = (pane, end)
+            self.refresh()
+            if !NSApp.isActive { self.onNotice?(self.name(of: tab), end.notice, terminal) }
         }
         terminal.onKey = { [weak self] in self?.seeBell() }
         terminal.session.onProgress = { [weak self] in self?.refresh() }
@@ -1292,6 +1341,11 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     private func tab(of terminal: TerminalView) -> Tab? {
         tabs.first { $0.panes.contains(terminal) }
+    }
+
+    /// Whether the user looks at the tab: it is the one shown in upaa's key window.
+    private func isLookedAt(_ tab: Tab) -> Bool {
+        NSApp.isActive && window.isKeyWindow && selected < tabs.count && tab === tabs[selected]
     }
 
     /// Opens a tab to the right of the pane's, in the given directory or else the pane's, and returns its pane.
@@ -1431,7 +1485,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     }
 
     /// A tab dragged to another place, in the tab list or along the top.
-    private func moveTab(from: Int, to: Int) {
+    func moveTab(from: Int, to: Int) {
         let current = tabs[selected]
         tabs.insert(tabs.remove(at: from), at: to)
         selected = tabs.firstIndex { $0 === current }!
@@ -1453,15 +1507,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
 
     /// upaa became the active app or its window the key one, or a key was pressed in the selected tab: its bell is seen.
     func seeBell() {
-        guard selected < tabs.count, tabs[selected].bell else { return }
+        guard selected < tabs.count, tabs[selected].bell || tabs[selected].ended != nil else { return }
         see(tabs[selected])
         refresh()
     }
 
-    /// The tab's bell is seen, with the notification that came with it.
+    /// The tab's bell is seen, with the notification that came with it, and how its last long command ended.
     private func see(_ tab: Tab) {
         tab.bell = false
         tab.notice = nil
+        tab.ended = nil
     }
 
     /// Puts the tab in the host, in place of the one shown. A pane that was in a split view keeps what the split view
@@ -1603,9 +1658,25 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
             showLinks()
         }
         guard window.occlusionState.contains(.visible) else { return }
+        if !panel.isCollapsed, !links.isHidden { links.readPullRequests() }
         changes.refresh(directory: tabs[selected].directory(of: tabs[selected].focus), full: !panel.isCollapsed && !changes.isHidden)
         tabList.readUsage()
         usageInPopover?.refresh()
+    }
+
+    /// Puts a line of the changes into the input of the tab's Claude Code, and the keyboard with it, for the user to go on
+    /// and send (#491). What Claude Code is doing and its folder are read again first, as the last read may be a few seconds
+    /// old: the line does not go into an answer, nor into the shell of one that has quit.
+    private func ask(_ mention: LineMention) {
+        readClaude()
+        let tab = tabs[selected]
+        guard let pane = tab.asked, tab.status(of: pane) != .asking, let folder = tab.directory(of: pane) else {
+            NSSound.beep()
+            return refresh()
+        }
+        focus(pane)
+        // It has no line break or control character, which a paste asks about (TerminalView.pasteText).
+        _ = pane.session.paste(mention.text(in: folder), allowUnsafe: false)
     }
 
     /// The selected tab's links, newest first. One printed in two panes is listed once, from when it first came.
@@ -1631,13 +1702,14 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         tabList.show(zip(titles, tabs).map {
             let (lead, rest) = detail(of: $1)
             return TabList.Item(title: $0, lead: lead, detail: rest, dot: dot(of: $1), waiting: $1.claude == .asking,
-                                bell: $1.rings, colors: $1.colors, notice: $1.notice, progress: $1.progress,
-                                opening: $1.opening != nil)
+                                bell: $1.rings, colors: $1.colors, notice: $1.notice, ended: $1.ended?.command,
+                                progress: $1.progress, opening: $1.opening != nil)
         }, selected: selected)
         tabStrip.show(zip(tabs, titles).map {
             (id: ObjectIdentifier($0), title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.rings,
              colors: $0.colors, progress: $0.progress, opening: $0.opening != nil)
         }, selected: selected)
+        changes.claude = tab.asked.flatMap(tab.status(of:))
 
         // A split or a closed pane can change which panes are along the top.
         host.needsLayout = true
@@ -1722,12 +1794,12 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// for the user has it while it waits, even in the selected tab (#233). Claude Code that has gone back to work
     /// since it finished still finished a turn that was not seen. A bell not seen yet comes before output, and the
     /// dot is a bell then (#270); with a program's notification, it says the notification (#314). A question about the
-    /// clipboard that shows comes before those (#356).
+    /// clipboard that shows comes before those (#356), and how a long command ended after them.
     private func dot(of tab: Tab) -> String? {
         if tab.claude == .asking { return String(localized: "Claude is waiting") }
         if tab.asksClipboard { return String(localized: "A program asks to read the clipboard") }
         if tab.bell { return tab.notice ?? String(localized: "Bell") }
-        return tab.unseen?.words
+        return tab.ended?.command.line ?? tab.unseen?.words
     }
 
     /// A Claude Code tab gets the dot once its turn ends, or it starts to ask for an answer, while another tab is shown,

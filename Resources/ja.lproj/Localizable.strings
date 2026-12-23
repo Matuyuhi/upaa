@@ -2,6 +2,7 @@
 
 /* Menus */
 "About upaa" = "upaaについて";
+"Update and Restart…" = "アップデートして再起動…";
 "Licenses" = "ライセンス";
 "Settings…" = "設定…";
 "Secure Keyboard Entry" = "セキュリティ保護されたキーボード入力";
@@ -107,6 +108,8 @@
 "Paste text that may run commands?" = "コマンドが実行されるかもしれないテキストをペーストしますか？";
 "The text contains a line break or a control sequence, so the shell may run it as soon as it is pasted." = "改行か制御シーケンスが含まれているため、ペーストしたとたんにシェルが実行するかもしれません。";
 "Characters not shown: %lld" = "表示していない文字: %lld";
+"Lines not shown: %lld" = "表示していない行: %lld";
+"Lines in all: %lld. Scroll to see the rest." = "全部で %lld 行。スクロールで続きを見られます。";
 "Let the program read the clipboard?" = "クリップボードを読ませますか？";
 "The program in “%@” asks for what the clipboard holds now." = "「%@」のプログラムが、いまの中身を求めています。";
 "A program asks to read the clipboard" = "プログラムがクリップボードを読もうとしています";
@@ -117,6 +120,7 @@
 "Open in Editor" = "エディタで開く";
 "Whole Diff" = "全体の差分";
 "Click a line to open the file there" = "行をクリックすると、ファイルのその行を開きます";
+"Ask Claude About This Line" = "この行を Claude に頼む";
 "Showing the first %lld lines" = "最初の %lld 行だけを表示しています";
 "Not a git repository" = "git のリポジトリではありません";
 "Changes" = "変更";
@@ -138,6 +142,15 @@
 "Issue #%lld" = "Issue #%lld";
 "Discussion #%lld" = "Discussion #%lld";
 "Notion page" = "Notion のページ";
+"CI passed" = "CI 通過";
+"CI running %lld/%lld" = "CI 実行中 %lld/%lld";
+"CI failed" = "CI 失敗";
+"Waiting for review" = "レビュー待ち";
+"Approved" = "承認済み";
+"Changes requested" = "修正依頼";
+"Draft" = "下書き";
+"Merged" = "マージ済み";
+"Closed" = "クローズ済み";
 "Open Link" = "リンクを開く";
 "Copy Link" = "リンクをコピー";
 "looks like %@" = "%@ に似たドメイン";
@@ -199,6 +212,12 @@
 "Notifications" = "通知";
 "Use macOS notifications" = "macOS の通知を使う";
 "While upaa is behind other apps. In upaa, the tab or the mascot shows a program's notification." = "upaa がほかのアプリの裏にあるときに使います。upaa の中では、プログラムからの通知をタブかマスコットが知らせます。";
+"Show how a long command ended" = "長いコマンドの成否をタブに出す";
+"When a command that ran for more than %lld seconds ends in a tab you are not looking at, the tab list says whether it succeeded and how long it took. In zsh and fish, not over ssh." = "見ていないタブで%lld秒より長くかかったコマンドが終わると、成功か失敗かと、かかった時間をタブ一覧に出します。zsh と fish だけで、ssh 先のコマンドは出ません。";
+"%@ succeeded · %@" = "%1$@ 成功 · %2$@";
+"%@ failed (%lld) · %@" = "%1$@ 失敗 (%2$lld) · %3$@";
+"%@ succeeded after %@" = "%1$@ が成功しました · %2$@";
+"%@ failed (%lld) after %@" = "%1$@ が失敗しました (%2$lld) · %3$@";
 "Passwords" = "パスワード";
 "Secure Keyboard Entry for passwords" = "パスワードの入力を自動で保護する";
 "On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work." = "プログラムに聞かれている間だけ、セキュリティ保護されたキーボード入力にします。その間はほかのアプリがキー入力を読めないので、スニペット展開も効きません。";
