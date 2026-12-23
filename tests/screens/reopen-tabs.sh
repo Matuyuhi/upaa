@@ -77,12 +77,14 @@ quit() {
 for way in close quit kill; do
   defaults delete "$domain" 2>/dev/null || true
   rm -rf "$closed"
-  # A quit first, so that the system has no windows of an earlier launch to bring back.
+  # A quit first, so that the system has no windows of an earlier launch to bring back. What that launch kept goes too: it
+  # may have had such a window, whose size the next one would open at (#590).
   defaults write "$domain" NSQuitAlwaysKeepsWindows -bool false
   start
   press 'keystroke "q" using command down'
   reached ended || stop 'an empty upaa did not quit'
   wait "$pid" || true
+  defaults delete "$domain" 2>/dev/null || true
   defaults write "$domain" NSQuitAlwaysKeepsWindows -bool "$([ "$way" = quit ] && echo true || echo false)"
   start
   type_line ". $work/open"
