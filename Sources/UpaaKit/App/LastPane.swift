@@ -140,6 +140,12 @@ struct LastPane {
         }
     }
 
+    /// Where the window goes that the tabs of a window, one of so many, open in: where theirs was, when there are several
+    /// (#511). The only one stays where the launch put it, and one in use where it is.
+    static func frame(for tabs: [[LastPane]], of windows: Int, inUse: Bool) -> NSRect? {
+        windows > 1 && !inUse ? tabs[0][0].frame : nil
+    }
+
     /// The panes left to open again, by tab, without the sessions that run again already and those whose folder is gone
     /// (a worktree removed), which have no conversation to resume in; the shells beside them go with the tab's last one.
     /// A shell whose folder is gone opens in the folder of its tab's first session, or at home.

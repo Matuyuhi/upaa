@@ -49,9 +49,9 @@ extension AppDelegate {
         let found = numbers.map { number in windows.first { $0.number == number } }
         var opened: [TabbedWindow] = []
         for (tabs, place) in zip(reopening, found) {
-            let window = place ?? openWindow(behind: opened.last ?? key) ?? key
-            // With several, each goes where it was. The only one stays where it is, and so does one in use.
-            if reopening.count > 1, window.isBlank, let frame = tabs[0][0].frame { window.move(to: frame) }
+            let frame = LastPane.frame(for: tabs, of: reopening.count, inUse: place?.isBlank == false)
+            if let frame { place?.move(to: frame) }
+            let window = place ?? openWindow(behind: opened.last ?? key, at: frame) ?? key
             window.reopenTabs(tabs.map { panes in
                 // Taken out of File > Recent Tabs with its screens, so that the tab does not open from there as well.
                 guard let id = panes[0].tab.flatMap(UUID.init(uuidString:)), let screens = closedTabs.take(id)?.screens else { return panes }
@@ -65,10 +65,10 @@ extension AppDelegate {
         resumeTurns.begin()
     }
 
-    /// A new window with its empty tab, behind the other; nil if its terminal could not start.
-    private func openWindow(behind other: TabbedWindow) -> TabbedWindow? {
+    /// A new window with its empty tab, behind the other, where one was if given; nil if its terminal could not start.
+    private func openWindow(behind other: TabbedWindow, at frame: NSRect?) -> TabbedWindow? {
         let window = makeWindow()?.delegate as? TabbedWindow
-        window?.show(behind: other)
+        window?.show(behind: other, at: frame)
         return window
     }
 

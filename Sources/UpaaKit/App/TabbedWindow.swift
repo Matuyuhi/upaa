@@ -526,12 +526,23 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
     /// A window that a frame saved with other screens would leave partly off the screen comes back onto the screen it
     /// is mostly on, or the main one, made smaller if it does not fit.
     static func keepOnScreen(_ window: NSWindow) {
-        guard let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
-        var frame = window.frame
+        let frame = onScreen(window.frame)
+        if frame != window.frame { window.setFrame(frame, display: false) }
+    }
+
+    /// The frame that keepOnScreen gives a window with this one.
+    private static func onScreen(_ frame: NSRect) -> NSRect {
+        func shared(_ screen: NSScreen) -> CGFloat {
+            let part = screen.frame.intersection(frame)
+            return part.width * part.height
+        }
+        let screen = NSScreen.screens.filter { shared($0) > 0 }.max { shared($0) < shared($1) } ?? NSScreen.main
+        guard let visible = screen?.visibleFrame else { return frame }
+        var frame = frame
         frame.size = NSSize(width: min(frame.width, visible.width), height: min(frame.height, visible.height))
         frame.origin = NSPoint(x: min(max(frame.minX, visible.minX), visible.maxX - frame.width),
                                y: min(max(frame.minY, visible.minY), visible.maxY - frame.height))
-        if frame != window.frame { window.setFrame(frame, display: false) }
+        return frame
     }
 
     /// The middle of the window: the selected tab, and the footer under it with the shell, the focused pane's size and
@@ -882,20 +893,21 @@ final class TabbedWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSMenuI
         return true
     }
 
-    /// Shows the window behind the other, slightly below and to the right of it, without giving it the keyboard.
-    func show(behind other: TabbedWindow) {
-        window.cascade(from: other.window)
+    /// Shows the window behind the other, where one was or else slightly below and to the right of the other, without giving
+    /// it the keyboard.
+    func show(behind other: TabbedWindow, at place: NSRect?) {
+        if let place { move(to: place) } else { window.cascade(from: other.window) }
         window.order(.below, relativeTo: other.window.windowNumber)
     }
 
     /// Where the window is, and its size; nil in full screen, which fills its screen.
     private var frame: NSRect? { window.styleMask.contains(.fullScreen) ? nil : window.frame }
 
-    /// Moves the window to where one was, with its size, unless it is in full screen.
+    /// Moves the window to where one was, with its size, unless it is in full screen. Animated if it shows, and there once
+    /// this returns.
     func move(to place: NSRect) {
         guard frame != nil else { return }
-        window.setFrame(place, display: false)
-        Self.keepOnScreen(window)
+        window.setFrame(Self.onScreen(place), display: true, animate: window.isVisible)
     }
 
     /// Gives the window the keyboard, in front of the others.
