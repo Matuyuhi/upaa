@@ -69,6 +69,6 @@ extension SSHAsker {
               let end = line.firstIndex(where: { shells.contains($0) }), end > 1 else { return nil }
         self.init(pid: line[1], shell: line[end],
                   words: Self.words(for: line[1..<end].reversed().map(Processes.arguments(of:))),
-                  command: TypedText.start(of: Processes.arguments(of: line[1]).joined(separator: " ")))
+                  command: TypedText.visible(Processes.arguments(of: line[1]).joined(separator: " ")))
     }
 }
