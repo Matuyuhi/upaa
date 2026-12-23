@@ -1318,10 +1318,10 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/ask-about-a-line.sh build/screenshots
 
-      # The question before a paste that may run commands, with the text's lines (#506).
-      - name: Ask before a paste
+      # The questions before a paste that may run commands and before upaa send, with the text's lines (#506, #525).
+      - name: Ask before a text is typed
         if: matrix.part == 'screens'
-        run: bash tests/screens/paste.sh build/screenshots
+        run: bash tests/screens/typed-text.sh build/screenshots
 
       # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
       # window's place on the screen with screencapture -v, so anything over the window would show too.
@@ -1496,7 +1496,8 @@ jobs:
           # A pixel counts as changed when its color moves by more than 20%, which leaves out anti-aliasing,
           # and a screen when over 0.05% of its pixels changed, which leaves out what differs from run to run in a few
           # pixels (the number of a background job). A screen that shows the time of day has, after its label, the share
-          # for it instead: the most that its times changed between the runs measured in #323, and the 0.05% more.
+          # for it instead: the most that its times changed between the runs measured in #323, and the 0.05% more. The one
+          # of upaa send shows a pane's ID, for which its share is an estimate.
           while IFS='|' read -r name label allowed; do
             if [ ! -f "shots/$name.png" ]; then
               [ ! -f "main/$name.png" ] || report "$label: not taken, though main has it" >> changed.html
@@ -1548,6 +1549,7 @@ jobs:
           past|File > Open Past Claude Session, with two sessions renamed with /rename
           find|Find (Cmd-F)
           paste|Cmd-V with a text that may run commands: its lines in the question, one wrapped, and characters that would not be seen
+          send|upaa send: the lines it would type, in the sheet that asks|0.3
           ja|In Japanese, with the config file
           changes|Changes panel with lines wider than it (Cmd-J)
           ask|The button on the changed line under the pointer, which passes it to the tab's Claude Code

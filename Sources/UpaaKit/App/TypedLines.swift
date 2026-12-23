@@ -1,8 +1,8 @@
 import Foundation
 
-/// A text that would be pasted, by its lines, for the question before that (TypedLinesView). A paste sends each newline and
-/// each carriage return as a Return, so either ends a line. The two together are one line's end, as in a file from
-/// Windows, with the carriage return shown as ^M.
+/// A text that would be typed into a pane, by its lines, for the question before that (TypedLinesView). A newline and a
+/// carriage return each end a line. The two together are one line's end, as in a file from Windows, with the carriage
+/// return shown as ^M.
 struct TypedLines {
     /// How many lines of a long text are shown.
     private static let mostLines = 200
@@ -15,7 +15,9 @@ struct TypedLines {
     /// How many characters come after the ones shown, when those stop inside a line.
     let charactersLeft: Int
 
-    init(_ text: String) {
+    /// A paste sends a newline as a Return. upaa send keeps it: a shell runs the line at either, but Claude Code only starts
+    /// a new line at a newline.
+    init(_ text: String, keepsNewlines: Bool = false) {
         var text = text
         // The pasteboard's text may be stored as an NSString, which is slow to go through.
         text.makeContiguousUTF8()
@@ -24,11 +26,12 @@ struct TypedLines {
         var room = Self.mostScalars
         while shown.count < Self.mostLines, room > 0, let line = Self.takeLine(from: &rest, most: room) {
             let (text, unseen) = TypedText.written(String(line.scalars))
-            shown.append(TypedLine(text: text, unseen: unseen, pressesReturn: line.isEnded))
+            let end = line.end.map { keepsNewlines && $0 == "\n" ? TypedText.visible("\n") : "↵" }
+            shown.append(TypedLine(text: text, unseen: unseen, end: end))
             room -= line.scalars.count
         }
         self.shown = shown
-        if shown.last?.pressesReturn == false {
+        if let last = shown.last, last.end == nil {
             linesLeft = 0
             charactersLeft = rest.count
         } else {
@@ -38,9 +41,9 @@ struct TypedLines {
     }
 
     /// Takes the next line, or the given number of characters of it, and the line break after it off the text. Returns
-    /// it without the line break, and whether there was one; nil when nothing is left.
+    /// it without the line break, and that; nil when nothing is left.
     private static func takeLine(from rest: inout Substring.UnicodeScalarView, most: Int)
-        -> (scalars: Substring.UnicodeScalarView, isEnded: Bool)? {
+        -> (scalars: Substring.UnicodeScalarView, end: Unicode.Scalar?)? {
         guard !rest.isEmpty else { return nil }
         let text = rest
         var end = text.startIndex, count = 0
@@ -48,13 +51,13 @@ struct TypedLines {
             let next = text.index(after: end)
             if text[end] == "\n" || text[end] == "\r" && (next == text.endIndex || text[next] != "\n") {
                 rest = text[next...]
-                return (text[..<end], true)
+                return (text[..<end], text[end])
             }
             end = next
             count += 1
         }
         rest = text[end...]
-        return (text[..<end], false)
+        return (text[..<end], nil)
     }
 
     /// How many lines takeLine would take, counted by bytes, which is many times as fast in a text of millions.
