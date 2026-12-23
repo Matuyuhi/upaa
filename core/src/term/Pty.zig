@@ -209,6 +209,13 @@ pub fn hidesInput(pty: Pty) bool {
     return c.tcgetattr(pty.master, &mode) == 0 and mode.c_lflag & c.ICANON != 0 and mode.c_lflag & c.ECHO == 0;
 }
 
+/// Whether the terminal itself shows what is typed, as while a shell starts. At their prompts zsh, fish and bash turn that
+/// off and show it themselves.
+pub fn echoes(pty: Pty) bool {
+    var mode: c.struct_termios = undefined;
+    return c.tcgetattr(pty.master, &mode) == 0 and mode.c_lflag & c.ECHO != 0;
+}
+
 /// Whether the shell waits for a command at its prompt: it has the terminal, and reads each key, as zsh, fish and bash
 /// do while a line is typed. Not while it still starts, or runs something that is no program of its own (a builtin, a
 /// function). A shell that takes whole lines there (dash) is never known to wait.
