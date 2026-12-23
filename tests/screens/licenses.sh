@@ -4,28 +4,28 @@
 # pictures and what else it writes, which has the config files of prepare.sh.
 set -e
 export UPAA_NO_UPDATE_CHECK=1
+. "$(dirname "$0")/keys.sh"
 
 dir="$1"
 defaults delete com.matuyuhi.upaa 2>/dev/null || true
 XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
 pid=$!
+process="(first process whose unix id is $pid)"
 swift tests/screens/window.swift "$pid" wait > /dev/null
-sleep 1
-menu="menu bar item 2 of menu bar 1 of (first process whose unix id is $pid)"
-osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-  -e "tell application \"System Events\" to set position of window 1 of (first process whose unix id is $pid) to {$WINDOW_PLACE}"
+menu="menu bar item 2 of menu bar 1 of $process"
+press "set position of window 1 of $process to {$WINDOW_PLACE}"
 # A click that opens a menu returns only once the menu closes, so it runs in the background while the menu is
-# photographed, and Escape closes the menu.
-osascript -e "tell application \"System Events\" to click $menu" &
+# photographed, and Escape closes the menu. System Events does not say when the menu is open.
+events "click $menu" &
 opener=$!
 sleep 2
 # The top left of the screen, where the app menu opens.
 screencapture -x -R 0,0,520,360 "$dir/licenses-menu.png"
-osascript -e 'tell application "System Events" to key code 53'
+events 'key code 53'
 wait "$opener"
-osascript -e "tell application \"System Events\" to click menu item \"Licenses\" of menu 1 of $menu"
-sleep 2
-id="$(swift tests/screens/window.swift "$pid")"
-screencapture -x -o -l "$id" "$dir/licenses.png"
+events "click menu item \"Licenses\" of menu 1 of $menu"
+has_licenses() { [ "$(events "exists window \"Licenses\" of $process")" = true ]; }
+reached has_licenses
+bash tests/screens/shoot.sh "$dir/licenses.png" 0 -x -o -l "$(swift tests/screens/window.swift "$pid")"
 kill "$pid"
 wait "$pid" || true

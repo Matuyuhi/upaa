@@ -8,8 +8,9 @@ set -e
 sudo scutil --set HostName upaa-ci
 dir="$1"
 mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/plain/upaa" "$dir/clear/upaa" "$dir/panels/upaa" "$dir/remote/upaa" "$dir/quiet/upaa" "$dir/alone/upaa" "$dir/ended/upaa" "$dir/zsh"
-# zsh's own startup files for the launches that start zsh: none, so zsh does not ask to make them.
-: > "$dir/zsh/.zshrc"
+# zsh's own startup file for the launches that start zsh: without one, zsh asks to make it. This one runs what bash runs
+# before each prompt by itself (follow_shells in keys.sh).
+echo 'precmd() { eval "$PROMPT_COMMAND"; }' > "$dir/zsh/.zshrc"
 printf '%s\n' 'font-family = Menlo' 'font-family = Apple Color Emoji' 'font-size = 16' 'foreground = #cdd6f4' 'background = #1e1e2e' 'window-width = 100' \
   'cursor-style = bar' 'window-height = 2' > "$dir/config/upaa/config"
 # The background's two sliders in Settings: no gradient, and a window the desktop shows through. plain is also in

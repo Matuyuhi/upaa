@@ -433,8 +433,9 @@ jobs:
           # A pixel counts as changed when its color moves by more than 20%, which leaves out anti-aliasing,
           # and a screen when over 0.05% of its pixels changed, which leaves out what differs from run to run in a few
           # pixels (the number of a background job). A screen that shows the time of day has, after its label, the share
-          # for it instead: the most that its times changed between the runs measured in #323, and the 0.05% more. The one
-          # of upaa send shows a pane's ID, for which its share is an estimate.
+          # for it instead: the most that its times changed between the runs measured in #323, and the 0.05% more. So has
+          # that of Recent Tabs, which says how many seconds ago each was closed (0.13% in #617). The one of upaa send
+          # shows a pane's ID, for which its share is an estimate.
           while IFS='|' read -r name label allowed; do
             if [ ! -f "shots/$name.png" ]; then
               [ ! -f "main/$name.png" ] || report "$label: not taken, though main has it" >> changed.html
@@ -478,7 +479,7 @@ jobs:
           colors-top|The same along the top (Cmd-B)
           split|A second tab split right (Cmd-D), the mascot in its right pane only
           reopen|A closed tab opened again in /usr below its screen (Cmd-Shift-T)|0.2
-          recent|File > Recent Tabs with two closed tabs
+          recent|File > Recent Tabs with two closed tabs|0.2
           last-tabs|A launch after the last window was closed with its tabs open: the toolbar's button to reopen them
           last-tabs-reopened|The same once it is pressed: the tabs as they were, the shells below their screens|0.35
           last-tabs-windows|The tabs of two windows reopened after upaa was killed: each in a window of its own again|0.35

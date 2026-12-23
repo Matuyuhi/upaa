@@ -8,6 +8,7 @@
 set -e
 trap 'echo "stopped at the shot $name: $BASH_COMMAND"' ERR
 export UPAA_NO_UPDATE_CHECK=1
+. "$(dirname "$0")/keys.sh"
 
 dir="$1"
 # upaa starts the account's login shell, bash on the runner, so the shots in zsh switch the account to it while
@@ -62,15 +63,14 @@ past 33333333-3333-4333-8333-333333333333 'Look at the tab list' 'Tab list spaci
 # then stays in the foreground.
 mkdir -p "$claude/sessions"
 cat > "$dir/waiting.sh" <<SH
-echo '{"status":"waiting","waitingFor":"permission prompt"}' > "$claude/sessions/\$\$.json"
 clear
 printf '\033]0;Fix the redirect after login that happens twice, and add a test for it\a'
 printf '\033]7501;state=blocked:kind=permission:app=claude-code:msg=UnVuIHppZyBidWlsZCB0ZXN0Pw==\a'
+echo '{"status":"waiting","waitingFor":"permission prompt"}' > "$claude/sessions/\$\$.json"
 exec sleep 600
 SH
 # For the colors shots: this tab with a blue background, then four more after it: one with a red name, one green
-# in both, one with no color and one orange, and this tab shown again. Its last line makes a file, for the step
-# to know that it is done.
+# in both, one with no color and one orange, and this tab shown again.
 cat > "$dir/colors.sh" <<SH
 u="$PWD/build/upaa.app/Contents/Resources/bin/upaa"
 clear
@@ -80,10 +80,7 @@ b=\$("\$u" new-tab --pane "\$a") && "\$u" color --pane "\$b" --text green --back
 c=\$("\$u" new-tab --pane "\$b")
 d=\$("\$u" new-tab --pane "\$c") && "\$u" color --pane "\$d" --background orange
 "\$u" focus
-touch "$PWD/$dir/colored"
 SH
-# Waits up to 10 seconds for the given command to succeed, for a shot to go on once the screen is as it should be.
-reached() { for _ in $(seq 50); do "$@" && return; sleep 0.2; done; return 1; }
 # Which runner image and screen took the pictures. Pictures from another differ all over (the window's size, the
 # edges of the text), so screenshots-comment compares these only with main's from the same.
 echo "${ImageOS:-} ${ImageVersion:-}, screen $(osascript -e 'tell application "Finder" to get bounds of window of desktop' || true)" | tee "$dir/runner.txt"
@@ -165,202 +162,145 @@ for name in default config plain clear panels top top-many tabs colors split reo
   # The sessions above, in place of the runner's own Claude Code folder.
   case "$name" in past | waiting) check="CLAUDE_CONFIG_DIR=$claude" ;; esac
   sudo dscl . -create "/Users/$USER" UserShell "$shell"
+  follow_shells
   env $check SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" "$app/Contents/MacOS/upaa" -AppleLanguages "($lang)" &
   pid=$!
+  process="(first process whose unix id is $pid)"
   swift tests/screens/window.swift "$pid" wait > /dev/null
-  sleep 1
+  reached prompted 1
   # ended's other tabs open in zsh too, before this.
   [ "$name" = ended ] || sudo dscl . -create "/Users/$USER" UserShell "$login"
   kill -0 "$pid" || { echo "upaa exited during launch ($name)"; exit 1; }
-  # How many seconds the screen may still change once a shot's keys are pressed, for shoot.sh to wait out: the
-  # tab list, the panels and Claude Code are read every 3 seconds.
+  # How many seconds the screen may still change from here, for shoot.sh to wait out. upaa reads the shells' folders and
+  # programs, for the tab list, every 3 seconds (TabbedWindow.readInterval). What the panels and Claude Code show takes
+  # longer, as it is read in the background.
   settle=3
-  if [ "$name" = top ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "(sleep 2; printf \\\\a; echo done) &"' \
-      -e 'tell application "System Events" to key code 36' \
-      -e 'tell application "System Events" to keystroke "b" using command down' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "t" using command down'
-    settle=4
-  fi
-  if [ "$name" = top-many ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "b" using command down' \
-      -e 'delay 1' \
-      -e 'repeat 11 times' \
-      -e 'tell application "System Events" to keystroke "t" using command down' \
-      -e 'delay 0.5' \
-      -e 'end repeat'
-    settle=4
-  fi
-  if [ "$name" = tabs ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "(sleep 2; echo done) &"' \
-      -e 'tell application "System Events" to key code 36' \
-      -e 'delay 0.5' \
-      -e 'tell application "System Events" to keystroke "t" using command down' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "less /etc/shells"' \
-      -e 'tell application "System Events" to key code 36'
-    settle=5
-  fi
-  if [ "$name" = split ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "t" using command down' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "d" using command down'
-    settle=4
-  fi
-  if [ "$name" = reopen ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "t" using command down' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "cd /usr && ls -G"' \
-      -e 'tell application "System Events" to key code 36' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "w" using command down' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "t" using {command down, shift down}'
-    settle=4
-  fi
-  if [ "$name" = recent ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e "tell application \"System Events\" to set position of window 1 of (first process whose unix id is $pid) to {$WINDOW_PLACE}" \
-      -e 'tell application "System Events" to keystroke "t" using command down' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "cd /usr"' \
-      -e 'tell application "System Events" to key code 36' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "w" using command down' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "t" using command down' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "cd /tmp"' \
-      -e 'tell application "System Events" to key code 36' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "w" using command down' \
-      -e 'delay 1'
-    # Once in some 600 runs System Events did not find the menu bar right after the tab closed, so it is asked again.
-    file="menu bar item \"File\" of menu bar 1 of (first process whose unix id is $pid)"
-    reached osascript -e "tell application \"System Events\" to click $file" -e 'delay 1'
-    reached osascript -e "tell application \"System Events\" to click menu item \"Recent Tabs\" of menu 1 of $file"
-  fi
-  if [ "$name" = past ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu item \"Open Past Claude Session…\" of menu 1 of menu bar item \"File\" of menu bar 1"
-  fi
-  if [ "$name" = find ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "echo upaa finds upaa"' \
-      -e 'tell application "System Events" to key code 36' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "f" using command down' \
-      -e 'delay 0.5' \
-      -e 'tell application "System Events" to keystroke "upaa"'
-  fi
-  if [ "$name" = changes ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e "tell application \"System Events\" to keystroke \"cd $repo && clear\"" \
-      -e 'tell application "System Events" to key code 36' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "j" using command down'
-    settle=4
-  fi
-  if [ "$name" = links ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e "tell application \"System Events\" to keystroke \"sh $PWD/tests/screens/links.sh\"" \
-      -e 'tell application "System Events" to key code 36' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "j" using {command down, shift down}'
-    settle=5
-  fi
-  case "$name" in usage*)
-    if [ "$name" = usage-top ]; then
-      osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-        -e 'tell application "System Events" to keystroke "b" using command down'
+  case "$name" in
+    top)
+      type_line "($(gate hidden); printf \\\\\\\\a; echo done) &"
+      reached prompted 2
+      press 'keystroke "b" using command down'
+      press 'keystroke "t" using command down'
+      reached prompted 3
+      go hidden ;;
+    top-many)
+      press 'keystroke "b" using command down'
+      # A tab left before its shell has started gets the dot for new output.
+      for tabs in $(seq 2 12); do
+        press 'keystroke "t" using command down'
+        reached prompted "$tabs"
+      done ;;
+    tabs)
+      type_line "($(gate hidden); echo done) &"
+      reached prompted 2
+      press 'keystroke "t" using command down'
+      reached prompted 3
+      type_line 'less /etc/shells'
+      reached pgrep -x less > /dev/null
+      go hidden ;;
+    split)
+      press 'keystroke "t" using command down'
+      reached prompted 2
+      press 'keystroke "d" using command down'
+      reached prompted 3 ;;
+    reopen)
+      press 'keystroke "t" using command down'
+      reached prompted 2
+      type_line 'cd /usr && ls -G'
+      reached prompted 3
+      press 'keystroke "w" using command down'
+      press 'keystroke "t" using {command down, shift down}'
+      reached prompted 4 ;;
+    recent)
+      events "set position of window 1 of $process to {$WINDOW_PLACE}"
+      press 'keystroke "t" using command down'
+      reached prompted 2
+      type_line 'cd /usr'
+      reached prompted 3
+      press 'keystroke "w" using command down'
+      press 'keystroke "t" using command down'
+      reached prompted 4
+      type_line 'cd /tmp'
+      reached prompted 5
+      press 'keystroke "w" using command down'
+      # Once in some 600 runs System Events did not find the menu bar right after the tab closed, so it is asked again. It
+      # does not say when a menu is open.
+      file="menu bar item \"File\" of menu bar 1 of $process"
+      reached events "click $file"
       sleep 1
-    fi
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "j" using {command down, option down}'
-    # The usage is read in the background when it shows.
-    settle=4 ;;
-  esac
-  case "$name" in colors*)
-    rm -f "$dir/colored"
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/colors.sh\"" \
-      -e 'tell application "System Events" to key code 36'
-    reached test -e "$dir/colored" || { echo "the colors script did not end, so an upaa command in it did not return"; exit 1; }
-    settle=4 ;;
-  esac
-  if [ "$name" = copied ]; then
-    # The mouth moves for about a second after the copy, and the bubble stays for 8 (bubble_ms in
-    # core/src/render/Mascot.zig), so shoot.sh is done in between.
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "printf \\\\033]52\\;c\\;dXBhYQ==\\\\a"' \
-      -e 'tell application "System Events" to key code 36'
-  fi
-  if [ "$name" = notice-here ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "printf \\\\033]9\\;Tests\\ passed\\\\a"' \
-      -e 'tell application "System Events" to key code 36'
-  fi
-  if [ "$name" = notice ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "sleep 3; printf \\\\033]9\\;Tests\\ passed\\\\a\\\\033]9\\;4\\;1\\;62\\\\a; sleep 60"' \
-      -e 'tell application "System Events" to key code 36' \
-      -e 'delay 0.5' \
-      -e 'tell application "System Events" to keystroke "t" using command down' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "printf \\\\033[6\\ q"' \
-      -e 'tell application "System Events" to key code 36'
-    settle=6
-  fi
-  if [ "$name" = ended ]; then
-    printf '#!/bin/sh\nsleep 12\n' > "$dir/ended/gradle"
-    printf '#!/bin/sh\nsleep 11; exit 1\n' > "$dir/ended/zig"
-    chmod +x "$dir/ended/gradle" "$dir/ended/zig"
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e "tell application \"System Events\" to keystroke \"$PWD/$dir/ended/gradle\"" \
-      -e 'tell application "System Events" to key code 36' \
-      -e 'delay 0.5' \
-      -e 'tell application "System Events" to keystroke "t" using command down' \
-      -e 'delay 1' \
-      -e "tell application \"System Events\" to keystroke \"$PWD/$dir/ended/zig\"" \
-      -e 'tell application "System Events" to key code 36' \
-      -e 'delay 0.5' \
-      -e 'tell application "System Events" to keystroke "t" using command down' \
-      -e 'delay 1'
-    sudo dscl . -create "/Users/$USER" UserShell "$login"
-    settle=14
-  fi
-  if [ "$name" = waiting ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e "tell application \"System Events\" to keystroke \"cd $repo && sh $PWD/$dir/waiting.sh\"" \
-      -e 'tell application "System Events" to key code 36' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "t" using command down' \
-      -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "a" using {command down, shift down}'
-    settle=5
-  fi
-  case "$name" in close*)
-    pkill -fx 'sleep 600' || true
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "sleep 600 &"' \
-      -e 'tell application "System Events" to key code 36'
-    reached pgrep -fx 'sleep 600' > /dev/null
-    osascript -e 'tell application "System Events" to keystroke "w" using command down'
-    # Now and then a run had no sheet two seconds after Cmd-W, with the window still open; why is not known
-    # (#323). Without the sheet there is no picture, rather than one of another screen, and a line for the cause.
-    sheet() { [ "$(osascript -e "tell application \"System Events\" to exists sheet 1 of window 1 of (first process whose unix id is $pid)")" = true ]; }
-    if ! reached sheet; then
-      echo "no sheet showed after Cmd-W ($name), so it has no picture; upaa's window, if it still has one: $(swift tests/screens/window.swift "$pid" || true)"
-      kill "$pid" 2>/dev/null || true
-      wait "$pid" || true
-      continue
-    fi ;;
+      reached events "click menu item \"Recent Tabs\" of menu 1 of $file" ;;
+    past) press "click menu item \"Open Past Claude Session…\" of menu 1 of menu bar item \"File\" of menu bar 1 of $process" ;;
+    find)
+      type_line 'echo upaa finds upaa'
+      reached prompted 2
+      press 'keystroke "f" using command down' 'keystroke "upaa"' ;;
+    changes)
+      type_line "cd $repo && clear"
+      reached prompted 2
+      press 'keystroke "j" using command down'
+      settle=4 ;;
+    links)
+      type_line "sh $PWD/tests/screens/links.sh"
+      reached prompted 2
+      press 'keystroke "j" using {command down, shift down}'
+      settle=5 ;;
+    usage*)
+      if [ "$name" = usage-top ]; then
+        press 'keystroke "b" using command down'
+        # The button in the toolbar, which the popover opens from, moves meanwhile.
+        sleep 1
+      fi
+      press 'keystroke "j" using {command down, option down}'
+      settle=4 ;;
+    colors*)
+      type_line "sh $PWD/$dir/colors.sh"
+      # One of each new tab, and the next one here.
+      reached prompted 6 || { echo "the colors script did not end, so an upaa command in it did not return"; exit 1; } ;;
+    copied)
+      # The mouth moves for about a second after the copy, and the bubble stays for 8 (bubble_ms in
+      # core/src/render/Mascot.zig), so shoot.sh is done in between.
+      type_line 'printf \\\\033]52\\;c\\;dXBhYQ==\\\\a' ;;
+    notice-here) type_line 'printf \\\\033]9\\;Tests\\ passed\\\\a' ;;
+    notice)
+      type_line "$(gate hidden); "'printf \\\\033]9\\;Tests\\ passed\\\\a\\\\033]9\\;4\\;1\\;62\\\\a; sleep 60'
+      press 'keystroke "t" using command down'
+      reached prompted 2
+      type_line 'printf \\\\033[6\\ q'
+      reached prompted 3
+      go hidden ;;
+    ended)
+      printf '#!/bin/sh\nsleep 12\n' > "$dir/ended/gradle"
+      printf '#!/bin/sh\nsleep 11; exit 1\n' > "$dir/ended/zig"
+      chmod +x "$dir/ended/gradle" "$dir/ended/zig"
+      type_line "$PWD/$dir/ended/gradle"
+      press 'keystroke "t" using command down'
+      reached prompted 2
+      type_line "$PWD/$dir/ended/zig"
+      press 'keystroke "t" using command down'
+      reached prompted 3
+      sudo dscl . -create "/Users/$USER" UserShell "$login"
+      # Both commands are over.
+      reached prompted 5 ;;
+    waiting)
+      type_line "cd $repo && sh $PWD/$dir/waiting.sh"
+      reached grep -qrs waiting "$claude/sessions"
+      press 'keystroke "t" using command down'
+      reached prompted 2
+      press 'keystroke "a" using {command down, shift down}'
+      settle=5 ;;
+    close*)
+      pkill -fx 'sleep 600' || true
+      type_line 'sleep 600 &'
+      reached pgrep -fx 'sleep 600' > /dev/null
+      press 'keystroke "w" using command down'
+      # Now and then a run had no sheet two seconds after Cmd-W, with the window still open; why is not known
+      # (#323). Without the sheet there is no picture, rather than one of another screen, and a line for the cause.
+      if ! reached has_sheet; then
+        echo "no sheet showed after Cmd-W ($name), so it has no picture; upaa's window, if it still has one: $(swift tests/screens/window.swift "$pid" || true)"
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" || true
+        continue
+      fi ;;
   esac
   id="$(swift tests/screens/window.swift "$pid")"
   [ -n "$id" ] || { echo "upaa opened no window ($name)"; exit 1; }
@@ -368,7 +308,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
     bash tests/screens/shoot.sh "$dir/$name.png" "$settle" -x -R "$(swift tests/screens/bounds.swift "$pid")"
   elif [ "$name" = recent ]; then
     # The whole screen if the menu bar or the window is not found.
-    bar="$(osascript -e "tell application \"System Events\" to get item 2 of (get size of menu bar 1 of (first process whose unix id is $pid))")" || bar=
+    bar="$(events "get item 2 of (get size of menu bar 1 of $process)")" || bar=
     bounds="$(swift tests/screens/bounds.swift "$pid")" || bounds=
     if [ -n "$bar" ] && [ -n "$bounds" ]; then
       IFS=, read -r x y w h <<< "$bounds"
@@ -389,8 +329,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
     *) more= ;;
   esac
   if [ -n "$more" ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e "tell application \"System Events\" to keystroke $key"
+    press "keystroke $key"
     settle=4
     bash tests/screens/shoot.sh "$dir/$more.png" "$settle" -x -o -l "$id"
   fi
@@ -406,26 +345,23 @@ for name in default config plain clear panels top top-many tabs colors split reo
         -e 'try' -e 'if role of part is "AXStaticText" then set found to found & (value of part) & linefeed' -e 'end try' \
         -e 'end repeat' -e 'return found' -e 'end tell'
     }
-    before="$(texts)"
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "1" using command down' -e 'delay 1' \
-      -e 'tell application "System Events" to keystroke "2" using command down' -e 'delay 1'
-    after="$(texts)"
-    for line in 'gradle 成功 · ' 'zig 失敗 (1) · '; do
-      case "$before" in *"$line"*) ;; *) printf 'no tab says "%s":\n%s\n' "$line" "$before"; exit 1 ;; esac
-      case "$after" in *"$line"*) printf 'a tab looked at still says "%s":\n%s\n' "$line" "$after"; exit 1 ;; esac
-    done
+    says() { case "$shown" in *"$1"*) ;; *) return 1 ;; esac; }
+    looked_at() { shown="$(texts)" && ! says 'gradle 成功 · ' && ! says 'zig 失敗 (1) · '; }
+    shown="$(texts)"
+    says 'gradle 成功 · ' && says 'zig 失敗 (1) · ' || { printf 'a tab does not say how its command ended:\n%s\n' "$shown"; exit 1; }
+    press 'keystroke "1" using command down'
+    press 'keystroke "2" using command down'
+    reached looked_at || { printf 'a tab looked at still says how its command ended:\n%s\n' "$shown"; exit 1; }
     # And so does upaa wait, whether they were looked at or not.
-    ask() { UPAA_SOCKET="${TMPDIR%/}/upaa-$pid.sock" build/upaa.app/Contents/Resources/bin/upaa "$@"; }
-    results="$(for pane in $(ask list | cut -f 1 | head -2); do ask wait --pane "$pane" --result --timeout 10; done)"
+    results="$(for pane in $(upaa list | cut -f 1 | head -2); do upaa wait --pane "$pane" --result --timeout 10; done)"
     [ "$results" = "$(printf 'succeeded\nfailed 1')" ] || { printf 'upaa wait --result says:\n%s\n' "$results"; exit 1; }
   fi
   if [ "$name" = ja ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-      -e 'tell application "System Events" to keystroke "," using command down'
-    sleep 2
-    id="$(swift tests/screens/window.swift "$pid")"
-    screencapture -x -o -l "$id" "$dir/settings-ja.png"
+    press 'keystroke "," using command down'
+    # Settings is in front once another window is.
+    opened() { settings="$(swift tests/screens/window.swift "$pid")" && [ "$settings" != "$id" ]; }
+    reached opened
+    bash tests/screens/shoot.sh "$dir/settings-ja.png" 0 -x -o -l "$settings"
   fi
   kill "$pid"
   wait "$pid" || true

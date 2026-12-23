@@ -95,13 +95,15 @@ for way in close quit kill; do
   reached tabs_are "$expected" || { tabs; stop 'the tabs did not open'; }
   first_frame="$(frame_of 1)"
   press 'keystroke "n" using command down'
-  reached has_tab_in "$HOME" || stop 'no second window'
+  # One prompt in each of the five panes, and one here.
+  reached has_tab_in "$HOME" && reached prompted 6 || stop 'no second window'
   type_line 'cd /usr/libexec'
   reached has_tab_in /usr/libexec || stop 'could not type cd'
   press 'keystroke "d" using command down'
   reached panes_in /usr/libexec 2 || stop 'the pane did not split'
   press 'keystroke "d" using {command down, shift down}'
-  reached panes_in /usr/libexec 3 || stop 'the pane in a split did not split'
+  # Another after the cd, and one in each new pane.
+  reached panes_in /usr/libexec 3 && reached prompted 9 || stop 'the pane in a split did not split'
   rm -f "$work/size"
   type_line "stty size > $work/size"
   reached test -s "$work/size" || stop 'could not type into the last pane'

@@ -26,19 +26,19 @@ swiftc -o "$work/whole-text" "$here/whole-text.swift"
 whole() { "$work/whole-text" "$pid" "$@"; }
 
 defaults delete "$domain" 2>/dev/null || true
-"$PWD/build/upaa.app/Contents/MacOS/upaa" -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES &
-pid=$!
-process="(first process whose unix id is $pid)"
-reached has_window || stop 'upaa showed no window'
+app="$PWD/build/upaa.app"
+start -ApplePersistenceIgnoreState YES
 # Typing hides the pointer, and moving it from here does not show it again as moving the mouse does; the app coming to the
-# front does. While it is hidden, nothing shows under it.
+# front does, once all that was typed has reached it. While it is hidden, nothing shows under it.
 show_pointer() { events "set frontmost of $process to true"; }
 type_line "cd $folder && clear"
+reached prompted 2 || stop 'the shell did not go to the folder'
 show_pointer
 whole "$folder" || stop 'the path'
 screencapture -x -R "$(swift tests/screens/bounds.swift "$pid")" "$pictures/whole-path.png"
 whole "$folder" leave || stop 'the path, once the pointer has left'
-type_line "clear && printf '\\\\033]2;$name\\\\a' && sleep 60"
+type_line "clear && printf '\\\\033]2;$name\\\\a' && touch $work/named && sleep 60"
+reached test -e "$work/named" || stop 'the tab was not named'
 show_pointer
 whole "$name" || stop 'the name'
 echo 'ok: the path and the name show whole under the pointer'
