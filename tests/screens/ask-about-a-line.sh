@@ -3,7 +3,7 @@
 # (#491), also from the shell beside it, and does nothing while Claude Code waits for an answer. Claude Code is a stand-in
 # that keeps what is typed into it. Also takes the picture of the button.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
-# its pictures (which has window.swift and shoot.sh, from the steps Prepare the launches and Launch screenshots).
+# its pictures.
 set -euo pipefail
 
 pictures="$PWD/$1"
@@ -55,7 +55,7 @@ press 'keystroke "j" using command down'
 reached line || stop 'the changes do not show the line'
 pointer
 reached button || stop 'no button on the line under the pointer'
-bash "$pictures/shoot.sh" "$pictures/ask.png" 1 -x -o -l "$(swift "$pictures/window.swift" "$pid")"
+bash tests/screens/shoot.sh "$pictures/ask.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
 
 # From the shell beside it, which has the keyboard then.
 press 'keystroke "d" using command down'

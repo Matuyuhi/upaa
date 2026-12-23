@@ -28,7 +28,7 @@ Be strict. Most pull requests here are written by Claude and merged by Claude wi
   - A bug fix with neither a link to a CI run where its test failed first nor a reason why there is no such test, tagged 要修正. A fix of a weakness has the two in one push instead; do not write how to reproduce it in the review either.
   - A test that breaks "Keeping tests stable" there: a fixed sleep, the user's own data, a key press whose failure is ignored. Also one that would still pass if the behavior it names broke.
   - Asking for a check on the Mac without saying why the other ways there cannot do it.
-  - A change people can see without a picture of it: either a launch screenshot in `.github/workflows/test.yml` that shows it, or a line in the description saying what CI cannot photograph (menus, sheets, hover, drag, animation).
+  - A change people can see without a picture of it: either a launch screenshot in `tests/screens/` that shows it, or a line in the description saying what CI cannot photograph (menus, sheets, hover, drag, animation).
 - The pull request itself:
   - The title is Japanese, and the description is short, plain English.
   - Claims in the description that the diff does not back: something said to work that was not run, wrong line counts, or a missing `Closes #N` (or `Part of #N` when the issue stays open on purpose).

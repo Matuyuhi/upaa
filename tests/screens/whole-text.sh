@@ -3,7 +3,7 @@
 # pointer has left (#444). So does a tab's name that has just become too long, which AppKit does not see by itself. Also
 # takes the picture of the path.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
-# its pictures (which has bounds.swift, from the step Launch screenshots).
+# its pictures.
 set -euo pipefail
 
 pictures="$PWD/$1"
@@ -36,7 +36,7 @@ show_pointer() { events "set frontmost of $process to true"; }
 type_line "cd $folder && clear"
 show_pointer
 whole "$folder" || stop 'the path'
-screencapture -x -R "$(swift "$pictures/bounds.swift" "$pid")" "$pictures/whole-path.png"
+screencapture -x -R "$(swift tests/screens/bounds.swift "$pid")" "$pictures/whole-path.png"
 whole "$folder" leave || stop 'the path, once the pointer has left'
 type_line "clear && printf '\\\\033]2;$name\\\\a' && sleep 60"
 show_pointer

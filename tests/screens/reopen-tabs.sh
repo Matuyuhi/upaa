@@ -6,7 +6,7 @@
 # new launch stays, or if the windows are not where they were or another pane has the keyboard (#511). Then closed tabs
 # chosen from the list of them, narrowed by typing, open together, split and in the order they had (#512).
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
-# its pictures (which has window.swift, from the step Prepare the launches).
+# its pictures.
 set -euo pipefail
 
 pictures="$PWD/$1"
@@ -151,7 +151,7 @@ for way in close quit kill; do
 
   start
   if [ "$way" = close ]; then
-    id="$(swift "$pictures/window.swift" "$pid" wait)"
+    id="$(swift tests/screens/window.swift "$pid" wait)"
     screencapture -x -o -l "$id" "$pictures/last-tabs.png"
     # Not where it was, as after a crash, since only a close or a quit keeps where a launch opens its window.
     events "set position of window 1 of $process to {60, 60}" > /dev/null
