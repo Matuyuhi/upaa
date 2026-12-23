@@ -188,6 +188,8 @@ public enum UpaaApp {
         let recentMenu = NSMenu(title: String(localized: "Recent Tabs"))
         recentMenu.delegate = recentTabs
         fileMenu.addItem(withTitle: String(localized: "Recent Tabs"), action: nil, keyEquivalent: "").submenu = recentMenu
+        add(fileMenu, String(localized: "Choose from Recent Tabs…"), #selector(AppDelegate.chooseRecentTabs(_:)),
+            "choose_recent_tabs")
         add(fileMenu, String(localized: "Split Right"), #selector(TabbedWindow.splitRight(_:)), "new_split:right")
         add(fileMenu, String(localized: "Split Down"), #selector(TabbedWindow.splitDown(_:)), "new_split:down")
         add(fileMenu, String(localized: "Close"), #selector(TabbedWindow.closePane(_:)), "close_surface")

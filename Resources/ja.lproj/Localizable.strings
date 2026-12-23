@@ -334,6 +334,14 @@
 "Recent Tabs" = "最近閉じたタブ";
 "No Closed Tabs" = "閉じたタブはありません";
 "Clear Recent Tabs" = "最近閉じたタブを消去";
+"Choose from Recent Tabs…" = "最近閉じたタブから選んで開く…";
+"Search Names and Folders" = "名前とフォルダーを検索";
+"Date Closed" = "閉じた時刻";
+"Open 1 Tab" = "1 個のタブを開く";
+"Open %lld Tabs" = "%lld 個のタブを開く";
+"⇧ for a range, ⌘ for one at a time" = "⇧ で範囲、⌘ で1つずつ選べます";
+"Shell" = "シェル";
+"Panes" = "ペイン";
 "Restored from %@" = "%@ に閉じたときの画面";
 "Closed Tabs" = "閉じたタブ";
 "Keep closed tabs for" = "閉じたタブを残す期間";

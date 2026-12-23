@@ -19,6 +19,9 @@ struct LastPane {
     let places: [PanePlace]
     /// What shows above its new shell (ClosedTabs.take), which its entry does not have.
     var screen: [UInt8] = []
+    /// Whether it gets the keyboard when its tab opens again; false for the panes of the last launch, whose entries do not
+    /// say.
+    var focused = false
 
     private static let sessionKey = "session"
     private static let cwdKey = "cwd"
@@ -71,12 +74,13 @@ struct LastPane {
         return pane
     }
 
-    /// The panes still offered once a tab of theirs opens from File > Recent Tabs, which opens one pane of it: those that
-    /// were beside it, with their screens, which went with the tab.
+    /// The panes still offered once a tab of theirs opens from File > Recent Tabs: with it from a file that kept one pane of
+    /// it (ClosedTabs.Tab.panesToOpen), those that were beside that one, with their screens, which went with the tab.
     static func offered(_ panes: [LastPane], without opened: ClosedTabs.Tab, screens: [[UInt8]]) -> [LastPane] {
-        panes.compactMap { pane in
+        let back = Set(opened.panesToOpen(with: screens).map(\.index))
+        return panes.compactMap { pane in
             guard pane.tab == opened.id.uuidString else { return pane }
-            return pane.index == opened.pane ? nil : pane.with(screens)
+            return back.contains(pane.index) ? nil : pane.with(screens)
         }
     }
 
