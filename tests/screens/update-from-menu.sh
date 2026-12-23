@@ -33,6 +33,9 @@ echo 'mascot = false' > "$work/config/upaa/config"
 reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; return 1; }
 events() { osascript -e "tell application \"System Events\" to $1"; }
 shows() { [ "$(events "exists $1 of $process" 2>/dev/null)" = true ]; }
+# Whether the sheet has come down: it stays where it is.
+settled() { local at; at="$(sheet_place)" && sleep 0.2 && [ "$at" = "$(sheet_place)" ]; }
+sheet_place() { events "get position of sheet 1 of window 1 of $process" 2>/dev/null; }
 has_no_sheet() { ! shows 'sheet 1 of window 1'; }
 ended() { ! kill -0 "$pid" 2>/dev/null; }
 again() { pgrep -f "$executable" | grep -vx "$pid"; }
@@ -80,15 +83,12 @@ for sheet in 'the notice' 'another sheet'; do
   events "click button \"Update and Restart\" of window 1 of $process" > /dev/null 2>&1 || true
   reached button 'toolbar 1 of window 1' 'Updating…' 'role of candidate' 2> /dev/null || wrong 'the toolbar does not say Updating…'
   if [ "$sheet" = 'the notice' ]; then
-    # Later twice: the footer is all that says it then, and Later closes the notice that it opened too.
-    for _ in 1 2; do
-      events 'key code 53'
-      reached has_no_sheet || stop 'Later did not close the notice during the update'
-      reached button 'window 1' 'Updating…' 'click candidate' 2> /dev/null || stop 'the footer does not say Updating…'
-      reached shows 'sheet 1 of window 1' || stop 'the footer did not open the notice'
-    done
-    # Once the sheet has come down.
-    sleep 1
+    # After Later, the footer is all that says it.
+    events 'key code 53'
+    reached has_no_sheet || stop 'Later did not close the notice during the update'
+    reached button 'window 1' 'Updating…' 'click candidate' 2> /dev/null || stop 'the footer does not say Updating…'
+    reached shows 'sheet 1 of window 1' || stop 'the footer did not open the notice'
+    reached settled || stop 'the notice did not come to rest'
     screencapture -x -R "$(swift "$pictures/bounds.swift" "$pid")" "$pictures/updating.png"
   fi
   touch "$work/go"

@@ -34,13 +34,17 @@ final class UpdateStateTests: XCTestCase {
         XCTAssertEqual(update.noticed, "v2.0.0")
     }
 
-    func testLaterDuringAnInstallTakesTheNoticeAwayForGood() {
-        var update = found("v2.0.0")
-        update.installing = true
-        update.hideNotice()
-        XCTAssertNil(update.noticed)
-        update.installing = false
-        XCTAssertNil(update.noticed)
+    func testLaterDuringAnInstallTakesTheNoticeAwayUntilItIsOpenedAgain() {
+        for opened in [false, true] {
+            var update = found("v2.0.0")
+            update.installing = true
+            update.hideNotice()
+            XCTAssertNil(update.noticed)
+            if opened { update.showNotice() }
+            // The install fails.
+            update.installing = false
+            XCTAssertEqual(update.noticed, opened ? "v2.0.0" : nil)
+        }
     }
 
     func testThereIsNothingToInstallWithoutANewerVersion() {

@@ -5,8 +5,16 @@ import AppKit
 final class UpdatingNote: NSStackView {
     var installing = false {
         didSet {
+            guard installing != oldValue else { return }
             isHidden = !installing
-            if installing { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+            guard installing else { return spinner.stopAnimation(nil) }
+            spinner.startAnimation(nil)
+            // It only fades in: it goes as upaa quits, or as the alert of a failed update opens.
+            alphaValue = 0
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Chrome.animation
+                animator().alphaValue = 1
+            }
         }
     }
     private let spinner = NSProgressIndicator()
@@ -17,7 +25,8 @@ final class UpdatingNote: NSStackView {
         super.init(frame: .zero)
         spinner.style = .spinning
         spinner.controlSize = .mini
-        let button = NSButton(title: String(localized: "Updating…"), target: nil, action: #selector(TabbedWindow.showUpdate(_:)))
+        let button = NSButton(title: String(localized: "Updating…"), target: nil,
+                              action: #selector(AppDelegate.reopenUpdateNotice(_:)))
         button.isBordered = false
         button.font = .systemFont(ofSize: Chrome.smallText, weight: .medium)
         button.contentTintColor = .labelColor

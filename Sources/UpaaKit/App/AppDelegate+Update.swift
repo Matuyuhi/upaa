@@ -14,6 +14,12 @@ extension AppDelegate {
         update.hideNotice()
     }
 
+    /// Updating… in a window's footer, which is there after Later too: opens the notice there, and takes Later back.
+    @objc func reopenUpdateNotice(_ sender: NSView) {
+        update.showNotice()
+        windows.first { $0.window === sender.window }?.showUpdate(sender)
+    }
+
     /// Update and Restart, in the update notice and the app menu. It asks first, since the restart ends every pane's
     /// program, then installs the release and opens upaa again. A failed install says why and leaves upaa running as it
     /// was.
