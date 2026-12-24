@@ -91,24 +91,21 @@ final class Renderer {
     }
 
     /// Draws the session's current screen into the pass's drawing target. viewport is the size of the drawing target (pixels).
-    /// preedit is the text being composed with IME (empty if none).
-    /// Returns the cursor cell (nil if the cursor is hidden or nothing was drawn).
-    @discardableResult
+    /// preedit is the text being composed with IME.
     func draw(
         session: TerminalSession,
-        preedit: String = "",
+        preedit: MarkedText = MarkedText(),
         commandBuffer: MTLCommandBuffer,
         pass: MTLRenderPassDescriptor,
         viewport: (width: Int, height: Int)
-    ) -> (col: Int, row: Int)? {
+    ) {
         // Allocate room for every cell that could fit in the drawing target, including cells that extend past the edges.
         let capacity = (viewport.width / cellSize.width + 1) * (viewport.height / cellSize.height + 1)
         let stride = MemoryLayout<UpaaCell>.stride
-        guard let cellBuffer = cellBuffer(length: capacity * stride, for: commandBuffer) else { return nil }
+        guard let cellBuffer = cellBuffer(length: capacity * stride, for: commandBuffer) else { return }
 
         let cells = cellBuffer.contents().bindMemory(to: UpaaCell.self, capacity: capacity)
-        let preeditBytes = Array(preedit.utf8)
-        let frame = upaa_renderer_frame(handle, session.handle, preeditBytes, preeditBytes.count, cells, capacity)
+        let frame = preedit.withCore { upaa_renderer_frame(handle, session.handle, $0, cells, capacity) }
         cache.uploadAtlas(generation: frame.atlas_generation)
         scroll = (Int(clamping: frame.scroll_total), Int(clamping: frame.scroll_top), Int(clamping: frame.scroll_visible))
         // While the find bar's search goes through the scrollback, it goes on every frame.
@@ -121,10 +118,9 @@ final class Renderer {
             red: Double(bg.0) / 255 * alpha, green: Double(bg.1) / 255 * alpha, blue: Double(bg.2) / 255 * alpha, alpha: alpha)
         pass.colorAttachments[0].loadAction = .clear
         cursorCell = frame.cursor_in_view ? (col: Int(frame.cursor_col), row: Int(frame.cursor_row)) : nil
-        let cursor = frame.cursor_visible ? cursorCell : nil
-        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return cursor }
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         defer { encoder.endEncoding() }
-        guard frame.cell_count > 0 else { return cursor }
+        guard frame.cell_count > 0 else { return }
 
         let edge = frame.cursor_color
         var uniforms = Uniforms(
@@ -145,7 +141,15 @@ final class Renderer {
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.cellCorners, instanceCount: count)
         encoder.setRenderPipelineState(cache.glyphPipeline)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.cellCorners, instanceCount: count)
-        return cursor
+    }
+
+    /// Where the character at location, in UTF-16, of preedit is, composed over the last frame's screen. nil while the
+    /// cursor is not in view.
+    func cell(at location: Int, of preedit: MarkedText) -> (col: Int, row: Int)? {
+        var col: UInt16 = 0, row: UInt16 = 0
+        let byte = preedit.byte(at: location)
+        guard preedit.withCore({ upaa_renderer_preedit_cell(handle, $0, byte, &col, &row) }) else { return nil }
+        return (Int(col), Int(row))
     }
 
     /// A buffer of at least length bytes for the frame that commandBuffer draws. The GPU has finished with it, since writing

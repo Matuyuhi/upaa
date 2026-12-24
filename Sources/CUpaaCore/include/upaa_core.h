@@ -443,6 +443,7 @@ typedef struct {
 // The other underlines, UPAA_CELL_STRIKETHROUGH (through the text) and UPAA_CELL_OVERLINE (above it) are drawn in the
 // foreground color too. UPAA_CELL_FAINT draws the glyph and the lines at half strength.
 // UPAA_CELL_BLINK marks text that blinks (not used for drawing: the core hides it while it is off).
+// UPAA_CELL_CONVERTING marks text an input method converts, whose underlines are thicker.
 enum {
     UPAA_CELL_UNDERLINE = 1 << 0,
     UPAA_CELL_WIDE_TAIL = 1 << 1,
@@ -458,6 +459,7 @@ enum {
     UPAA_CELL_OVERLINE = 1 << 11,
     UPAA_CELL_FAINT = 1 << 12,
     UPAA_CELL_BLINK = 1 << 13,
+    UPAA_CELL_CONVERTING = 1 << 14,
 };
 
 typedef struct {
@@ -467,11 +469,9 @@ typedef struct {
     uint8_t background[4];
     // Incremented every time the atlas image changes. If it differs from last time, the texture is updated.
     uint64_t atlas_generation;
-    // The cell with the cursor, the left half when it is on a wide character. Used as the position for the candidate window.
-    // Meaningless when cursor_in_view is false.
+    // The cell with the cursor, the left half when it is on a wide character. Meaningless when cursor_in_view is false.
     uint16_t cursor_col;
     uint16_t cursor_row;
-    bool cursor_visible;
     // The cell is in view, also while the program hides the cursor, as Claude Code does with it at its input.
     bool cursor_in_view;
     // The find bar's search has more of the scrollback to go through: draw again soon.
@@ -522,9 +522,21 @@ void upaa_renderer_wake_mascot(UpaaRenderer *renderer);
 void upaa_renderer_say_mascot(UpaaRenderer *renderer, const char *words, size_t len);
 // Plays the mascot's greeting again if the cell (col, row) is on it. Returns whether it was.
 bool upaa_renderer_poke_mascot(UpaaRenderer *renderer, int32_t col, int32_t row);
+// The text being composed with an input method.
+typedef struct {
+    // UTF-8. NULL if nothing is composed.
+    const uint8_t *text;
+    size_t len;
+    // The clause being converted, in bytes of text. With a length of 0 none is, and it starts at the insertion point.
+    size_t selected_start;
+    size_t selected_len;
+} UpaaPreedit;
 // Writes the session's current screen into cells. cells may point directly at the contents of the Metal buffer.
-// preedit is the text being composed with IME (UTF-8). NULL if none. Overlaid with an underline starting at the cursor position.
-UpaaFrame upaa_renderer_frame(UpaaRenderer *renderer, UpaaSession *session, const uint8_t *preedit, size_t preedit_len, UpaaCell *cells, size_t cap);
+// preedit is overlaid from the cursor's cell on, and on into the next rows, which moves the screen up where there are none.
+UpaaFrame upaa_renderer_frame(UpaaRenderer *renderer, UpaaSession *session, const UpaaPreedit *preedit, UpaaCell *cells, size_t cap);
+// The cell of the character at the byte at of preedit's text, or the one after its last, composed over the last frame's
+// screen. Returns false while the cursor is not in view.
+bool upaa_renderer_preedit_cell(const UpaaRenderer *renderer, const UpaaPreedit *preedit, size_t at, uint16_t *col, uint16_t *row);
 
 
 #endif
