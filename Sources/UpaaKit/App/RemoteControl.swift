@@ -102,6 +102,7 @@ final class RemoteControl {
             + String(localized: "new-tab and split start a shell in DIR, or else in the pane's directory, and run COMMAND or Claude Code in it.") + "\n"
             + String(localized: "wait goes on until the pane's command ends, or its Claude Code finishes or needs you, and prints done, idle, asking or closed.") + "\n"
             + String(localized: "wait --result prints succeeded, or failed and the exit code, in place of done, in a shell that reports it (zsh and fish).") + "\n"
+            + String(localized: "read prints the text on the pane's screen, without the scrollback. A line that the screen wrapped comes as one line.") + "\n"
             + String(localized: "color colors the pane's tab: its name with --text and its background with --background. COLOR is one of \(colors).")
             + "\n"
     }

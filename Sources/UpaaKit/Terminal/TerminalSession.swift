@@ -453,7 +453,7 @@ final class TerminalSession {
         return title.isEmpty ? nil : title
     }
 
-    /// Plain text of the screen.
+    /// Plain text of the screen, with wrapped lines joined.
     func plainText() -> String {
         var out = [UInt8](repeating: 0, count: Room.screen)
         let n = upaa_session_plain_text(handle, &out, out.count)

@@ -92,6 +92,25 @@ test "clear does nothing while a full-screen program shows the alternate screen"
     try std.testing.expect(!self.clear(true));
 }
 
+test "plainText gives a line that the screen wrapped as one line, and every other line as its own (#633)" {
+    // As wide as the screen.
+    const full = "01234567890123456789";
+    for ([_]struct { printed: []const u8, text: []const u8 }{
+        .{ .printed = full ++ full ++ "\r\nend", .text = full ++ full ++ "\nend" },
+        // The start of the line is up in the scrollback, which is left out.
+        .{ .printed = "up" ++ full ++ full ++ full, .text = full[18..] ++ full ++ full },
+        // A line that ends at the edge, also in a full-screen program, which goes to the next row by itself.
+        .{ .printed = full ++ "\r\nend", .text = full ++ "\nend" },
+        .{ .printed = "\x1b[?1049h\x1b[H" ++ full ++ "\x1b[2;1Hend", .text = full ++ "\nend" },
+    }) |screen| {
+        const self = try Session.create(.{ .size = .{ .cols = full.len, .rows = 3 }, .command = "read _" });
+        defer self.destroy();
+        self.feed(screen.printed);
+        var out: [4096]u8 = undefined;
+        try std.testing.expectEqualStrings(screen.text, out[0..self.plainText(&out).?]);
+    }
+}
+
 test "newText joins a wrapped address, keeps a hyperlink's target, next time leaves out what scrolled up before, and then gives nothing" {
     // 20 columns, so the address wraps, and 3 rows, so the first lines go up into the scrollback.
     const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 3 }, .command = "printf 'see https://example.com/a/long/path\\n\\033]8;;https://example.com/b\\033\\\\label\\033]8;;\\033\\\\\\n'; echo upaa-first; read _; echo upaa-second; read _" });

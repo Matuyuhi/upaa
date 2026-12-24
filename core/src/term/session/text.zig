@@ -3,12 +3,13 @@ const std = @import("std");
 const vt = @import("ghostty");
 const Session = @import("../Session.zig");
 
-/// The live screen (without the scrollback) as plain text, written to out. Returns the full length.
+/// The live screen (without the scrollback) as plain text, with wrapped lines joined (#633), written to out. Returns the
+/// full length.
 pub fn plainText(self: *Session, out: []u8) ?usize {
     self.lock();
     defer self.unlock();
     const screen = toScreenEnd(self, activePoint(0, 0)) orelse return null;
-    return self.format(&screen, out, .plain);
+    return self.format(&screen, out, .joined);
 }
 
 /// The text printed since the last call, for the links panel: as VT sequences, so that hyperlinks (OSC 8) come with
