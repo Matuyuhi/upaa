@@ -1,0 +1,44 @@
+# TEMPORARY: composing with a slow input method, before and after the fix (#653). Taken out before the review.
+name: tmp-mac-check
+on:
+  push:
+    branches: [claude/project-thread-c26urk]
+concurrency:
+  group: tmp-mac-check
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [before, after, late, full]
+    env:
+      WINDOW_PLACE: 60, 60
+      KIND: ${{ matrix.kind }}
+    steps:
+      - run: |
+          git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+          brew install minisign
+          sh scripts/fetch-ghostty-vt.sh
+          sh scripts/fetch-zig.sh
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+          echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
+      - if: matrix.kind == 'before' || matrix.kind == 'late'
+        run: git checkout origin/main -- Sources
+      - if: matrix.kind == 'late'
+        run: |
+          python3 .github/tmp-mac/log.py && CONFIG=release sh scripts/build-app.sh
+          bash .github/tmp-mac/late.sh speed before
+          git checkout HEAD -- Sources && python3 .github/tmp-mac/log.py
+      - run: CONFIG=release sh scripts/build-app.sh
+      - run: |
+          case "$KIND" in
+            before) bash .github/tmp-mac/composing-again.sh 3; bash .github/tmp-mac/bytes.sh ;;
+            after) bash .github/tmp-mac/composing-again.sh 12; bash .github/tmp-mac/bytes.sh ;;
+            late) bash .github/tmp-mac/late.sh speed after; bash .github/tmp-mac/late.sh late ;;
+            full) bash .github/tmp-mac/composing-again.sh 3 full ;;
+          esac
