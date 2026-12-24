@@ -82,4 +82,11 @@ final class CompositionTests: XCTestCase {
         XCTAssertEqual(press("\u{1B}", marked: (true, false)), .inputMethod(enters: ""))
         XCTAssertEqual(press("\r", [.leaves], after: Self.late), .program(""))
     }
+
+    func testKeysWithoutAnAnswerReachTheProgramOnceTheTextIsEnteredWithoutAKey() { // #663
+        compose()
+        // As when the input source is changed.
+        XCTAssertEqual(composition.insert("か"), "か")
+        XCTAssertEqual(press("\r", [.leaves], after: Self.late), .program(""))
+    }
 }

@@ -5,7 +5,7 @@
 # Another program that starts upaa-askpass, or is only named ssh, gets no box. Claude Code is a stand-in that keeps what is
 # typed into it and runs what this script tells it to on its own terminal, as Claude Code's plugins do; ssh is the real one,
 # with a key and a server made for this. Also takes the picture of the box.
-# Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
+# Run by the unit job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
 . "$(dirname "$0")/keys.sh"
@@ -19,14 +19,18 @@ secret='open sesame'
 work=/private/tmp/upaa-ssh
 login="$(dscl . -read "/Users/$USER" UserShell | awk '{print $2}')"
 pid= server=
+dark_mode='tell appearance preferences to set dark mode to'
 clean() {
   for process_id in $pid $server; do kill "$process_id" 2>/dev/null || true; done
   sudo dscl . -create "/Users/$USER" UserShell "$login"
   defaults delete "$domain" 2>/dev/null || true
+  events "$dark_mode false" || true
   rm -rf "$work"
 }
 trap clean EXIT
 
+# For the picture.
+events "$dark_mode true"
 mkdir -p "$work/config/upaa" "$work/bin" "$work/claude" "$work/zsh"
 chmod 700 "$work"
 printf '%s\n' 'mascot = false' 'notifications = false' > "$work/config/upaa/config"
