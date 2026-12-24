@@ -1,0 +1,39 @@
+# TEMPORARY: the first letter after Japanese input comes on (#678). Taken out again.
+name: tmp-mac-678
+on:
+  push:
+    branches: [claude/project-thread-c26urk]
+concurrency:
+  group: tmp-mac-678
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: letters, app: upaa, run: first-letter.sh upaa 480 }
+          - { name: TextEdit, app: textedit, run: first-letter.sh textedit 420 }
+          - { name: real 1, app: upaa, run: real.sh 480 }
+          - { name: real 2, app: upaa, run: real.sh 480 }
+    name: check (${{ matrix.name }})
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      WINDOW_PLACE: 60, 60
+      CONFIG: release
+      KIND: ${{ matrix.name }}
+    steps:
+      - run: |
+          git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+          [ "${{ matrix.app }}" = upaa ] || exit 0
+          brew install minisign
+          sh scripts/fetch-ghostty-vt.sh
+          sh scripts/fetch-zig.sh
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+          export PATH="$PWD/vendor/zig:$PATH"
+          python3 .github/tmp-mac/note-all.py
+          sh scripts/build-app.sh > build.log 2>&1 || { tail -30 build.log; exit 1; }
+      - run: bash .github/tmp-mac/${{ matrix.run }}
