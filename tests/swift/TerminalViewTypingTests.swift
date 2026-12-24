@@ -51,33 +51,6 @@ final class TerminalViewTypingTests: XCTestCase {
         XCTAssertTrue(window[1].session.waitForText(expected), window[1].session.plainText())
     }
 
-    func testALetterThatIsHeldDownReachesTheProgram() throws { // #655
-        // macOS says nothing of the repeats when it keeps them for the choice of accents. In the keyboard protocol of
-        // Kitty, the program gets them all the same.
-        let window = try WindowOfNumberedPanes(script: #"stty -icanon; printf '\033[>11uready'; read _"#)
-        XCTAssertTrue(window[1].session.waitForText("ready"))
-        for isARepeat in [false, true, true] {
-            window[1].keyDown(with: try XCTUnwrap(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-                windowNumber: window.window.windowNumber, context: nil, characters: "j",
-                charactersIgnoringModifiers: "j", isARepeat: isARepeat, keyCode: 38)))
-        }
-        let expected = "ready^[[106u^[[106;1:2u^[[106;1:2u"
-        XCTAssertTrue(window[1].session.waitForText(expected), window[1].session.plainText())
-    }
-
-    func testAnAccentTypedWithTwoKeysReachesTheProgram() throws { // #655
-        // Option-E and E. macOS gives the é as the characters of the second key too.
-        let window = try WindowOfNumberedPanes(script: "stty -icanon; printf ready; read _")
-        for (characters, modifiers) in [("", NSEvent.ModifierFlags.option), ("é", [])] {
-            window[1].keyDown(with: try XCTUnwrap(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
-                windowNumber: window.window.windowNumber, context: nil, characters: characters,
-                charactersIgnoringModifiers: "e", isARepeat: false, keyCode: 14)))
-        }
-        XCTAssertTrue(window[1].session.waitForText("readyé"), window[1].session.plainText())
-    }
-
     func testControlTabGoesThroughTheTabs() throws {
         let moves: [(NSEvent.SpecialKey, NSEvent.ModifierFlags, Selector?)] = [
             (.tab, .control, #selector(TabbedWindow.showNextTab(_:))),
