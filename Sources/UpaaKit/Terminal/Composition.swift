@@ -6,6 +6,9 @@ import Foundation
 struct Composition {
     /// How long macOS waits for IME's answer to a key.
     static let timeout: TimeInterval = 3
+    /// Control-J, K and L, with which macOS's Japanese input converts to hiragana, katakana and letters. The program would
+    /// start a new line, delete the rest of the line and clear the screen (#676).
+    private static let converting: [String?] = ["\n", "\u{0B}", "\u{0C}"]
 
     /// Whether IME may be composing, until it enters or leaves out its text or macOS leaves a key to the view. It also is
     /// while there is no marked text: macOS takes that away when IME is slow, and gives it late when IME just started.
@@ -55,7 +58,7 @@ struct Composition {
         }
         // IME also has a letter that gave no text, and a key such as Return that macOS did not leave to the view while IME
         // composes. macOS is silent without any IME for Control-Q and for a letter that is held down.
-        if inserted.isEmpty, !key.hasControl, !(key.isLetter && key.isRepeat) {
+        if inserted.isEmpty, !key.hasControl || Self.converting.contains(key.own), !(key.isLetter && key.isRepeat) {
             if key.isLetter { mayCompose = true }
             if mayCompose { return .inputMethod(enters: "") }
         }
