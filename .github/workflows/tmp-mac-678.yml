@@ -14,9 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: early 1, app: upaa, run: early.sh 270 }
-          - { name: early 2, app: upaa, run: early.sh 270 }
-          - { name: early 3, app: upaa, run: early.sh 270 }
+          - { name: windows 1, app: upaa, run: frames.sh 200 }
+          - { name: windows 2, app: upaa, run: frames.sh 200 }
+          - { name: early fixed, app: upaa, run: early.sh 270, fix: fix-convert.py }
     name: check (${{ matrix.name }})
     runs-on: xcode-27
     timeout-minutes: 25
@@ -33,6 +33,7 @@ jobs:
           sh scripts/fetch-zig.sh
           xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
           export PATH="$PWD/vendor/zig:$PATH"
+          [ -z "${{ matrix.fix }}" ] || python3 ".github/tmp-mac/${{ matrix.fix }}"
           python3 .github/tmp-mac/note-all.py
           sh scripts/build-app.sh > build.log 2>&1 || { tail -30 build.log; exit 1; }
       - run: bash .github/tmp-mac/${{ matrix.run }}
