@@ -312,6 +312,11 @@ export fn upaa_font_atlas_size() u32 {
     return Atlas.size;
 }
 
+/// How many times the atlas has started over, which gives glyphs new places in it.
+export fn upaa_font_atlas_clears(font: *Renderer.Font) u64 {
+    return font.atlas.clears;
+}
+
 /// font must outlive the renderer. It starts without the mascot (upaa_renderer_set_mascot).
 export fn upaa_renderer_new(font: *Renderer.Font) ?*Renderer {
     return Renderer.create(font) catch null;
