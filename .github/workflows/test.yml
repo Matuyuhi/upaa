@@ -210,30 +210,6 @@ jobs:
       - name: Put Zig on the PATH
         run: echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
 
-      - name: Temporary, measure where the Swift tests wait and stop
-        if: matrix.part == 'unit'
-        run: |
-          sysctl hw.ncpu hw.memsize
-          swiftc -O -o "$RUNNER_TEMP/gitcost" tests/gitcost.swift
-          "$RUNNER_TEMP/gitcost" "$(xcrun --find git)" "$(mktemp -d)"
-          CONFIG=release sh scripts/build-app.sh > build.log 2>&1
-          swift build --build-tests --scratch-path .build/tests > build.log 2>&1
-          git_tests='Git(Changes|Checkout)Tests'
-          for n in 1 2 3; do
-            SECONDS=0
-            swift test --skip-build --scratch-path .build/tests > whole.log 2>&1 && result=passed || result=FAILED
-            echo "whole $n: $result in $SECONDS seconds; $(grep -E 'Executed [0-9]+ tests' whole.log | tail -1)"
-            SECONDS=0
-            swift test --skip-build --scratch-path .build/tests --ignore-lock --filter "$git_tests" > git.log 2>&1 &
-            swift test --skip-build --scratch-path .build/tests --ignore-lock --skip "$git_tests" > rest.log 2>&1 && result=passed || result=FAILED
-            wait $! || result="$result, git FAILED"
-            echo "split $n: $result in $SECONDS seconds"
-            grep -hE 'Executed [0-9]+ tests' git.log | tail -1
-            grep -hE 'Executed [0-9]+ tests' rest.log | tail -1
-          done
-          grep -E 'error|failed|lock' git.log rest.log | head -40 || true
-          exit 1
-
       - name: Test
         if: matrix.part == 'unit'
         run: sh scripts/test.sh
