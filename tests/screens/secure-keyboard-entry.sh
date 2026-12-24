@@ -96,7 +96,11 @@ expect "" "off from the menu"
 # Typed before Japanese input is on, which would compose it.
 events "keystroke \"$(gate composed); su root -c true; read word; echo \$word > $PWD/$dir/word.txt\""
 events 'key code 36'
+# Put among the ones to choose from, and chosen with the key a Japanese keyboard has for it: chosen from outside, macOS can say
+# that it is on without the pane having it, and then か is not composed (#678).
 "$dir/input" com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+"$dir/input" com.apple.keylayout.US
+events 'key code 104'
 looks=typing
 expect Japanese "Japanese input before su asks"
 # か, still being composed when su asks, which does not keep Return from su.
