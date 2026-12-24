@@ -34,6 +34,9 @@
 "Close" = "閉じる";
 "Close Window" = "ウィンドウを閉じる";
 "Edit" = "編集";
+"Undo" = "取り消す";
+"Redo" = "やり直す";
+"Cut" = "カット";
 "Copy" = "コピー";
 "Paste" = "ペースト";
 "Select All" = "すべてを選択";

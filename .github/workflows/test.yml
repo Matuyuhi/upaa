@@ -239,6 +239,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/secure-keyboard-entry.sh build/screenshots
 
+      # Cmd-X and Cmd-Z in a text field, and in a pane, where they do nothing (#629).
+      - name: Keys that edit a text field
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/edit-keys.sh
+
       - name: Open a folder
         if: matrix.part == 'screens'
         run: bash tests/screens/open-folder.sh build/screenshots

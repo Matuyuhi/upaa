@@ -248,7 +248,7 @@ The commands `keybind` takes, by Ghostty's names where Ghostty has the same comm
 - `hide_others`
 - `quit`
 
-A key is a character, `f1` to `f20`, or one of `enter`, `tab`, `backspace`, `delete`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `page_up`, `page_down`, `plus`, `equal`, `minus`, `comma`, `period`, `bracket_left` and `bracket_right`. Option-Left and Option-Right, Cmd-Left, Cmd-Right and Cmd-Backspace, and Ctrl-Tab and Ctrl-Shift-Tab are not set by `keybind`.
+A key is a character, `f1` to `f20`, or one of `enter`, `tab`, `backspace`, `delete`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `page_up`, `page_down`, `plus`, `equal`, `minus`, `comma`, `period`, `bracket_left` and `bracket_right`. Option-Left and Option-Right, Cmd-Left, Cmd-Right and Cmd-Backspace, and Ctrl-Tab and Ctrl-Shift-Tab are not set by `keybind`. Nor are Cmd-Z, Cmd-Shift-Z and Cmd-X, which undo, redo and cut in a text field, but a `keybind` line for one of them takes it.
 
 Colors are `#rrggbb`, `#rgb` or an X11 name. Without `foreground`, `background` and palette 2 to 5, the colors follow light and dark mode. A line that cannot be read keeps the default, and is shown at the bottom of the window and in Settings until the file is fixed. Changes take effect when the file is saved, except the window size, which is for new windows, and the language.
 

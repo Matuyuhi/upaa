@@ -48,6 +48,16 @@ final class UpaaAppMenuKeysTests: XCTestCase {
         XCTAssertEqual(items(for: "t", .command).map(\.action), [UpaaApp.commands["close_tab"]?.action])
     }
 
+    /// Undo, Redo and Cut, for text fields, have the keys of every Mac app until a line has them (#629).
+    func testALineTakesAKeyFromTheItemsForTextFields() {
+        for (line, key, action) in [("super+z", "z", "undo:"), ("super+shift+z", "Z", "redo:"), ("super+x", "x", "cut:")] {
+            UpaaApp.bindKeys(Config())
+            XCTAssertEqual(items(for: key, .command).map(\.action), [Selector((action))], line)
+            UpaaApp.bindKeys(Config(text: "keybind = \(line)=new_tab"))
+            XCTAssertEqual(items(for: key, .command).map(\.action), [UpaaApp.commands["new_tab"]?.action], line)
+        }
+    }
+
     private final class Presses: NSObject {
         var count = 0
         @objc func press(_ sender: Any?) { count += 1 }
@@ -85,13 +95,14 @@ final class UpaaAppMenuKeysTests: XCTestCase {
     }
 
     /// AppKit gives Minimize Cmd-M by itself, which has to go too (#454).
-    func testClearTakesTheKeyOffEveryItem() {
+    func testClearTakesTheKeyOffEveryCommand() {
         // In a new menu, and in one that had the keys, as when the file changes while upaa runs.
         for had in [false, true] {
             menu = UpaaApp.makeMainMenu(recentTabs: recentTabs)
             if had { UpaaApp.bindKeys(Config()) }
             UpaaApp.bindKeys(Config(text: "keybind = clear"))
-            XCTAssertEqual(items(in: menu).filter { !$0.keyEquivalent.isEmpty }.map(\.title), [], "had the keys: \(had)")
+            // Those for text fields are not commands.
+            XCTAssertEqual(items(in: menu).filter { !$0.keyEquivalent.isEmpty }.map(\.title), ["Undo", "Redo", "Cut"], "had the keys: \(had)")
         }
     }
 

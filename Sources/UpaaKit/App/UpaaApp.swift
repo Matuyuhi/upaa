@@ -120,6 +120,10 @@ public enum UpaaApp {
     /// The commands for Claude Code, hidden with claude = false.
     static let claudeCommands = ["new_claude_tab", "open_past_claude_session", "next_waiting_tab"]
 
+    /// Edit > Undo, Redo and Cut (#629), with the keys they have in every Mac app. They are for text fields only: AppKit
+    /// turns them off while a pane has the keyboard. So they have no command, and a keybind line for one of the keys has it.
+    private static var fieldItems: [(item: NSMenuItem, key: String)] = []
+
     /// Gives upaa's commands in the main menu the keys the config binds them to (Config.keybinds): a command's first key
     /// is on its item, and each other key on a hidden copy after it. The Claude Code items are hidden with claude =
     /// false, and get no keys. Called again when the config changes.
@@ -127,9 +131,11 @@ public enum UpaaApp {
         for copy in keyCopies { copy.menu?.removeItem(copy) }
         keyCopies = []
         for item in commands.values { item.keyEquivalent = "" }
+        for (item, key) in fieldItems { item.keyEquivalent = key }
         for item in claudeCommands.compactMap({ commands[$0] }) + [claudeIn].compactMap({ $0 }) { item.isHidden = !config.claude }
         for bind in config.keybinds {
             guard var item = commands[bind.action], config.claude || !claudeCommands.contains(bind.action) else { continue }
+            if bind.modifiers == .command { fieldItems.first { $0.key == bind.key }?.item.keyEquivalent = "" }
             if !item.keyEquivalent.isEmpty, let menu = item.menu {
                 let copy = NSMenuItem(title: item.title, action: item.action, keyEquivalent: "")
                 copy.target = item.target
@@ -202,10 +208,17 @@ public enum UpaaApp {
         add(fileMenu, String(localized: "Close Window"), #selector(NSWindow.performClose(_:)), "close_window")
         mainMenu.addItem(fileItem)
 
-        // The actions go to the first responder (TerminalView).
+        // The actions go to the first responder (TerminalView, or a text field).
         let editItem = NSMenuItem()
         let editMenu = NSMenu(title: String(localized: "Edit"))
         editItem.submenu = editMenu
+        // A capital letter is the key with Shift.
+        fieldItems = [
+            (editMenu.addItem(withTitle: String(localized: "Undo"), action: Selector(("undo:")), keyEquivalent: ""), "z"),
+            (editMenu.addItem(withTitle: String(localized: "Redo"), action: Selector(("redo:")), keyEquivalent: ""), "Z"),
+        ]
+        editMenu.addItem(.separator())
+        fieldItems.append((editMenu.addItem(withTitle: String(localized: "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: ""), "x"))
         add(editMenu, String(localized: "Copy"), #selector(TerminalView.copy(_:)), "copy_to_clipboard")
         add(editMenu, String(localized: "Paste"), #selector(TerminalView.paste(_:)), "paste_from_clipboard")
         add(editMenu, String(localized: "Paste Selection"), #selector(TerminalView.pasteSelection(_:)), "paste_from_selection")
