@@ -497,6 +497,8 @@ UpaaMetrics upaa_font_metrics(UpaaFont *font);
 // Atlas image. 1 byte per pixel; each side is upaa_font_atlas_size pixels.
 const uint8_t *upaa_font_atlas_pixels(UpaaFont *font);
 uint32_t upaa_font_atlas_size(void);
+// How many times the atlas has started over (a new font, or no room left), which gives glyphs new places in it.
+uint64_t upaa_font_atlas_clears(UpaaFont *font);
 
 // font must outlive the renderer. It starts without the mascot (upaa_renderer_set_mascot). NULL on failure.
 UpaaRenderer *upaa_renderer_new(UpaaFont *font);

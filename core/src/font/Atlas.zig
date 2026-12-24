@@ -19,6 +19,8 @@ cursor_y: u32 = 1,
 shelf_height: u32 = 0,
 /// Increases each time the image changes. The Swift side watches this to update the texture.
 generation: u64 = 1,
+/// How many times clear() has run. Glyphs then get new places, so the Swift side starts a new texture.
+clears: u64 = 0,
 /// A glyph did not fit. clear() makes room again (the renderer does it, then draws the frame again).
 full: bool = false,
 
@@ -58,6 +60,7 @@ pub fn clear(atlas: *Atlas) void {
     atlas.shelf_height = 0;
     atlas.full = false;
     atlas.generation += 1;
+    atlas.clears += 1;
 }
 
 /// text is one cell's grapheme cluster (UTF-8). New text is drawn here on first use.
