@@ -1,4 +1,5 @@
 import XCTest
+@testable import UpaaKit
 
 /// A temporary folder for one test's git repositories, with a config that stands for the user's.
 final class GitFolder {
@@ -25,8 +26,10 @@ final class GitFolder {
 
     /// git as typed in a shell.
     func git(_ arguments: String..., in repository: String) throws {
-        let process = try Process.run(URL(fileURLWithPath: "/usr/bin/git"), arguments: ["-C", path(repository)] + arguments)
-        process.waitUntilExit()
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["-C", path(repository)] + arguments
+        _ = try process.output()
         XCTAssertEqual(process.terminationStatus, 0, arguments.joined(separator: " "))
     }
 
