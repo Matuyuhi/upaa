@@ -304,6 +304,17 @@ test "the clause being converted is underlined apart from the rest, with no curs
     }
 }
 
+test "the cursor before text composed over half of a wide character covers that text alone (#626)" {
+    var screen = try Screen.init(4, 1);
+    defer screen.deinit();
+    const cells = &screen.cells;
+    try screen.write("あb\r");
+    _ = screen.build(.{ .text = "x", .len = 1 }, &.{}, true);
+    try std.testing.expect(cells[0].glyph.width > 0);
+    try std.testing.expectEqual(cells[2].fg, cells[0].bg);
+    try std.testing.expectEqual(cells[2].bg, cells[1].bg);
+}
+
 test "a composing string shows where the program hides the cursor, as Claude Code does at its input (#626)" {
     var screen = try Screen.init(4, 1);
     defer screen.deinit();

@@ -204,6 +204,8 @@ fn overlayPreedit(cells: []Cell, cols: usize, start: usize, preedit: Preedit, fa
         taken[0].glyph = atlas.get(face, character.utf8);
         for (taken, 0..) |*cell, half| cell.flags = if (half == 0) line else line | Cell.Flags.wide_tail;
     }
+    // The right half of a wide character whose left half the text covers.
+    if (end < cells.len and cells[end].flags & Cell.Flags.wide_tail != 0) clear(cells[end..][0..1], fg, bg);
     if (place.cursor) |cell| drawCursor(cells, cell, cursor);
 }
 
