@@ -359,7 +359,7 @@ fn expectTerminalAsBeforeAKill(command: [*:0]const u8) !void {
     try waitForText(self, "\nnext-1", &out);
     self.lock();
     defer self.unlock();
-    try std.testing.expectEqual(vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY, self.get(vt.GhosttyTerminalScreen, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN));
+    try std.testing.expect(self.get(vt.GhosttyTerminalScreen, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN) == vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY);
     try std.testing.expect(self.get(bool, vt.GHOSTTY_TERMINAL_DATA_CURSOR_VISIBLE));
     try std.testing.expectEqual(0, self.get(vt.GhosttyKittyKeyFlags, vt.GHOSTTY_TERMINAL_DATA_KITTY_KEYBOARD_FLAGS));
 }
