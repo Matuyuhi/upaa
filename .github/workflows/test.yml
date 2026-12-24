@@ -210,20 +210,6 @@ jobs:
       - name: Put Zig on the PATH
         run: echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
 
-      - name: Temporary, repeat the two shortened checks and stop
-        if: matrix.part == 'unit'
-        run: |
-          CONFIG=release sh scripts/build-app.sh
-          bash tests/screens/prepare.sh build/screenshots
-          for n in 1 2 3 4 5 6; do
-            for check in reopen-tabs update-from-menu; do
-              SECONDS=0
-              bash "tests/screens/$check.sh" build/screenshots && result=passed || result=FAILED
-              echo "repeat $n: $check $result in $SECONDS seconds"
-            done
-          done
-          exit 1
-
       - name: Test
         if: matrix.part == 'unit'
         run: sh scripts/test.sh
