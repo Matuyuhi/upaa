@@ -1,7 +1,8 @@
 #!/bin/bash
 # Japanese composed with macOS's own input method at an input drawn like Claude Code's, which hides the cursor (#626).
 # Fails if the candidates do not show over the window, or if the text does not reach the program. Takes the picture of a
-# text that goes on in the next row while its first clause is converted.
+# text that goes on in the next row while its first clause is converted. Then composes the text again with the input method
+# stopped while it converts, and fails if a Return or a Space meant for the input method reaches the program (#653).
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
@@ -13,6 +14,7 @@ domain=com.matuyuhi.upaa
 work="$(mktemp -d)"
 pid=
 clean() {
+  input_method CONT || true
   [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
   "$work/input" com.apple.keylayout.US || true
   defaults delete "$domain" 2>/dev/null || true
@@ -20,6 +22,10 @@ clean() {
 }
 trap clean EXIT
 stop() { echo "$1"; exit 1; }
+# Sends the process of macOS's Japanese input a signal.
+input_method() { pkill "-$1" JapaneseIM; }
+# macOS waits 3 seconds for its answer to a key, so two Spaces and a Return get none.
+no_answer_seconds=10
 
 mkdir "$work/upaa"
 printf '%s\n' 'mascot = false' 'window-width = 50' > "$work/upaa/config"
@@ -32,6 +38,11 @@ printf '\033[3;39H\033[?25l'
 touch "$work/drawn"
 read -r text
 printf '%s' "\$text" > "$work/entered"
+# Without the Returns that came too many.
+while read -r -t 1 _; do :; done
+touch "$work/again"
+IFS= read -r text
+printf '%s' "\$text" > "$work/entered-late"
 SH
 swiftc -o "$work/input" tests/screens/input-source.swift
 swiftc -o "$work/frames" tests/screens/window-frames.swift
@@ -45,7 +56,15 @@ over_window() {
     END { exit !over }'
 }
 in_japanese() { [[ "$("$work/input")" = *Kotoeri* ]]; }
-entered() { events 'key code 36' && [ -s "$work/entered" ]; }
+# Presses Return until the program has a line. When that is an empty one, it never succeeds.
+entered() { events 'key code 36' && [ -s "$work/$1" ]; }
+# "modoranaifuguaiwonaoshite" and Space twice, for the list of candidates.
+compose() {
+  local key keys=()
+  for key in 46 31 2 31 15 0 45 0 34 3 32 5 32 0 34 13 31 45 0 31 1 4 34 17 14 49 49; do keys+=("key code $key"); done
+  press "${keys[@]}"
+  reached over_window || stop "the candidates are not over the window: $("$work/frames" "$pid"), $(candidates)"
+}
 
 defaults delete "$domain" 2>/dev/null || true
 # Puts Japanese input among the ones to choose from.
@@ -58,12 +77,18 @@ reached test -e "$work/drawn" || stop 'the stand-in did not start'
 # The key a Japanese keyboard has for it. Chosen from outside, macOS can say that it is on without the pane having it.
 press 'key code 104'
 reached in_japanese || stop 'Japanese input did not come on'
-# "modoranaifuguaiwonaoshite" and Space twice, for the list of candidates.
-keys=()
-for key in 46 31 2 31 15 0 45 0 34 3 32 5 32 0 34 13 31 45 0 31 1 4 34 17 14 49 49; do keys+=("key code $key"); done
-press "${keys[@]}"
-reached over_window || stop "the candidates are not over the window: $("$work/frames" "$pid"), $(candidates)"
+compose
 # Of the window alone, without the candidates.
 bash tests/screens/shoot.sh "$pictures/composing.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
-reached entered || stop 'the text did not reach the program'
+reached entered entered || stop 'the text did not reach the program'
 echo "ok: composed $(cat "$work/entered")"
+
+reached test -e "$work/again" || stop 'the stand-in did not ask again'
+compose
+input_method STOP
+{ sleep "$no_answer_seconds"; input_method CONT; } &
+press 'key code 49' 'key code 49'
+reached entered entered-late || stop 'a Return reached the program before the text'
+late="$(cat "$work/entered-late")"
+[[ "$late" != *' '* ]] || stop "a Space reached the program with the text: $late"
+echo "ok: composed $late while the input method did not answer"

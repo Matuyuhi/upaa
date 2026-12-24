@@ -76,6 +76,9 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     var markedText = MarkedText()
     /// Collects characters committed from IME during keyDown processing. nil outside keyDown.
     var insertedText: String?
+    /// Whether IME may be composing, until macOS leaves a key to the view (doCommand). It also is while there is no marked
+    /// text: macOS takes that away when IME is slow, and gives it late when IME just started (#653).
+    private var mayCompose = false
 
     init(session: TerminalSession, renderer: Renderer) {
         self.session = session
@@ -342,10 +345,11 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         if !session.clear() { NSSound.beep() }
     }
 
-    /// Clear Screen is off where it does nothing, as under a full-screen program (#274), and Paste Selection before any
-    /// text was selected.
+    /// Clear Screen is off where it does nothing, as under a full-screen program (#274), Paste with nothing to paste, and
+    /// Paste Selection before any text was selected.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(clearScreen(_:)) { return session.canClear }
+        if item.action == #selector(paste(_:)) { return NSPasteboard.general.canPaste }
         if item.action == #selector(pasteSelection(_:)) { return Self.lastSelection != nil }
         if item.action == #selector(useSelectionForFind(_:)) { return session.hasSelection }
         return true
@@ -453,15 +457,30 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             text = event.characters(byApplyingModifiers: event.modifierFlags.subtracting(.option)) ?? ""
         } else {
             insertedText = ""
+            let mayHaveComposed = mayCompose, asked = ProcessInfo.processInfo.systemUptime
             // Go through IME. Committed characters arrive in insertText; text being composed arrives in setMarkedText.
             interpretKeyEvents([event])
+            // macOS leaves a key to the view also when IME did not answer in time, which may still compose.
+            let unanswered = ProcessInfo.processInfo.systemUptime - asked >= Self.inputMethodTimeout
+            if unanswered { mayCompose = mayHaveComposed }
             text = insertedText ?? ""
             insertedText = nil
 
-            if wasComposing || hasMarkedText() {
-                // Keys during composition belong to IME. Only the committed characters are sent to the shell.
-                if !text.isEmpty { session.write(text) }
+            // Keys during composition belong to IME, also a Space after macOS took the composed text away.
+            if wasComposing || hasMarkedText() || (unanswered && mayCompose && text == " ") {
+                // Only the committed characters are sent to the shell. Not a Space alone: macOS puts it in place of the
+                // composed text when IME does not answer in time, and IME still converts. Any other key's own character
+                // is sent, as an accent such as é and Korean's ㅋㅋ are that too.
+                if text != " ", let text = Self.printable(text) { session.write(text) }
+                mayCompose = true
                 return
+            }
+            // IME also has a letter that gave no text, and a key such as Return for which macOS did not call doCommand
+            // while IME composes. macOS is silent without any IME for Control-Q and for a letter that is held down.
+            let isLetter = Self.printable(event.characters ?? "") != nil
+            if text.isEmpty, !event.modifierFlags.contains(.control), !(isLetter && event.isARepeat) {
+                if isLetter { mayCompose = true }
+                if mayCompose { return }
             }
         }
 
@@ -501,9 +520,11 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         }
     }
 
-    /// Arrow keys, Return, and similar keys arrive here instead of insertText. They are sent as keys, so nothing is done here.
-    override func doCommand(by selector: Selector) {}
+    /// Arrow keys, Return, and similar keys arrive here instead of insertText, unless IME takes them. keyDown sends them.
+    override func doCommand(by selector: Selector) { mayCompose = false }
 
+    /// How long macOS waits for IME's answer to a key.
+    private static let inputMethodTimeout: TimeInterval = 3
     /// The drawable size of a layer that is out of the window, the smallest there is (viewDidMoveToWindow).
     private static let hiddenDrawableSize = CGSize(width: 1, height: 1)
     /// How long a change of size waits before the grid follows it (mtkView(_:drawableSizeWillChange:)).
