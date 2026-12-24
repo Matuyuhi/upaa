@@ -17,6 +17,8 @@ extension TerminalView: NSTextInputClient {
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         markedText = MarkedText(string, selected: selectedRange)
+        // Back to the live screen, where the text shows, as typing a letter goes (Session.write).
+        if hasMarkedText() { session.scroll(toTop: false) }
         redraw()
     }
 
