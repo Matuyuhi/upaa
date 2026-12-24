@@ -17,6 +17,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     var lastDrag: NSEvent?
     /// The click under way opened a link (Cmd-click), so its drag and release go nowhere.
     var openedLink = false
+    /// The buttons held whose press the program was told of (reportButton).
+    var reportedButtons: Set<UInt8> = []
     /// Cmd is held over a link, which is underlined, with the pointing hand over it (showLink).
     var overLink = false
     /// The pointer is over the pane itself, where showLink gives it its shape.
