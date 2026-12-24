@@ -1,0 +1,50 @@
+import XCTest
+@testable import UpaaKit
+
+/// What Cmd-V sends for each kind of thing on the clipboard.
+@MainActor
+final class NSPasteboardPastedTextTests: XCTestCase {
+    private func pastedText(of items: [NSPasteboardWriting]) -> String? {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.writeObjects(items)
+        return pasteboard.pastedText
+    }
+
+    private func item(_ contents: [NSPasteboard.PasteboardType: String]) -> NSPasteboardItem {
+        let item = NSPasteboardItem()
+        for (type, text) in contents { item.setString(text, forType: type) }
+        return item
+    }
+
+    private func image() -> NSImage {
+        NSImage(size: NSSize(width: 1, height: 1), flipped: false) { $0.fill(); return true }
+    }
+
+    /// Finder gives a copied file's name as its text.
+    func testCopiedFilesArePastedAsTheirPathsAndNotTheirNames() {
+        let file = { self.item([.fileURL: URL(fileURLWithPath: "/tmp/two words.png").absoluteString, .string: "two words.png"]) }
+        XCTAssertEqual(pastedText(of: [file()]), "/tmp/two\\ words.png")
+        XCTAssertEqual(pastedText(of: [file(), URL(fileURLWithPath: "/tmp/日本語") as NSURL]), "/tmp/two\\ words.png /tmp/日本語")
+    }
+
+    func testTextIsPastedAsItIsAlsoWithAnImageBesideIt() {
+        for text in ["one\ntwo", "file:///tmp/plain", "https://example.com/a b"] {
+            XCTAssertEqual(pastedText(of: [text as NSString]), text)
+            XCTAssertEqual(pastedText(of: [text as NSString, image()]), text)
+        }
+        let link = item([.URL: "https://example.com/", .string: "Example"])
+        XCTAssertEqual(pastedText(of: [link]), "Example")
+    }
+
+    func testAnImageAloneIsAnEmptyPaste() {
+        XCTAssertEqual(pastedText(of: [image()]), "")
+    }
+
+    func testNothingIsPastedWithoutAFileATextOrAnImage() {
+        XCTAssertNil(pastedText(of: []))
+        XCTAssertNil(pastedText(of: [item([.string: ""])]))
+        XCTAssertNil(pastedText(of: [item([.sound: "not one of them"])]))
+    }
+}

@@ -75,6 +75,23 @@ test "paste sends safe text, and holds back text that could run a command" {
     try waitForText(self, "got:one/two", &out);
 }
 
+test "an empty paste reaches only a program that asked for bracketed paste (#627)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "echo ready; read _; printf '\\033[?2004h'; echo asked; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "ready", &out);
+
+    // What reaches the program is echoed, the escape as ^[. Before it asks, that would be above "asked".
+    try std.testing.expectEqual(PasteResult.pasted, self.paste("", false));
+    self.write("\n");
+    try waitForText(self, "asked", &out);
+    const n = self.plainText(&out) orelse return error.FormatFailed;
+    try std.testing.expect(std.mem.indexOf(u8, out[0..@min(n, out.len)], "[200~") == null);
+
+    try std.testing.expectEqual(PasteResult.pasted, self.paste("", false));
+    try waitForText(self, "^[[200~^[[201~", &out);
+}
+
 test "a program that asks is told when the pane takes the keyboard and gives it up (#312)" {
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "echo ready; read _; printf '\\033[?1004h'; echo asked; cat" });
     defer self.destroy();
