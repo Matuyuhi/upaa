@@ -21,9 +21,11 @@ struct Composition {
         isLeft = false
     }
 
-    /// macOS inserts the text. Gives it back when no key is asked about, as for the character viewer or a click on a candidate:
-    /// the program gets it at once.
+    /// macOS inserts the text. Gives it back when no key is asked about, as for the character viewer or when the input source
+    /// is changed during composition (#663): the program gets it at once.
     mutating func insert(_ text: String) -> String? {
+        // Any other text than the key's own was entered by IME, which composes no more, unless there is new marked text.
+        if !text.isEmpty, text != key?.own { mayCompose = false }
         guard key != nil else { return text }
         inserted += text
         return nil
@@ -42,8 +44,7 @@ struct Composition {
         // What macOS does by itself when IME did not answer in time tells nothing: IME may still compose.
         let isAnswered = now - key.asked < Self.timeout
         let isOwn = inserted == key.own
-        // Any other text than the key's own was entered by IME, which composes no more, unless there is new marked text.
-        if isAnswered && isLeft || !inserted.isEmpty && !isOwn { mayCompose = false }
+        if isAnswered && isLeft { mayCompose = false }
 
         // Keys during composition belong to IME, also a Space after macOS took the composed text away.
         if key.wasMarked || isMarked || !isAnswered && mayCompose && inserted == " " {
