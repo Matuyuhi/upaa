@@ -1,0 +1,51 @@
+#!/bin/bash
+# In a text field, the find bar's, Cmd-X cuts the text, Cmd-Z brings it back and Shift-Cmd-Z cuts it again (#629). In a pane
+# they do nothing: what is typed there stays, and so does the text of the find bar left before.
+# Run by the unit job of .github/workflows/test.yml from the repository's root, after the build.
+set -euo pipefail
+
+app="$PWD/build/upaa.app"
+domain=com.matuyuhi.upaa
+work="$(mktemp -d)"
+failed=
+pid=
+trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true; defaults delete "$domain" 2>/dev/null || true; rm -rf "$work"' EXIT
+
+mkdir -p "$work/upaa"
+printf '%s\n' 'mascot = false' 'notifications = false' > "$work/upaa/config"
+defaults delete "$domain" 2>/dev/null || true
+export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
+
+. "$(dirname "$0")/keys.sh"
+stop() { echo "$1"; exit 1; }
+# The text of the field that has the keyboard.
+text() { events "get value of (value of attribute \"AXFocusedUIElement\" of $process)" 2>/dev/null; }
+has_text() { [ "$(text)" = "$1" ]; }
+expect() {
+  if reached has_text "$2"; then echo "ok: $1"; return; fi
+  echo "wrong: after $1 the find bar has '$(text)', not '$2'"
+  failed=1
+}
+wrote() { [ "$(cat "$work/written" 2>/dev/null)" = "$1" ]; }
+
+start
+press 'keystroke "f" using command down'
+events 'keystroke "words"'
+reached has_text words || stop 'could not type into the find bar'
+press 'keystroke "a" using command down' 'keystroke "x" using command down'
+expect Cmd-X ''
+press 'keystroke "z" using command down'
+expect Cmd-Z words
+press 'keystroke "z" using {command down, shift down}'
+expect Shift-Cmd-Z ''
+press 'keystroke "z" using command down'
+expect 'Cmd-Z again' words
+
+# Escape gives the keyboard back to the pane.
+press 'key code 53' 'keystroke "echo typ"' 'keystroke "x" using command down' 'keystroke "z" using command down' \
+  'keystroke "z" using {command down, shift down}'
+type_line "ed > $work/written"
+if reached wrote typed; then echo 'ok: the pane keeps what is typed'; else echo "wrong: the pane wrote '$(cat "$work/written")'"; failed=1; fi
+press 'keystroke "f" using command down'
+expect 'the keys in the pane' words
+[ -z "$failed" ]
