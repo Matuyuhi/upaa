@@ -5,6 +5,7 @@
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 pictures="$PWD/$1"
 here="$PWD/$(dirname "$0")"
@@ -14,7 +15,6 @@ work="$(cd "$(mktemp -d)" && pwd -P)"
 repo="$pictures/ask"
 pid=
 trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true; defaults delete "$domain" 2>/dev/null || true; rm -rf "$work" "$repo"' EXIT
-. "$here/keys.sh"
 
 mkdir -p "$work/config/upaa" "$work/bin" "$work/claude/sessions"
 printf '%s\n' 'mascot = false' 'notifications = false' > "$work/config/upaa/config"
@@ -71,5 +71,5 @@ reached button || stop 'no button while Claude Code waits'
 pointer click
 events 'keystroke "1"'
 reached typed "${mention}why1" || stop "Claude Code got while it waited: $(cat -v "$work/typed")"
-[ "$(events "frontmost of $process")" = true ] || stop 'another app came to the front'
+reached in_front || stop 'another app came to the front'
 echo 'ok: the line went into Claude Code'

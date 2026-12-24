@@ -2,10 +2,12 @@
 # Japanese composed with macOS's own input method at an input drawn like Claude Code's, which hides the cursor (#626).
 # Fails if the candidates do not show over the window, or if the text does not reach the program. Takes the picture of a
 # text that goes on in the next row while its first clause is converted. Then composes the text again with the input method
-# stopped while it converts, and fails if a Return or a Space meant for the input method reaches the program (#653).
+# stopped while it converts, and fails if a Return or a Space meant for the input method reaches the program (#653). Last,
+# stops it when a text was just entered, and fails if a Return does not reach the program (#660).
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 pictures="$PWD/$1"
 app="$PWD/build/upaa.app"
@@ -42,11 +44,18 @@ while read -r -t 1 _; do :; done
 touch "$work/again"
 IFS= read -r text
 printf '%s' "\$text" > "$work/entered-late"
+while read -r -t 1 _; do :; done
+touch "$work/last"
+# The character that is entered, with the rest of its bytes.
+read -r -n 1 _
+while read -r -t 1 -n 1 _; do :; done
+touch "$work/entered-last"
+read -r _
+touch "$work/returned"
 SH
 swiftc -o "$work/input" tests/screens/input-source.swift
 swiftc -o "$work/frames" tests/screens/window-frames.swift
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
-. "$(dirname "$0")/keys.sh"
 # The input method's own windows, which are over upaa's: the candidates, and the dictionary beside them.
 candidates() { "$work/frames" "$pid" above; }
 over_window() {
@@ -92,3 +101,12 @@ reached entered entered-late || stop 'a Return reached the program before the te
 late="$(cat "$work/entered-late")"
 [[ "$late" != *' '* ]] || stop "a Space reached the program with the text: $late"
 echo "ok: composed $late while the input method did not answer"
+
+reached test -e "$work/last" || stop 'the stand-in did not ask a last time'
+# "yu" and the Return that enters it.
+press 'key code 16' 'key code 32' 'key code 36'
+reached test -e "$work/entered-last" || stop 'the last text did not reach the program'
+input_method STOP
+events 'key code 36'
+reached test -e "$work/returned" || stop 'a Return did not reach the program, with nothing composed'
+echo 'ok: a Return after the text while the input method did not answer'

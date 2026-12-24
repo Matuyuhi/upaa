@@ -1,6 +1,11 @@
 # What the scripts here share: waiting for something, launching the app $app, finding things and pressing keys in the one
 # launched as $process (a System Events reference to it), and the upaa command of the app $app, which runs with the ID $pid.
-# Read with ".".
+# Read with ".", before anything else: away from CI, it stops the script that reads it.
+
+[ -n "${GITHUB_ACTIONS:-}" ] || {
+  echo "stopped: this is only for a CI Mac, since it changes upaa's settings and closed tabs, the login shell, the host name and ~/.local/bin/gh" >&2
+  exit 1
+}
 
 # Waits up to 15 seconds for the command to succeed, and says so when it does not. The caller may go on or wait again.
 reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; echo "not so after 15 seconds: $*" >&2; return 1; }
@@ -30,13 +35,16 @@ start() {
 ended() { ! kill -0 "$pid" 2>/dev/null; }
 has_window() { [ "$(events "exists window 1 of $process" 2>/dev/null)" = true ]; }
 has_sheet() { [ "$(events "exists sheet 1 of window 1 of $process" 2>/dev/null)" = true ]; }
+# Now and then System Events says no for an app that has been in front all along (#662), so one no means nothing: wait for a
+# yes, with reached.
+in_front() { [ "$(events "frontmost of $process" 2>/dev/null)" = true ]; }
 # Runs commands of System Events, such as keystroke, one after another, once upaa is in front. Fails if it does not come.
 press() {
   local line lines=()
   for line; do lines+=(-e "$line"); done
   osascript -e 'tell application "System Events"' -e "set frontmost of $process to true" \
-    -e 'repeat 50 times' -e "if frontmost of $process then exit repeat" -e 'delay 0.1' -e 'end repeat' \
-    -e "if not frontmost of $process then error \"upaa is not in front\"" "${lines[@]}" -e 'end tell'
+    -e 'repeat 50 times' -e "if frontmost of $process then" "${lines[@]}" -e 'return' -e 'end if' -e 'delay 0.1' -e 'end repeat' \
+    -e 'error "upaa is not in front, but " & name of (first process whose frontmost is true)' -e 'end tell'
 }
 # Return goes out on its own, a moment later: the runner's screen can miss the last of many frames drawn at once.
 type_line() { press "keystroke \"$1\"" && events 'key code 36'; }

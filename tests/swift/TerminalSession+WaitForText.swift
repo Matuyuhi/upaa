@@ -11,7 +11,7 @@ extension TerminalSession {
         let end = Date(timeIntervalSinceNow: Self.limit)
         while !plainText().contains(text) {
             guard Date() < end else { return false }
-            usleep(10_000)
+            usleep(1_000)
         }
         return true
     }

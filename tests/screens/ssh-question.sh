@@ -8,6 +8,7 @@
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 pictures="$PWD/$1"
 here="$PWD/$(dirname "$0")"
@@ -25,7 +26,6 @@ clean() {
   rm -rf "$work"
 }
 trap clean EXIT
-. "$here/keys.sh"
 
 mkdir -p "$work/config/upaa" "$work/bin" "$work/claude" "$work/zsh"
 chmod 700 "$work"

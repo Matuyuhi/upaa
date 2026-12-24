@@ -8,6 +8,7 @@
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures. While upaa waits to be killed, it runs itself with quit after that, the one way that takes no pictures.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 pictures="$PWD/$1"
 ways="${2:-close kill}"
@@ -47,7 +48,6 @@ cd "$work" && claude --resume $session
 SH
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="$work/claude" PATH="$work/bin:$PATH"
 
-. "$(dirname "$0")/keys.sh"
 asks_to_quit() { [ "$(events "exists button \"Quit\" of window 1 of $process" 2>/dev/null)" = true ]; }
 # A line per window, in the order of the text: for each pane its tab, its folder, and what its Claude Code does.
 tabs() {

@@ -4,6 +4,7 @@
 # while the clipboard has nothing to paste (#648), and a key without Cmd bound to it does not reach the program then (#650).
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 app="$PWD/build/upaa.app"
 domain=com.matuyuhi.upaa
@@ -17,7 +18,6 @@ printf '%s\n' 'mascot = false' 'notifications = false' 'keybind = ctrl+v=paste_f
 defaults delete "$domain" 2>/dev/null || true
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
 
-. "$(dirname "$0")/keys.sh"
 stop() { echo "$1"; exit 1; }
 # The text of the field that has the keyboard. One that cannot be read is not an empty one.
 text() { events "get value of (value of attribute \"AXFocusedUIElement\" of $process)" 2>/dev/null || echo unreadable; }

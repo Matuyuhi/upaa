@@ -8,6 +8,7 @@
 # its pictures. The account's shell is the runner's bash, which takes a paste as if it were typed: upaa does not ask in a
 # shell that takes it as one text.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 pictures="$PWD/$1"
 app="$PWD/build/upaa.app"
@@ -22,8 +23,6 @@ printf '%s\n' 'remote-control = true' 'mascot = false' 'notifications = false' >
 defaults delete com.matuyuhi.upaa 2>/dev/null || true
 rm -f "$ran"
 
-. "$(dirname "$0")/keys.sh"
-in_front() { [ "$(events "get frontmost of $process" 2>/dev/null)" = true ]; }
 asks() { [ "$(events "exists $question" 2>/dev/null)" = true ]; }
 # 0.0 at the first line, 1.0 at the last one.
 at_the_end() { [ "$(events "get value of scroll bar 1 of $question" 2>/dev/null)" = 1.0 ]; }
@@ -49,7 +48,7 @@ reached asks || { echo 'upaa did not ask before the paste'; exit 1; }
 frame="$(events "get {position, size} of $question")"
 bash tests/screens/shoot.sh "$pictures/paste.png" 2 -x -R "${frame// /}"
 [ ! -e "$ran" ] || { echo 'the text ran before the answer'; exit 1; }
-in_front || { echo 'upaa is no longer in front'; exit 1; }
+reached in_front || { echo 'upaa is no longer in front'; exit 1; }
 events 'key code 119'
 reached at_the_end || { echo 'End did not scroll the box'; exit 1; }
 events 'key code 36'
@@ -66,7 +65,7 @@ texts="$(events "get value of static texts of sheet 1 of window 1 of $process")"
 [[ "$texts" = *$'\t1\tcd /tmp'*'^J'*$'\t2\ttouch '"$ran"*'^J'* && "$texts" = *'Lines not shown: 34. Then presses Return.'* ]] ||
   { echo "the question of upaa send does not show the lines: $texts"; exit 1; }
 bash tests/screens/shoot.sh "$pictures/send.png" 2 -x -o -l "$(swift tests/screens/window.swift "$pid")"
-in_front || { echo 'upaa is no longer in front'; exit 1; }
+reached in_front || { echo 'upaa is no longer in front'; exit 1; }
 events 'key code 36'
 if wait "$sending" || [ -e "$ran" ]; then echo 'Return did not deny upaa send'; exit 1; fi
 echo "ok: upaa send showed the lines, and Return denied it: $(cat "$work/answer")"

@@ -4,6 +4,7 @@
 # next launch opens the tabs of both, each in a window of its own.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 app="$PWD/build/upaa.app"
 domain=com.matuyuhi.upaa
@@ -17,9 +18,7 @@ mkdir -p "$work/upaa"
 printf '%s\n' 'remote-control = true' 'mascot = false' 'notifications = false' > "$work/upaa/config"
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
 
-. "$(dirname "$0")/keys.sh"
 stop() { echo "$1"; exit 1; }
-is_front() { [ "$(events "get frontmost of $process")" = true ]; }
 # The folders of the panes, a line for each window.
 folders() { upaa list | awk -F '\t' '{ windows[$2] = windows[$2] $5 " " } END { for (window in windows) print windows[window] }' | sort; }
 folders_are() { [ "$(folders)" = "$1" ]; }
@@ -27,7 +26,7 @@ is_kept() { defaults export "$domain" - | grep -qF "<string>$1</string>"; }
 # Goes to the folder in the only pane of $process, and waits until it is kept for the next launch.
 go_to() {
   events "set frontmost of $process to true" > /dev/null
-  reached is_front || stop "upaa did not come to the front for $1"
+  reached in_front || stop "upaa did not come to the front for $1"
   type_line "cd $1"
   reached folders_are "$1 " || stop "could not go to $1"
   reached is_kept "$1" || stop "$1 was not kept"

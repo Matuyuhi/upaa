@@ -5,6 +5,7 @@
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 pictures="$PWD/$1"
 here="$PWD/$(dirname "$0")"
@@ -15,7 +16,6 @@ folder="$work/client-portal/packages/apps/web/login"
 name="Fix the login of the client portal on the web and in the app, and then its tests"
 pid=
 trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true; defaults delete "$domain" 2>/dev/null || true; rm -rf "$work"' EXIT
-. "$here/keys.sh"
 stop() { echo "wrong: $1"; screencapture -x "$pictures/whole-text-failed.png"; exit 1; }
 
 mkdir -p "$work/config/upaa" "$folder"

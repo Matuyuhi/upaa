@@ -3,13 +3,12 @@
 # Show Next Waiting Tab goes to it and the dot goes (#514). Claude Code is a stand-in that says the states it is given.
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
-here="$PWD/$(dirname "$0")"
 domain=com.matuyuhi.upaa
 work="$(cd "$(mktemp -d)" && pwd -P)"
 pid=
 trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true; defaults delete "$domain" 2>/dev/null || true; rm -rf "$work"' EXIT
-. "$here/keys.sh"
 
 mkdir -p "$work/config/upaa" "$work/claude"
 printf '%s\n' 'mascot = false' 'notifications = false' > "$work/config/upaa/config"
@@ -42,7 +41,7 @@ turn() {
   reached row_says 'Claude is working' || stop 'the tab does not say that Claude Code works'
   echo idle >&3
   reached row_says 'Claude · ' || stop 'the tab does not say that Claude Code finished'
-  [ "$(events "frontmost of $process")" = true ] || stop 'another app came to the front'
+  reached in_front || stop 'another app came to the front'
 }
 
 defaults delete "$domain" 2>/dev/null || true
