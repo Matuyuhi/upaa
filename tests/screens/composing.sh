@@ -56,8 +56,9 @@ SH
 swiftc -o "$work/input" tests/screens/input-source.swift
 swiftc -o "$work/frames" tests/screens/window-frames.swift
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
-# The input method's own windows, which are over upaa's: the candidates, and the dictionary beside them.
-candidates() { "$work/frames" "$pid" above; }
+# The input method's own windows, which are over upaa's: the candidates, and the dictionary beside them. Not the bubble that
+# names the input source, 77 points high: on a Mac that never used Japanese input it is still there after the keys (#676).
+candidates() { "$work/frames" "$pid" above | awk '$4 > 100'; }
 over_window() {
   { "$work/frames" "$pid"; candidates; } | awk '
     NR == 1 { left = $1; top = $2; right = left + $3; bottom = top + $4 }
@@ -87,6 +88,8 @@ reached test -e "$work/drawn" || stop 'the stand-in did not start'
 press 'key code 104'
 reached in_japanese || stop 'Japanese input did not come on'
 compose
+# The clause in hiragana (Control-J). The input method remembers what was chosen, which changes the candidates' order (#652).
+press 'key code 38 using {control down}'
 # Of the window alone, without the candidates.
 bash tests/screens/shoot.sh "$pictures/composing.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
 reached entered entered || stop "the text did not reach the program$([ ! -e "$work/entered" ] || [ -s "$work/entered" ] || echo ', but an empty line did')"
