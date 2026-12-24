@@ -1,0 +1,17 @@
+# TEMPORARY: which app comes in front of a upaa that was just launched (#662). Taken out before the review.
+name: tmp-front-check
+on:
+  push:
+    branches: [claude/project-thread-p9np0w]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - run: |
+          git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+          # The released app, in place of a build: launching is the same in it.
+          UPAA_VERSION=v1.18.0 UPAA_APP_DIR="$PWD/build" UPAA_BIN_DIR="$PWD/build/bin" sh install.sh
+      - run: bash .github/tmp-mac/front.sh
