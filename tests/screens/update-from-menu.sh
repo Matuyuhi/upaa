@@ -9,7 +9,7 @@
 # notice again after a Later during the update. Fails if upaa does not ask, does not say so, does not quit or does not come
 # back. Also takes pictures of the notice: with the footer while the version is being installed, and once only the restart
 # is left. Then two upaas run (#614): one updates and opens again while the other goes on, which then only restarts.
-# Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
+# Run by the unit job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
 . "$(dirname "$0")/keys.sh"

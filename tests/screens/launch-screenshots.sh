@@ -81,9 +81,6 @@ c=\$("\$u" new-tab --pane "\$b")
 d=\$("\$u" new-tab --pane "\$c") && "\$u" color --pane "\$d" --background orange
 "\$u" focus
 SH
-# Which runner image and screen took the pictures. Pictures from another differ all over (the window's size, the
-# edges of the text), so screenshots-comment compares these only with main's from the same.
-echo "${ImageOS:-} ${ImageVersion:-}, screen $(osascript -e 'tell application "Finder" to get bounds of window of desktop' || true)" | tee "$dir/runner.txt"
 for name in default config plain clear panels top top-many tabs colors split reopen recent past find ja changes links usage usage-top copied notice notice-here ended dark close close-ja update waiting colors-dark; do
   # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
   # while the first one rings the bell and prints a line, for its bell mark (#270).

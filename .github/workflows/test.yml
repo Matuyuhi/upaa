@@ -36,7 +36,7 @@ jobs:
           gh actions-lock --verify
 
   # Picks the Mac jobs the changed files need: unit (scripts/test.sh) and screens (the app launched and photographed).
-  # With screens, unit goes on with the launches that main's pictures are not compared with, so that both take about as long.
+  # With screens, unit goes on with a share of the launches, so that both take about as long.
   # A pull request is compared with its base, a push to main with the last commit that passed there, since the runs of
   # those between them may have been cancelled. A run by hand, a commit older than that one (its run started again), or a
   # diff that cannot be made (a force push) runs both.
@@ -221,7 +221,7 @@ jobs:
 
       - name: Prepare the launches
         if: needs.changes.outputs.app
-        run: bash tests/screens/prepare.sh build/screenshots
+        run: bash tests/screens/prepare.sh build/screenshots ${{ matrix.part }}
 
       - name: Launch screenshots
         if: matrix.part == 'screens'
@@ -275,11 +275,6 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/reopen-tabs.sh build/screenshots
 
-      # And those of two that ran at the same time (#589).
-      - name: Reopen the tabs of two upaas
-        if: matrix.part == 'screens'
-        run: bash tests/screens/two-upaas.sh
-
       # A line of the changes goes into Claude Code's input (#491).
       - name: Ask about a line of the changes
         if: matrix.part == 'screens'
@@ -304,14 +299,19 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/no-terminals-left.sh build/screenshots
 
+      # What was open in two that ran at the same time comes back (#589).
+      - name: Reopen the tabs of two upaas
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/two-upaas.sh
+
       # The newer version installed from the app menu, with a sheet open in the window.
       - name: Update and Restart from the menu
-        if: matrix.part == 'screens'
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/update-from-menu.sh build/screenshots
 
       # What an ssh that Claude Code runs asks shows over the pane, and only its answer reaches it (#540).
       - name: Ask ssh's questions over the pane
-        if: matrix.part == 'screens'
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/ssh-question.sh build/screenshots
 
       # A clip that could not be made fails nothing, and a hang only loses the clips.
@@ -329,7 +329,7 @@ jobs:
           path: |
             build/screenshots/*.png
             build/screenshots/*.mov
-            build/screenshots/runner.txt
+            build/screenshots/runner-*.txt
           if-no-files-found: ignore
 
       - name: Keep the exported screens
@@ -390,13 +390,17 @@ jobs:
           # comment, as a newer run may have finished meanwhile.
           [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }
           gh run download "$GITHUB_RUN_ID" --name launch-screenshots --dir shots || { echo "screens kept no pictures"; exit 0; }
-          # The clips are in the draft's run when unit passed there.
+          # unit's pictures and clips are in the draft's run when it passed there.
           clips="$(gh api "repos/$GH_REPO/actions/artifacts?name=motion-clips&per_page=100" \
             --jq "[.artifacts[] | select(.workflow_run.head_sha == \"$SHA\") | .workflow_run.id][0] // empty")"
-          gh run download "${clips:-$GITHUB_RUN_ID}" --name motion-clips --dir shots || echo "unit kept no clips"
+          gh run download "${clips:-$GITHUB_RUN_ID}" --name motion-clips --dir shots || echo "unit kept no pictures or clips"
           # main's pictures: those of the commit this pull request was tested on, or else the latest ones of main, of the
-          # few latest the first from the same runner image and screen as these (runner.txt, from screens): pictures from
-          # another differ all over, so they are not compared. Pictures from before runner.txt count as from the same.
+          # few latest the first from the same runner images and screens as these (runner-*.txt, one from each job): pictures
+          # from another differ all over, so they are not compared. Pictures without that file count as from the same.
+          same_runner() {
+            local one
+            for one in main/runner-*.txt; do [ ! -f "$one" ] || [ ! -f "shots/${one##*/}" ] || cmp -s "$one" "shots/${one##*/}" || return 1; done
+          }
           runs="$(gh api "repos/$GH_REPO/actions/artifacts?name=launch-screenshots&per_page=100" --paginate \
             --jq ".artifacts[] | select(.expired | not) | select(.workflow_run.head_repository_id == .workflow_run.repository_id)
               | select(.workflow_run.head_sha == \"$BASE\" or .workflow_run.head_branch == \"main\")
@@ -406,11 +410,12 @@ jobs:
           while read -r sha run; do
             rm -rf main
             [ -n "$run" ] && gh run download "$run" --name launch-screenshots --dir main || continue
-            if [ ! -f main/runner.txt ] || cmp -s main/runner.txt shots/runner.txt; then
+            gh run download "$run" --name motion-clips --dir main || echo "main's unit kept no pictures"
+            if same_runner; then
               main="$sha $run"
               break
             fi
-            none="main's latest pictures are from another runner ($(cat main/runner.txt), here $(cat shots/runner.txt)), so they are not compared."
+            none="main's latest pictures are from another runner ($(cat main/runner-*.txt), here $(cat shots/runner-*.txt)), so they are not compared."
           done <<< "$({ printf '%s\n' "$runs" | awk -v base="$BASE" '$1 == base'; printf '%s\n' "$runs"; } | awk 'NF && !seen[$0]++' | head -n "$tries")"
           command -v compare > /dev/null && command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick ffmpeg > /dev/null; }
           # The page is one file and can link to no other, so a picture or a clip goes into it as text, and the words

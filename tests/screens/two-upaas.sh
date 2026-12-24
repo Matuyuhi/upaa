@@ -2,7 +2,7 @@
 # Two upaas that run at the same time, as an installed one and one built in a checkout, keep their tabs in the same place
 # (#589). One quits while the other goes on, which is then killed. Fails unless File > Reopen Tabs from Last Time of the
 # next launch opens the tabs of both, each in a window of its own.
-# Run by the screens job of .github/workflows/test.yml from the repository's root, after the build.
+# Run by the unit job of .github/workflows/test.yml from the repository's root, after the build.
 set -euo pipefail
 . "$(dirname "$0")/keys.sh"
 
