@@ -16,12 +16,14 @@ work="$(cd "$(mktemp -d)" && pwd -P)"
 session=44444444-4444-4444-8444-444444444444
 failed=
 pid=
-trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true
-  for way in $ways; do defaults delete "$(domain)" 2>/dev/null || true; rm -rf "$(caches)"; done
-  rm -rf "$work"' EXIT
-# Where the app of this way keeps its settings, and its tabs.
+# The identifier of the app for this way, under which macOS and upaa keep its settings, tabs and windows.
 domain() { echo "com.matuyuhi.upaa.$way$$"; }
-caches() { echo "$HOME/Library/Caches/$(domain)"; }
+trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+  for way in $ways; do
+    defaults delete "$(domain)" 2>/dev/null || true
+    rm -rf "$HOME/Library/Caches/$(domain)" "$HOME/Library/Saved Application State/$(domain).savedState"
+  done
+  rm -rf "$work"' EXIT
 
 project="$work/claude/projects/${work//[^A-Za-z0-9]/-}"
 mkdir -p "$work/config/upaa" "$work/bin" "$work/claude/sessions" "$project"
@@ -86,7 +88,7 @@ for way in $ways; do
   # shares no tabs with the one that runs at the same time.
   app="$work/$way.app"
   domain="$(domain)"
-  closed="$(caches)/closed-tabs"
+  closed="$HOME/Library/Caches/$domain/closed-tabs"
   ditto build/upaa.app "$app"
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $domain" "$app/Contents/Info.plist"
   codesign --force --sign - "$app"
