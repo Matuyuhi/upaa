@@ -39,7 +39,7 @@ final class TerminalViewPointerTests: XCTestCase {
 
     /// The events the program got, each as its button's code and M, or m for a release.
     private func reports(to pane: TerminalView) -> [String] {
-        pane.session.plainText().replacingOccurrences(of: "\n", with: "").components(separatedBy: "^[[<").dropFirst().map {
+        pane.session.plainText().components(separatedBy: "^[[<").dropFirst().map {
             ($0.components(separatedBy: ";").first ?? "") + ($0.last.map(String.init) ?? "")
         }
     }

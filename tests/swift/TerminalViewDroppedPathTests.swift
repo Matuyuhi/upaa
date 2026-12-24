@@ -1,7 +1,7 @@
 import XCTest
 @testable import UpaaKit
 
-/// The path of a dropped or opened file, as it is typed into the shell.
+/// The path of a dropped, pasted or opened file, as it is typed into the shell.
 @MainActor
 final class TerminalViewDroppedPathTests: XCTestCase {
     func testAnOrdinaryNameIsTypedWithABackslashBeforeWhatTheShellWouldRead() {
@@ -26,6 +26,7 @@ final class TerminalViewDroppedPathTests: XCTestCase {
         let paths = [
             "/tmp/plain", "/tmp/two words", "/tmp/日本語", "/tmp/$HOME `id` $(id)", "/tmp/a;b|c&d<e>f", "/tmp/it's \"it\"",
             "/tmp/back\\slash", "/tmp/[a]{b,c}(d)*?!#", "/tmp/tab\there", "/tmp/~user", "/tmp/a^b~c",
+            "/tmp/a\nb; c", "/tmp/a\r\nb", "/tmp/a\n", "/tmp/it's\n'b'", "/tmp/a\u{1B}[201~b",
             "/tmp/a \u{301}b", "/tmp/a*\u{FE0F}\u{20E3}b", "/tmp/a>\u{3099}b",
         ]
         for path in paths {

@@ -39,7 +39,9 @@ fn expectPromptsLeftByResizes(command: [*:0]const u8, left: bool) !void {
         self.resize(.{ .cols = cols, .rows = 24 }, 8, 16);
         try waitForPrompt(self, cols, &out);
     }
-    _ = c.usleep(200 * 1000);
+    // Runs once the shell has drawn all it had to. The cat in its place draws no prompt after it.
+    self.write("printf 'drawn-%s\\n' 42; exec cat\n");
+    try waitForText(self, "drawn-42", &out);
     const n = self.plainText(&out) orelse return error.FormatFailed;
     const screen = out[0..@min(n, out.len)];
     if ((std.mem.count(u8, screen, "left") > 2) != left or std.mem.indexOf(u8, screen, "done-42") == null) {

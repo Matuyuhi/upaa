@@ -7,7 +7,7 @@ extension TerminalView {
     }
 
     @objc func paste(_ sender: Any?) {
-        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return }
+        guard let text = NSPasteboard.general.pastedText else { return }
         pasteText(text)
     }
 
@@ -39,35 +39,32 @@ extension TerminalView {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
-    /// Characters a shell reads as more than part of a word. Each gets a backslash in front in a dropped path, as in
-    /// Ghostty, so that the path stays one argument.
-    private static let shellSpecials = Set("\\ ()[]{}<>\"'`!#$&;|*?^~\t".unicodeScalars)
+    /// Characters a shell reads as more than part of a word. Each gets a backslash in front in a path, as in Ghostty, so
+    /// that the path stays one argument.
+    private static let shellSpecials = Set("\\ ()[]{}<>\"'`!#$&;|*?^~".unicodeScalars)
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        droppedPaths(sender).isEmpty ? [] : .copy
+        sender.draggingPasteboard.filePaths == nil ? [] : .copy
     }
 
-    /// Files dropped from Finder (or any app) go in as their paths, escaped and with a space between them, pasted like
-    /// text so that a program in bracketed paste mode (such as Claude Code) sees one paste.
+    /// Dropped files go in as their paths, pasted like text so that a program in bracketed paste mode (such as Claude Code)
+    /// sees one paste.
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let paths = droppedPaths(sender)
-        guard !paths.isEmpty else { return false }
-        pasteText(paths.map(Self.shellEscaped).joined(separator: " "))
+        guard let paths = sender.draggingPasteboard.filePaths else { return false }
+        pasteText(paths)
         return true
     }
 
-    private func droppedPaths(_ sender: NSDraggingInfo) -> [String] {
-        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-        return (urls as? [URL] ?? []).map(\.path)
-    }
-
-    /// The path with a backslash before each of shellSpecials, also for a file opened with upaa (AppDelegate.run).
+    /// The path with a backslash before each of shellSpecials and with control characters in single quotes, also for a
+    /// file opened with upaa (AppDelegate.run).
     static func shellEscaped(_ path: String) -> String {
         var escaped = String.UnicodeScalarView()
         // By scalar, not by Character, as the shell reads it.
         for scalar in path.unicodeScalars {
-            if shellSpecials.contains(scalar) { escaped.append("\\") }
+            let isControl = scalar.properties.generalCategory == .control
+            if isControl { escaped.append("'") } else if shellSpecials.contains(scalar) { escaped.append("\\") }
             escaped.append(scalar)
+            if isControl { escaped.append("'") }
         }
         return String(escaped)
     }
