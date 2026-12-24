@@ -222,6 +222,7 @@ jobs:
           grep -E 'Executed [0-9]+ tests' whole.log | tail -1
           sudo cat sample.txt | xcrun swift-demangle -simplified > profile.txt
           wc -l profile.txt
+          grep -n -A12 "^Call graph" profile.txt | cut -c1-200 || true
           python3 tests/hot.py profile.txt TabbedWindowProjectsTests
           exit 1
 
