@@ -26,7 +26,9 @@ final class Renderer {
     private static let cellCorners = 4
 
     private let handle: OpaquePointer
-    private var cellBuffer: MTLBuffer?
+    /// The last frames, each with the buffer its cells were written to. Those the GPU has finished go when the next one is
+    /// drawn, so there is one, or two or three while frames come faster than the GPU draws them.
+    private var frames: [(cells: MTLBuffer, commandBuffer: MTLCommandBuffer)] = []
     /// Seconds after the last draw until it should be drawn again (the mascot changes, or the find bar's search has
     /// more of the scrollback to go through), or nil if nothing waits on it.
     private(set) var redrawDelay: TimeInterval?
@@ -102,10 +104,7 @@ final class Renderer {
         // Allocate room for every cell that could fit in the drawing target, including cells that extend past the edges.
         let capacity = (viewport.width / cellSize.width + 1) * (viewport.height / cellSize.height + 1)
         let stride = MemoryLayout<UpaaCell>.stride
-        if cellBuffer == nil || cellBuffer!.length < capacity * stride {
-            cellBuffer = device.makeBuffer(length: capacity * stride, options: .storageModeShared)
-        }
-        guard let cellBuffer else { return nil }
+        guard let cellBuffer = cellBuffer(length: capacity * stride, for: commandBuffer) else { return nil }
 
         let cells = cellBuffer.contents().bindMemory(to: UpaaCell.self, capacity: capacity)
         let preeditBytes = Array(preedit.utf8)
@@ -147,6 +146,19 @@ final class Renderer {
         encoder.setRenderPipelineState(cache.glyphPipeline)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.cellCorners, instanceCount: count)
         return cursor
+    }
+
+    /// A buffer of at least length bytes for the frame that commandBuffer draws. The GPU has finished with it, since writing
+    /// to one that it still reads would change the frame before (#620).
+    private func cellBuffer(length: Int, for commandBuffer: MTLCommandBuffer) -> MTLBuffer? {
+        func isFinished(_ commandBuffer: MTLCommandBuffer) -> Bool {
+            commandBuffer.status.rawValue >= MTLCommandBufferStatus.completed.rawValue
+        }
+        let finished = frames.first { isFinished($0.commandBuffer) && $0.cells.length >= length }?.cells
+        frames.removeAll { isFinished($0.commandBuffer) }
+        guard let cells = finished ?? device.makeBuffer(length: length, options: .storageModeShared) else { return nil }
+        frames.append((cells, commandBuffer))
+        return cells
     }
 
     /// Something happened in the view, so the mascot's idle loop goes on for a while longer before it rests.
