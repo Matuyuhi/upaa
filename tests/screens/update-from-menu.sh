@@ -128,11 +128,11 @@ fresh() {
   started=
 }
 launch() {
-  # The version that an earlier check found, which a launch tells of at once. Each time, since an upaa that runs
-  # already writes there what GitHub answers it.
-  defaults write "$domain" updateCheck.latestTag "$newer"
-  # Without a window that macOS kept from an earlier launch, whose size the pictures would have (#597).
-  XDG_CONFIG_HOME="$work/config" "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES &
+  # Without a window that macOS kept from an earlier launch, whose size the pictures would have (#597), and with the
+  # version that an earlier check found, which a launch tells of at once. Not from the settings on the disk, where an upaa
+  # that runs already writes what GitHub answers it.
+  XDG_CONFIG_HOME="$work/config" "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES \
+    -updateCheck.latestTag "$newer" &
   pid=$!
   started="$started $pid"
   process="(first process whose unix id is $pid)"
@@ -210,9 +210,6 @@ round='with two upaas running'
 fresh
 launch
 other="$pid"
-# GitHub's answer to this one replaces the version in the settings. Let it come before the other launch.
-answered() { [ "$(defaults read "$domain" updateCheck.latestTag)" != "$newer" ]; }
-reached answered || true
 launch
 newer_app
 touch "$work/go"
