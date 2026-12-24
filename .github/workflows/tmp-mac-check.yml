@@ -1,0 +1,39 @@
+# TEMPORARY: tests/screens/composing.sh again and again, to find why it failed once on main (#626). Taken out before the merge.
+name: tmp-mac-check
+on:
+  push:
+    branches: [claude/project-thread-c26urk]
+concurrency:
+  group: tmp-mac-check
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [plain, after, load, old]
+    env:
+      WINDOW_PLACE: 60, 60
+      KIND: ${{ matrix.kind }}
+    steps:
+      - run: |
+          git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+          if [ "$KIND" = old ]; then
+            cp -R tests/screens .github/tmp-mac /tmp
+            git checkout -q v1.17.2
+            rm -rf tests/screens && cp -R /tmp/screens tests/screens
+            mkdir -p .github && cp -R /tmp/tmp-mac .github/tmp-mac
+          fi
+          python3 .github/tmp-mac/log.py
+          git diff --stat
+      - run: |
+          brew install minisign
+          sh scripts/fetch-ghostty-vt.sh
+          sh scripts/fetch-zig.sh
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+          PATH="$PWD/vendor/zig:$PATH" CONFIG=release sh scripts/build-app.sh
+      - run: bash .github/tmp-mac/repeat.sh 1300 "$KIND"
