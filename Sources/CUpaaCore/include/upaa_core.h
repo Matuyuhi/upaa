@@ -390,7 +390,8 @@ bool upaa_session_at_prompt(UpaaSession *session);
 size_t upaa_session_programs(UpaaSession *session, uint8_t *out, size_t cap);
 // The title the program set (UTF-8). Returns the full length (0 if none); anything beyond cap is truncated.
 size_t upaa_session_title(UpaaSession *session, uint8_t *out, size_t cap);
-// Plain text of the screen. The return value is the original length; anything beyond cap is truncated. -1 on failure.
+// Plain text of the screen, with wrapped lines joined. The return value is the original length; anything beyond cap is
+// truncated. -1 on failure.
 ptrdiff_t upaa_session_plain_text(UpaaSession *session, uint8_t *out, size_t cap);
 // The text printed since the last call (all of it on the first), as VT sequences with wrapped lines joined, for the
 // links panel. On the alternate screen, that screen alone. Returns how many bytes it wrote; if more than cap, the start is

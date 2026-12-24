@@ -105,7 +105,8 @@ upaa wait --pane 4321              # until its command ends (prints done), its C
                                    # --timeout 60 gives up after a minute
 upaa wait --pane 4321 --result     # and prints succeeded, or failed 1 with the exit code, in place of done;
                                    # still done in bash, which does not report it
-upaa read --pane 4321              # the screen's text, without the scrollback
+upaa read --pane 4321              # the screen's text, without the scrollback; a line that the screen wrapped is one
+                                   # line, so there can be fewer lines than rows on the screen
 upaa send --pane 4321 --enter ls   # types the text and presses Return; without --enter, only the text
 upaa close --pane 4321
 ```
