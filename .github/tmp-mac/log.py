@@ -9,7 +9,7 @@ edit("Sources/UpaaKit/Terminal/TerminalView.swift", [
     ("    override func keyDown(with event: NSEvent) {\n",
      "    override func keyDown(with event: NSEvent) {\n        note(\"key \\(event.keyCode) marked=\\(hasMarkedText()) mods=\\(event.modifierFlags.rawValue >> 17 & 15)\")\n        defer { note(\"key \\(event.keyCode) done marked=\\(hasMarkedText())\") }\n"),
     ("            text = insertedText ?? \"\"\n",
-     "            text = insertedText ?? \"\"\n            note(\"interpreted text=\\(text) nil=\\(insertedText == nil)\")\n"),
+     "            text = insertedText ?? \"\"\n            note(\"interpreted text=\\(text) characters=\\(event.characters ?? \"none\") same=\\(text == event.characters) nil=\\(insertedText == nil)\")\n"),
     ("    override func doCommand(by selector: Selector) {",
      "    override func doCommand(by selector: Selector) { note(\"doCommand \\(selector) inKey=\\(insertedText != nil) current=\\(NSApp.currentEvent.map { $0.type == .keyDown ? \"\\($0.keyCode)\" : \"type \\($0.type.rawValue)\" } ?? \"nil\")\");"),
     ("        session.key(\n            code: event.keyCode,\n",

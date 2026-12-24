@@ -4,18 +4,18 @@ on:
   push:
     branches: [claude/project-thread-c26urk]
 concurrency:
-  group: tmp-mac-check
+  group: tmp-mac-accents
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   check:
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        kind: [before, again, keys]
+        kind: [accents]
     env:
       WINDOW_PLACE: 60, 60
       KIND: ${{ matrix.kind }}
@@ -31,6 +31,7 @@ jobs:
           PATH="$PWD/vendor/zig:$PATH" CONFIG=release sh scripts/build-app.sh
       - run: |
           case "$KIND" in
+            accents) bash .github/tmp-mac/accents.sh ;;
             before) bash .github/tmp-mac/held.sh before; bash .github/tmp-mac/until-it-fails.sh 90 ;;
             again) bash .github/tmp-mac/until-it-fails.sh 500 ;;
             keys) bash .github/tmp-mac/held.sh after; bash .github/tmp-mac/bytes.sh ;;
