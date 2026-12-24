@@ -77,7 +77,8 @@ image="$PWD/tests/snapshots/styles.png"
 copied="$work/two words.png"
 cp "$image" "$copied"
 got() { [ "$(cat "$work/pasted")" = "$1" ]; }
-type_line "sh $work/reader"
+# After the last line of the first paste, which still waits for its Return.
+type_line "; sh $work/reader"
 reached test -e "$work/ready" || { echo 'the program for the pastes did not start'; exit 1; }
 osascript -e "set the clipboard to POSIX file \"$copied\""
 press 'keystroke "v" using command down'
