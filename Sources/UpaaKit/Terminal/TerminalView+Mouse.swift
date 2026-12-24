@@ -30,8 +30,8 @@ extension TerminalView {
         showLink()
     }
 
-    /// Programs that ask for the mouse get clicks and the wheel, unless Shift is held to select text instead (but for the
-    /// wheel sideways, see scrollWheel).
+    /// Programs that ask for the mouse get clicks, movement and the wheel, unless Shift is held to select text instead
+    /// (but for the wheel sideways, see scrollWheel).
     /// Without an event, as the keys are held now.
     func reportsMouse(_ event: NSEvent? = nil) -> Bool {
         !(event?.modifierFlags ?? NSEvent.modifierFlags).contains(.shift) && session.wantsMouse
@@ -102,20 +102,28 @@ extension TerminalView {
         return menu
     }
 
+    override func rightMouseDragged(with event: NSEvent) {
+        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_DRAG, event, button: Button.right)) }
+    }
+
     override func rightMouseUp(with event: NSEvent) {
         if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.right)) }
     }
 
-    override func otherMouseDown(with event: NSEvent) {
-        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.middle)) }
-    }
+    override func otherMouseDown(with event: NSEvent) { reportOther(UPAA_POINTER_PRESS, event) }
+    override func otherMouseDragged(with event: NSEvent) { reportOther(UPAA_POINTER_DRAG, event) }
+    override func otherMouseUp(with event: NSEvent) { reportOther(UPAA_POINTER_RELEASE, event) }
 
-    override func otherMouseUp(with event: NSEvent) {
-        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.middle)) }
+    /// A button besides the left and the right. Nothing for one that programs have no code for.
+    private func reportOther(_ kind: Int, _ event: NSEvent) {
+        guard let button = Button.others[event.buttonNumber], reportsMouse(event) else { return }
+        session.reportMouse(pointer(kind, event, button: button))
     }
 
     override func mouseMoved(with event: NSEvent) {
         showLink()
+        // Sent only to a program that asked for every movement, and once for each cell (Session.reportMouse).
+        if reportsMouse(event), isOver(event.locationInWindow) { session.reportMouse(pointer(UPAA_POINTER_DRAG, event)) }
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -138,13 +146,16 @@ extension TerminalView {
             overLink = link != nil
         }
         let wasOver = overPane
-        overPane = key && location.map { window?.contentView?.hitTest(convert($0, to: nil)) === self } == true
+        overPane = key && location.map { isOver(convert($0, to: nil)) } == true
         if overPane {
             (overLink ? NSCursor.pointingHand : reportsMouse() ? NSCursor.arrow : NSCursor.iBeam).set()
         } else if wasOver {
             NSCursor.arrow.set()
         }
     }
+
+    /// Whether a place in the window is over the pane itself, not over what floats above it.
+    private func isOver(_ place: NSPoint) -> Bool { window?.contentView?.hitTest(place) === self }
 
     private func stopAutoscroll() {
         autoscrollTimer?.invalidate()
@@ -183,6 +194,8 @@ extension TerminalView {
     /// Mouse buttons as libghostty-vt numbers them (GhosttyMouseButton). A wheel step is a press of 4 to 7.
     private enum Button {
         static let left: UInt8 = 1, right: UInt8 = 2, middle: UInt8 = 3, wheelUp: UInt8 = 4, wheelDown: UInt8 = 5,
-                   wheelLeft: UInt8 = 6, wheelRight: UInt8 = 7
+                   wheelLeft: UInt8 = 6, wheelRight: UInt8 = 7, back: UInt8 = 8, forward: UInt8 = 9
+        /// By the numbers AppKit gives them (NSEvent.buttonNumber).
+        static let others = [2: middle, 3: back, 4: forward]
     }
 }

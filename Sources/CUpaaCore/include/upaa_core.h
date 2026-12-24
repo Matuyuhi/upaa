@@ -269,7 +269,8 @@ enum { UPAA_MOD_SHIFT = 1 << 0, UPAA_MOD_CTRL = 1 << 1, UPAA_MOD_ALT = 1 << 2, U
 typedef struct {
     // UPAA_POINTER_*
     uint8_t kind;
-    // GhosttyMouseButton (1 left, 2 right, 3 middle, 4 to 7 wheel up, down, left, right). Only used for reporting.
+    // GhosttyMouseButton (1 left, 2 right, 3 middle, 4 to 7 wheel up, down, left, right, 8 back,
+    // 9 forward), or 0 for a drag with none held, which is the pointer moving. Only used for reporting.
     uint8_t button;
     // UPAA_MOD_* added together. Only used for reporting.
     uint8_t mods;
@@ -313,11 +314,11 @@ size_t upaa_session_find_count(UpaaSession *session, size_t *selected);
 // The selected text (UTF-8). Returns the full length (0 if nothing is selected); anything beyond cap is truncated. -1 on failure.
 ptrdiff_t upaa_session_selection_text(UpaaSession *session, uint8_t *out, size_t cap);
 enum { UPAA_PASTE_PASTED = 0, UPAA_PASTE_REJECTED = 1, UPAA_PASTE_FAILED = 2 };
-// Whether the program asked for mouse events (vim with mouse=a, htop, ...). If so, send clicks and the wheel to
+// Whether the program asked for mouse events (vim with mouse=a, htop, ...). If so, send clicks, movement and the wheel to
 // upaa_session_report_mouse instead of selecting and scrolling, unless Shift is held.
 bool upaa_session_wants_mouse(UpaaSession *session);
 // Sends a mouse event to the program in the format it asked for. A wheel step is a press of button 4 (up), 5 (down),
-// 6 (left) or 7 (right).
+// 6 (left) or 7 (right). Movement goes only to a program that asked for it, once for each cell.
 void upaa_session_report_mouse(UpaaSession *session, const UpaaPointer *pointer);
 // Tells the program that the pane took the keyboard (gained) or gave it up, if it asked to be told (DEC mode 1004).
 void upaa_session_report_focus(UpaaSession *session, bool gained);
