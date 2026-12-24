@@ -11,11 +11,11 @@ permissions:
 jobs:
   check:
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        kind: [accents]
+        kind: [accents, before, again]
     env:
       WINDOW_PLACE: 60, 60
       KIND: ${{ matrix.kind }}
@@ -32,7 +32,14 @@ jobs:
       - run: |
           case "$KIND" in
             accents) bash .github/tmp-mac/accents.sh ;;
-            before) bash .github/tmp-mac/held.sh before; bash .github/tmp-mac/until-it-fails.sh 90 ;;
-            again) bash .github/tmp-mac/until-it-fails.sh 500 ;;
+            before) bash .github/tmp-mac/accents.sh ;;
+            again)
+              bash .github/tmp-mac/until-it-fails.sh 240
+              git checkout -q -- Sources
+              for code in HEAD ee208e0 3002702 origin/main; do
+                git checkout -q "$code" -- Sources/UpaaKit/Terminal/TerminalView.swift
+                echo "UNIT $code"
+                PATH="$PWD/vendor/zig:$PATH" swift test --scratch-path .build/tests --filter TerminalViewTypingTests 2>&1 | grep -E "error:|passed|failed" | sed 's/^/UNIT /' || true
+              done ;;
             keys) bash .github/tmp-mac/held.sh after; bash .github/tmp-mac/bytes.sh ;;
           esac
