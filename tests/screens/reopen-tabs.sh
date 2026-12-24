@@ -6,18 +6,22 @@
 # new launch stays, or if the windows are not where they were or another pane has the keyboard (#511). Then closed tabs
 # chosen from the list of them, narrowed by typing, open together, split and in the order they had (#512).
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
-# its pictures.
+# its pictures. While upaa waits to be killed, it runs itself with quit after that, the one way that takes no pictures.
 set -euo pipefail
 
 pictures="$PWD/$1"
+ways="${2:-close kill}"
 app="$PWD/build/upaa.app"
-domain=com.matuyuhi.upaa
-closed="$HOME/Library/Caches/$domain/closed-tabs"
 work="$(cd "$(mktemp -d)" && pwd -P)"
 session=44444444-4444-4444-8444-444444444444
 failed=
 pid=
-trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true; defaults delete "$domain" 2>/dev/null || true; rm -rf "$work" "$closed"' EXIT
+trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+  for way in $ways; do defaults delete "$(domain)" 2>/dev/null || true; rm -rf "$(caches)"; done
+  rm -rf "$work"' EXIT
+# Where the app of this way keeps its settings, and its tabs.
+domain() { echo "com.matuyuhi.upaa.$way$$"; }
+caches() { echo "$HOME/Library/Caches/$(domain)"; }
 
 project="$work/claude/projects/${work//[^A-Za-z0-9]/-}"
 mkdir -p "$work/config/upaa" "$work/bin" "$work/claude/sessions" "$project"
@@ -77,17 +81,15 @@ quit() {
   reached ended || stop 'upaa did not end'
 }
 
-for way in close quit kill; do
-  defaults delete "$domain" 2>/dev/null || true
-  rm -rf "$closed"
-  # A quit first, so that the system has no windows of an earlier launch to bring back. What that launch kept goes too: it
-  # may have had such a window, whose size the next one would open at (#590).
-  defaults write "$domain" NSQuitAlwaysKeepsWindows -bool false
-  start
-  press 'keystroke "q" using command down'
-  reached ended || stop 'an empty upaa did not quit'
-  wait "$pid" || true
-  defaults delete "$domain" 2>/dev/null || true
+for way in $ways; do
+  # An app with an identifier of its own: macOS has no windows of an earlier launch to bring back to it (#590), and it
+  # shares no tabs with the one that runs at the same time.
+  app="$work/$way.app"
+  domain="$(domain)"
+  closed="$(caches)/closed-tabs"
+  ditto build/upaa.app "$app"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $domain" "$app/Contents/Info.plist"
+  codesign --force --sign - "$app"
   defaults write "$domain" NSQuitAlwaysKeepsWindows -bool "$([ "$way" = quit ] && echo true || echo false)"
   start
   type_line ". $work/open"
@@ -141,6 +143,8 @@ for way in close quit kill; do
       # With its size, which was set last: the panes are kept every few seconds, also between the lines that set the frames.
       reached kept_for_next_launch "{{${second_frame%%,*}, .*}, {${second_frame#*, *, }}}" ||
         wrong 'where the second window is was not kept while upaa ran'
+      # The screens are written 30 seconds after the launch, which the quit takes about as long as.
+      bash "$0" "$1" quit || failed=1
       # The last line typed is in the second window.
       reached screens_kept 4 'stty size' || reached screens_kept 4 'stty size' || reached screens_kept 4 'stty size' ||
         wrong 'the screens were not kept while upaa ran'
