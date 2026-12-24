@@ -41,7 +41,7 @@ turn() {
   reached row_says 'Claude is working' || stop 'the tab does not say that Claude Code works'
   echo idle >&3
   reached row_says 'Claude · ' || stop 'the tab does not say that Claude Code finished'
-  [ "$(events "frontmost of $process")" = true ] || stop 'another app came to the front'
+  reached in_front || stop 'another app came to the front'
 }
 
 defaults delete "$domain" 2>/dev/null || true

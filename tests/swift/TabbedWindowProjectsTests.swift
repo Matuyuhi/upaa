@@ -8,8 +8,9 @@ final class TabbedWindowProjectsTests: XCTestCase {
 
     override func setUp() async throws {
         folder = try GitFolder()
-        for name in ["one", "two"] { try folder.repository(name) }
-        try folder.git("worktree", "add", "-q", "-b", "side", folder.path("tree"), in: "one")
+        // Without a commit, which the tabs do not read: each git that runs takes time.
+        for name in ["one", "two"] { try folder.git("init", "-q", "-b", "main", name, in: "") }
+        try folder.git("worktree", "add", "-q", "--orphan", "-b", "side", folder.path("tree"), in: "one")
     }
 
     override func tearDown() async throws { try folder.remove() }
