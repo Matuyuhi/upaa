@@ -2,7 +2,8 @@
 # In a text field, the find bar's, Cmd-X cuts the text, Cmd-Z brings it back and Shift-Cmd-Z cuts it again (#629). In a pane
 # they do nothing: what is typed there stays, and so does the text of the find bar left before. Edit > Paste is off in a pane
 # while the clipboard has nothing to paste (#648), and Edit > Copy while nothing is selected (#654). A key without Cmd bound to
-# one of them goes to the program then (#650), so Ctrl-C can copy a selection and interrupt without one.
+# one of them goes to the program then (#650), so Ctrl-C can copy a selection and interrupt without one,
+# also right after it copied (#673).
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build.
 set -euo pipefail
 . "$(dirname "$0")/keys.sh"
@@ -75,4 +76,6 @@ copied() { pbpaste | grep -qF 'stty raw -echo'; }
 press 'keystroke "c" using control down' 'keystroke "x"'
 if reached copied; then echo 'ok: its key copies the selection'; else echo "wrong: the clipboard has '$(pbpaste)'"; failed=1; fi
 if reached typed_keys ^Vwords^Cx; then echo 'ok: and does not reach the program'; else echo "wrong: the program got '$(cat -v "$work/keys")'"; failed=1; fi
+press 'keystroke "c" using control down'
+if reached typed_keys ^Vwords^Cx^C; then echo 'ok: and does right after that'; else echo "wrong: the program got '$(cat -v "$work/keys")'"; failed=1; fi
 [ -z "$failed" ]

@@ -62,6 +62,9 @@ test "mouse gestures select words, ranges and everything" {
     self.selectAll();
     const all = out[0..self.selectionText(&out).?];
     try std.testing.expect(std.mem.indexOf(u8, all, "hello world\nsecond line") != null);
+
+    self.selectNone();
+    try std.testing.expect(!self.hasSelection());
 }
 
 test "a line that the screen wrapped is copied as one line, and every other line as its own (#625)" {
