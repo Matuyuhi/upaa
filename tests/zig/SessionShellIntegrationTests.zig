@@ -353,15 +353,16 @@ fn expectTerminalAsBeforeAKill(command: [*:0]const u8) !void {
     // Enough lines to have the prompt at the bottom, with some in the scrollback.
     self.write("seq 1 30\n");
     try waitForText(self, "\n30\nleft--", &out);
-    self.write("sh -c 'printf \"\\033[?1049h\\033[?25l\\033[>5u\\033[2;5rin-%s\" 1; kill -9 $$'\n");
-    try waitForText(self, "\n30\n" ++ prompt ++ "> sh -c 'printf \"\\033[?1049h\\033[?25l\\033[>5u\\033[2;5rin-%s\" 1; kill -9 $$'\nleft--", &out);
+    // It turns on keys on both screens, as each has its own.
+    self.write("sh -c 'printf \"\\033[>5u\\033[?1049h\\033[?25l\\033[>5u\\033[2;5r\"; kill -9 $$'\n");
+    try waitForText(self, "\n30\n" ++ prompt ++ "> sh -c 'printf \"\\033[>5u\\033[?1049h\\033[?25l\\033[>5u\\033[2;5r\"; kill -9 $$'\nleft--", &out);
     // The whole screen scrolls again.
     self.write("seq 31 60\n");
     try waitForText(self, "\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\nleft--", &out);
     self.write("sh -c 'echo next-$((1)); read _'\n");
     try waitForText(self, "\nnext-1", &out);
     try expectPlainTerminal(self, vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY);
-    // The alternate screen keeps keys of its own, which the next full-screen program would get.
+    // The keys that the next full-screen program gets.
     self.write("\n");
     self.write("sh -c 'printf \"\\033[?1049hfull-%s\" 1; read _'\n");
     try waitForText(self, "full-1", &out);
