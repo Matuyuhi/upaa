@@ -1,5 +1,4 @@
 # TEMPORARY: has the app say what its keys and the input method do.
-import re
 def edit(path, pairs):
     text = open(path, encoding="utf8").read()
     for old, new in pairs:
@@ -11,6 +10,10 @@ edit("Sources/UpaaKit/Terminal/TerminalView.swift", [
      "    override func keyDown(with event: NSEvent) {\n        note(\"key \\(event.keyCode) marked=\\(hasMarkedText()) nested=\\(insertedText != nil)\")\n        defer { note(\"key \\(event.keyCode) done marked=\\(hasMarkedText())\") }\n"),
     ("            text = insertedText ?? \"\"\n",
      "            text = insertedText ?? \"\"\n            note(\"interpreted text=\\(text) nil=\\(insertedText == nil)\")\n"),
+    ("    override func doCommand(by selector: Selector) {}\n",
+     "    override func doCommand(by selector: Selector) { note(\"doCommand \\(selector) inKey=\\(insertedText != nil)\") }\n"),
+    ("        session.key(\n            code: event.keyCode,\n",
+     "        note(\"to the program key \\(event.keyCode) text=\\(Self.printable(text) ?? \"nil\")\")\n        session.key(\n            code: event.keyCode,\n"),
 ])
 path = "Sources/UpaaKit/Terminal/TerminalView+TextInput.swift"
 edit(path, [
