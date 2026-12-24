@@ -23,8 +23,8 @@ trap clean EXIT
 stop() { echo "$1"; exit 1; }
 # Sends the process of macOS's Japanese input a signal.
 input_method() { pkill "-$1" JapaneseIM; }
-# macOS waits 3 seconds for its answer to a key, so the Space and a Return get none.
-no_answer_seconds=7
+# macOS waits 3 seconds for its answer to a key, so two Spaces and a Return get none.
+no_answer_seconds=10
 
 mkdir "$work/upaa"
 printf '%s\n' 'mascot = false' 'window-width = 50' > "$work/upaa/config"
@@ -87,7 +87,7 @@ reached test -e "$work/again" || stop 'the stand-in did not ask again'
 compose
 input_method STOP
 { sleep "$no_answer_seconds"; input_method CONT; } &
-events 'key code 49'
+press 'key code 49' 'key code 49'
 reached entered entered-late || stop 'a Return reached the program before the text'
 late="$(cat "$work/entered-late")"
 [[ "$late" != *' '* ]] || stop "a Space reached the program with the text: $late"

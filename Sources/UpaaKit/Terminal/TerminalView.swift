@@ -461,14 +461,16 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             // Go through IME. Committed characters arrive in insertText; text being composed arrives in setMarkedText.
             interpretKeyEvents([event])
             // macOS leaves a key to the view also when IME did not answer in time, which may still compose.
-            if ProcessInfo.processInfo.systemUptime - asked >= Self.inputMethodTimeout { mayCompose = mayHaveComposed }
+            let unanswered = ProcessInfo.processInfo.systemUptime - asked >= Self.inputMethodTimeout
+            if unanswered { mayCompose = mayHaveComposed }
             text = insertedText ?? ""
             insertedText = nil
 
-            if wasComposing || hasMarkedText() {
-                // Keys during composition belong to IME. Only the committed characters are sent to the shell. Not a Space
-                // alone: macOS puts it in place of the composed text when IME does not answer in time, and IME still
-                // converts. Any other key's own character is sent, as an accent such as é and Korean's ㅋㅋ are that too.
+            // Keys during composition belong to IME, also a Space after macOS took the composed text away.
+            if wasComposing || hasMarkedText() || (unanswered && mayCompose && text == " ") {
+                // Only the committed characters are sent to the shell. Not a Space alone: macOS puts it in place of the
+                // composed text when IME does not answer in time, and IME still converts. Any other key's own character
+                // is sent, as an accent such as é and Korean's ㅋㅋ are that too.
                 if text != " ", let text = Self.printable(text) { session.write(text) }
                 mayCompose = true
                 return
