@@ -14,8 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: fixed 1, app: upaa, run: real-fixed.sh 420 }
-          - { name: fixed 2, app: upaa, run: real-fixed.sh 420 }
+          - { name: early 1, app: upaa, run: early.sh 270 }
+          - { name: early 2, app: upaa, run: early.sh 270 }
+          - { name: early 3, app: upaa, run: early.sh 270 }
     name: check (${{ matrix.name }})
     runs-on: xcode-27
     timeout-minutes: 25
