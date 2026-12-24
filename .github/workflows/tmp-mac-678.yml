@@ -14,8 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: upaa, app: upaa, run: quick.sh upaa 360 }
-          - { name: TextEdit, app: textedit, run: quick.sh textedit 360 }
+          - { name: fixed 1, app: upaa, run: real-fixed.sh 420 }
+          - { name: fixed 2, app: upaa, run: real-fixed.sh 420 }
     name: check (${{ matrix.name }})
     runs-on: xcode-27
     timeout-minutes: 25
