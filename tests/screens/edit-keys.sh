@@ -18,8 +18,8 @@ export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
 
 . "$(dirname "$0")/keys.sh"
 stop() { echo "$1"; exit 1; }
-# The text of the field that has the keyboard.
-text() { events "get value of (value of attribute \"AXFocusedUIElement\" of $process)" 2>/dev/null; }
+# The text of the field that has the keyboard. One that cannot be read is not an empty one.
+text() { events "get value of (value of attribute \"AXFocusedUIElement\" of $process)" 2>/dev/null || echo unreadable; }
 has_text() { [ "$(text)" = "$1" ]; }
 expect() {
   if reached has_text "$2"; then echo "ok: $1"; return; fi
