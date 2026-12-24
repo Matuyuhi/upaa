@@ -210,22 +210,6 @@ jobs:
       - name: Put Zig on the PATH
         run: echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
 
-      - name: Temporary, profile the Swift tests and stop
-        if: matrix.part == 'unit'
-        run: |
-          CONFIG=release sh scripts/build-app.sh > build.log 2>&1
-          swift build --build-tests --scratch-path .build/tests > build.log 2>&1
-          swift test --skip-build --scratch-path .build/tests > whole.log 2>&1 &
-          until pid="$(pgrep -x xctest)"; do sleep 0.1; done
-          sudo sample "$pid" 150 5 -mayDie -file "$PWD/sample.txt" > sample.log 2>&1 || tail -5 sample.log
-          wait || true
-          grep -E 'Executed [0-9]+ tests' whole.log | tail -1
-          sudo cat sample.txt | xcrun swift-demangle -simplified > profile.txt
-          wc -l profile.txt
-          grep -n -A12 "^Call graph" profile.txt | cut -c1-200 || true
-          python3 tests/hot.py profile.txt TabbedWindowProjectsTests
-          exit 1
-
       - name: Test
         if: matrix.part == 'unit'
         run: sh scripts/test.sh
