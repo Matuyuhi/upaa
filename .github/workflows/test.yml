@@ -511,6 +511,7 @@ jobs:
           ja|In Japanese, with the config file
           changes|Changes panel with lines wider than it (Cmd-J)
           ask|The button on the changed line under the pointer, which passes it to the tab's Claude Code
+          ssh-question|What an ssh that Claude Code runs asks, in a box over the pane
           links|Links panel with addresses printed, wrapped and hyperlinked, and how the pull requests stand (Shift-Cmd-J)|0.35
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
           usage-top|The same in a popover, with the tabs along the top (Cmd-B)
