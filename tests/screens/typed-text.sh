@@ -8,6 +8,7 @@
 # its pictures. The account's shell is the runner's bash, which takes a paste as if it were typed: upaa does not ask in a
 # shell that takes it as one text.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 pictures="$PWD/$1"
 app="$PWD/build/upaa.app"
@@ -22,7 +23,6 @@ printf '%s\n' 'remote-control = true' 'mascot = false' 'notifications = false' >
 defaults delete com.matuyuhi.upaa 2>/dev/null || true
 rm -f "$ran"
 
-. "$(dirname "$0")/keys.sh"
 in_front() { [ "$(events "get frontmost of $process" 2>/dev/null)" = true ]; }
 asks() { [ "$(events "exists $question" 2>/dev/null)" = true ]; }
 # 0.0 at the first line, 1.0 at the last one.

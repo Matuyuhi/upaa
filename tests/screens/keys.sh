@@ -1,6 +1,11 @@
 # What the scripts here share: waiting for something, launching the app $app, finding things and pressing keys in the one
 # launched as $process (a System Events reference to it), and the upaa command of the app $app, which runs with the ID $pid.
-# Read with ".".
+# Read with ".", before anything else: away from CI, it stops the script that reads it.
+
+[ -n "${GITHUB_ACTIONS:-}" ] || {
+  echo "stopped: this is only for a CI Mac, since it changes upaa's settings and closed tabs, the login shell, the host name and ~/.local/bin/gh" >&2
+  exit 1
+}
 
 # Waits up to 15 seconds for the command to succeed, and says so when it does not. The caller may go on or wait again.
 reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; echo "not so after 15 seconds: $*" >&2; return 1; }

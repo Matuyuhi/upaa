@@ -6,6 +6,7 @@
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 pictures="$PWD/$1"
 app="$PWD/build/upaa.app"
@@ -46,7 +47,6 @@ SH
 swiftc -o "$work/input" tests/screens/input-source.swift
 swiftc -o "$work/frames" tests/screens/window-frames.swift
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
-. "$(dirname "$0")/keys.sh"
 # The input method's own windows, which are over upaa's: the candidates, and the dictionary beside them.
 candidates() { "$work/frames" "$pid" above; }
 over_window() {

@@ -8,6 +8,7 @@
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build, with the folder for its
 # pictures and what else it writes, which has the config files of prepare.sh.
 set -e
+. "$(dirname "$0")/keys.sh"
 export UPAA_NO_UPDATE_CHECK=1
 
 set -x

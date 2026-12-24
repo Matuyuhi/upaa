@@ -5,6 +5,7 @@
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 pictures="$PWD/$1"
 app="$PWD/build/upaa.app"
@@ -44,7 +45,6 @@ printf '\033]7501;state=blocked:kind=permission:app=claude-code:msg=UnVuIHppZyBi
 exec sleep 600
 SH
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="$work/claude"
-. "$(dirname "$0")/keys.sh"
 
 # The tabs' folders by name in order, with * after the one that has the keyboard.
 tabs() { upaa list | awk -F '\t' '{ sub(".*/", "", $5); printf "%s%s%s", sep, $5, ($4 == "*" ? "*" : ""); sep = " " }'; }
