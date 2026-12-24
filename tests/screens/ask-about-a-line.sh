@@ -71,5 +71,5 @@ reached button || stop 'no button while Claude Code waits'
 pointer click
 events 'keystroke "1"'
 reached typed "${mention}why1" || stop "Claude Code got while it waited: $(cat -v "$work/typed")"
-[ "$(events "frontmost of $process")" = true ] || stop 'another app came to the front'
+reached in_front || stop 'another app came to the front'
 echo 'ok: the line went into Claude Code'
