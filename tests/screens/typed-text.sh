@@ -1,8 +1,9 @@
 #!/bin/bash
 # Before a text is typed into a pane, upaa asks and shows the text's lines in a box. Cmd-V with a text that may run
 # commands asks (#506), where End shows the last line (#526) and Return pastes it. So does upaa send (#525), where Return
-# denies it. Fails if a question does not show, if End does not scroll the box, if something ran before the answer or
-# without a yes, or if the paste did not run after it.
+# denies it. What Cmd-V sends without asking comes last: a copied file's path, and an empty paste for an image (#627).
+# Fails if a question does not show, if End does not scroll the box, if something ran before the answer or
+# without a yes, if the paste did not run after it, or if a program gets something else for the file or the image.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures. The account's shell is the runner's bash, which takes a paste as if it were typed: upaa does not ask in a
 # shell that takes it as one text.
@@ -69,3 +70,20 @@ in_front || { echo 'upaa is no longer in front'; exit 1; }
 events 'key code 36'
 if wait "$sending" || [ -e "$ran" ]; then echo 'Return did not deny upaa send'; exit 1; fi
 echo "ok: upaa send showed the lines, and Return denied it: $(cat "$work/answer")"
+
+# A program in bracketed paste mode, as Claude Code is, that writes down what it gets.
+printf '%s\n' 'stty raw -echo' "printf '\\033[?2004h'" "echo > '$work/ready'" "exec cat > '$work/pasted'" > "$work/reader"
+image="$PWD/tests/snapshots/styles.png"
+copied="$work/two words.png"
+cp "$image" "$copied"
+got() { [ "$(cat "$work/pasted")" = "$1" ]; }
+type_line "sh $work/reader"
+reached test -e "$work/ready" || { echo 'the program for the pastes did not start'; exit 1; }
+osascript -e "set the clipboard to POSIX file \"$copied\""
+press 'keystroke "v" using command down'
+file=$'\e[200~'"$work/two\\ words.png"$'\e[201~'
+reached got "$file" || { echo "Cmd-V with a file gave $(cat -v "$work/pasted")"; exit 1; }
+osascript -e "set the clipboard to (read POSIX file \"$image\" as «class PNGf»)"
+press 'keystroke "v" using command down'
+reached got "$file"$'\e[200~\e[201~' || { echo "Cmd-V with an image gave $(cat -v "$work/pasted")"; exit 1; }
+echo 'ok: Cmd-V gave the path of a file, and an empty paste for an image'

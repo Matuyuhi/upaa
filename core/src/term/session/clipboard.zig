@@ -9,10 +9,18 @@ const alloc = std.heap.c_allocator;
 /// Pastes text into the shell, framed for the terminal's current mode (bracketed paste when the program asks for it).
 /// Text that could run a command by itself (a line break outside bracketed paste, or the end-of-paste sequence) is
 /// rejected unless allow_unsafe is set: ask the user, then call again with allow_unsafe.
+/// An empty text, for an image alone on the clipboard, is an empty paste to a program that asked for bracketed paste, and
+/// nothing to any other (#627).
 pub fn paste(self: *Session, text: []const u8, allow_unsafe: bool) PasteResult {
     self.scroll(.{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM, .value = .{ .delta = 0 } });
     self.lock();
     defer self.unlock();
+
+    // The library sends nothing for an empty text.
+    if (text.len == 0) {
+        if (self.mode(vt.GHOSTTY_MODE_BRACKETED_PASTE)) self.send(.user, empty_paste);
+        return .pasted;
+    }
 
     // A program that takes pastes as events gets one here in place of the text, and fetches the text afterwards.
     if (self.mode(vt.GHOSTTY_MODE_KITTY_PASTE_EVENTS)) {
@@ -45,6 +53,9 @@ fn readPasteText(userdata: ?*anyopaque, _: vt.GhosttyString, writer: vt.GhosttyW
     const writeFn = writer.write orelse return false;
     return writeFn(writer.userdata, text.*.ptr, text.*.len);
 }
+
+/// The start and the end of a bracketed paste, with nothing between them.
+const empty_paste = "\x1b[200~\x1b[201~";
 
 /// The kind of data upaa pastes and takes as a copy: plain text.
 const text_mime = "text/plain";
