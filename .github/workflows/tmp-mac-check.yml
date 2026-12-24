@@ -1,0 +1,24 @@
+# TEMPORARY: how macOS's Japanese input and upaa work together (#626). Taken out before the review.
+name: tmp-mac-check
+on:
+  push:
+    branches: [claude/project-thread-c26urk]
+concurrency:
+  group: tmp-mac-check
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+      - run: bash .github/tmp-mac/ime.sh
+      - run: |
+          brew install minisign
+          sh scripts/fetch-ghostty-vt.sh
+          sh scripts/fetch-zig.sh
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+          PATH="$PWD/vendor/zig:$PATH" CONFIG=release sh scripts/build-app.sh
+      - run: bash .github/tmp-mac/app.sh
