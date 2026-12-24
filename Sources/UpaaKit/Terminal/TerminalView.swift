@@ -457,8 +457,11 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             text = event.characters(byApplyingModifiers: event.modifierFlags.subtracting(.option)) ?? ""
         } else {
             insertedText = ""
+            let mayHaveComposed = mayCompose, asked = ProcessInfo.processInfo.systemUptime
             // Go through IME. Committed characters arrive in insertText; text being composed arrives in setMarkedText.
             interpretKeyEvents([event])
+            // macOS leaves a key to the view also when IME did not answer in time, which may still compose.
+            if ProcessInfo.processInfo.systemUptime - asked >= Self.inputMethodTimeout { mayCompose = mayHaveComposed }
             text = insertedText ?? ""
             insertedText = nil
 
@@ -516,6 +519,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// Arrow keys, Return, and similar keys arrive here instead of insertText, unless IME takes them. keyDown sends them.
     override func doCommand(by selector: Selector) { mayCompose = false }
 
+    /// How long macOS waits for IME's answer to a key.
+    private static let inputMethodTimeout: TimeInterval = 3
     /// The drawable size of a layer that is out of the window, the smallest there is (viewDidMoveToWindow).
     private static let hiddenDrawableSize = CGSize(width: 1, height: 1)
     /// How long a change of size waits before the grid follows it (mtkView(_:drawableSizeWillChange:)).

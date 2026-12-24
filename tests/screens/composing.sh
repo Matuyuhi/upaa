@@ -23,8 +23,8 @@ trap clean EXIT
 stop() { echo "$1"; exit 1; }
 # Sends the process of macOS's Japanese input a signal.
 input_method() { pkill "-$1" JapaneseIM; }
-# macOS waits 3 seconds for its answer to a key.
-no_answer_seconds=4
+# macOS waits 3 seconds for its answer to a key, so two Returns get none.
+no_answer_seconds=7
 
 mkdir "$work/upaa"
 printf '%s\n' 'mascot = false' 'window-width = 50' > "$work/upaa/config"
