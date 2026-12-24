@@ -3,6 +3,7 @@
 # they do nothing: what is typed there stays, and so does the text of the find bar left before.
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 app="$PWD/build/upaa.app"
 domain=com.matuyuhi.upaa
@@ -16,7 +17,6 @@ printf '%s\n' 'mascot = false' 'notifications = false' > "$work/upaa/config"
 defaults delete "$domain" 2>/dev/null || true
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
 
-. "$(dirname "$0")/keys.sh"
 stop() { echo "$1"; exit 1; }
 # The text of the field that has the keyboard. One that cannot be read is not an empty one.
 text() { events "get value of (value of attribute \"AXFocusedUIElement\" of $process)" 2>/dev/null || echo unreadable; }

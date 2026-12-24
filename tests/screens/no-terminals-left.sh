@@ -5,6 +5,7 @@
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 pictures="$PWD/$1"
 app="$PWD/build/upaa.app"
@@ -18,7 +19,6 @@ stop() { echo "$1"; exit 1; }
 mkdir -p "$work/upaa"
 printf '%s\n' 'remote-control = true' 'mascot = false' 'notifications = false' > "$work/upaa/config"
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
-. "$(dirname "$0")/keys.sh"
 tabs_are() { [ "$(upaa list | wc -l | tr -d ' ')" = "$1" ]; }
 sheet_says() { events "get value of static texts of sheet 1 of window 1 of $process"; }
 quit() {

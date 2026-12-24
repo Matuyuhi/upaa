@@ -12,6 +12,7 @@
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 pictures="$PWD/$1"
 domain=com.matuyuhi.upaa
@@ -36,7 +37,6 @@ ditto "$app" "$work/old/upaa.app"
 mkdir -p "$work/config/upaa"
 echo 'mascot = false' > "$work/config/upaa/config"
 
-. "$(dirname "$0")/keys.sh"
 shows() { [ "$(events "exists $1 of $process" 2>/dev/null)" = true ]; }
 # Whether the sheet has come down: it stays where it is.
 settled() { local at; at="$(sheet_place)" && sleep 0.2 && [ "$at" = "$(sheet_place)" ]; }

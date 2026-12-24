@@ -3,6 +3,7 @@
 # Run by both Mac jobs of .github/workflows/test.yml from the repository's root, after the build, with the folder for its
 # pictures and what else it writes.
 set -e
+. "$(dirname "$0")/keys.sh"
 
 # The shell prompt shows the host name, which differs on every runner; one name keeps it out of the comparison.
 sudo scutil --set HostName upaa-ci

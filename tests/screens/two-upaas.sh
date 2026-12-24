@@ -4,6 +4,7 @@
 # next launch opens the tabs of both, each in a window of its own.
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build.
 set -euo pipefail
+. "$(dirname "$0")/keys.sh"
 
 app="$PWD/build/upaa.app"
 domain=com.matuyuhi.upaa
@@ -17,7 +18,6 @@ mkdir -p "$work/upaa"
 printf '%s\n' 'remote-control = true' 'mascot = false' 'notifications = false' > "$work/upaa/config"
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
 
-. "$(dirname "$0")/keys.sh"
 stop() { echo "$1"; exit 1; }
 is_front() { [ "$(events "get frontmost of $process")" = true ]; }
 # The folders of the panes, a line for each window.
