@@ -1,0 +1,33 @@
+diff --git a/Sources/UpaaKit/Terminal/NSPasteboard+PastedText.swift b/Sources/UpaaKit/Terminal/NSPasteboard+PastedText.swift
+index 44bff6e..2406790 100644
+--- a/Sources/UpaaKit/Terminal/NSPasteboard+PastedText.swift
++++ b/Sources/UpaaKit/Terminal/NSPasteboard+PastedText.swift
+@@ -18,4 +18,10 @@ extension NSPasteboard {
+         if let text = string(forType: .string), !text.isEmpty { return text }
+         return canReadObject(forClasses: [NSImage.self]) ? "" : nil
+     }
++
++    /// Whether there is a file, a text or an image to paste, by the kinds of what is there, without reading it (#648).
++    var canPaste: Bool {
++        availableType(from: [.string]) != nil
++            || canReadObject(forClasses: [NSURL.self, NSImage.self], options: [.urlReadingFileURLsOnly: true])
++    }
+ }
+diff --git a/Sources/UpaaKit/Terminal/TerminalView.swift b/Sources/UpaaKit/Terminal/TerminalView.swift
+index ffec728..150bdc2 100644
+--- a/Sources/UpaaKit/Terminal/TerminalView.swift
++++ b/Sources/UpaaKit/Terminal/TerminalView.swift
+@@ -342,10 +342,11 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
+         if !session.clear() { NSSound.beep() }
+     }
+ 
+-    /// Clear Screen is off where it does nothing, as under a full-screen program (#274), and Paste Selection before any
+-    /// text was selected.
++    /// Clear Screen is off where it does nothing, as under a full-screen program (#274), Paste with nothing to paste, and
++    /// Paste Selection before any text was selected.
+     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+         if item.action == #selector(clearScreen(_:)) { return session.canClear }
++        if item.action == #selector(paste(_:)) { return NSPasteboard.general.canPaste }
+         if item.action == #selector(pasteSelection(_:)) { return Self.lastSelection != nil }
+         if item.action == #selector(useSelectionForFind(_:)) { return session.hasSelection }
+         return true

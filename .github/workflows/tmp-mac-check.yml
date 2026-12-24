@@ -1,0 +1,42 @@
+# TEMPORARY: whether Cmd-V right after a copy pastes nothing only with #649. Taken out before the review.
+name: tmp-mac-check
+on:
+  push:
+    branches: [claude/paste-images-and-files-a0nlzq]
+    paths: ['.github/tmp-mac/**', '.github/workflows/tmp-mac-check.yml']
+concurrency:
+  group: tmp-mac-paste
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {machine: 1, first: gray}
+          - {machine: 2, first: plain}
+          - {machine: 3, first: gray}
+    env:
+      WINDOW_PLACE: 60, 60
+      FIRST: ${{ matrix.first }}
+    steps:
+      - run: |
+          git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+          brew install minisign
+          sh scripts/fetch-ghostty-vt.sh
+          sh scripts/fetch-zig.sh
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+          echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
+      - run: |
+          mkdir apps
+          python3 .github/tmp-mac/note.py plain
+          CONFIG=release sh scripts/build-app.sh; cp -R build/upaa.app apps/plain
+          git checkout -q Sources; git apply .github/tmp-mac/gray.patch
+          python3 .github/tmp-mac/note.py gray
+          CONFIG=release sh scripts/build-app.sh; cp -R build/upaa.app apps/gray
+          git checkout -q Sources
+      - run: bash .github/tmp-mac/paste-loop.sh
