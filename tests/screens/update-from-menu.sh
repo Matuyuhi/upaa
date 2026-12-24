@@ -9,7 +9,7 @@
 # notice again after a Later during the update. Fails if upaa does not ask, does not say so, does not quit or does not come
 # back. Also takes pictures of the notice: with the footer while the version is being installed, and once only the restart
 # is left. Then two upaas run (#614): one updates and opens again while the other goes on, which then only restarts.
-# Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
+# Run by the unit job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
 . "$(dirname "$0")/keys.sh"
@@ -22,8 +22,11 @@ app="$work/upaa.app"
 # What the running copies' command lines have in common, whichever way the folder's path is written.
 executable="${work##*/}/upaa.app/Contents/MacOS/upaa"
 failed=
-trap 'pkill -f "$executable" || true; defaults delete "$domain" 2>/dev/null || true; rm -rf "$work"' EXIT
+dark_mode='tell appearance preferences to set dark mode to'
+trap 'pkill -f "$executable" || true; events "$dark_mode false" || true; defaults delete "$domain" 2>/dev/null || true; rm -rf "$work"' EXIT
 
+# For the pictures.
+events "$dark_mode true"
 # Outside the checkout, as an installed app: the copy built in it installs nothing.
 ditto build/upaa.app "$app"
 cat > "$app/Contents/Resources/bin/upaa" <<SH

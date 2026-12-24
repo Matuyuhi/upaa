@@ -1,7 +1,7 @@
 #!/bin/bash
 # What the scripts here that launch upaa need, in either job.
 # Run by both Mac jobs of .github/workflows/test.yml from the repository's root, after the build, with the folder for its
-# pictures and what else it writes.
+# pictures and what else it writes, and the name of the job.
 set -e
 . "$(dirname "$0")/keys.sh"
 
@@ -9,6 +9,9 @@ set -e
 sudo scutil --set HostName upaa-ci
 dir="$1"
 mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/plain/upaa" "$dir/clear/upaa" "$dir/panels/upaa" "$dir/remote/upaa" "$dir/quiet/upaa" "$dir/alone/upaa" "$dir/ended/upaa" "$dir/zsh"
+# Which runner image and screen took the pictures. Pictures from another differ all over (the window's size, the
+# edges of the text), so screenshots-comment compares these only with main's from the same.
+echo "${ImageOS:-} ${ImageVersion:-}, screen $(osascript -e 'tell application "Finder" to get bounds of window of desktop' || true)" | tee "$dir/runner-$2.txt"
 # zsh's own startup file for the launches that start zsh: without one, zsh asks to make it. This one runs what bash runs
 # before each prompt by itself (follow_shells in keys.sh).
 echo 'precmd() { eval "$PROMPT_COMMAND"; }' > "$dir/zsh/.zshrc"
