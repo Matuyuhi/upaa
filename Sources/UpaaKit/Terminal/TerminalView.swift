@@ -466,9 +466,10 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             insertedText = nil
 
             if wasComposing || hasMarkedText() {
-                // Keys during composition belong to IME. Only the committed characters are sent to the shell, and not
-                // the key's own, which macOS inserts when IME does not answer in time.
-                if text != event.characters, let text = Self.printable(text) { session.write(text) }
+                // Keys during composition belong to IME. Only the committed characters are sent to the shell. When IME does
+                // not answer in time, macOS drops the composed text for the key's own character, which IME has as well.
+                let own = event.characters(byApplyingModifiers: event.modifierFlags)
+                if hasMarkedText() || text != own, let text = Self.printable(text) { session.write(text) }
                 mayCompose = true
                 return
             }
