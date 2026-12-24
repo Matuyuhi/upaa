@@ -7,12 +7,7 @@ extension TerminalView: NSTextInputClient {
         // Plain typing also arrives here, so this draws only when a composition ends. An extra frame before the
         // shell echoes the character would push the echo to a later display refresh.
         unmarkText()
-        if insertedText != nil {
-            insertedText! += text
-        } else {
-            // Input that does not go through keyDown (such as the character viewer).
-            session.write(text)
-        }
+        if let text = composition.insert(text) { session.write(text) }
     }
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {

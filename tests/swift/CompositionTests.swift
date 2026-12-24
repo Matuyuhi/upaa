@@ -1,0 +1,72 @@
+import XCTest
+@testable import UpaaKit
+
+/// Who gets each key, by what macOS told of it. The cases are from logs of macOS 27's own Japanese input on a CI Mac.
+final class CompositionTests: XCTestCase {
+    /// What macOS does while it is asked about a key.
+    private enum Told { case inserts(String), leaves }
+    /// More than macOS waits.
+    private static let late = Composition.timeout + 0.1
+
+    private var composition = Composition()
+
+    /// Presses a key, and says who has it. Marked is whether there is marked text before and after it.
+    private func press(_ own: String, _ told: [Told] = [], marked: (Bool, Bool) = (false, false),
+                       after seconds: TimeInterval = 0, isRepeat: Bool = false, hasControl: Bool = false) -> Composition.Owner {
+        composition.begin(Composition.Key(own: own, isLetter: own >= " ", isRepeat: isRepeat, hasControl: hasControl,
+                                          asked: 0, wasMarked: marked.0))
+        for told in told {
+            switch told {
+            case .inserts(let text): XCTAssertNil(composition.insert(text))
+            case .leaves: composition.leave()
+            }
+        }
+        return composition.end(now: seconds, isMarked: marked.1)
+    }
+
+    /// K and A, which the input method shows as か.
+    private func compose() {
+        XCTAssertEqual(press("k", marked: (false, true)), .inputMethod(enters: ""))
+        XCTAssertEqual(press("a", marked: (true, true)), .inputMethod(enters: ""))
+    }
+
+    func testTheProgramGetsWhatNoInputMethodTakes() {
+        XCTAssertEqual(press("a", [.inserts("a")]), .program("a"))
+        XCTAssertEqual(press("\r", [.leaves]), .program(""))
+        // macOS says nothing of these.
+        XCTAssertEqual(press("\u{11}", hasControl: true), .program(""))
+        XCTAssertEqual(press("j", isRepeat: true), .program(""))
+    }
+
+    func testTheProgramGetsOnlyTheTextThatIsEntered() {
+        compose()
+        XCTAssertEqual(press("\r", [.inserts("か")], marked: (true, false)), .inputMethod(enters: "か"))
+        XCTAssertEqual(press("\r", [.leaves]), .program(""))
+        // Option-E and E, and Korean: the text is the key's own.
+        XCTAssertEqual(press("", marked: (false, true)), .inputMethod(enters: ""))
+        XCTAssertEqual(press("é", [.inserts("é")], marked: (true, false)), .inputMethod(enters: "é"))
+        XCTAssertEqual(press("ㅋ", [.inserts("ㅋ")], marked: (true, true)), .inputMethod(enters: "ㅋ"))
+    }
+
+    func testKeysWithoutAnAnswerStayWithTheInputMethodThatComposes() { // #653
+        for seconds in [0.16, Self.late] {
+            composition = Composition()
+            compose()
+            XCTAssertEqual(press(" ", [.inserts(" ")], marked: (true, false), after: seconds), .inputMethod(enters: ""))
+            XCTAssertEqual(press(" ", [.inserts(" ")], after: Self.late), .inputMethod(enters: ""))
+            XCTAssertEqual(press("\r", [.leaves], after: Self.late), .inputMethod(enters: ""))
+            XCTAssertEqual(press("\r"), .inputMethod(enters: ""))
+            XCTAssertEqual(press("\r", [.inserts("か")]), .program("か"))
+            XCTAssertEqual(press("\r", [.leaves]), .program(""))
+        }
+    }
+
+    func testKeysWithoutAnAnswerReachTheProgramOnceTheTextIsEnteredOrLeftOut() { // #660
+        compose()
+        XCTAssertEqual(press("\r", [.inserts("か")], marked: (true, false)), .inputMethod(enters: "か"))
+        XCTAssertEqual(press("\r", [.leaves], after: Self.late), .program(""))
+        compose()
+        XCTAssertEqual(press("\u{1B}", marked: (true, false)), .inputMethod(enters: ""))
+        XCTAssertEqual(press("\r", [.leaves], after: Self.late), .program(""))
+    }
+}
