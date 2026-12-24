@@ -80,7 +80,7 @@ got() { [ "$(cat "$work/pasted")" = "$1" ]; }
 # After the last line of the first paste, which still waits for its Return.
 type_line "; sh $work/reader"
 reached test -e "$work/ready" || { echo 'the program for the pastes did not start'; exit 1; }
-# A file copied by osascript is sometimes not on the clipboard, which stays empty, though osascript says nothing (#ISSUE).
+# A file copied by osascript is sometimes not on the clipboard, which stays empty, though osascript says nothing (#656).
 copy_file() {
   osascript -e "set the clipboard to POSIX file \"$copied\""
   [[ "$(osascript -e 'POSIX path of (the clipboard as «class furl»)' 2>/dev/null)" = *"/${copied##*/}" ]]
