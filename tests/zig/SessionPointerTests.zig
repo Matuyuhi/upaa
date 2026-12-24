@@ -64,6 +64,46 @@ test "mouse gestures select words, ranges and everything" {
     try std.testing.expect(std.mem.indexOf(u8, all, "hello world\nsecond line") != null);
 }
 
+test "a line that the screen wrapped is copied as one line, and every other line as its own (#625)" {
+    // As wide as the screen.
+    const full = "01234567890123456789";
+    for ([_]struct { printed: []const u8, copied: []const u8 }{
+        // Wrapped after a space, before a wide character that does not fit in the last cell, and more than once.
+        .{ .printed = "aaaaaaaaa bbbbbbbbb ccc\r\nend", .copied = "aaaaaaaaa bbbbbbbbb ccc\nend" },
+        .{ .printed = full[0..19] ++ "日本", .copied = full[0..19] ++ "日本" },
+        .{ .printed = full ++ full ++ "end", .copied = full ++ full ++ "end" },
+        // Up in the scrollback.
+        .{ .printed = full ++ "abc\r\n1\r\n2\r\n3\r\n4", .copied = full ++ "abc\n1\n2\n3\n4" },
+        // A line that ends at the edge, also in a full-screen program, which goes to the next row by itself.
+        .{ .printed = full ++ "\r\nend", .copied = full ++ "\nend" },
+        .{ .printed = "\x1b[?1049h\x1b[H" ++ full ++ "\x1b[2;1Hend", .copied = full ++ "\nend" },
+    }) |line| {
+        const self = try Session.create(.{ .size = .{ .cols = full.len, .rows = 3 }, .command = "read _" });
+        defer self.destroy();
+        self.feed(line.printed);
+        self.selectAll();
+        var out: [4096]u8 = undefined;
+        try std.testing.expectEqualStrings(line.copied, out[0..self.selectionText(&out).?]);
+    }
+}
+
+test "a rectangle is copied row by row, also over a line that the screen wrapped (#625)" {
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 3 }, .command = "read _" });
+    defer self.destroy();
+    self.feed("aaaaaaaaa bbbbbbbbb ccccccccc");
+    for ([_]Pointer.Kind{ .press, .drag, .release }) |kind| {
+        const start = kind == .press;
+        var pointer = pointerAt(kind, if (start) 0 else 4, if (start) 0 else 1, 1000);
+        pointer.cols = 20;
+        pointer.rows = 3;
+        pointer.rectangle = true;
+        _ = self.select(pointer);
+    }
+    var out: [4096]u8 = undefined;
+    // Up to the middle of the fifth cell, which leaves that one out.
+    try std.testing.expectEqualStrings("aaaa\ncccc", out[0..self.selectionText(&out).?]);
+}
+
 test "lookUpAt gives the selected text under the pointer, or else the word there, and where it begins" {
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf 'hello world: again\\nsecond line\\n'; read _" });
     defer self.destroy();
