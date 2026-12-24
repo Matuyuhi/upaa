@@ -297,6 +297,10 @@ final class TerminalSession {
         upaa_session_select_all(handle)
     }
 
+    func selectNone() {
+        upaa_session_select_none(handle)
+    }
+
     /// Starts the find bar's search through the screen and the scrollback, and selects the newest match. "" ends it.
     func find(_ text: String) {
         let bytes = Array(text.utf8)

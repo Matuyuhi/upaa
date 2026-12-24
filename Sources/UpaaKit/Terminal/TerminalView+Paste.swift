@@ -3,7 +3,16 @@ import AppKit
 /// Copying, pasting and dropping files.
 extension TerminalView {
     @objc func copy(_ sender: Any?) {
-        _ = writeSelection(to: .general, types: [.string])
+        copySelection(to: .general, from: sender)
+    }
+
+    /// Nothing stays selected after a key without Cmd, such as Ctrl-C (ctrl+c=copy_to_clipboard): pressed again, it goes to
+    /// the program, as Copy is off then (#673).
+    func copySelection(to pasteboard: NSPasteboard, from sender: Any?) {
+        guard writeSelection(to: pasteboard, types: [.string]), let item = sender as? NSMenuItem, !item.keyEquivalent.isEmpty,
+              !item.keyEquivalentModifierMask.contains(.command) else { return }
+        session.selectNone()
+        redraw()
     }
 
     @objc func paste(_ sender: Any?) {

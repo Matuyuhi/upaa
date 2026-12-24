@@ -22,6 +22,12 @@ pub fn selectAll(self: *Session) void {
         _ = vt.ghostty_terminal_set(self.terminal, vt.GHOSTTY_TERMINAL_OPT_SELECTION, &selection);
 }
 
+pub fn selectNone(self: *Session) void {
+    self.lock();
+    defer self.unlock();
+    _ = vt.ghostty_terminal_set(self.terminal, vt.GHOSTTY_TERMINAL_OPT_SELECTION, null);
+}
+
 /// Whether any text is selected.
 pub fn hasSelection(self: *Session) bool {
     self.lock();
