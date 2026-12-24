@@ -75,4 +75,24 @@ copied() { pbpaste | grep -qF 'stty raw -echo'; }
 press 'keystroke "c" using control down' 'keystroke "x"'
 if reached copied; then echo 'ok: its key copies the selection'; else echo "wrong: the clipboard has '$(pbpaste)'"; failed=1; fi
 if reached typed_keys ^Vwords^Cx; then echo 'ok: and does not reach the program'; else echo "wrong: the program got '$(cat -v "$work/keys")'"; failed=1; fi
+# TEMPORARY (#654): whether the Mac beeps.
+cat > "$work/lldb" <<EOF
+breakpoint set -n NSBeep -G true -C "script open('$work/beeps','a').write('b')"
+breakpoint list
+process continue
+EOF
+: > "$work/beeps"
+sleep 600 | lldb -p "$pid" -s "$work/lldb" > "$work/lldb.log" 2>&1 &
+sleep 20
+beeps() { sleep 3; echo "beeps after $1: $(wc -c < "$work/beeps")"; }
+beeps nothing
+press 'key code 53'; beeps Escape
+events "click menu item \"Copy\" of menu 1 of menu bar item \"Edit\" of menu bar 1 of $process" > /dev/null || true
+echo "Copy enabled: $(events "get enabled of menu item \"Copy\" of menu 1 of menu bar item \"Edit\" of menu bar 1 of $process")"; beeps 'click on Copy'
+press 'keystroke "c" using control down'; beeps Ctrl-C
+press 'keystroke "c" using command down'; beeps Cmd-C
+osascript -e 'use framework "AppKit"' -e "current application's NSPasteboard's generalPasteboard()'s clearContents()" > /dev/null
+press 'keystroke "v" using command down'; beeps 'Cmd-V with nothing'
+press 'keystroke "a" using command down' 'keystroke "c" using command down'; beeps 'Cmd-C with a selection'
+echo "keys: $(cat -v "$work/keys")"; tail -30 "$work/lldb.log"
 [ -z "$failed" ]
