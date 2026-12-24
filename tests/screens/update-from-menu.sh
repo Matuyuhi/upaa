@@ -22,8 +22,11 @@ app="$work/upaa.app"
 # What the running copies' command lines have in common, whichever way the folder's path is written.
 executable="${work##*/}/upaa.app/Contents/MacOS/upaa"
 failed=
-trap 'pkill -f "$executable" || true; defaults delete "$domain" 2>/dev/null || true; rm -rf "$work"' EXIT
+dark_mode='tell appearance preferences to set dark mode to'
+trap 'pkill -f "$executable" || true; events "$dark_mode false" || true; defaults delete "$domain" 2>/dev/null || true; rm -rf "$work"' EXIT
 
+# For the pictures.
+events "$dark_mode true"
 # Outside the checkout, as an installed app: the copy built in it installs nothing.
 ditto build/upaa.app "$app"
 cat > "$app/Contents/Resources/bin/upaa" <<SH

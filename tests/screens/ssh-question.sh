@@ -19,14 +19,18 @@ secret='open sesame'
 work=/private/tmp/upaa-ssh
 login="$(dscl . -read "/Users/$USER" UserShell | awk '{print $2}')"
 pid= server=
+dark_mode='tell appearance preferences to set dark mode to'
 clean() {
   for process_id in $pid $server; do kill "$process_id" 2>/dev/null || true; done
   sudo dscl . -create "/Users/$USER" UserShell "$login"
   defaults delete "$domain" 2>/dev/null || true
+  events "$dark_mode false" || true
   rm -rf "$work"
 }
 trap clean EXIT
 
+# For the picture.
+events "$dark_mode true"
 mkdir -p "$work/config/upaa" "$work/bin" "$work/claude" "$work/zsh"
 chmod 700 "$work"
 printf '%s\n' 'mascot = false' 'notifications = false' > "$work/config/upaa/config"
