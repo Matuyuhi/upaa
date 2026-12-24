@@ -43,10 +43,10 @@ from_menu() {
   in_menu "click $extra" > /dev/null &
   local names i=0 name opening=$!
   for _ in $(seq 20); do names="$(in_menu "get name of every menu item of menu 1 of $extra")"; [[ "$names" = *,* ]] && break; sleep 0.1; done
-  [ "$n" -gt 6 ] || { echo "names: $names"; echo "titles: $(in_menu "get title of every menu item of menu 1 of $extra")"; echo "descriptions: $(in_menu "get description of every menu item of menu 1 of $extra")"; echo "values: $(in_menu "get value of attribute \"AXIdentifier\" of every menu item of menu 1 of $extra")"; }
+  [ "$n" -gt 6 ] || { echo "names: $names"; }
   while IFS= read -r name; do
     i=$((i + 1))
-    case "$name" in *Hiragana*|*ひらがな*|*Romaji*|*ローマ字*) in_menu "click menu item $i of menu 1 of $extra" > /dev/null; echo "clicked $i $name"; wait "$opening"; return ;; esac
+    case "$name" in Japanese|*Hiragana*|*ひらがな*) in_menu "click menu item $i of menu 1 of $extra" > /dev/null; echo "clicked $i $name"; wait "$opening"; return ;; esac
   done < <(echo "$names" | awk -F', ' '{ for (i = 1; i <= NF; i++) print $i }')
   echo "nothing to click"; events 'key code 53'; wait "$opening"
 }
