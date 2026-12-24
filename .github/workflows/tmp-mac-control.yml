@@ -1,0 +1,47 @@
+# TEMPORARY: a Control key after a slow Space, and the whole screens sequence with a log. Taken out before the review.
+name: tmp-mac-control
+on:
+  push:
+    branches: [claude/project-thread-c26urk]
+concurrency:
+  group: tmp-mac-control
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [control, sequence]
+    env:
+      WINDOW_PLACE: 60, 60
+      CONFIG: release
+    steps:
+      - run: |
+          git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+          brew install minisign
+          sh scripts/fetch-ghostty-vt.sh
+          sh scripts/fetch-zig.sh
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+      - if: matrix.kind == 'control'
+        run: |
+          export PATH="$PWD/vendor/zig:$PATH"
+          for KIND in main fixed v1.17.2; do
+            export KIND
+            at="origin/$GITHUB_REF_NAME"; [ "$KIND" != v1.17.2 ] || at=v1.17.2
+            git checkout -q -f "$at" && git checkout -q "origin/$GITHUB_REF_NAME" -- .github/tmp-mac tests/screens
+            if [ "$KIND" = fixed ]; then python3 .github/tmp-mac/fix-control.py; fi
+            python3 .github/tmp-mac/note-all.py
+            sh scripts/build-app.sh > build.log 2>&1 || { tail -30 build.log; exit 1; }
+            bash .github/tmp-mac/control.sh
+          done
+      - if: matrix.kind == 'sequence'
+        run: |
+          export PATH="$PWD/vendor/zig:$PATH"
+          python3 .github/tmp-mac/note-all.py
+          sh scripts/build-app.sh > build.log 2>&1 || { tail -30 build.log; exit 1; }
+          SECONDS=0
+          bash .github/tmp-mac/sequence.sh 1200
