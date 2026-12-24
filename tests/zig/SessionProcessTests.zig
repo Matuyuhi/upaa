@@ -114,13 +114,13 @@ test "python3 is named as it was typed, though it replaces itself with a file na
 }
 
 test "a shell at its prompt is told from one that starts, runs a builtin or runs a program (#405)" {
-    // The sleep stands for a slow startup file: no program of its own in the foreground, and no prompt yet.
-    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "sleep 0.3; exec /bin/bash" });
+    // The sh, until Enter, stands for a slow startup file: no program of its own in the foreground, and no prompt yet.
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "sh -c 'read _'; exec /bin/bash" });
     defer self.destroy();
     try std.testing.expect(!self.pty.atPrompt());
     // What is typed, and whether the shell is at its prompt after it.
     for ([_]struct { []const u8, bool }{
-        .{ "", true }, .{ "read line\n", false }, .{ "\n", true }, .{ "sleep 60\n", false }, .{ "\x03", true },
+        .{ "\n", true }, .{ "read line\n", false }, .{ "\n", true }, .{ "sleep 60\n", false }, .{ "\x03", true },
     }) |step| {
         self.write(step[0]);
         var tries: usize = 0;

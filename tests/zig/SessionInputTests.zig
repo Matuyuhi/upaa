@@ -1,8 +1,8 @@
 //! What the program gets for keys, pastes and the keyboard's coming and going.
 const std = @import("std");
-const c = @import("posix");
 const Session = @import("core").Session;
 const waitForText = @import("waitForText.zig").waitForText;
+const waitForPrograms = @import("waitForPrograms.zig").waitForPrograms;
 const KeyEvent = Session.KeyEvent;
 const PasteResult = Session.PasteResult;
 
@@ -18,8 +18,9 @@ test "keys are encoded for the child" {
     // Ctrl+C (keycode 8 is C) stops sleep, and the next command runs.
     typeText(self, "sleep 100");
     self.key(.{ .key_code = 36, .action = .press });
-    _ = c.usleep(200 * 1000);
+    try waitForPrograms(self, "sleep\n");
     self.key(.{ .key_code = 8, .action = .press, .mods = KeyEvent.Mods.ctrl, .unshifted_codepoint = 'c' });
+    try waitForPrograms(self, "");
     typeText(self, "echo key-$((1+1))");
     self.key(.{ .key_code = 36, .action = .press });
     try waitForText(self, "key-2", &out);
