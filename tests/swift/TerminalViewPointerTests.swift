@@ -58,7 +58,8 @@ final class TerminalViewPointerTests: XCTestCase {
         pane.mouseMoved(with: PointerEvent(at: place(0.3, 0.5, in: pane)))
         pane.mouseMoved(with: PointerEvent(at: place(0.7, 0.5, in: pane)))
         pane.mouseMoved(with: PointerEvent(at: place(0.8, 0.5, in: pane)))
-        wait(for: "two movements, but \(reports(to: pane))") { self.reports(to: pane) == ["35M", "35M"] }
+        wait(for: "two movements") { self.reports(to: pane).count >= 2 }
+        XCTAssertEqual(reports(to: pane), ["35M", "35M"])
     }
 
     func testEachButtonIsReportedAsItselfAndWhileItDrags() throws {
@@ -75,7 +76,7 @@ final class TerminalViewPointerTests: XCTestCase {
             pane.otherMouseUp(with: PointerEvent(at: to, button: button))
         }
         let expected = ["2M", "34M", "2m", "1M", "33M", "1m", "128M", "160M", "128m", "129M", "161M", "129m"]
-        wait(for: "\(expected)") { self.reports(to: pane) == expected }
+        wait(for: "\(expected.count) events") { self.reports(to: pane).count >= expected.count }
         XCTAssertEqual(reports(to: pane), expected)
     }
 

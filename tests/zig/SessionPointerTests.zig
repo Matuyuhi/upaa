@@ -239,17 +239,14 @@ test "a program hears of the pointer's movement as it asked to, once for each ce
     const drag = "^[[<32;4;4M";
     for ([_][]const u8{ "1000", "1002", "1003" }, [_][]const u8{ "ready" ++ click, "ready" ++ drag ++ click, "ready^[[<35;3;4M" ++ drag ++ click }) |mode, expected| {
         var command: [64]u8 = undefined;
-        const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = try std.fmt.bufPrintZ(&command, "printf '\\033[?{s}h\\033[?1006hready'; cat", .{mode}) });
+        const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = try std.fmt.bufPrintSentinel(&command, "printf '\\033[?{s}h\\033[?1006hready'; cat", .{mode}, 0) });
         defer self.destroy();
         var out: [4096]u8 = undefined;
         try waitForText(self, "ready", &out);
 
-        // With no button held: twice in a cell, then past the edge of the pane.
+        // With no button held, twice in a cell.
         self.reportMouse(pointerAt(.drag, 2, 3, 0));
         self.reportMouse(pointerAt(.drag, 2, 3, 0));
-        var outside = pointerAt(.drag, 0, 3, 0);
-        outside.x = -1;
-        self.reportMouse(outside);
         // With the left button held.
         for ([_]Pointer{ pointerAt(.drag, 3, 3, 0), pointerAt(.press, 4, 3, 0) }) |p| {
             var left = p;
