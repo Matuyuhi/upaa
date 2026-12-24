@@ -33,6 +33,24 @@ final class TerminalViewTypingTests: XCTestCase {
         }
     }
 
+    func testKeysThatNoInputMethodTakesReachTheProgram() throws { // #653
+        // The terminal echoes each as the program gets it. macOS says nothing of Control-Q: it would insert the next key as is.
+        let keys: [(code: UInt16, characters: String, modifiers: NSEvent.ModifierFlags, echo: String)] = [
+            (0, "a", [], "a"), (36, "\r", [], "^M"), (53, "\u{1B}", [], "^["), (51, "\u{7F}", [], "^?"),
+            (126, "\u{F700}", [.numericPad, .function], "^[[A"), (122, "\u{F704}", .function, "^[OP"),
+            (8, "\u{03}", .control, "^C"), (12, "\u{11}", .control, "^Q"), (13, "\u{17}", .control, "^W"),
+        ]
+        let window = try WindowOfNumberedPanes(script: "stty -icanon -isig -icrnl -ixon; printf ready; read _")
+        for key in keys {
+            window[1].keyDown(with: try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: key.modifiers, timestamp: 0,
+                windowNumber: window.window.windowNumber, context: nil, characters: key.characters,
+                charactersIgnoringModifiers: key.characters, isARepeat: false, keyCode: key.code)))
+        }
+        let expected = "ready" + keys.map(\.echo).joined()
+        XCTAssertTrue(window[1].session.waitForText(expected), window[1].session.plainText())
+    }
+
     func testControlTabGoesThroughTheTabs() throws {
         let moves: [(NSEvent.SpecialKey, NSEvent.ModifierFlags, Selector?)] = [
             (.tab, .control, #selector(TabbedWindow.showNextTab(_:))),
