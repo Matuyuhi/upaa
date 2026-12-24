@@ -6,9 +6,9 @@
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for its
 # pictures and what else it writes, which has the config files of prepare.sh.
 set -e
-trap 'echo "stopped at the shot $name: $BASH_COMMAND"' ERR
 export UPAA_NO_UPDATE_CHECK=1
 . "$(dirname "$0")/keys.sh"
+trap 'echo "stopped at the shot $name: $BASH_COMMAND"' ERR
 
 dir="$1"
 # upaa starts the account's login shell, bash on the runner, so the shots in zsh switch the account to it while

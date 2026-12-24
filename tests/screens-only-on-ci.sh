@@ -1,18 +1,15 @@
 #!/bin/sh
-# The scripts of tests/screens/ change the Mac they run on: upaa's settings and closed tabs, the login shell, the host name.
-# Away from CI, each says so and stops before anything else (#646). They find no command here but dirname, which they need
-# to read keys.sh, so one that goes on can change nothing on this Mac.
+# The scripts of tests/screens/ change the Mac they run on, among others the settings and closed tabs of its upaa and the
+# login shell. keys.sh stops them away from CI, so each one that test.yml runs has to read it before its first command (#646).
 set -eu
 cd "$(dirname "$0")/.."
 
-bin="$(mktemp -d)"
-trap 'rm -rf "$bin"' EXIT
-ln -s "$(command -v dirname)" "$bin/dirname"
-away_from_ci() { env -u GITHUB_ACTIONS PATH="$bin" /bin/bash "$@" 2>&1; }
-
-reason="$(away_from_ci tests/screens/keys.sh)" && { echo "tests/screens/keys.sh does not stop away from CI" >&2; exit 1; }
+if env -u GITHUB_ACTIONS bash tests/screens/keys.sh 2> /dev/null; then
+  echo "tests/screens/keys.sh does not stop away from CI" >&2
+  exit 1
+fi
 for script in $(grep -oE 'tests/screens/[a-z-]+\.sh' .github/workflows/test.yml | sort -u); do
-  said="$(away_from_ci "$script" build/none)" && said="$said (and it ended well)"
-  [ "$said" = "$reason" ] || { printf '%s goes on away from CI: %s\n' "$script" "$said" >&2; exit 1; }
+  first="$(grep -vE '^(#.*|set -[a-z o]+|export UPAA_NO_UPDATE_CHECK=1)?$' "$script" | head -n 1)"
+  [ "$first" = '. "$(dirname "$0")/keys.sh"' ] || { echo "$script does this before it reads keys.sh: $first" >&2; exit 1; }
 done
 echo "tests/screens-only-on-ci.sh: passed"
