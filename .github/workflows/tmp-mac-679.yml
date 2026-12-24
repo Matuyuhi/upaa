@@ -1,0 +1,39 @@
+# TEMPORARY: Japanese input chosen in three ways (#679). Taken out again.
+name: tmp-mac-679
+on:
+  push:
+    branches: [claude/project-thread-c26urk]
+concurrency:
+  group: tmp-mac-679
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: upaa 1, app: upaa, run: ways.sh upaa 400 }
+          - { name: upaa 2, app: upaa, run: ways.sh upaa 400 }
+          - { name: TextEdit 1, app: textedit, run: ways.sh textedit 300 }
+          - { name: TextEdit 2, app: textedit, run: ways.sh textedit 300 }
+    name: check (${{ matrix.name }})
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      WINDOW_PLACE: 60, 60
+      CONFIG: release
+      KIND: ${{ matrix.name }}
+    steps:
+      - run: |
+          git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+          [ "${{ matrix.app }}" = upaa ] || exit 0
+          brew install minisign
+          sh scripts/fetch-ghostty-vt.sh
+          sh scripts/fetch-zig.sh
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+          export PATH="$PWD/vendor/zig:$PATH"
+          python3 .github/tmp-mac/note-source.py
+          sh scripts/build-app.sh > build.log 2>&1 || { tail -30 build.log; exit 1; }
+      - run: bash .github/tmp-mac/${{ matrix.run }}
