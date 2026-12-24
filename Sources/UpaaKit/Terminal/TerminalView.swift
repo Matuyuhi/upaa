@@ -76,8 +76,9 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     var markedText = MarkedText()
     /// Collects characters committed from IME during keyDown processing. nil outside keyDown.
     var insertedText: String?
-    /// Whether IME may be composing, until macOS leaves a key to the view (doCommand). It also is while there is no marked
-    /// text: macOS takes that away when IME is slow, and gives it late when IME just started (#653).
+    /// Whether IME may be composing, until it enters or leaves out its text or macOS leaves a key to the view (doCommand).
+    /// It also is while there is no marked text: macOS takes that away when IME is slow, and gives it late when IME just
+    /// started (#653).
     private var mayCompose = false
 
     init(session: TerminalSession, renderer: Renderer) {
@@ -477,7 +478,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
                 // composed text when IME does not answer in time, and IME still converts. Any other key's own character
                 // is sent, as an accent such as é and Korean's ㅋㅋ are that too.
                 if text != " ", let text = Self.printable(text) { session.write(text) }
-                mayCompose = hasMarkedText() || isOwn
+                mayCompose = hasMarkedText() || isOwn || unanswered
                 return
             }
             // IME also has a letter that gave no text, and a key such as Return for which macOS did not call doCommand
