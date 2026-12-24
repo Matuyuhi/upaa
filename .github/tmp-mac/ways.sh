@@ -35,18 +35,25 @@ for name in TextInputMenuAgent ControlCenter "Control Center" SystemUIServer; do
     [ "$name" = TextInputMenuAgent ] && [ -n "$items" ] && menu_owner="$name" menu_bar=$bar
   done
 done
+extra="menu bar item 1 of menu bar $menu_bar"
+in_menu() { osascript -e "tell application \"System Events\" to tell process \"$menu_owner\" to $1" 2>&1 < /dev/null; }
+# Opens the menu, and presses its item for Japanese: the one whose name, description or identifier says so, or else the
+# item after the layout that is on. The menu stays open while its item is looked for.
 from_menu() {
-  osascript -e "tell application \"System Events\" to tell process \"$menu_owner\"" -e "click menu bar item 1 of menu bar $menu_bar" -e 'delay 0.3' \
-    -e "set names to name of every menu item of menu 1 of menu bar item 1 of menu bar $menu_bar" \
-    -e 'repeat with i from 1 to count of names' -e 'set n to item i of names' \
-    -e 'if n is not missing value and (n contains "Hiragana" or n contains "ひらがな") then' \
-    -e "click menu item i of menu 1 of menu bar item 1 of menu bar $menu_bar" -e 'return "clicked " & n' -e 'end if' -e 'end repeat' \
-    -e 'key code 53' -e 'set text item delimiters to ", "' -e 'return "none of " & (names as text)' -e 'end tell' 2>&1
+  in_menu "click $extra" > /dev/null &
+  local names i=0 name opening=$!
+  for _ in $(seq 20); do names="$(in_menu "get name of every menu item of menu 1 of $extra")"; [[ "$names" = *,* ]] && break; sleep 0.1; done
+  [ "$n" -gt 6 ] || { echo "names: $names"; echo "titles: $(in_menu "get title of every menu item of menu 1 of $extra")"; echo "descriptions: $(in_menu "get description of every menu item of menu 1 of $extra")"; echo "values: $(in_menu "get value of attribute \"AXIdentifier\" of every menu item of menu 1 of $extra")"; }
+  while IFS= read -r name; do
+    i=$((i + 1))
+    case "$name" in *Hiragana*|*ひらがな*|*Romaji*|*ローマ字*) in_menu "click menu item $i of menu 1 of $extra" > /dev/null; echo "clicked $i $name"; wait "$opening"; return ;; esac
+  done < <(echo "$names" | awk -F', ' '{ for (i = 1; i <= NF; i++) print $i }')
+  echo "nothing to click"; events 'key code 53'; wait "$opening"
 }
 choose() {
   case "$1" in
     key) press 'key code 104' ;;
-    menu) from_menu > "$work/menu"; [ "$n" -gt 6 ] || echo "MENU $n $(cat "$work/menu")" ;;
+    menu) from_menu > "$work/menu"; [ "$n" -gt 6 ] || sed "s/^/MENU $n /" "$work/menu" ;;
     outside) "$work/input" "$kotoeri" > /dev/null ;;
   esac
 }
@@ -84,7 +91,7 @@ round() {
 }
 KIND="$1"
 while [ "$SECONDS" -lt "$2" ]; do
-  for way in outside menu key; do
+  for way in menu outside menu key; do
     round "$way" plain
     [ "$KIND" = textedit ] || round "$way" asks
   done

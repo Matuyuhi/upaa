@@ -14,10 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: upaa 1, app: upaa, run: ways.sh upaa 400 }
-          - { name: upaa 2, app: upaa, run: ways.sh upaa 400 }
-          - { name: TextEdit 1, app: textedit, run: ways.sh textedit 300 }
-          - { name: TextEdit 2, app: textedit, run: ways.sh textedit 300 }
+          - { name: upaa 1, app: upaa, run: ways.sh upaa 300 }
+          - { name: upaa 2, app: upaa, run: ways.sh upaa 300 }
+          - { name: TextEdit 1, app: textedit, run: ways.sh textedit 240 }
+          - { name: TextEdit 2, app: textedit, run: ways.sh textedit 240 }
     name: check (${{ matrix.name }})
     runs-on: xcode-27
     timeout-minutes: 25
