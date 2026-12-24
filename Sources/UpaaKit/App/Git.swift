@@ -40,12 +40,8 @@ enum Git {
         }
         variables[settingCount] = String(count)
         process.environment = variables
-        let output = Pipe()
-        process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        guard let data = try? process.output() else { return nil }
         return process.terminationStatus <= 1 ? String(decoding: data, as: UTF8.self) : nil
     }
 

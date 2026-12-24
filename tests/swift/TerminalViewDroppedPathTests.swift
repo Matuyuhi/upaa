@@ -33,14 +33,10 @@ final class TerminalViewDroppedPathTests: XCTestCase {
             // Not only /bin/sh, since it is the user's own shell that reads the path. zsh is without the user's startup
             // files, and with the option that has it read the most into a word.
             for (shell, options) in [("/bin/zsh", ["-f", "-o", "extendedglob"]), ("/bin/bash", []), ("/bin/sh", [])] {
-                let process = Process(), output = Pipe()
+                let process = Process()
                 process.executableURL = URL(fileURLWithPath: shell)
                 process.arguments = options + ["-c", "printf %s " + TerminalView.shellEscaped(path)]
-                process.standardOutput = output
-                try process.run()
-                let read = output.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                XCTAssertEqual(String(decoding: read, as: UTF8.self), path, shell)
+                XCTAssertEqual(try String(decoding: process.output(), as: UTF8.self), path, shell)
             }
         }
     }
