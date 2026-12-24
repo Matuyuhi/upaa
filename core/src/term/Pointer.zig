@@ -3,7 +3,8 @@ const vt = @import("ghostty");
 /// A mouse event, for selecting text or for reporting to the program. Same layout as UpaaPointer in Sources/CUpaaCore.
 pub const Pointer = extern struct {
     kind: Kind,
-    /// GhosttyMouseButton (1 left, 2 right, 3 middle, 4 to 7 wheel up, down, left, right). Only used for reporting.
+    /// GhosttyMouseButton (1 left, 2 right, 3 middle, 4 to 7 wheel up, down, left, right, 8 back,
+    /// 9 forward), or 0 for a drag with none held, which is the pointer moving. Only used for reporting.
     button: u8 = 0,
     /// KeyEvent.Mods values added together. Only used for reporting.
     mods: u8 = 0,

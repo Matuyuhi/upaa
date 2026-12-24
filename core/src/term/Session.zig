@@ -462,7 +462,7 @@ fn holdLeft(self: *Session, state: vt.GhosttyRenderState) u32 {
     return 0;
 }
 
-/// Whether the program asked for mouse events (vim with mouse=a, htop, ...). If so, clicks and the wheel go to
+/// Whether the program asked for mouse events (vim with mouse=a, htop, ...). If so, clicks, movement and the wheel go to
 /// reportMouse instead of selection and scrolling, unless Shift is held.
 pub fn wantsMouse(self: *Session) bool {
     self.lock();
@@ -517,7 +517,8 @@ pub fn title(self: *Session, out: []u8) usize {
     return text.len;
 }
 
-/// Sends a mouse event to the program in the format and mode it asked for. A wheel step is a press of button 4 to 7.
+/// Sends a mouse event to the program in the format and mode it asked for: the pointer's movement only when it
+/// asked for that, and once for each cell. A wheel step is a press of button 4 to 7.
 pub fn reportMouse(self: *Session, p: Pointer) void {
     var buf: [64]u8 = undefined;
     var len: usize = 0;
@@ -545,7 +546,7 @@ pub fn reportMouse(self: *Session, p: Pointer) void {
         size.padding_bottom = p.padding_bottom;
         size.padding_left = p.padding_left;
         size.padding_right = p.padding_right;
-        var pressed = p.kind == .press or p.kind == .drag;
+        var pressed = p.button != 0 and p.kind != .release;
         _ = vt.ghostty_mouse_encoder_set_from_terminal(self.mouse_encoder, self.terminal);
         _ = vt.ghostty_mouse_encoder_set(self.mouse_encoder, vt.GHOSTTY_MOUSE_ENCODER_OPT_SIZE, &size);
         _ = vt.ghostty_mouse_encoder_set(self.mouse_encoder, vt.GHOSTTY_MOUSE_ENCODER_OPT_ANY_BUTTON_PRESSED, &pressed);

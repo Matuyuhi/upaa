@@ -244,9 +244,12 @@ test "a program hears of the pointer's movement as it asked to, once for each ce
         var out: [4096]u8 = undefined;
         try waitForText(self, "ready", &out);
 
-        // With no button held, twice in a cell.
+        // With no button held: twice in a cell, then past the edge of the pane.
         self.reportMouse(pointerAt(.drag, 2, 3, 0));
         self.reportMouse(pointerAt(.drag, 2, 3, 0));
+        var outside = pointerAt(.drag, 0, 3, 0);
+        outside.x = -1;
+        self.reportMouse(outside);
         // With the left button held.
         for ([_]Pointer{ pointerAt(.drag, 3, 3, 0), pointerAt(.press, 4, 3, 0) }) |p| {
             var left = p;

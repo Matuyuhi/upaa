@@ -79,24 +79,4 @@ final class TerminalViewPointerTests: XCTestCase {
         wait(for: "\(expected.count) events") { self.reports(to: pane).count >= expected.count }
         XCTAssertEqual(reports(to: pane), expected)
     }
-
-    // TEMPORARY, taken out with the fix: what a movement costs.
-    func testCostOfAMovement() throws {
-        let window = try WindowOfNumberedPanes(script: "stty raw -echo; printf '\\033[?1003h\\033[?1006hready'; cat >/dev/null")
-        window.window.contentView?.layoutSubtreeIfNeeded()
-        let pane = window[1]
-        let events = [PointerEvent(at: place(0.3, 0.5, in: pane)), PointerEvent(at: place(0.6, 0.5, in: pane))]
-        let count = 20_000
-        func cost(_ name: String, _ body: (Int) -> Void) {
-            let start = ProcessInfo.processInfo.systemUptime
-            for i in 0..<count { body(i) }
-            print("COST \(name): \((ProcessInfo.processInfo.systemUptime - start) / Double(count) * 1_000_000) us")
-        }
-        for _ in 0..<3 {
-            cost("mouseMoved as it is") { _ in pane.mouseMoved(with: events[0]) }
-            cost("a hit test") { _ in _ = window.window.contentView?.hitTest(events[0].locationInWindow) }
-            cost("a report in the same cell") { _ in pane.session.reportMouse(pane.pointer(1, events[0])) }
-            cost("a report in another cell") { pane.session.reportMouse(pane.pointer(1, events[$0 % 2])) }
-        }
-    }
 }

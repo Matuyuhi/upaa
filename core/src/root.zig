@@ -143,7 +143,7 @@ export fn upaa_session_find_count(session: *Session, selected: *usize) usize {
     return session.findCount(selected);
 }
 
-/// Whether the program asked for mouse events. If so, send clicks and the wheel to upaa_session_report_mouse unless Shift is held.
+/// Whether the program asked for mouse events. If so, send clicks, movement and the wheel to upaa_session_report_mouse unless Shift is held.
 export fn upaa_session_wants_mouse(session: *Session) bool {
     return session.wantsMouse();
 }
