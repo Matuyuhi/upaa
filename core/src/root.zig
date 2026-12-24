@@ -11,6 +11,7 @@ pub const Session = @import("term/Session.zig");
 pub const Config = @import("Config.zig");
 pub const Cell = @import("render/Cell.zig").Cell;
 pub const Frame = @import("render/Frame.zig");
+pub const Preedit = @import("render/Preedit.zig").Preedit;
 pub const Face = @import("font/Face.zig");
 pub const Check = @import("link/Check.zig");
 pub const Outbox = @import("term/Outbox.zig");
@@ -359,9 +360,17 @@ export fn upaa_renderer_poke_mascot(renderer: *Renderer, col: i32, row: i32) boo
 }
 
 /// Writes the session's current screen to cells. cells may point directly into the Metal buffer's contents.
-/// preedit is the IME composing string (UTF-8). null if none.
-export fn upaa_renderer_frame(renderer: *Renderer, session: *Session, preedit: ?[*]const u8, preedit_len: usize, cells: [*]Cell, cap: usize) Frame.Info {
-    const text: []const u8 = if (preedit) |p| p[0..preedit_len] else "";
-    return renderer.buildFrame(session, text, cells[0..cap]);
+/// preedit is the text being composed with an input method.
+export fn upaa_renderer_frame(renderer: *Renderer, session: *Session, preedit: *const Preedit, cells: [*]Cell, cap: usize) Frame.Info {
+    return renderer.buildFrame(session, preedit.*, cells[0..cap]);
+}
+
+/// The cell of the character at the byte at of preedit (Renderer.preeditCell). Returns false while the cursor is not in
+/// view.
+export fn upaa_renderer_preedit_cell(renderer: *const Renderer, preedit: *const Preedit, at: usize, col: *u16, row: *u16) bool {
+    const cell = renderer.preeditCell(preedit.*, at) orelse return false;
+    col.* = @intCast(cell % renderer.cols);
+    row.* = @intCast(cell / renderer.cols);
+    return true;
 }
 

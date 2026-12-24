@@ -9,8 +9,6 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     let renderer: Renderer
     private let commandQueue: MTLCommandQueue
     private(set) var gridSize: (cols: Int, rows: Int) = (0, 0)
-    /// The cursor cell from the last frame. The IME candidate window is placed below it.
-    private(set) var cursor: (col: Int, row: Int)?
     var wheelSteps = WheelSteps()
     /// Runs while a selection drag is past the top or bottom edge, scrolling one row per tick.
     var autoscrollTimer: Timer?
@@ -74,8 +72,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// others is drawn too (#466).
     var scale: CGFloat { window?.backingScaleFactor ?? CGFloat(renderer.cache.scale) }
 
-    /// Text being composed with IME. Passed to Zig when drawing and overlaid with an underline at the cursor position.
-    var markedText = NSMutableAttributedString()
+    /// Text being composed with IME, which Zig overlays from the cursor's cell on when drawing.
+    var markedText = MarkedText()
     /// Collects characters committed from IME during keyDown processing. nil outside keyDown.
     var insertedText: String?
 
@@ -287,8 +285,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
               let drawable = currentDrawable,
               let commandBuffer = commandQueue.makeCommandBuffer()
         else { return }
-        cursor = renderer.draw(
-            session: session, preedit: markedText.string, commandBuffer: commandBuffer, pass: pass,
+        renderer.draw(
+            session: session, preedit: markedText, commandBuffer: commandBuffer, pass: pass,
             viewport: (Int(drawableSize.width), Int(drawableSize.height)))
         commandBuffer.present(drawable)
         firstFrames.follow(commandBuffer)

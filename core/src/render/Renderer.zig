@@ -11,6 +11,7 @@ const clock = @import("../clock.zig");
 const Cell = @import("Cell.zig").Cell;
 const Frame = @import("Frame.zig");
 const Mascot = @import("Mascot.zig");
+const Preedit = @import("Preedit.zig").Preedit;
 
 const alloc = std.heap.c_allocator;
 
@@ -21,9 +22,10 @@ frame: Frame,
 mascot: ?Mascot,
 /// Whether typing goes to this pane. Where it does not, the cursor is a hollow box (Frame.build).
 focused: bool = true,
-/// Grid size of the last frame, to tell whether a click hit the mascot.
+/// Grid size of the last frame, to tell whether a click hit the mascot, and the cell of its cursor (preeditCell).
 cols: u16 = 0,
 rows: u16 = 0,
+cursor: ?usize = null,
 
 /// A font and its glyph atlas, shared by the renderers of every pane that draws with it (#133), so each glyph is
 /// drawn once and kept once.
@@ -85,8 +87,8 @@ pub fn destroy(self: *Renderer) void {
     alloc.destroy(self);
 }
 
-/// Writes the session's current screen to out. preedit is the IME composing string (empty if none).
-pub fn buildFrame(self: *Renderer, session: *Session, preedit: []const u8, out: []Cell) Frame.Info {
+/// Writes the session's current screen to out. preedit is the text being composed.
+pub fn buildFrame(self: *Renderer, session: *Session, preedit: Preedit, out: []Cell) Frame.Info {
     // Matches past this many in view are not marked.
     var matches: [512]Session.Match = undefined;
     const update = session.updateRenderState(self.state, &matches) orelse return .{};
@@ -117,12 +119,13 @@ fn sooner(a: u32, b: u32) u32 {
     return if (a == 0) b else if (b == 0) a else @min(a, b);
 }
 
-fn build(self: *Renderer, preedit: []const u8, matches: []const Session.Match, link: ?Session.Match, out: []Cell) Frame.Info {
+fn build(self: *Renderer, preedit: Preedit, matches: []const Session.Match, link: ?Session.Match, out: []Cell) Frame.Info {
     const face = self.font.face;
     const atlas = &self.font.atlas;
     var info = self.frame.build(self.state, face, atlas, preedit, matches, link, self.focused, out);
     self.cols = info.cols;
     self.rows = info.rows;
+    self.cursor = if (info.cursor_in_view) @as(usize, info.cursor_row) * info.cols + info.cursor_col else null;
     const cells = out[0..info.cell_count];
     const now = clock.nowMs();
     if (self.frame.blinking) info.next_ms = Frame.blink(cells, now);
@@ -131,6 +134,14 @@ fn build(self: *Renderer, preedit: []const u8, matches: []const Session.Match, l
         info.atlas_generation = atlas.generation;
     }
     return info;
+}
+
+/// Where the character at the byte at of preedit is, composed over the last frame's screen. null with its cursor out of
+/// view.
+pub fn preeditCell(self: *const Renderer, preedit: Preedit, at: usize) ?usize {
+    const cursor = self.cursor orelse return null;
+    const cell = preedit.cellAt(at, self.cols, cursor) - preedit.place(self.cols, self.rows, cursor).rows_up * self.cols;
+    return @min(cell, @as(usize, self.cols) * self.rows - 1);
 }
 
 /// Turns the mascot on (with its greeting) or off.

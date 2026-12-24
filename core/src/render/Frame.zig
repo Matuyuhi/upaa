@@ -6,6 +6,7 @@ const vt = @import("ghostty");
 const Atlas = @import("../font/Atlas.zig");
 const Face = @import("../font/Face.zig");
 const Cell = @import("Cell.zig").Cell;
+const Preedit = @import("Preedit.zig").Preedit;
 const Session = @import("../term/Session.zig");
 
 row_iter: vt.GhosttyRenderStateRowIterator,
@@ -20,11 +21,9 @@ pub const Info = extern struct {
     rows: u16 = 0,
     background: [4]u8 = .{ 0, 0, 0, 255 },
     atlas_generation: u64 = 0,
-    /// The cell with the cursor, the left half when it is on a wide character. Used as the position for the candidate window.
-    /// Meaningless when cursor_in_view is false.
+    /// The cell with the cursor, the left half when it is on a wide character. Meaningless when cursor_in_view is false.
     cursor_col: u16 = 0,
     cursor_row: u16 = 0,
-    cursor_visible: bool = false,
     /// The cell is in view, also while the program hides the cursor, as Claude Code does with it at its input.
     cursor_in_view: bool = false,
     /// The find bar's search has more of the scrollback to go through: draw again soon.
@@ -77,10 +76,10 @@ pub fn deinit(frame: Frame) void {
 
 /// state must already be updated (after ghostty_render_state_update, or after begin/end_update).
 /// Writes all cells of the screen to out. If out is too small, writes as many as fit.
-/// preedit is the IME composing string (UTF-8). If not empty, it is overlaid with an underline starting at the cursor position.
+/// preedit is the text being composed, overlaid from the cursor's cell on, also where the program hides the cursor.
 /// matches are the find bar's matches in view (Session.updateRenderState), marked in yellow. link is the web address
 /// under the pointer while Cmd is held, underlined. focused is whether typing goes to the pane (Cursor.Shape).
-pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *Atlas, preedit: []const u8,
+pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *Atlas, preedit: Preedit,
     matches: []const Session.Match, link: ?Session.Match, focused: bool, out: []Cell) Info {
     var info: Info = .{};
     frame.blinking = false;
@@ -104,7 +103,6 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
         .shape = Cursor.shapeOf(cursor.visual_style, focused),
     };
     info.cursor_color = look.color;
-    info.cursor_visible = cursor_shown;
     if (cursor.viewport_has_value) {
         info.cursor_in_view = true;
         // On the right half of a wide character, the cursor covers the whole character, from its left half.
@@ -141,15 +139,14 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
     // A cell's row and column are determined only when all cells were written.
     const full = n == @as(usize, info.cols) * info.rows;
     if (full) {
-        const line = if (cursor_shown) out[@as(usize, info.cursor_row) * info.cols ..][0..info.cols] else out[0..0];
-        // The cursor goes under the find bar's matches, the composing string over them.
-        // While composing, the cursor is drawn after the composing string instead.
-        if (cursor_shown and preedit.len == 0) drawCursor(line, info.cursor_col, look);
+        const start = @as(usize, info.cursor_row) * info.cols + info.cursor_col;
+        // The cursor goes under the find bar's matches, the composing text, which has its own, over them.
+        if (cursor_shown and preedit.len == 0) drawCursor(out[0..n], start, look);
         markMatches(out[0..n], info.cols, matches, default_bg);
         if (link) |span| for (cellsOf(out[0..n], info.cols, span)) |*cell| {
             cell.flags |= Cell.Flags.underline;
         };
-        if (cursor_shown and preedit.len > 0) overlayPreedit(line, info.cursor_col, preedit, face, atlas, default_fg, default_bg, look);
+        if (info.cursor_in_view and preedit.len > 0) overlayPreedit(out[0..n], info.cols, start, preedit, face, atlas, default_fg, default_bg, look);
     }
 
     info.cell_count = @intCast(n);
@@ -188,37 +185,49 @@ pub fn isDark(background: [4]u8) bool {
     return @as(u32, background[0]) + background[1] + background[2] < 3 * 128;
 }
 
-/// Overlays the composing string on the line from column start, with an underline. Clipped at the end of the line (no wrapping).
-fn overlayPreedit(line: []Cell, start: u16, preedit: []const u8, face: Face, atlas: *Atlas, fg: [4]u8, bg: [4]u8, cursor: Cursor) void {
-    const view = std.unicode.Utf8View.init(preedit) catch return;
-    var it = view.iterator();
-    var col: usize = start;
-    while (it.nextCodepoint()) |codepoint| {
-        const width: usize = vt.ghostty_unicode_codepoint_width(codepoint);
-        // Zero-width combining characters cannot be drawn yet, so skip them.
-        if (width == 0) continue;
-        if (col + width > line.len) break;
-        var utf8: [4]u8 = undefined;
-        const n = std.unicode.utf8Encode(codepoint, &utf8) catch continue;
-        line[col].glyph = atlas.get(face, utf8[0..n]);
-        for (line[col..][0..width], 0..) |*cell, i| {
-            if (i > 0) cell.glyph = .{};
-            cell.fg = fg;
-            cell.bg = bg;
-            cell.flags = Cell.Flags.underline;
-        }
-        col += width;
+/// Overlays the composing text from the cell start on (design #626, choice 2). While a clause is converted, it is
+/// underlined thick and the rest dotted, without a cursor. Otherwise all of it has the plain underline, and the cursor.
+fn overlayPreedit(cells: []Cell, cols: usize, start: usize, preedit: Preedit, face: Face, atlas: *Atlas, fg: [4]u8, bg: [4]u8, cursor: Cursor) void {
+    const place = preedit.place(cols, cells.len / cols, start);
+    moveUp(cells, cols, place.rows_up, fg, bg);
+    var text = preedit.characters(cols, start - place.rows_up * cols);
+    var end = text.cell;
+    while (text.next()) |character| {
+        if (character.cell + character.width > cells.len) break;
+        // The last column, where a wide character had no room.
+        clear(cells[end..character.cell], fg, bg);
+        end = character.cell + character.width;
+        const line = if (place.cursor != null) Cell.Flags.underline else Cell.Flags.converting |
+            if (preedit.selects(character)) Cell.Flags.underline else Cell.Flags.underline_dotted;
+        const taken = cells[character.cell..end];
+        clear(taken, fg, bg);
+        taken[0].glyph = atlas.get(face, character.utf8);
+        for (taken, 0..) |*cell, half| cell.flags = if (half == 0) line else line | Cell.Flags.wide_tail;
     }
-    // The cursor sits right after the composing string.
-    drawCursor(line, col, cursor);
+    // The right half of a wide character whose left half the text covers.
+    if (end < cells.len and cells[end].flags & Cell.Flags.wide_tail != 0) clear(cells[end..][0..1], fg, bg);
+    if (place.cursor) |cell| drawCursor(cells, cell, cursor);
 }
 
-/// Draws the cursor at column col of the line, over both halves of a wide character: a block in the cells' colors, the
-/// other shapes as edges the shader draws over the cells.
-fn drawCursor(line: []Cell, col: usize, cursor: Cursor) void {
-    if (col >= line.len) return;
-    const wide = col + 1 < line.len and line[col + 1].flags & Cell.Flags.wide_tail != 0;
-    const cells = line[col..][0..if (wide) 2 else 1];
+/// Moves the screen up by so many rows, which leaves as many empty ones at the bottom.
+fn moveUp(cells: []Cell, cols: usize, rows: usize, fg: [4]u8, bg: [4]u8) void {
+    if (rows == 0) return;
+    const kept = cells.len - rows * cols;
+    std.mem.copyForwards(Cell, cells[0..kept], cells[rows * cols ..]);
+    for (cells[0..kept]) |*cell| cell.row -= @intCast(rows);
+    clear(cells[kept..], fg, bg);
+}
+
+fn clear(cells: []Cell, fg: [4]u8, bg: [4]u8) void {
+    for (cells) |*cell| cell.* = .{ .col = cell.col, .row = cell.row, .glyph = .{}, .fg = fg, .bg = bg };
+}
+
+/// Draws the cursor at the cell at, over both halves of a wide character: a block in the cells' colors, the other shapes
+/// as edges the shader draws over the cells. Nothing past the last cell.
+fn drawCursor(all: []Cell, at: usize, cursor: Cursor) void {
+    if (at >= all.len) return;
+    const wide = at + 1 < all.len and all[at + 1].flags & Cell.Flags.wide_tail != 0;
+    const cells = all[at..][0..if (wide) 2 else 1];
     switch (cursor.shape) {
         .block => for (cells) |*cell| {
             cell.bg = cursor.color;

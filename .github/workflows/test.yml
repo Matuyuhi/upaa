@@ -294,6 +294,11 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/typed-text.sh build/screenshots
 
+      # Japanese composed at an input like Claude Code's, on in the next row, with the clause being converted marked (#626).
+      - name: Compose Japanese
+        if: matrix.part == 'screens'
+        run: bash tests/screens/composing.sh build/screenshots
+
       # Why no tab opens, on a sheet and as the upaa command's answer, while another program has every terminal (#586).
       - name: Say that no terminals are left
         if: matrix.part == 'screens'
@@ -496,6 +501,7 @@ jobs:
           find|Find (Cmd-F)
           paste|Cmd-V with a text that may run commands: its lines in the question, one wrapped, and characters that would not be seen
           send|upaa send: the lines it would type, in the sheet that asks|0.3
+          composing|Japanese being composed at an input like Claude Code's: on in the next row, the first clause being converted
           no-terminals-left|Cmd-T while other programs have every terminal of the Mac: why no tab opens
           ja|In Japanese, with the config file
           changes|Changes panel with lines wider than it (Cmd-J)
