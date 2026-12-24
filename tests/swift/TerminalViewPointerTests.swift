@@ -100,4 +100,22 @@ final class TerminalViewPointerTests: XCTestCase {
         wait(for: "\(expected.count) events") { self.reports(to: pane).count >= expected.count }
         XCTAssertEqual(reports(to: pane), expected)
     }
+
+    /// The other side of the same: a selection begun with Shift goes on without it.
+    func testASelectionBegunWithShiftGoesOnWithoutIt() throws {
+        let window = try windowOfMouseProgram()
+        let pane = window[1]
+        // Along the first line, which says ready, by cells.
+        func place(_ column: CGFloat) -> NSPoint {
+            let cell = pane.renderer.cellSize, padding = pane.renderer.padding
+            let x = CGFloat(padding.horizontal) + column * CGFloat(cell.width)
+            let y = CGFloat(padding.top) + CGFloat(cell.height) / 2
+            return pane.convert(NSPoint(x: x / pane.scale, y: pane.bounds.height - y / pane.scale), to: nil)
+        }
+        pane.mouseDown(with: PointerEvent(at: place(0.1), modifiers: .shift))
+        pane.mouseDragged(with: PointerEvent(at: place(2.9)))
+        pane.mouseDragged(with: PointerEvent(at: place(4.9)))
+        pane.mouseUp(with: PointerEvent(at: place(4.9)))
+        XCTAssertEqual(pane.session.selectionText(), "ready")
+    }
 }
