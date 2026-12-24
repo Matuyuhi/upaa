@@ -12,9 +12,9 @@ final class CompositionTests: XCTestCase {
 
     /// Presses a key, and says who has it. Marked is whether there is marked text before and after it.
     private func press(_ own: String, _ told: [Told] = [], marked: (Bool, Bool) = (false, false),
-                       after seconds: TimeInterval = 0, isRepeat: Bool = false, hasControl: Bool = false) -> Composition.Owner {
-        composition.begin(Composition.Key(own: own, isLetter: own >= " ", isRepeat: isRepeat, hasControl: hasControl,
-                                          asked: 0, wasMarked: marked.0))
+                       after seconds: TimeInterval = 0, isRepeat: Bool = false, hasControl: Bool = false) -> KeyOwner {
+        composition.begin(CompositionKey(own: own, isLetter: own >= " ", isRepeat: isRepeat, hasControl: hasControl,
+                                         asked: 0, wasMarked: marked.0))
         for told in told {
             switch told {
             case .inserts(let text): XCTAssertNil(composition.insert(text))
@@ -28,6 +28,19 @@ final class CompositionTests: XCTestCase {
     private func compose() {
         XCTAssertEqual(press("k", marked: (false, true)), .inputMethod(enters: ""))
         XCTAssertEqual(press("a", marked: (true, true)), .inputMethod(enters: ""))
+    }
+
+    /// As from the character viewer, before the first key and after one.
+    func testTheProgramGetsTextWithoutAKeyAtOnce() {
+        XCTAssertEqual(composition.insert("😀"), "😀")
+        XCTAssertEqual(press("a", [.inserts("a")]), .program("a"))
+        XCTAssertEqual(composition.insert("😀"), "😀")
+    }
+
+    func testLeavingWithoutAKeyEndsTheComposition() {
+        compose()
+        composition.leave()
+        XCTAssertEqual(press("\r", [.leaves], after: Self.late), .program(""))
     }
 
     func testTheProgramGetsWhatNoInputMethodTakes() {

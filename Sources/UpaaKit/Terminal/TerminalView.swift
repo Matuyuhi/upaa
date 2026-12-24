@@ -453,7 +453,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         if optionIsAlt {
             text = event.characters(byApplyingModifiers: event.modifierFlags.subtracting(.option)) ?? ""
         } else {
-            composition.begin(Composition.Key(
+            composition.begin(CompositionKey(
                 own: event.characters(byApplyingModifiers: event.modifierFlags),
                 isLetter: Self.printable(event.characters ?? "") != nil, isRepeat: event.isARepeat,
                 hasControl: event.modifierFlags.contains(.control), asked: ProcessInfo.processInfo.systemUptime,

@@ -4,26 +4,6 @@ import Foundation
 /// IME's is for, nor that one is still to come (#653). So all that macOS tells the view comes here, in its order, and nothing
 /// else decides on it.
 struct Composition {
-    /// A key that macOS is asked about.
-    struct Key {
-        /// Its own character, which macOS inserts when IME does not answer in time.
-        var own: String?
-        /// Whether it types a character, unlike Return and the arrows.
-        var isLetter: Bool
-        var isRepeat = false
-        var hasControl = false
-        /// When macOS was asked, in seconds, and whether there was marked text then.
-        var asked: TimeInterval
-        var wasMarked: Bool
-    }
-
-    enum Owner: Equatable {
-        /// The program gets the key, with the text it types.
-        case program(String)
-        /// The program gets only the text that IME enters, if any.
-        case inputMethod(enters: String)
-    }
-
     /// How long macOS waits for IME's answer to a key.
     static let timeout: TimeInterval = 3
 
@@ -31,11 +11,11 @@ struct Composition {
     /// while there is no marked text: macOS takes that away when IME is slow, and gives it late when IME just started.
     private var mayCompose = false
     /// The key that macOS is asked about now, what it inserted since, and whether it left the key to the view.
-    private var key: Key?
+    private var key: CompositionKey?
     private var inserted = ""
     private var isLeft = false
 
-    mutating func begin(_ key: Key) {
+    mutating func begin(_ key: CompositionKey) {
         self.key = key
         inserted = ""
         isLeft = false
@@ -50,10 +30,13 @@ struct Composition {
     }
 
     /// macOS leaves the key to the view (doCommand).
-    mutating func leave() { isLeft = true }
+    mutating func leave() {
+        isLeft = true
+        if key == nil { mayCompose = false }
+    }
 
     /// macOS is done with the key, now, and there is marked text or not.
-    mutating func end(now: TimeInterval, isMarked: Bool) -> Owner {
+    mutating func end(now: TimeInterval, isMarked: Bool) -> KeyOwner {
         guard let key else { return .program("") }
         self.key = nil
         // What macOS does by itself when IME did not answer in time tells nothing: IME may still compose.
