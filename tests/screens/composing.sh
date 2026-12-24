@@ -45,15 +45,20 @@ over_window() {
     END { exit !over }'
 }
 no_candidates() { [ -z "$(candidates)" ]; }
+in_japanese() { [[ "$("$work/input")" = *Kotoeri* ]]; }
 entered() { events 'key code 36' && [ -s "$work/entered" ]; }
 
 defaults delete "$domain" 2>/dev/null || true
+# Puts Japanese input among the ones to choose from.
+"$work/input" com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
 "$work/input" com.apple.keylayout.US
 # Without a window that macOS kept from an earlier step, whose size the picture would have (#594).
 start -ApplePersistenceIgnoreState YES
 type_line "sh $work/claude"
 reached test -e "$work/drawn" || stop 'the stand-in did not start'
-"$work/input" com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+# The key a Japanese keyboard has for it. Chosen from outside, macOS can say that it is on without the pane having it.
+press 'key code 104'
+reached in_japanese || stop 'Japanese input did not come on'
 # "modoranaifuguaiwonaoshite" and Space twice, for the list of candidates.
 keys=()
 for key in 46 31 2 31 15 0 45 0 34 3 32 5 32 0 34 13 31 45 0 31 1 4 34 17 14 49 49; do keys+=("key code $key"); done
