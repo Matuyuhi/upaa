@@ -353,13 +353,32 @@ fn expectTerminalAsBeforeAKill(command: [*:0]const u8) !void {
     // Enough lines to have the prompt at the bottom, with some in the scrollback.
     self.write("seq 1 30\n");
     try waitForText(self, "\n30\nleft--", &out);
-    self.write("sh -c 'printf \"\\033[?1049h\\033[?25l\\033[>5uin-%s\" 1; kill -9 $$'\n");
-    try waitForText(self, "\n30\n" ++ prompt ++ "> sh -c 'printf \"\\033[?1049h\\033[?25l\\033[>5uin-%s\" 1; kill -9 $$'\nleft--", &out);
+    self.write("sh -c 'printf \"\\033[?1049h\\033[?25l\\033[>5u\\033[2;5rin-%s\" 1; kill -9 $$'\n");
+    try waitForText(self, "\n30\n" ++ prompt ++ "> sh -c 'printf \"\\033[?1049h\\033[?25l\\033[>5u\\033[2;5rin-%s\" 1; kill -9 $$'\nleft--", &out);
+    // The whole screen scrolls again.
+    self.write("seq 31 60\n");
+    try waitForText(self, "\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\nleft--", &out);
     self.write("sh -c 'echo next-$((1)); read _'\n");
     try waitForText(self, "\nnext-1", &out);
+    try expectPlainTerminal(self, vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY);
+    // The alternate screen keeps keys of its own, which the next full-screen program would get.
+    self.write("\n");
+    self.write("sh -c 'printf \"\\033[?1049hfull-%s\" 1; read _'\n");
+    try waitForText(self, "full-1", &out);
+    try expectPlainTerminal(self, vt.GHOSTTY_TERMINAL_SCREEN_ALTERNATE);
+    self.write("\n");
+    // A program that uses the main screen, as Claude Code can.
+    self.write("sh -c 'printf \"\\033[?25l\\033[>5u\"; kill -9 $$'\n");
+    self.write("sh -c 'echo last-$((1)); read _'\n");
+    try waitForText(self, "\nlast-1", &out);
+    try expectPlainTerminal(self, vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY);
+}
+
+/// Checks that the screen is the one given, with the cursor showing and no keys of the Kitty protocol.
+fn expectPlainTerminal(self: *Session, screen: vt.GhosttyTerminalScreen) !void {
     self.lock();
     defer self.unlock();
-    try std.testing.expect(self.get(vt.GhosttyTerminalScreen, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN) == vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY);
+    try std.testing.expectEqual(screen, self.get(vt.GhosttyTerminalScreen, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN));
     try std.testing.expect(self.get(bool, vt.GHOSTTY_TERMINAL_DATA_CURSOR_VISIBLE));
     try std.testing.expectEqual(0, self.get(vt.GhosttyKittyKeyFlags, vt.GHOSTTY_TERMINAL_DATA_KITTY_KEYBOARD_FLAGS));
 }
