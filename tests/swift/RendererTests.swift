@@ -50,6 +50,48 @@ final class RendererTests: XCTestCase {
         }
     }
 
+    func testTheClauseBeingConvertedHasAThickLineAndTheRestHasDots() throws { // #626
+        let config = Config(text: ""), cache = try RenderCache(ofBuiltApp: config)
+        let renderer = try XCTUnwrap(Renderer(cache: cache)), session = try newSession()
+        let queue = try XCTUnwrap(cache.device.makeCommandQueue())
+        let cell = renderer.cellSize, col = "ready".count
+        // How many pixels of each column of the cell are not the background. Composed spaces have nothing but their lines.
+        func heights(of picture: MTLTexture, col: Int) -> [Int] {
+            func pixel(_ col: Int, _ x: Int, _ y: Int) -> String {
+                color(of: picture, x: renderer.padding.horizontal + col * cell.width + x, y: renderer.padding.top + y)
+            }
+            return (0..<cell.width).map { x in (0..<cell.height).filter { pixel(col, x, $0) != pixel(Self.grid.cols - 1, 0, 0) }.count }
+        }
+        func lines(under selected: NSRange) throws -> [[Int]] {
+            let frame = try draw(session, composing: MarkedText("  ", selected: selected), with: renderer, on: queue)
+            frame.commandBuffer.waitUntilCompleted()
+            return [col, col + 1].map { heights(of: frame.picture, col: $0) }
+        }
+        let typed = try lines(under: NSRange(location: 2, length: 0))
+        let converted = try lines(under: NSRange(location: 0, length: 1))
+        let thin = try XCTUnwrap(typed[0].first), thick = try XCTUnwrap(converted[0].first)
+        XCTAssertGreaterThan(thin, 0)
+        XCTAssertGreaterThan(thick, thin)
+        XCTAssertEqual(typed, [[Int]](repeating: [Int](repeating: thin, count: cell.width), count: 2))
+        XCTAssertEqual(converted[0], [Int](repeating: thick, count: cell.width))
+        XCTAssertEqual(converted[1].min(), 0)
+        XCTAssertGreaterThan(try XCTUnwrap(converted[1].max()), 0)
+    }
+
+    func testCandidatesGoUnderWhatTheInputMethodAsksForOnceThereIsAFrame() throws { // #626
+        let config = Config(text: ""), cache = try RenderCache(ofBuiltApp: config)
+        let renderer = try XCTUnwrap(Renderer(cache: cache)), session = try newSession()
+        func place(_ location: Int, of text: String) -> [Int]? {
+            renderer.cell(at: location, of: MarkedText(text, selected: NSRange(location: 0, length: 0))).map { [$0.col, $0.row] }
+        }
+        XCTAssertNil(place(0, of: ""))
+        try draw(session, with: renderer, on: XCTUnwrap(cache.device.makeCommandQueue())).commandBuffer.waitUntilCompleted()
+        // After "ready": the cursor's cell, also for a place that is not in the text, the text's first, and one in the next row.
+        XCTAssertEqual(place(NSNotFound, of: ""), [5, 0])
+        XCTAssertEqual(place(0, of: "いちらんへ戻らない"), [5, 0])
+        XCTAssertEqual(place(5, of: "いちらんへ戻らない"), [2, 1])
+    }
+
     /// Draws a frame of each screen, with the GPU starting on none before all are built, and returns the colors in their
     /// middles. A screen's word is there once all of its text is.
     private func middles(ofFramesOf screens: [(text: String, word: String)],
@@ -78,15 +120,15 @@ final class RendererTests: XCTestCase {
     }
 
     /// The GPU starts on the frame once event is signaled, or at once.
-    private func draw(_ session: TerminalSession, with renderer: Renderer, on queue: MTLCommandQueue,
-                      after event: MTLSharedEvent? = nil) throws -> (picture: MTLTexture, commandBuffer: MTLCommandBuffer) {
+    private func draw(_ session: TerminalSession, composing preedit: MarkedText = MarkedText(), with renderer: Renderer,
+                      on queue: MTLCommandQueue, after event: MTLSharedEvent? = nil) throws -> (picture: MTLTexture, commandBuffer: MTLCommandBuffer) {
         let commandBuffer = try XCTUnwrap(queue.makeCommandBuffer())
         if let event { commandBuffer.encodeWaitForEvent(event, value: 1) }
         let picture = try picture(on: renderer.device, of: renderer.pixelSize(cols: Self.grid.cols, rows: Self.grid.rows))
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = picture
         pass.colorAttachments[0].storeAction = .store
-        renderer.draw(session: session, commandBuffer: commandBuffer, pass: pass, viewport: (picture.width, picture.height))
+        renderer.draw(session: session, preedit: preedit, commandBuffer: commandBuffer, pass: pass, viewport: (picture.width, picture.height))
         commandBuffer.commit()
         return (picture, commandBuffer)
     }

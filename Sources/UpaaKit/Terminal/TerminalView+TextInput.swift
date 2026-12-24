@@ -16,26 +16,22 @@ extension TerminalView: NSTextInputClient {
     }
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
-        if let attributed = string as? NSAttributedString {
-            markedText = NSMutableAttributedString(attributedString: attributed)
-        } else {
-            markedText = NSMutableAttributedString(string: string as? String ?? "")
-        }
+        markedText = MarkedText(string, selected: selectedRange)
         redraw()
     }
 
     func unmarkText() {
         guard hasMarkedText() else { return }
-        markedText = NSMutableAttributedString()
+        markedText = MarkedText()
         redraw()
     }
 
     func hasMarkedText() -> Bool {
-        markedText.length > 0
+        !markedText.text.isEmpty
     }
 
     func markedRange() -> NSRange {
-        hasMarkedText() ? NSRange(location: 0, length: markedText.length) : NSRange(location: NSNotFound, length: 0)
+        hasMarkedText() ? NSRange(location: 0, length: markedText.text.utf16.count) : NSRange(location: NSNotFound, length: 0)
     }
 
     func selectedRange() -> NSRange {
@@ -46,24 +42,26 @@ extension TerminalView: NSTextInputClient {
         nil
     }
 
+    /// The underlines tell which clause is being converted (MarkedText).
     func validAttributesForMarkedText() -> [NSAttributedString.Key] {
-        []
+        [.underlineStyle]
     }
 
-    /// Screen rect of the cursor cell (where composition starts). The input method shows its candidate window below it.
+    /// Screen rect of the range's first cell, or of the cursor's while nothing is composed. The input method shows its
+    /// candidates below it, and asks for the clause it goes to before it says that this one is selected now.
     func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
-        guard let window, let cursor else { return .zero }
-        return window.convertToScreen(convert(frame(of: cursor), to: nil))
+        guard let window, let cell = renderer.cell(at: range.location, of: markedText) else { return .zero }
+        return window.convertToScreen(convert(frame(of: cell), to: nil))
     }
 
     /// The cursor's cell as of the last frame, also while the program hides the cursor.
     var cursorFrame: NSRect? { renderer.cursorCell.map(frame(of:)) }
 
-    private func frame(of cursor: (col: Int, row: Int)) -> NSRect {
+    private func frame(of place: (col: Int, row: Int)) -> NSRect {
         // Renderer works in drawable pixels from the top-left; the view is in points from the bottom-left.
         let cell = renderer.cellSize
-        let x = CGFloat(renderer.padding.horizontal + cursor.col * cell.width) / scale
-        let top = CGFloat(renderer.padding.top + cursor.row * cell.height) / scale
+        let x = CGFloat(renderer.padding.horizontal + place.col * cell.width) / scale
+        let top = CGFloat(renderer.padding.top + place.row * cell.height) / scale
         let height = CGFloat(cell.height) / scale
         return NSRect(x: x, y: bounds.height - top - height, width: CGFloat(cell.width) / scale, height: height)
     }

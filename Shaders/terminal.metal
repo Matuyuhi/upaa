@@ -28,6 +28,7 @@ constant uint cell_underline_dashed = 1 << 9;
 constant uint cell_strikethrough = 1 << 10;
 constant uint cell_overline = 1 << 11;
 constant uint cell_faint = 1 << 12;
+constant uint cell_converting = 1 << 14;
 
 // How much of faint text (SGR 2) and its lines is drawn.
 constant float faint_strength = 0.5;
@@ -39,6 +40,10 @@ constant float curl_height = 1.0;
 // the cell. A dashed one leaves the middle of the cell open, this much of its width.
 constant float dot_period = 2.0;
 constant float dash_gap = 1.0 / 3.0;
+// Under text an input method converts, how thick the underline of the clause being converted is, and a dotted one under
+// the rest, in cell heights. At least as thick as the other lines.
+constant float clause_line = 0.1;
+constant float clause_dots = 0.06;
 
 struct Uniforms {
     float2 viewport_px;
@@ -110,10 +115,14 @@ static float band(float y, float top, float thickness) {
     return y >= top && y < top + thickness ? 1.0 : 0.0;
 }
 
-// How much of the pixel at xy within the cell the cell's lines cover (0 to 1). cell_width and lines_px are Uniforms's.
-static float lines(uint flags, float2 xy, float cell_width, float3 lines_px) {
+// How much of the pixel at xy within the cell the cell's lines cover (0 to 1). cell and lines_px are Uniforms's.
+static float lines(uint flags, float2 xy, float2 cell, float3 lines_px) {
     float top = lines_px.x;
     float thickness = lines_px.y;
+    if ((flags & cell_converting) != 0) {
+        thickness = max(thickness, round(cell.y * ((flags & cell_underline_dotted) != 0 ? clause_dots : clause_line)));
+        top = min(top, cell.y - thickness);
+    }
     float under = band(xy.y, top, thickness);
     float cover = 0.0;
     if ((flags & (cell_underline | cell_underline_double)) != 0) cover = under;
@@ -121,14 +130,14 @@ static float lines(uint flags, float2 xy, float cell_width, float3 lines_px) {
     if ((flags & cell_underline_curly) != 0) {
         // One wave per cell, so it joins the next cell's. Its lowest point is the bottom of the plain underline.
         float height = curl_height * thickness;
-        float middle = top + 0.5 * thickness - height + height * sin(xy.x / cell_width * 2.0 * M_PI_F);
+        float middle = top + 0.5 * thickness - height + height * sin(xy.x / cell.x * 2.0 * M_PI_F);
         cover = max(cover, saturate(0.5 + 0.5 * thickness - abs(xy.y - middle)));
     }
     if ((flags & cell_underline_dotted) != 0) {
-        float period = cell_width / max(1.0, round(cell_width / (dot_period * thickness)));
+        float period = cell.x / max(1.0, round(cell.x / (dot_period * thickness)));
         cover = max(cover, fract(xy.x / period) < 0.5 ? under : 0.0);
     }
-    if ((flags & cell_underline_dashed) != 0) cover = max(cover, abs(xy.x / cell_width - 0.5) >= 0.5 * dash_gap ? under : 0.0);
+    if ((flags & cell_underline_dashed) != 0) cover = max(cover, abs(xy.x / cell.x - 0.5) >= 0.5 * dash_gap ? under : 0.0);
     if ((flags & cell_strikethrough) != 0) cover = max(cover, band(xy.y, lines_px.z, thickness));
     if ((flags & cell_overline) != 0) cover = max(cover, band(xy.y, 0.0, thickness));
     return (flags & cell_faint) != 0 ? cover * faint_strength : cover;
@@ -137,7 +146,7 @@ static float lines(uint flags, float2 xy, float cell_width, float3 lines_px) {
 fragment float4 background_fragment(Varyings in [[stage_in]],
                                     constant Uniforms &u [[buffer(1)]]) {
     bool on_cursor = any(in.cell_xy < in.cursor_edges.xy) || any(in.cell_xy >= in.cursor_edges.zw);
-    return on_cursor ? in.cursor_color : mix(in.color, in.line_color, lines(in.flags, in.cell_xy, u.cell_px.x, u.lines_px));
+    return on_cursor ? in.cursor_color : mix(in.color, in.line_color, lines(in.flags, in.cell_xy, u.cell_px, u.lines_px));
 }
 
 vertex Varyings glyph_vertex(uint vertex_id [[vertex_id]],

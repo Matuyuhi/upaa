@@ -34,6 +34,9 @@ pub const Cell = extern struct {
         pub const faint: u32 = 1 << 12;
         /// The text blinks (SGR 5). The shader ignores it; Frame.blink hides the glyph and the lines while they are off.
         pub const blink: u32 = 1 << 13;
+        /// Text an input method converts (#626): the underline is thick under the clause being converted, and a dotted
+        /// one, under the rest of the text, has larger dots.
+        pub const converting: u32 = 1 << 14;
         /// Every line drawn with the text.
         pub const lines = underline | underline_double | underline_curly | underline_dotted | underline_dashed | strikethrough | overline;
     };
