@@ -4,7 +4,7 @@ on:
   push:
     branches: [claude/project-thread-c26urk]
 concurrency:
-  group: tmp-mac-check
+  group: tmp-mac-probe
   cancel-in-progress: true
 permissions:
   contents: read
@@ -16,11 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {kind: full, machine: 1}
-          - {kind: full, machine: 2}
-          - {kind: full, machine: 3}
-          - {kind: fault, machine: 1}
-          - {kind: old, machine: 1}
+          - {kind: probe, machine: 1}
     env:
       WINDOW_PLACE: 60, 60
       KIND: ${{ matrix.kind }}
@@ -41,4 +37,4 @@ jobs:
           sh scripts/fetch-zig.sh
           xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
           PATH="$PWD/vendor/zig:$PATH" CONFIG=release sh scripts/build-app.sh
-      - run: bash .github/tmp-mac/repeat.sh "$KIND"
+      - run: bash .github/tmp-mac/probe.sh

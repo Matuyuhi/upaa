@@ -7,11 +7,11 @@ def edit(path, pairs):
     open(path, "w", encoding="utf8").write(text)
 edit("Sources/UpaaKit/Terminal/TerminalView.swift", [
     ("    override func keyDown(with event: NSEvent) {\n",
-     "    override func keyDown(with event: NSEvent) {\n        note(\"key \\(event.keyCode) marked=\\(hasMarkedText()) nested=\\(insertedText != nil)\")\n        defer { note(\"key \\(event.keyCode) done marked=\\(hasMarkedText())\") }\n"),
+     "    override func keyDown(with event: NSEvent) {\n        note(\"key \\(event.keyCode) marked=\\(hasMarkedText()) mods=\\(event.modifierFlags.rawValue >> 17 & 15)\")\n        defer { note(\"key \\(event.keyCode) done marked=\\(hasMarkedText())\") }\n"),
     ("            text = insertedText ?? \"\"\n",
      "            text = insertedText ?? \"\"\n            note(\"interpreted text=\\(text) nil=\\(insertedText == nil)\")\n"),
     ("    override func doCommand(by selector: Selector) {}\n",
-     "    override func doCommand(by selector: Selector) { note(\"doCommand \\(selector) inKey=\\(insertedText != nil)\") }\n"),
+     "    override func doCommand(by selector: Selector) { note(\"doCommand \\(selector) inKey=\\(insertedText != nil) current=\\(NSApp.currentEvent.map { $0.type == .keyDown ? \"\\($0.keyCode)\" : \"type \\($0.type.rawValue)\" } ?? \"nil\")\") }\n"),
     ("        session.key(\n            code: event.keyCode,\n",
      "        note(\"to the program key \\(event.keyCode) text=\\(Self.printable(text) ?? \"nil\")\")\n        session.key(\n            code: event.keyCode,\n"),
 ])
