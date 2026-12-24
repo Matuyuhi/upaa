@@ -339,3 +339,61 @@ test "zsh and fish leave the mouse and focus reports to a program that is stoppe
     try skipUnless("command -v fish >/dev/null");
     try expectReportsKeptForTheirProgram(fish, "fish -i");
 }
+
+/// The test prompt's first line, 80 columns wide.
+const prompt = "left" ++ @as([70]u8, @splat('-')) ++ "right\n";
+
+/// Runs a full-screen program that is killed, and one after it, and checks that the second finds the terminal as the first did,
+/// and the prompt between them right below the first one's line, with the lines above it still there.
+fn expectTerminalAsBeforeAKill(command: [*:0]const u8) !void {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command });
+    defer self.destroy();
+    var out: [8192]u8 = undefined;
+    try waitForPrompt(self, 80, &out);
+    // Enough lines to have the prompt at the bottom, with some in the scrollback.
+    self.write("seq 1 30\n");
+    try waitForText(self, "\n30\nleft--", &out);
+    self.write("sh -c 'printf \"\\033[?1049h\\033[?25l\\033[>5uin-%s\" 1; kill -9 $$'\n");
+    try waitForText(self, "\n30\n" ++ prompt ++ "> sh -c 'printf \"\\033[?1049h\\033[?25l\\033[>5uin-%s\" 1; kill -9 $$'\nleft--", &out);
+    self.write("sh -c 'echo next-$((1)); read _'\n");
+    try waitForText(self, "\nnext-1", &out);
+    self.lock();
+    defer self.unlock();
+    try std.testing.expectEqual(vt.GHOSTTY_TERMINAL_SCREEN_PRIMARY, self.get(vt.GhosttyTerminalScreen, vt.GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN));
+    try std.testing.expect(self.get(bool, vt.GHOSTTY_TERMINAL_DATA_CURSOR_VISIBLE));
+    try std.testing.expectEqual(0, self.get(vt.GhosttyKittyKeyFlags, vt.GHOSTTY_TERMINAL_DATA_KITTY_KEYBOARD_FLAGS));
+}
+
+test "zsh and fish go back from the screen, the hidden cursor and the keys of a program that was killed (#637)" {
+    try expectTerminalAsBeforeAKill(zsh);
+    try skipUnless("command -v fish >/dev/null");
+    try expectTerminalAsBeforeAKill(fish);
+}
+
+/// mark is what the shell shows after output that does not end its line.
+fn expectNothingMovedByCommands(command: [*:0]const u8, comptime mark: []const u8) !void {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command });
+    defer self.destroy();
+    var out: [8192]u8 = undefined;
+    try waitForPrompt(self, 80, &out);
+    self.write("seq 1 30\n");
+    try waitForText(self, "\n30\nleft--", &out);
+    // Output that does not end its line, and a full-screen program that leaves by itself.
+    self.write("printf 'open-%s' 1\n");
+    try waitForText(self, "\n30\n" ++ prompt ++ "> printf 'open-%s' 1\nopen-1" ++ mark ++ "\nleft--", &out);
+    self.write("sh -c 'printf \"\\033[?1049hin-%s\\033[?1049l\" 1'\n");
+    try waitForText(self, "in-%s\\033[?1049l\" 1'\nleft--", &out);
+    // Text selected while a command runs stays selected when it ends.
+    self.write("sh -c 'echo runs-$((1)); read _'\n");
+    try waitForText(self, "\nruns-1", &out);
+    self.selectAll();
+    self.write("\n");
+    try waitForText(self, "\nruns-1\n\nleft--", &out);
+    try std.testing.expect(self.hasSelection());
+}
+
+test "zsh and fish leave the lines, the cursor and the selection as a command that ends by itself left them (#637)" {
+    try expectNothingMovedByCommands(zsh, "%");
+    try skipUnless("command -v fish >/dev/null");
+    try expectNothingMovedByCommands(fish, "⏎");
+}
