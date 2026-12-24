@@ -18,10 +18,4 @@ extension NSPasteboard {
         if let text = string(forType: .string), !text.isEmpty { return text }
         return canReadObject(forClasses: [NSImage.self]) ? "" : nil
     }
-
-    /// Whether there is a file, a text or an image to paste, by the kinds of what is there, without reading it (#648).
-    var canPaste: Bool {
-        availableType(from: [.string]) != nil
-            || canReadObject(forClasses: [NSURL.self, NSImage.self], options: [.urlReadingFileURLsOnly: true])
-    }
 }
