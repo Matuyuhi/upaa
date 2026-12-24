@@ -24,9 +24,9 @@ final class NSPasteboardPastedTextTests: XCTestCase {
 
     /// Finder gives a copied file's name as its text.
     func testCopiedFilesArePastedAsTheirPathsAndNotTheirNames() {
-        let file = item([.fileURL: URL(fileURLWithPath: "/tmp/two words.png").absoluteString, .string: "two words.png"])
-        XCTAssertEqual(pastedText(of: [file]), "/tmp/two\\ words.png")
-        XCTAssertEqual(pastedText(of: [file, URL(fileURLWithPath: "/tmp/日本語") as NSURL]), "/tmp/two\\ words.png /tmp/日本語")
+        let file = { self.item([.fileURL: URL(fileURLWithPath: "/tmp/two words.png").absoluteString, .string: "two words.png"]) }
+        XCTAssertEqual(pastedText(of: [file()]), "/tmp/two\\ words.png")
+        XCTAssertEqual(pastedText(of: [file(), URL(fileURLWithPath: "/tmp/日本語") as NSURL]), "/tmp/two\\ words.png /tmp/日本語")
     }
 
     func testTextIsPastedAsItIsAlsoWithAnImageBesideIt() {
