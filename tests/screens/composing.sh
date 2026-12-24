@@ -44,7 +44,6 @@ over_window() {
     NR == 2 { over = $1 > left && $1 < right && $2 > top && $2 < bottom }
     END { exit !over }'
 }
-no_candidates() { [ -z "$(candidates)" ]; }
 in_japanese() { [[ "$("$work/input")" = *Kotoeri* ]]; }
 entered() { events 'key code 36' && [ -s "$work/entered" ]; }
 
@@ -64,9 +63,7 @@ keys=()
 for key in 46 31 2 31 15 0 45 0 34 3 32 5 32 0 34 13 31 45 0 31 1 4 34 17 14 49 49; do keys+=("key code $key"); done
 press "${keys[@]}"
 reached over_window || stop "the candidates are not over the window: $("$work/frames" "$pid"), $(candidates)"
-# Back to the first clause, which closes the list.
-events 'key code 123'
-reached no_candidates || stop 'the list of candidates stayed'
+# Of the window alone, without the candidates.
 bash tests/screens/shoot.sh "$pictures/composing.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
 reached entered || stop 'the text did not reach the program'
 echo "ok: composed $(cat "$work/entered")"
