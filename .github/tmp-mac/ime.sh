@@ -4,7 +4,7 @@ swiftc -O -o "$W/bin/ime-log" "$T/ime-log.swift" 2>&1 | grep error
 swiftc -O -o "$W/bin/input" tests/screens/input-source.swift
 sw_vers | tr '\n' ' '; echo
 ev() { osascript -e "tell application \"System Events\" to $1" > /dev/null || echo "could not: $1"; }
-code() { case $1 in a) echo 0;; s) echo 1;; d) echo 2;; f) echo 3;; h) echo 4;; g) echo 5;; z) echo 6;; b) echo 11;; w) echo 13;; e) echo 14;; r) echo 15;; y) echo 16;; t) echo 17;; o) echo 31;; u) echo 32;; i) echo 34;; k) echo 40;; n) echo 45;; m) echo 46;; esac; }
+code() { case $1 in a) echo 0;; s) echo 1;; d) echo 2;; f) echo 3;; h) echo 4;; g) echo 5;; z) echo 6;; b) echo 11;; c) echo 8;; j) echo 38;; w) echo 13;; e) echo 14;; r) echo 15;; y) echo 16;; t) echo 17;; o) echo 31;; u) echo 32;; i) echo 34;; k) echo 40;; n) echo 45;; m) echo 46;; esac; }
 romaji() { local all=(); for ((n = 0; n < ${#1}; n++)); do all+=(-e "key code $(code "${1:n:1}")" -e 'delay 0.03'); done; osascript -e 'tell application "System Events"' "${all[@]}" -e 'end tell'; }
 for valid in underline none; do
   echo "=== log, valid attributes: $valid"

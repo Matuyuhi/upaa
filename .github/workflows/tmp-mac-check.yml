@@ -14,11 +14,16 @@ jobs:
     timeout-minutes: 40
     steps:
       - run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
-      - run: bash .github/tmp-mac/ime.sh
       - run: |
           brew install minisign
           sh scripts/fetch-ghostty-vt.sh
           sh scripts/fetch-zig.sh
           xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
           PATH="$PWD/vendor/zig:$PATH" CONFIG=release sh scripts/build-app.sh
-      - run: bash .github/tmp-mac/app.sh
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.17.2 -R "$GITHUB_REPOSITORY" -p '*.zip' -D released
+          ditto -x -k released/*.zip released/app
+          bash .github/tmp-mac/app.sh "$(find "$PWD/released/app" -maxdepth 2 -name upaa.app)" before
+      - run: bash .github/tmp-mac/app.sh "$PWD/build/upaa.app" after
