@@ -2,6 +2,7 @@
 # Run the same tests locally and in CI.
 #   0. THIRD_PARTY_LICENSES.md lists the libghostty-vt that is fetched
 #      Every text of the app has its Japanese (tests/localized-strings.py)
+#      The scripts of tests/screens/ stop away from CI (tests/screens-only-on-ci.sh)
 #   1. Zig tests (tests/zig)
 #   2. App build, and the Swift tests (tests/swift)
 #   3. The upaa command against a stand-in for the app's socket (tests/remote-answer.py), and its update (tests/update.sh)
@@ -27,6 +28,7 @@ for file in $(grep -l '^test ' tests/zig/*.zig); do
   grep -qF "@import(\"$(basename "$file")\")" tests/zig/all.zig ||
     { echo "$file is not in tests/zig/all.zig" >&2; exit 1; }
 done
+sh tests/screens-only-on-ci.sh
 zig build test --summary all
 
 CONFIG=release sh scripts/build-app.sh
