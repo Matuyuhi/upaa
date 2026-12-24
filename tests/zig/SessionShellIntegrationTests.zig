@@ -270,3 +270,72 @@ test "zsh and fish with upaa's startup files report each command's end, and keep
     try skipUnless("command -v fish >/dev/null");
     try expectCommandsHeard("XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i", "started\n127 \n");
 }
+
+/// A program that asks for the mouse's movements and the focus, says so, and goes on with rest. Its line has %s where what it
+/// says has 1, so that the echo of the line does not pass for it.
+fn asking(comptime rest: []const u8) []const u8 {
+    return "sh -c 'printf \"\\033[?1003h\\033[?1006h\\033[?1004hasks-%s\\n\" 1; " ++ rest ++ "'\n";
+}
+
+/// Runs a command that only prints name-1, so that what the shell writes before its prompt has come by then, and checks
+/// whether the program that asked still gets the mouse and the focus.
+fn expectReports(self: *Session, on: bool, comptime name: []const u8) !void {
+    var out: [8192]u8 = undefined;
+    self.write("printf '" ++ name ++ "-%s\\n' 1\n");
+    try waitForText(self, name ++ "-1", &out);
+    try std.testing.expectEqual(on, self.wantsMouse());
+    self.lock();
+    defer self.unlock();
+    try std.testing.expectEqual(on, self.mode(vt.GHOSTTY_MODE_FOCUS_EVENT));
+}
+
+fn expectReportsOffAfterTheirProgram(command: [*:0]const u8) !void {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command });
+    defer self.destroy();
+    var out: [8192]u8 = undefined;
+    try waitForPrompt(self, 80, &out);
+    // Killed, and with ssh's exit code for a connection that broke.
+    self.write(comptime asking("read _; kill -9 $$"));
+    try waitForText(self, "asks-1", &out);
+    try std.testing.expect(self.wantsMouse());
+    self.write("\n");
+    try expectReports(self, false, "killed");
+    self.write(comptime asking("exit 255"));
+    try expectReports(self, false, "cut");
+}
+
+test "zsh and fish with upaa's startup files turn off the mouse and focus reports that a program left on (#634)" {
+    try expectReportsOffAfterTheirProgram(zsh);
+    try skipUnless("command -v fish >/dev/null");
+    try expectReportsOffAfterTheirProgram(fish);
+}
+
+/// inner starts the same shell inside the program, as in tmux or on the far side of ssh.
+fn expectReportsKeptForTheirProgram(command: [*:0]const u8, comptime inner: []const u8) !void {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command });
+    defer self.destroy();
+    var out: [8192]u8 = undefined;
+    try waitForPrompt(self, 80, &out);
+    self.write(comptime asking(inner ++ "; echo left-$((1))"));
+    // The prompt of the shell inside, which then reads the next line rather than the one around it.
+    try waitForText(self, "asks-1\nleft--", &out);
+    try expectReports(self, true, "inside");
+    try expectReports(self, true, "inside-again");
+    self.write("exit\n");
+    try waitForText(self, "left-1", &out);
+    try expectReports(self, false, "outside");
+    // Stopped, as by Ctrl-Z, while other commands run, and going on.
+    self.write(comptime asking("kill -STOP $$; echo back-$((1)); read _"));
+    try expectReports(self, true, "stopped");
+    try expectReports(self, true, "stopped-again");
+    self.write("fg\n");
+    try waitForText(self, "back-1", &out);
+    self.write("\n");
+    try expectReports(self, false, "over");
+}
+
+test "zsh and fish leave the mouse and focus reports to a program that is stopped or runs a shell (#634)" {
+    try expectReportsKeptForTheirProgram(zsh, "zsh -i");
+    try skipUnless("command -v fish >/dev/null");
+    try expectReportsKeptForTheirProgram(fish, "fish -i");
+}

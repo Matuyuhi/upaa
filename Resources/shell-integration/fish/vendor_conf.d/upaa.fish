@@ -46,6 +46,12 @@ function __upaa_ended --on-event fish_postexec
         set code 146
     end
     printf '\e]7385;end=%s;%s\a' "$__upaa_key" $code
+    # A program that was killed, or whose ssh lost its connection, leaves on the reports of the mouse and of the focus
+    # that it asked for, which would arrive as text at the prompt (#634). Not while a job is stopped, which may count on
+    # them once it goes on. The same modes are in zsh/upaa-integration.zsh.
+    set -l pids (jobs --pid 2>/dev/null)
+    set -l states (set -q pids[1]; and command ps -o state= -p (string join , $pids))
+    string match -q 'T*' '' $states; or printf '\e[?9;1000;1002;1003;1004;1005;1006;1015;1016l'
 end
 
 # A line that fish cannot read runs nothing and leaves $status as it was. 127 is what fish -c gives for one.
