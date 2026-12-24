@@ -69,8 +69,8 @@ final class TerminalViewPointerTests: XCTestCase {
         pane.rightMouseDown(with: PointerEvent(at: from, button: 1))
         pane.rightMouseDragged(with: PointerEvent(at: to, button: 1))
         pane.rightMouseUp(with: PointerEvent(at: to, button: 1))
-        // The middle, back and forward, and one more, which programs have no code for.
-        for button in 2...5 {
+        // One that programs have no code for, then the middle, back and forward.
+        for button in [5, 2, 3, 4] {
             pane.otherMouseDown(with: PointerEvent(at: from, button: button))
             pane.otherMouseDragged(with: PointerEvent(at: to, button: button))
             pane.otherMouseUp(with: PointerEvent(at: to, button: button))
