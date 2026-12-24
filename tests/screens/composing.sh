@@ -89,7 +89,7 @@ reached in_japanese || stop 'Japanese input did not come on'
 compose
 # Of the window alone, without the candidates.
 bash tests/screens/shoot.sh "$pictures/composing.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
-reached entered entered || stop "the text did not reach the program$([ ! -e "$work/entered" ] || echo ', but an empty line did')"
+reached entered entered || stop "the text did not reach the program$([ ! -e "$work/entered" ] || [ -s "$work/entered" ] || echo ', but an empty line did')"
 echo "ok: composed $(cat "$work/entered")"
 
 reached test -e "$work/again" || stop 'the stand-in did not ask again'
