@@ -1,15 +1,19 @@
 import XCTest
 @testable import UpaaKit
 
-/// What Cmd-V sends for each kind of thing on the clipboard.
+/// What Cmd-V sends for each kind of thing on the clipboard, and whether Paste is on (#648).
 @MainActor
 final class NSPasteboardPastedTextTests: XCTestCase {
-    private func pastedText(of items: [NSPasteboardWriting]) -> String? {
+    private func read<Value>(_ items: [NSPasteboardWriting], _ value: (NSPasteboard) -> Value) -> Value {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         pasteboard.clearContents()
         pasteboard.writeObjects(items)
-        return pasteboard.pastedText
+        return value(pasteboard)
+    }
+
+    private func pastedText(of items: [NSPasteboardWriting]) -> String? {
+        read(items) { $0.pastedText }
     }
 
     private func item(_ contents: [NSPasteboard.PasteboardType: String]) -> NSPasteboardItem {
@@ -46,5 +50,13 @@ final class NSPasteboardPastedTextTests: XCTestCase {
         XCTAssertNil(pastedText(of: []))
         XCTAssertNil(pastedText(of: [item([.string: ""])]))
         XCTAssertNil(pastedText(of: [item([.sound: "not one of them"])]))
+    }
+
+    func testPasteIsOnWithAFileATextOrAnImage() {
+        XCTAssertTrue(read([URL(fileURLWithPath: "/tmp/a") as NSURL]) { $0.canPaste })
+        XCTAssertTrue(read(["words" as NSString]) { $0.canPaste })
+        XCTAssertTrue(read([image()]) { $0.canPaste })
+        XCTAssertFalse(read([]) { $0.canPaste })
+        XCTAssertFalse(read([item([.sound: "not one of them"])]) { $0.canPaste })
     }
 }
