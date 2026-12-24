@@ -89,4 +89,17 @@ final class CompositionTests: XCTestCase {
         XCTAssertEqual(composition.insert("か"), "か")
         XCTAssertEqual(press("\r", [.leaves], after: Self.late), .program(""))
     }
+
+    func testConvertingWithAControlKeyStaysWithTheInputMethodThatComposes() { // #676
+        // An input method that is only being started: macOS says nothing of the keys, and the marked text comes later.
+        XCTAssertEqual(press("k"), .inputMethod(enters: ""))
+        XCTAssertEqual(press("a"), .inputMethod(enters: ""))
+        for own in ["\n", "\u{0B}", "\u{0C}"] {
+            XCTAssertEqual(press(own, hasControl: true), .inputMethod(enters: ""))
+        }
+        // Control-C.
+        XCTAssertEqual(press("\u{03}", hasControl: true), .program(""))
+        XCTAssertEqual(press("\r", [.inserts("か")]), .program("か"))
+        XCTAssertEqual(press("\n", hasControl: true), .program(""))
+    }
 }
