@@ -4,13 +4,14 @@ const vt = @import("ghostty");
 const Session = @import("../Session.zig");
 const Pointer = @import("../Pointer.zig").Pointer;
 
-/// The selected text, written to out. Returns the full length; 0 if nothing is selected.
+/// The selected text, written to out: a line that the screen wrapped as one line, as the program printed it, but a
+/// rectangle row by row (#625). Returns the full length; 0 if nothing is selected.
 pub fn selectionText(self: *Session, out: []u8) ?usize {
     self.lock();
     defer self.unlock();
     var selection: vt.GhosttySelection = undefined;
     if (vt.ghostty_terminal_get(self.terminal, vt.GHOSTTY_TERMINAL_DATA_SELECTION, &selection) != vt.GHOSTTY_SUCCESS) return 0;
-    return self.format(&selection, out, .plain);
+    return if (selection.rectangle) self.format(&selection, out, .plain) else self.format(&selection, out, .joined);
 }
 
 pub fn selectAll(self: *Session) void {
