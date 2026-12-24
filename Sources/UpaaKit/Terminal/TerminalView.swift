@@ -76,6 +76,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     var markedText = MarkedText()
     /// Collects characters committed from IME during keyDown processing. nil outside keyDown.
     var insertedText: String?
+    /// Whether macOS left the key that keyDown is processing to the view, so that IME did not take it.
+    private var keyIsLeft = false
 
     init(session: TerminalSession, renderer: Renderer) {
         self.session = session
@@ -454,16 +456,22 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             text = event.characters(byApplyingModifiers: event.modifierFlags.subtracting(.option)) ?? ""
         } else {
             insertedText = ""
+            keyIsLeft = false
             // Go through IME. Committed characters arrive in insertText; text being composed arrives in setMarkedText.
             interpretKeyEvents([event])
             text = insertedText ?? ""
             insertedText = nil
 
             if wasComposing || hasMarkedText() {
-                // Keys during composition belong to IME. Only the committed characters are sent to the shell.
-                if !text.isEmpty { session.write(text) }
+                // Keys during composition belong to IME. Only the committed characters are sent to the shell, and not
+                // the key's own control character, which macOS inserts when IME does not answer in time (#653).
+                if let text = Self.printable(text) { session.write(text) }
                 return
             }
+            // IME took the key and says nothing of it: it still composes although macOS took the text away, as it does
+            // when IME is slow, and Return only closes the candidates (#653). Of keys with Control, macOS says nothing
+            // of its own either (Ctrl-Q, and the first of two in the user's key bindings), so those are always sent.
+            if text.isEmpty, !keyIsLeft, !event.modifierFlags.contains(.control) { return }
         }
 
         session.key(
@@ -502,8 +510,9 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         }
     }
 
-    /// Arrow keys, Return, and similar keys arrive here instead of insertText. They are sent as keys, so nothing is done here.
-    override func doCommand(by selector: Selector) {}
+    /// Arrow keys, Return, and similar keys arrive here instead of insertText, unless IME takes them. keyDown sends them as
+    /// keys.
+    override func doCommand(by selector: Selector) { keyIsLeft = true }
 
     /// The drawable size of a layer that is out of the window, the smallest there is (viewDidMoveToWindow).
     private static let hiddenDrawableSize = CGSize(width: 1, height: 1)
