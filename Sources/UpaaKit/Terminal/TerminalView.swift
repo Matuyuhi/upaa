@@ -467,15 +467,15 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
             if wasComposing || hasMarkedText() {
                 // Keys during composition belong to IME. Only the committed characters are sent to the shell, and not
-                // the key's own control character, which macOS inserts when IME does not answer in time.
-                if let text = Self.printable(text) { session.write(text) }
+                // the key's own, which macOS inserts when IME does not answer in time.
+                if text != event.characters, let text = Self.printable(text) { session.write(text) }
                 mayCompose = true
                 return
             }
             // IME also has a letter that gave no text, and a key such as Return for which macOS did not call doCommand
-            // while IME composes. Not one with Control, as macOS is silent for Control-Q without any IME.
+            // while IME composes. macOS is silent without any IME for Control-Q and for a letter that is held down.
             if text.isEmpty, !event.modifierFlags.contains(.control) {
-                if Self.printable(event.characters ?? "") != nil { mayCompose = true }
+                if !event.isARepeat, Self.printable(event.characters ?? "") != nil { mayCompose = true }
                 if mayCompose { return }
             }
         }

@@ -2,7 +2,7 @@
 # Japanese composed with macOS's own input method at an input drawn like Claude Code's, which hides the cursor (#626).
 # Fails if the candidates do not show over the window, or if the text does not reach the program. Takes the picture of a
 # text that goes on in the next row while its first clause is converted. Then composes the text again with the input method
-# stopped while it converts, and fails if a Return meant for the input method reaches the program before the text (#653).
+# stopped while it converts, and fails if a Return or a Space meant for the input method reaches the program (#653).
 # Run by the screens job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
@@ -23,7 +23,7 @@ trap clean EXIT
 stop() { echo "$1"; exit 1; }
 # Sends the process of macOS's Japanese input a signal.
 input_method() { pkill "-$1" JapaneseIM; }
-# macOS waits 3 seconds for its answer to a key, so two Returns get none.
+# macOS waits 3 seconds for its answer to a key, so the Space and a Return get none.
 no_answer_seconds=7
 
 mkdir "$work/upaa"
@@ -40,7 +40,7 @@ printf '%s' "\$text" > "$work/entered"
 # Without the Returns that came too many.
 while read -r -t 1 _; do :; done
 touch "$work/again"
-read -r text
+IFS= read -r text
 printf '%s' "\$text" > "$work/entered-late"
 SH
 swiftc -o "$work/input" tests/screens/input-source.swift
@@ -87,5 +87,8 @@ reached test -e "$work/again" || stop 'the stand-in did not ask again'
 compose
 input_method STOP
 { sleep "$no_answer_seconds"; input_method CONT; } &
+events 'key code 49'
 reached entered entered-late || stop 'a Return reached the program before the text'
-echo "ok: composed $(cat "$work/entered-late") while the input method did not answer"
+late="$(cat "$work/entered-late")"
+[[ "$late" != *' '* ]] || stop "a Space reached the program with the text: $late"
+echo "ok: composed $late while the input method did not answer"
