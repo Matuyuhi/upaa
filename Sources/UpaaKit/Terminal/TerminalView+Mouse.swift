@@ -45,7 +45,7 @@ extension TerminalView {
             if event.clickCount == 1 { LinkOpener.open(address, config: session.config ?? Config(), window: window) }
             return
         }
-        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.left)) }
+        if reportButton(UPAA_POINTER_PRESS, event, Button.left) { return }
         let press = pointer(UPAA_POINTER_PRESS, event)
         renderer.pokeMascot(x: press.x, y: press.y)
         _ = session.select(press)
@@ -54,7 +54,7 @@ extension TerminalView {
 
     override func mouseDragged(with event: NSEvent) {
         if openedLink { return }
-        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_DRAG, event, button: Button.left)) }
+        if reportButton(UPAA_POINTER_DRAG, event, Button.left) { return }
         lastDrag = event
         let wantsAutoscroll = session.select(pointer(UPAA_POINTER_DRAG, event))
         redraw()
@@ -75,14 +75,14 @@ extension TerminalView {
             openedLink = false
             return
         }
-        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.left)) }
+        if reportButton(UPAA_POINTER_RELEASE, event, Button.left) { return }
         _ = session.select(pointer(UPAA_POINTER_RELEASE, event))
         if let text = session.selectionText() { Self.lastSelection = text }
         redraw()
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        if reportsMouse(event) { return session.reportMouse(pointer(UPAA_POINTER_PRESS, event, button: Button.right)) }
+        if reportButton(UPAA_POINTER_PRESS, event, Button.right) { return }
         super.rightMouseDown(with: event)
     }
 
@@ -102,22 +102,28 @@ extension TerminalView {
         return menu
     }
 
-    override func rightMouseDragged(with event: NSEvent) {
-        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_DRAG, event, button: Button.right)) }
-    }
+    override func rightMouseDragged(with event: NSEvent) { reportButton(UPAA_POINTER_DRAG, event, Button.right) }
+    override func rightMouseUp(with event: NSEvent) { reportButton(UPAA_POINTER_RELEASE, event, Button.right) }
 
-    override func rightMouseUp(with event: NSEvent) {
-        if reportsMouse(event) { session.reportMouse(pointer(UPAA_POINTER_RELEASE, event, button: Button.right)) }
-    }
+    override func otherMouseDown(with event: NSEvent) { reportButton(UPAA_POINTER_PRESS, event, Button.others[event.buttonNumber]) }
+    override func otherMouseDragged(with event: NSEvent) { reportButton(UPAA_POINTER_DRAG, event, Button.others[event.buttonNumber]) }
+    override func otherMouseUp(with event: NSEvent) { reportButton(UPAA_POINTER_RELEASE, event, Button.others[event.buttonNumber]) }
 
-    override func otherMouseDown(with event: NSEvent) { reportOther(UPAA_POINTER_PRESS, event) }
-    override func otherMouseDragged(with event: NSEvent) { reportOther(UPAA_POINTER_DRAG, event) }
-    override func otherMouseUp(with event: NSEvent) { reportOther(UPAA_POINTER_RELEASE, event) }
-
-    /// A button besides the left and the right. Nothing for one that programs have no code for.
-    private func reportOther(_ kind: Int, _ event: NSEvent) {
-        guard let button = Button.others[event.buttonNumber], reportsMouse(event) else { return }
+    /// Tells the program of a button, and returns whether it did: of a press if the program gets the mouse then, and of its
+    /// drags and release if it was told of the press, whatever becomes of Shift meanwhile (#635). Without a button, of one
+    /// that programs have no code for, nothing.
+    @discardableResult
+    private func reportButton(_ kind: Int, _ event: NSEvent, _ button: UInt8?) -> Bool {
+        guard let button else { return false }
+        if kind == UPAA_POINTER_PRESS {
+            // A release may have gone missing, as when a sheet opened meanwhile.
+            reportedButtons.remove(button)
+            if reportsMouse(event) { reportedButtons.insert(button) }
+        }
+        guard reportedButtons.contains(button) else { return false }
+        if kind == UPAA_POINTER_RELEASE { reportedButtons.remove(button) }
         session.reportMouse(pointer(kind, event, button: button))
+        return true
     }
 
     override func mouseMoved(with event: NSEvent) {

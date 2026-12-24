@@ -79,4 +79,43 @@ final class TerminalViewPointerTests: XCTestCase {
         wait(for: "\(expected.count) events") { self.reports(to: pane).count >= expected.count }
         XCTAssertEqual(reports(to: pane), expected)
     }
+
+    /// Shift pressed or let go while a button is held changes neither who gets the button nor its release.
+    func testAButtonStaysWithWhoGotItsPressWhateverShiftDoes() throws {
+        let window = try windowOfMouseProgram()
+        let pane = window[1]
+        let from = place(0.3, 0.5, in: pane), to = place(0.6, 0.5, in: pane)
+        typealias Button = (down: (NSEvent) -> Void, drag: (NSEvent) -> Void, up: (NSEvent) -> Void, number: Int)
+        let left: Button = (pane.mouseDown, pane.mouseDragged, pane.mouseUp, 0)
+        let right: Button = (pane.rightMouseDown, pane.rightMouseDragged, pane.rightMouseUp, 1)
+        let middle: Button = (pane.otherMouseDown, pane.otherMouseDragged, pane.otherMouseUp, 2)
+        for (button, down, later) in [(left, NSEvent.ModifierFlags.shift, NSEvent.ModifierFlags()), (middle, .shift, []),
+                                      (left, [], .shift), (right, [], .shift), (middle, [], .shift)] {
+            button.down(PointerEvent(at: from, button: button.number, modifiers: down))
+            button.drag(PointerEvent(at: to, button: button.number, modifiers: later))
+            button.up(PointerEvent(at: to, button: button.number, modifiers: later))
+        }
+        // Only of the last three, with 4 added for Shift.
+        let expected = ["0M", "36M", "4m", "2M", "38M", "6m", "1M", "37M", "5m"]
+        wait(for: "\(expected.count) events") { self.reports(to: pane).count >= expected.count }
+        XCTAssertEqual(reports(to: pane), expected)
+    }
+
+    /// The other side of the same: a selection begun with Shift goes on without it.
+    func testASelectionBegunWithShiftGoesOnWithoutIt() throws {
+        let window = try windowOfMouseProgram()
+        let pane = window[1]
+        // Along the first line, which says ready, by cells.
+        func place(_ column: CGFloat) -> NSPoint {
+            let cell = pane.renderer.cellSize, padding = pane.renderer.padding
+            let x = CGFloat(padding.horizontal) + column * CGFloat(cell.width)
+            let y = CGFloat(padding.top) + CGFloat(cell.height) / 2
+            return pane.convert(NSPoint(x: x / pane.scale, y: pane.bounds.height - y / pane.scale), to: nil)
+        }
+        pane.mouseDown(with: PointerEvent(at: place(0.1), modifiers: .shift))
+        pane.mouseDragged(with: PointerEvent(at: place(2.9)))
+        pane.mouseDragged(with: PointerEvent(at: place(4.9)))
+        pane.mouseUp(with: PointerEvent(at: place(4.9)))
+        XCTAssertEqual(pane.session.selectionText(), "ready")
+    }
 }
