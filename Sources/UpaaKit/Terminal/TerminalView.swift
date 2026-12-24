@@ -342,13 +342,13 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         if !session.clear() { NSSound.beep() }
     }
 
-    /// Clear Screen is off where it does nothing, as under a full-screen program (#274), Paste with nothing to paste,
-    /// Paste Selection before any text was selected, and Copy and Use Selection for Find without a selection.
+    /// Clear Screen is off where it does nothing, as under a full-screen program (#274), Paste with nothing to paste, and
+    /// Paste Selection before any text was selected.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(clearScreen(_:)) { return session.canClear }
         if item.action == #selector(paste(_:)) { return NSPasteboard.general.canPaste }
         if item.action == #selector(pasteSelection(_:)) { return Self.lastSelection != nil }
-        if item.action == #selector(copy(_:)) || item.action == #selector(useSelectionForFind(_:)) { return session.hasSelection }
+        if item.action == #selector(useSelectionForFind(_:)) { return session.hasSelection }
         return true
     }
 
