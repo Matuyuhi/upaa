@@ -87,6 +87,8 @@ reached test -e "$work/drawn" || stop 'the stand-in did not start'
 press 'key code 104'
 reached in_japanese || stop 'Japanese input did not come on'
 compose
+# The clause in hiragana (Control-J). The input method remembers what was chosen, which changes the candidates' order (#652).
+press 'key code 38 using {control down}'
 # Of the window alone, without the candidates.
 bash tests/screens/shoot.sh "$pictures/composing.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
 reached entered entered || stop 'the text did not reach the program'
