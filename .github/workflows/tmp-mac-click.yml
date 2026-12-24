@@ -1,4 +1,4 @@
-# TEMPORARY: a Return after a click that enters a candidate (#663), in main, the fix, 1.17.2 and 1.18.0. Taken out before the
+# TEMPORARY: a Return after composed text was entered without a key (#663), in main, the fix, 1.17.2 and 1.18.0. Taken out before the
 # review.
 name: tmp-mac-click
 on:
@@ -32,6 +32,5 @@ jobs:
             if [ "$KIND" = fixed ]; then python3 .github/tmp-mac/fix663.py; fi
             python3 .github/tmp-mac/note.py
             sh scripts/build-app.sh > build.log 2>&1 || { tail -30 build.log; exit 1; }
-            bash .github/tmp-mac/clicked2.sh 2>&1 | tee "$RUNNER_TEMP/$KIND.log"
-            if grep -q 'way: none' "$RUNNER_TEMP/$KIND.log"; then echo "no click enters it"; break; fi
+            bash .github/tmp-mac/outside.sh 2>&1 | tee "$RUNNER_TEMP/$KIND.log"
           done
