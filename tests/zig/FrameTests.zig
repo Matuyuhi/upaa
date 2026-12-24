@@ -264,6 +264,17 @@ test "a composing string is cut at the end of the line" {
     try std.testing.expectEqual(bg, cells[2].bg);
 }
 
+test "a composing string shows where the program hides the cursor, as Claude Code does at its input (#626)" {
+    var screen = try Screen.init(4);
+    defer screen.deinit();
+    try screen.write("> \x1b[?25l");
+    _ = screen.build("a", &.{}, true);
+    try std.testing.expect(screen.cells[2].glyph.width > 0);
+    try std.testing.expectEqual(Cell.Flags.underline, screen.cells[2].flags);
+    // With the cursor after it, since the program's own is under the string.
+    try std.testing.expectEqual(screen.cells[0].fg, screen.cells[3].bg);
+}
+
 test "a match that is not all on the screen marks nothing" {
     var screen = try Screen.init(4);
     defer screen.deinit();
