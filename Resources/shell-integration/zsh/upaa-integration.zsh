@@ -18,10 +18,14 @@ _upaa_precmd() {
   # its mark, then pid=state for each of its processes.
   local -a pids=(${${(M)${(s.:.)${(j.:.)jobstates}}:#<->=*}%%=*})
   builtin print -n "\e]7385;jobs=$_upaa_key;${(j:,:)pids}\a"
-  # A program that was killed, or whose ssh lost its connection, leaves on the reports of the mouse and of the focus
-  # that it asked for, which would arrive as text at the prompt (#634). Not while a job is stopped, which may count on
-  # them once it goes on. The same modes are in fish/vendor_conf.d/upaa.fish.
-  [[ -n ${(M)${(v)jobstates}:#suspended*} ]] || builtin print -n '\e[?9;1000;1002;1003;1004;1005;1006;1015;1016l'
+  # A program that was killed, or whose ssh lost its connection, leaves the terminal as it was using it. So before the
+  # prompt this turns off the keys of the Kitty protocol, which the shell cannot read (CSI < u, for each screen, as each has
+  # its own), has the whole screen scroll (CSI r), goes back from the alternate screen (1049), shows the cursor (25) (#637),
+  # and turns off the reports of the mouse and of the focus, which would arrive as text (#634). CSI r and 1049 move the
+  # cursor, and 1049 puts it back where ESC 7 saved it on the screen it goes back to. Not while a job is stopped, which may
+  # count on all this once it goes on. fish/vendor_conf.d/upaa.fish has the same.
+  [[ -n ${(M)${(v)jobstates}:#suspended*} ]] ||
+    builtin print -n '\e[<99u\e7\e[r\e[?1049l\e[?25h\e[<99u\e[?9;1000;1002;1003;1004;1005;1006;1015;1016l'
   # Themes such as powerlevel10k set PS1 in their own precmd hook, so this one moves itself to the end. Hooks after
   # it may still replace PS1 for this prompt, so this prompt's start is marked directly.
   if [[ ${precmd_functions[-1]} != _upaa_precmd ]]; then
