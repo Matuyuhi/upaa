@@ -88,9 +88,14 @@ final class FilePlaceTests: XCTestCase {
     }
 
     /// A program can print one word of any length, and the pointer moving over it is not to stop the app.
-    func testALongWordGivesOnlySomePlaces() {
+    func testALongWordIsNotGoneThroughWhole() {
         let places = FilePlace.written(in: String(repeating: "(a:1", count: 100_000), at: nil)
         XCTAssertFalse(places.isEmpty)
         XCTAssertLessThan(places.count, 1_000)
+        // Without a place, which would end it. Whole, this takes many seconds.
+        let word = String(repeating: ":1", count: 100_000)
+        let start = Date()
+        XCTAssertEqual(FilePlace.written(in: word, at: word.index(word.startIndex, offsetBy: 10_000)), [])
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
     }
 }

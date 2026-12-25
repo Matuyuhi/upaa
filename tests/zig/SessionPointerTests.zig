@@ -195,7 +195,7 @@ test "linkAt tells which byte of the word the pointer is on, and underlineLink m
 }
 
 test "linkAt tells the byte under the pointer after a wide character that did not fit at the end of a row" {
-    // x and nine wide characters leave the last of the 20 cells empty, and the tenth starts the next row.
+    // x and nine wide characters leave the last of the 20 cells empty, which counts as the tenth's, on the next row.
     const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "printf 'x日本日本日本日本日本a.js:1\\n'; echo ready; read _" });
     defer self.destroy();
     var out: [4096]u8 = undefined;
@@ -203,7 +203,7 @@ test "linkAt tells the byte under the pointer after a wide character that did no
     try waitForText(self, "ready", &out);
 
     const word = "x日本日本日本日本日本a.js:1";
-    const cells = [_]struct { u32, u32, usize }{ .{ 18, 0, 25 }, .{ 19, 0, 25 }, .{ 0, 1, 28 }, .{ 2, 1, 31 }, .{ 7, 1, word.len - 1 } };
+    const cells = [_]struct { u32, u32, usize }{ .{ 18, 0, 25 }, .{ 19, 0, 28 }, .{ 0, 1, 28 }, .{ 2, 1, 31 }, .{ 7, 1, word.len - 1 } };
     for (cells) |cell| {
         try std.testing.expectEqualStrings(word, out[0..self.linkAt(pointerAt(.press, cell[0], cell[1], 0), &out, &at)]);
         try std.testing.expectEqual(cell[2], at);

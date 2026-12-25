@@ -25,7 +25,13 @@ struct FilePlace: Equatable {
     /// text (エラーはmain.swift:3).
     static func written(in word: String, at pointer: String.Index?) -> [FilePlace] {
         var places: [FilePlace] = []
+        let offset = pointer?.utf16Offset(in: word)
         number.enumerateMatches(in: word, range: NSRange(word.startIndex..., in: word)) { match, _, stop in
+            // From here on, a path that the pointer is on would be too long.
+            if let match, let offset, match.range.location - offset > longestPath {
+                stop.pointee = true
+                return
+            }
             guard let match, let all = Range(match.range, in: word), let digits = Range(match.range(at: 1), in: word),
                   let line = Int(word[digits]), line > 0 else { return }
             let place = pointer ?? all.lowerBound
