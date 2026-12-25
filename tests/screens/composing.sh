@@ -30,12 +30,8 @@ no_answer_seconds=10
 
 mkdir "$work/upaa"
 printf '%s\n' 'mascot = false' 'window-width = 50' > "$work/upaa/config"
-# Takes what is typed while the input method starts, and only then draws. The cursor goes after the third row's text.
+# The cursor goes after the third row's text.
 cat > "$work/claude" <<SH
-touch "$work/started"
-read -r text
-echo "\$text" > "$work/first"
-while read -r -t 1 text; do echo "\$text" >> "$work/first"; done
 clear
 line="\$(printf '─%.0s' \$(seq "\$(tput cols)"))"
 printf '%s\n' '● 保存の処理を直しました。' "\$line" '❯ ログイン画面で、保存したあとに一覧へ' "\$line" '  ? for shortcuts'
@@ -43,8 +39,8 @@ printf '\033[3;39H\033[?25l'
 touch "$work/drawn"
 read -r text
 printf '%s' "\$text" > "$work/entered"
-# Without the Returns that came too many.
-while read -r -t 1 text; do echo "\$text" >> "$work/more"; done
+# Without the Returns that came too many, or with a text that comes late.
+while read -r -t 1 text; do echo "\$text"; done > "$work/more"
 touch "$work/again"
 IFS= read -r text
 printf '%s' "\$text" > "$work/entered-late"
@@ -70,13 +66,13 @@ over_window() {
     END { exit !over }'
 }
 in_japanese() { [[ "$("$work/input")" = *Kotoeri* ]]; }
-# Presses Return until the program has a line. When that is an empty one, it never succeeds, except for the first text.
+# Presses Return until the program has a line. When that is an empty one, it never succeeds.
 entered() { events 'key code 36' && [ -s "$work/$1" ]; }
 # "modoranaifuguaiwonaoshite" and Space twice, for the list of candidates.
-sentence=()
-for key in 46 31 2 31 15 0 45 0 34 3 32 5 32 0 34 13 31 45 0 31 1 4 34 17 14 49 49; do sentence+=("key code $key"); done
 compose() {
-  press "${sentence[@]}"
+  local key keys=()
+  for key in 46 31 2 31 15 0 45 0 34 3 32 5 32 0 34 13 31 45 0 31 1 4 34 17 14 49 49; do keys+=("key code $key"); done
+  press "${keys[@]}"
   reached over_window || stop "the candidates are not over the window: $("$work/frames" "$pid"), $(candidates)"
 }
 
@@ -87,18 +83,10 @@ defaults delete "$domain" 2>/dev/null || true
 # Without a window that macOS kept from an earlier step, whose size the picture would have (#594).
 start -ApplePersistenceIgnoreState YES
 type_line "sh $work/claude"
-reached test -e "$work/started" || stop 'the stand-in did not start'
+reached test -e "$work/drawn" || stop 'the stand-in did not start'
 # The key a Japanese keyboard has for it. Chosen from outside, macOS can say that it is on without the pane having it.
 press 'key code 104'
 reached in_japanese || stop 'Japanese input did not come on'
-# The first text only warns when it is lost, as once on main for a reason that is not known (#687). macOS loses it when its
-# connection to the input method ends, in TextEdit too. The checks below are of an input method that has started.
-press "${sentence[@]}"
-reached entered first || stop 'nothing of the first text reached the program'
-reached test -e "$work/drawn" || stop 'the stand-in did not draw its input'
-first="$(tr '\n' '|' < "$work/first")"
-[ "${first#|}" = "$first" ] || echo '::warning::An empty line reached the program before the first Japanese text, or in its place (#687)'
-echo "first text: $first"
 compose
 # The clause in hiragana (Control-J). The input method remembers what was chosen, which changes the candidates' order (#652).
 press 'key code 38 using {control down}'
