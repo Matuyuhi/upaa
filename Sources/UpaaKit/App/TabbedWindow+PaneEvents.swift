@@ -91,12 +91,13 @@ extension TabbedWindow {
         }
     }
 
-    /// A program asks for the clipboard: asks each time, on this window (ClipboardQuestion). A clipboard without text gives
-    /// the program an empty one without asking, and so does a window that already shows a sheet, since a queued sheet could
-    /// not be taken down (see allow). While the question shows, the tab has the bell's mark and counts in the Dock, whose
-    /// icon bounces with upaa behind other apps.
+    /// A program asks for the clipboard: asks each time, on this window (ClipboardQuestion). The program gets what Cmd-V
+    /// pastes, so a copied file's path (#684). Without a text or a file on the clipboard it gets an empty one without a
+    /// question, and so it does in a window that already shows a sheet, since a queued sheet could not be taken
+    /// down (see allow). While the question shows, the tab has the bell's mark and counts in the Dock, whose icon bounces
+    /// with upaa behind other apps.
     private func askClipboardRead(_ terminal: TerminalView) {
-        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty, let tab = tab(of: terminal),
+        guard let text = NSPasteboard.general.pastedText, !text.isEmpty, let tab = tab(of: terminal),
               window.attachedSheet == nil else {
             return terminal.session.answerClipboardRead(nil)
         }
