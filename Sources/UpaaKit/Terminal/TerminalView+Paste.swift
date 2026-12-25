@@ -50,7 +50,7 @@ extension TerminalView {
 
     /// Characters a shell reads as more than part of a word. Each gets a backslash in front in a path, as in Ghostty, so
     /// that the path stays one argument.
-    private static let shellSpecials = Set("\\ ()[]{}<>\"'`!#$&;|*?^~".unicodeScalars)
+    private nonisolated static let shellSpecials = Set("\\ ()[]{}<>\"'`!#$&;|*?^~".unicodeScalars)
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         sender.draggingPasteboard.filePaths == nil ? [] : .copy
@@ -66,7 +66,7 @@ extension TerminalView {
 
     /// The path with a backslash before each of shellSpecials and with control characters in single quotes, also for a
     /// file opened with upaa (AppDelegate.run).
-    static func shellEscaped(_ path: String) -> String {
+    nonisolated static func shellEscaped(_ path: String) -> String {
         var escaped = String.UnicodeScalarView()
         // By scalar, not by Character, as the shell reads it.
         for scalar in path.unicodeScalars {

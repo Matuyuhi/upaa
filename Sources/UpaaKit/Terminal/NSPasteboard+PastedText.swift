@@ -1,7 +1,6 @@
 import AppKit
 
 /// What Cmd-V and a drop send into the shell, and what a program that asks for the clipboard gets.
-@MainActor
 extension NSPasteboard {
     /// The files copied or dragged in Finder (or any app), as their paths, escaped and with a space between them. nil
     /// without a file.
