@@ -163,10 +163,10 @@ export fn upaa_session_report_focus(session: *Session, gained: bool) void {
     session.reportFocus(gained);
 }
 
-/// What may be a web address under the pointer: a hyperlink's target, or the word there. Returns the full length (0 for
-/// nothing); anything beyond cap is truncated.
-export fn upaa_session_link_at(session: *Session, pointer: *const Session.Pointer, out: [*]u8, cap: usize) usize {
-    return session.linkAt(pointer.*, out[0..cap]);
+/// What may be a web address or the line of a file under the pointer: a hyperlink's target, or the word there. Returns the
+/// full length (0 for nothing); anything beyond cap is truncated. at gets the byte the pointer is on (Session.linkAt).
+export fn upaa_session_link_at(session: *Session, pointer: *const Session.Pointer, out: [*]u8, cap: usize, at: *usize) usize {
+    return session.linkAt(pointer.*, out[0..cap], at);
 }
 
 /// Whether any text is selected, without writing it out.
@@ -184,7 +184,7 @@ export fn upaa_session_look_up(session: *Session, pointer: *const Session.Pointe
     return n;
 }
 
-/// Underlines address, the web address found in upaa_session_link_at's text, where it is under the pointer, until the
+/// Underlines address, the part found in upaa_session_link_at's text, where it is under the pointer, until the
 /// next call; a null pointer takes it off. Returns whether what is underlined changed.
 export fn upaa_session_underline_link(session: *Session, pointer: ?*const Session.Pointer, address: ?[*]const u8, len: usize) bool {
     return session.underlineLink(if (pointer) |p| p.* else null, if (address) |a| a[0..len] else "");

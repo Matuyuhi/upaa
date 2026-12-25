@@ -92,8 +92,9 @@ extension SettingsWindow {
             Self.group(String(localized: "Changes"), [
                 Self.row(String(localized: "Open files in"), [editorButton]),
             ], note: String(localized: """
-                A click on a line of a diff opens the file at that line in Zed, Visual Studio Code, Cursor, Xcode and \
-                JetBrains IDEs. The default app opens the file only.
+                A click on a line of a diff, or a Cmd-click on a path with a line in a pane (main.swift:12), opens the \
+                file at that line in Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs. The default app opens \
+                the file only.
                 """)),
         ])
     }

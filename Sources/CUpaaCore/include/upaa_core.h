@@ -323,10 +323,11 @@ bool upaa_session_wants_mouse(UpaaSession *session);
 void upaa_session_report_mouse(UpaaSession *session, const UpaaPointer *pointer);
 // Tells the program that the pane took the keyboard (gained) or gave it up, if it asked to be told (DEC mode 1004).
 void upaa_session_report_focus(UpaaSession *session, bool gained);
-// What may be a web address under the pointer (UTF-8): the target of a hyperlink (OSC 8) there, or else the word there,
-// wrapped lines joined. Returns the full length (0 for nothing); anything beyond cap is truncated. With too small a cap
-// the length can be more than a call with room for it then writes.
-size_t upaa_session_link_at(UpaaSession *session, const UpaaPointer *pointer, uint8_t *out, size_t cap);
+// What may be a web address or the line of a file under the pointer (UTF-8): the target of a hyperlink (OSC 8) there, or
+// else the word there, wrapped lines joined. Returns the full length (0 for nothing); anything beyond cap is truncated. With too small a cap
+// the length can be more than a call with room for it then writes. at gets the byte of the word that the pointer is on, or
+// the length for a hyperlink, all of which it is on, and for a word that does not fit in cap; it is left alone for nothing.
+size_t upaa_session_link_at(UpaaSession *session, const UpaaPointer *pointer, uint8_t *out, size_t cap, size_t *at);
 // Whether any text is selected, without writing it out as upaa_session_selection_text does.
 bool upaa_session_has_selection(UpaaSession *session);
 // What Look Up (a force click or a three-finger tap) shows for the pointer (UTF-8): the selected text when the pointer is
@@ -334,8 +335,8 @@ bool upaa_session_has_selection(UpaaSession *session);
 // truncated. col and row get the viewport cell where the text begins (the pointer's when it begins above the view).
 size_t upaa_session_look_up(UpaaSession *session, const UpaaPointer *pointer, uint8_t *out, size_t cap, uint16_t *col,
                             uint32_t *row);
-// Underlines address (UTF-8), the web address found in upaa_session_link_at's text, where it is under the pointer, until
-// the next call; a NULL pointer, or an address not there, takes it off. Returns whether what is underlined changed.
+// Underlines address (UTF-8), the part found in upaa_session_link_at's text, where it is under the pointer, until the next
+// call; a NULL pointer, or an address not there, takes it off. Returns whether what is underlined changed.
 bool upaa_session_underline_link(UpaaSession *session, const UpaaPointer *pointer, const uint8_t *address, size_t len);
 // Pastes text into the shell, framed for the terminal's current mode (bracketed paste when the program asks for it).
 // Returns UPAA_PASTE_REJECTED for text that could run a command by itself (such as a line break outside bracketed

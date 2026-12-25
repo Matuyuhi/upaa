@@ -280,6 +280,11 @@ jobs:
         if: matrix.part == 'screens'
         run: bash tests/screens/ask-about-a-line.sh build/screenshots
 
+      # A path with a line that Claude Code printed opens in the editor there (#682).
+      - name: Open a file at the line clicked
+        if: matrix.part == 'screens'
+        run: bash tests/screens/open-file-at-line.sh build/screenshots
+
       - name: Tabs by project
         if: matrix.part == 'screens'
         run: bash tests/screens/tabs-by-project.sh build/screenshots
@@ -511,6 +516,7 @@ jobs:
           ja|In Japanese, with the config file
           changes|Changes panel with lines wider than it (Cmd-J)
           ask|The button on the changed line under the pointer, which passes it to the tab's Claude Code
+          file-line|A path with a line under the pointer with Cmd held: underlined, as a web address is
           ssh-question|What an ssh that Claude Code runs asks, in a box over the pane
           links|Links panel with addresses printed, wrapped and hyperlinked, and how the pull requests stand (Shift-Cmd-J)|0.35
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in

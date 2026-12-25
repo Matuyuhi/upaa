@@ -1,6 +1,6 @@
 import AppKit
 
-/// The apps the Changes panel opens a file in at a line (#15), each by its bundle identifier, which the config's editor
+/// The apps that the Changes panel and a Cmd-click in a pane open a file in at a line (#15, #682), each by its bundle identifier, which the config's editor
 /// key names. Any other app, or none, opens the file without the line: the Mac's default app for a file cannot be told one.
 enum Editor {
     /// How an app is told the line.
