@@ -1,4 +1,4 @@
-//! The web address under the pointer in a Session.
+//! The web address, or the line of a file, under the pointer in a Session.
 const std = @import("std");
 const vt = @import("ghostty");
 const Session = @import("../Session.zig");
@@ -15,11 +15,13 @@ const link_boundaries = [_]u32{ ' ', '\t', '　', '"', '`', '<', '>', '|', '│'
 /// is the address clicked.
 const markdown_link_boundaries = link_boundaries ++ [_]u32{ '[', ']' };
 
-/// What may be a web address under the pointer, for Cmd-click: the target of a hyperlink (OSC 8) there, or else the
-/// word there, wrapped lines joined, for the caller to find an address in. Writes as much as fits in out; returns the
-/// full length, 0 if there is nothing. A word that holds a Markdown link is cut to the part under the pointer only when
-/// out holds it whole, so with a short out the length can be more than the next call writes.
-pub fn linkAt(self: *Session, p: Pointer, out: []u8) usize {
+/// What may be a web address or the line of a file under the pointer, for Cmd-click: the target of a hyperlink (OSC 8)
+/// there, or else the word there, wrapped lines joined, for the caller to find either in. Writes as much as fits in out;
+/// returns the full length, 0 if there is nothing. A word that holds a Markdown link is cut to the part under the pointer
+/// only when out holds it whole, so with a short out the length can be more than the next call writes. at gets the byte of
+/// the word that the pointer is on, or the length for a hyperlink, all of which it is on, and for a word that does not fit
+/// in out.
+pub fn linkAt(self: *Session, p: Pointer, out: []u8, at: *usize) usize {
     self.lock();
     defer self.unlock();
 
@@ -29,14 +31,19 @@ pub fn linkAt(self: *Session, p: Pointer, out: []u8) usize {
 
     var n: usize = 0;
     switch (vt.ghostty_grid_ref_hyperlink_uri(&ref, out.ptr, out.len, &n)) {
-        vt.GHOSTTY_SUCCESS, vt.GHOSTTY_OUT_OF_SPACE => if (n > 0) return n,
+        vt.GHOSTTY_SUCCESS, vt.GHOSTTY_OUT_OF_SPACE => if (n > 0) {
+            at.* = n;
+            return n;
+        },
         else => {},
     }
     var selection: vt.GhosttySelection = undefined;
-    return linkWord(self, ref, out, &selection);
+    n = linkWord(self, ref, out, &selection);
+    at.* = if (n <= out.len) byteAt(out[0..n], cellInWord(self, &ref, &selection) orelse 0) else n;
+    return n;
 }
 
-/// Underlines address, the web address that the caller found in linkAt's text, where it is under the pointer (or the
+/// Underlines address, the part that the caller found in linkAt's text, where it is under the pointer (or the
 /// whole hyperlink there), until the next call. A null pointer, or an address not there, takes the underline off. Returns whether what is
 /// underlined changed.
 pub fn underlineLink(self: *Session, p: ?Pointer, address: []const u8) bool {
@@ -83,7 +90,14 @@ fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
     defer alloc.free(text);
     const n = linkWord(self, ref, text, &selection);
     if (n > text.len) return null;
-    const offset = std.mem.indexOf(u8, text[0..n], address) orelse return null;
+    const pointed = byteAt(text[0..n], cellInWord(self, &ref, &selection) orelse return null);
+    // The one that the pointer is on, when the word holds the same address more than once.
+    var offset = std.mem.indexOf(u8, text[0..n], address) orelse return null;
+    var next: ?usize = offset;
+    while (next) |found| : (next = std.mem.indexOfPos(u8, text[0..n], found + 1, address)) {
+        if (found > pointed) break;
+        offset = found;
+    }
     // Counted in cells of the whole screen, as the word can run on into the scrollback above the view or below it,
     // then cut to the view. Wrapped lines are joined in the text, so the cells run on from row to row.
     const here = onScreen(self, &ref) orelse return null;
@@ -93,6 +107,25 @@ fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
     const first = @max(@as(usize, start.y) * cols + start.x + cellWidth(text[0..offset]), top);
     const last = @min((@as(usize, end.y) * cols + end.x) -| cellWidth(text[offset + address.len .. n]), top + @as(usize, cols) * rows - 1);
     return if (first <= last) cellSpan(first - top, last - top, cols) else null;
+}
+
+/// How many cells after the word's first one ref is; wrapped lines run on from row to row. The caller holds the lock.
+fn cellInWord(self: *Session, ref: *const vt.GhosttyGridRef, word: *const vt.GhosttySelection) ?usize {
+    const cols: usize = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_COLS);
+    const here = onScreen(self, ref) orelse return null;
+    const start = onScreen(self, &word.start) orelse return null;
+    return (here.y * cols + here.x) -| (start.y * cols + start.x);
+}
+
+/// The byte where the character on a cell of text starts, the cells counted from its first; its length past the end.
+fn byteAt(text: []const u8, cell: usize) usize {
+    var width: usize = 0;
+    var it = std.unicode.Utf8View.initUnchecked(text).iterator();
+    while (true) {
+        const start = it.i;
+        width += vt.ghostty_unicode_codepoint_width(it.nextCodepoint() orelse return start);
+        if (width > cell) return start;
+    }
 }
 
 /// The cell on the whole screen, the scrollback included. The caller holds the lock.

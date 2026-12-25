@@ -142,23 +142,51 @@ test "linkAt gives a hyperlink's target, or the word under the pointer with a wr
     // 20 columns, so the address wraps onto the second row.
     const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "printf 'see https://example.com/a/long/path\\n\\033]8;;https://example.com/b\\033\\\\label\\033]8;;\\033\\\\ \"quoted\"\\n[a.b](c.d) [::1]\\n'; echo ready; read _" });
     defer self.destroy();
+    var at: usize = undefined;
     var out: [4096]u8 = undefined;
     try waitForText(self, "ready", &out);
 
-    try std.testing.expectEqualStrings("https://example.com/a/long/path", out[0..self.linkAt(pointerAt(.press, 2, 1, 0), &out)]);
-    try std.testing.expectEqualStrings("https://example.com/a/long/path", out[0..self.linkAt(pointerAt(.press, 6, 0, 0), &out)]);
-    try std.testing.expectEqualStrings("see", out[0..self.linkAt(pointerAt(.press, 1, 0, 0), &out)]);
-    try std.testing.expectEqualStrings("https://example.com/b", out[0..self.linkAt(pointerAt(.press, 2, 2, 0), &out)]);
+    try std.testing.expectEqualStrings("https://example.com/a/long/path", out[0..self.linkAt(pointerAt(.press, 2, 1, 0), &out, &at)]);
+    try std.testing.expectEqualStrings("https://example.com/a/long/path", out[0..self.linkAt(pointerAt(.press, 6, 0, 0), &out, &at)]);
+    try std.testing.expectEqualStrings("see", out[0..self.linkAt(pointerAt(.press, 1, 0, 0), &out, &at)]);
+    try std.testing.expectEqualStrings("https://example.com/b", out[0..self.linkAt(pointerAt(.press, 2, 2, 0), &out, &at)]);
     // Not the quote marks around a word.
-    try std.testing.expectEqualStrings("quoted", out[0..self.linkAt(pointerAt(.press, 9, 2, 0), &out)]);
+    try std.testing.expectEqualStrings("quoted", out[0..self.linkAt(pointerAt(.press, 9, 2, 0), &out, &at)]);
     // Of a Markdown link, the text or the target, whichever is clicked.
-    try std.testing.expectEqualStrings("a.b", out[0..self.linkAt(pointerAt(.press, 2, 3, 0), &out)]);
-    try std.testing.expectEqualStrings("(c.d)", out[0..self.linkAt(pointerAt(.press, 7, 3, 0), &out)]);
+    try std.testing.expectEqualStrings("a.b", out[0..self.linkAt(pointerAt(.press, 2, 3, 0), &out, &at)]);
+    try std.testing.expectEqualStrings("(c.d)", out[0..self.linkAt(pointerAt(.press, 7, 3, 0), &out, &at)]);
     // Not elsewhere, where square brackets can be part of an address.
-    try std.testing.expectEqualStrings("[::1]", out[0..self.linkAt(pointerAt(.press, 13, 3, 0), &out)]);
+    try std.testing.expectEqualStrings("[::1]", out[0..self.linkAt(pointerAt(.press, 13, 3, 0), &out, &at)]);
     // Nothing in an empty cell, and the full length when out is too short.
-    try std.testing.expectEqual(@as(usize, 0), self.linkAt(pointerAt(.press, 15, 4, 0), &out));
-    try std.testing.expectEqual(@as(usize, "https://example.com/b".len), self.linkAt(pointerAt(.press, 2, 2, 0), out[0..0]));
+    try std.testing.expectEqual(@as(usize, 0), self.linkAt(pointerAt(.press, 15, 4, 0), &out, &at));
+    try std.testing.expectEqual(@as(usize, "https://example.com/b".len), self.linkAt(pointerAt(.press, 2, 2, 0), out[0..0], &at));
+}
+
+test "linkAt tells which byte of the word the pointer is on, and underlineLink marks the address there" {
+    // Wide characters, two cells and three bytes each, then the same path twice; it wraps after 20 columns.
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "printf 'x 日本a.js:1,b,a.js:1\\n\\033]8;;https://example.com/b\\033\\\\label\\033]8;;\\033\\\\\\n'; echo ready; read _" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    var at: usize = undefined;
+    try waitForText(self, "ready", &out);
+
+    const word = "日本a.js:1,b,a.js:1";
+    const cells = [_]struct { u32, u32, usize }{ .{ 2, 0, 0 }, .{ 4, 0, 3 }, .{ 5, 0, 3 }, .{ 6, 0, 6 }, .{ 19, 0, 19 }, .{ 0, 1, 20 } };
+    for (cells) |cell| {
+        try std.testing.expectEqualStrings(word, out[0..self.linkAt(pointerAt(.press, cell[0], cell[1], 0), &out, &at)]);
+        try std.testing.expectEqual(cell[2], at);
+    }
+    // All of a hyperlink, and a word that does not fit.
+    const target = "https://example.com/b";
+    _ = self.linkAt(pointerAt(.press, 2, 2, 0), &out, &at);
+    try std.testing.expectEqual(target.len, at);
+    _ = self.linkAt(pointerAt(.press, 2, 0, 0), out[0..0], &at);
+    try std.testing.expectEqual(word.len, at);
+
+    try std.testing.expect(self.underlineLink(pointerAt(.press, 7, 0, 0), "a.js:1"));
+    try std.testing.expectEqual(@as(?Match, .{ .start = .{ .x = 6, .y = 0 }, .end = .{ .x = 11, .y = 0 } }), self.underlined_link);
+    try std.testing.expect(self.underlineLink(pointerAt(.press, 0, 1, 0), "a.js:1"));
+    try std.testing.expectEqual(@as(?Match, .{ .start = .{ .x = 15, .y = 0 }, .end = .{ .x = 0, .y = 1 } }), self.underlined_link);
 }
 
 test "underlineLink marks the address under the pointer, across a wrap, in a hyperlink, or within its word" {

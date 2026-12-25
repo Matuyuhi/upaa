@@ -43,6 +43,22 @@ final class TerminalSessionLinkTests: XCTestCase {
         XCTAssertTrue(before.link == nil && before.changed)
     }
 
+    /// The words before the pointer are wide, so that its cell and its place in the text differ (#682).
+    func testOfTwoPlacesInAWordTheOneUnderThePointerIsTheLink() throws {
+        try "text".write(to: folder.appendingPathComponent("a.js"), atomically: true, encoding: .utf8)
+        let session = try TerminalSession(cols: 80, rows: 24, command: "echo '日本語（a.js:1,Sources/main.swift:2）'; echo ready; read _")
+        XCTAssertTrue(session.waitForText("ready"))
+        // The path of the first ends in cell 13, and the second's starts in 15.
+        for (column, line) in [(8, 1), (13, 1), (15, 2), (34, 2)] {
+            let link = session.link(at: pointer(column: column, row: 0, cols: 80)) { [folder.path] }
+            guard case .place(let place, _)? = link else { XCTFail("no place at \(column)"); continue }
+            XCTAssertEqual(place.line, line, "at \(column)")
+        }
+        for column in [2, 14, 35] {
+            XCTAssertNil(session.link(at: pointer(column: column, row: 0, cols: 80)) { [folder.path] }, "at \(column)")
+        }
+    }
+
     func testAPathThatSSHShowsIsNotThisMacs() throws {
         let session = try TerminalSession(cols: 200, rows: 24, command: "/bin/sh")
         let path = folder.appendingPathComponent("Sources/main.swift").path

@@ -22,7 +22,7 @@ final class FilePlaceTests: XCTestCase {
     private func found(_ word: String, in folders: [URL]? = nil) -> String? {
         let folders = (folders ?? [folder]).map(\.path)
         let root = folder.standardizedFileURL.path + "/"
-        return FilePlace.written(in: word).lazy.compactMap { place in
+        return FilePlace.written(in: word, at: nil).lazy.compactMap { place in
             place.file(in: folders).map { "\(place.text) \($0.path.replacingOccurrences(of: root, with: "")) \(place.line)" }
         }.first
     }
@@ -46,6 +46,7 @@ final class FilePlaceTests: XCTestCase {
             "「日本語.md:3」": "日本語.md:3 日本語.md 3",
             // Kotlin and Node.js, with the folder's spaces as %20.
             "\(link):3:5": "\(link):3:5 main.swift 3",
+            "file://localhost\(link.dropFirst("file://".count)):3": "file://localhost\(link.dropFirst("file://".count)):3 main.swift 3",
             "gone.swift:1,main.swift:3": "main.swift:3 main.swift 3",
         ]
         for (word, expected) in words { XCTAssertEqual(found(word), expected, word) }
@@ -57,10 +58,19 @@ final class FilePlaceTests: XCTestCase {
             "main.swift:99999999999999999999", "12:30", "12:30:05", "localhost:8080", "gone.swift:3", "old/main.swift:3",
             // A folder, and a file that never ends.
             "package:3", "/dev/zero:3",
-            // Other computers'.
+            // Other computers', by names that this Mac does not have.
             "file://example.com\(folder.path)/main.swift:3", "me@example.com:\(folder.path)/main.swift:3",
         ]
         for word in words { XCTAssertNil(found(word), word) }
+    }
+
+    func testAPointerTakesThePlaceThatItIsOn() {
+        let word = "package/index.js:3,main.swift:3:5:"
+        for (part, expected) in [("index", "package/index.js"), ("js:3", "package/index.js"), ("main", "main.swift"), ("5", "main.swift")] {
+            let places = FilePlace.written(in: word, at: word.range(of: part)!.lowerBound)
+            XCTAssertEqual(places.lazy.compactMap { $0.file(in: [self.folder.path]) == nil ? nil : $0.path }.first, expected, part)
+        }
+        XCTAssertEqual(FilePlace.written(in: word, at: word.index(before: word.endIndex)), [])
     }
 
     func testAPathFromTheHomeFolderStartsThere() {
@@ -79,7 +89,7 @@ final class FilePlaceTests: XCTestCase {
 
     /// A program can print one word of any length, and the pointer moving over it is not to stop the app.
     func testALongWordGivesOnlySomePlaces() {
-        let places = FilePlace.written(in: String(repeating: "(a:1", count: 100_000))
+        let places = FilePlace.written(in: String(repeating: "(a:1", count: 100_000), at: nil)
         XCTAssertFalse(places.isEmpty)
         XCTAssertLessThan(places.count, 1_000)
     }

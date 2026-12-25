@@ -266,12 +266,13 @@ final class TerminalSession {
     /// path is looked for in folders, in their order.
     func link(at pointer: UpaaPointer, folders: () -> [String]) -> PrintedLink? {
         var pointer = pointer
-        let n = upaa_session_link_at(handle, &pointer, nil, 0)
+        var at = 0
+        let n = upaa_session_link_at(handle, &pointer, nil, 0, &at)
         guard n > 0 else { return nil }
         var out = [UInt8](repeating: 0, count: n)
         // Can be shorter than asked for: with the room to read the word whole, the core may take a part of it.
-        let written = min(upaa_session_link_at(handle, &pointer, &out, out.count), n)
-        return PrintedLink(in: String(decoding: out[..<written], as: UTF8.self)) {
+        let written = min(upaa_session_link_at(handle, &pointer, &out, out.count, &at), n)
+        return PrintedLink(in: String(decoding: out[..<written], as: UTF8.self), at: at < written ? at : nil) {
             running.map(Self.remotes.contains) == true ? nil : folders()
         }
     }

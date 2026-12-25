@@ -19,15 +19,18 @@ struct FilePlace: Equatable {
     private static let most = 64
     private static let home = "~/", fileLink = "file://"
 
-    /// The places that word may have been printed for, in the order to look for their files. What stands before a path may be
-    /// a part of its name or not (app/[id]/page.tsx:3, Update(main.swift:3)), so for each number the longest path comes
-    /// first, then those that start after an opening mark, or where ASCII text follows other text (エラーはmain.swift:3).
-    static func written(in word: String) -> [FilePlace] {
+    /// The places that word may have been printed for, in the order to look for their files; with a pointer, those it is on.
+    /// What stands before a path may be a part of its name or not (app/[id]/page.tsx:3, Update(main.swift:3)), so for each
+    /// number the longest path comes first, then those that start after an opening mark, or where ASCII text follows other
+    /// text (エラーはmain.swift:3).
+    static func written(in word: String, at pointer: String.Index?) -> [FilePlace] {
         var places: [FilePlace] = []
         number.enumerateMatches(in: word, range: NSRange(word.startIndex..., in: word)) { match, _, stop in
             guard let match, let all = Range(match.range, in: word), let digits = Range(match.range(at: 1), in: word),
                   let line = Int(word[digits]), line > 0 else { return }
-            for start in word[..<all.lowerBound].suffix(longestPath).indices where isStart(start, of: word) {
+            let place = pointer ?? all.lowerBound
+            guard place < all.upperBound else { return }
+            for start in word[..<all.lowerBound].suffix(longestPath).indices where start <= place && isStart(start, of: word) {
                 places.append(FilePlace(text: String(word[start..<all.upperBound]), path: String(word[start..<all.lowerBound]), line: line))
             }
             if places.count >= most { stop.pointee = true }
@@ -45,7 +48,7 @@ struct FilePlace: Equatable {
     func file(in folders: [String]) -> URL? {
         let paths: [String]
         if path.hasPrefix(Self.fileLink) {
-            guard let url = URL(string: path), ["", "localhost"].contains(url.host ?? "") else { return nil }
+            guard let url = URL(string: path), url.isOnThisMac else { return nil }
             paths = [url.path]
         } else if path.hasPrefix(Self.home) {
             paths = [NSHomeDirectory() + path.dropFirst()]

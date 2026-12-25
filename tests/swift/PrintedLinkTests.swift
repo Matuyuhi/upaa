@@ -16,7 +16,11 @@ final class PrintedLinkTests: XCTestCase {
         try FileManager.default.removeItem(at: folder)
     }
 
-    private func link(_ text: String) -> PrintedLink? { PrintedLink(in: text) { [folder.path] } }
+    /// The link in the text, with the pointer on the part if one is given.
+    private func link(_ text: String, on part: String? = nil) -> PrintedLink? {
+        let byte = part.map { text.utf8.distance(from: text.startIndex, to: text.range(of: $0)!.lowerBound) }
+        return PrintedLink(in: text, at: byte) { [folder.path] }
+    }
 
     func testALineOfAFileThatIsThereIsALink() {
         XCTAssertEqual(link("(main.swift:3:5)"),
@@ -31,6 +35,20 @@ final class PrintedLinkTests: XCTestCase {
         }
     }
 
+    func testOfSeveralLinksInAWordTheOneUnderThePointerIsTaken() {
+        let place = PrintedLink.place(FilePlace(text: "main.swift:3", path: "main.swift", line: 3), file: file)
+        // As grep -n prints a line that starts with an address.
+        let line = "main.swift:3:https://example.com/a,main.swift:3"
+        XCTAssertEqual(link(line, on: "main"), place)
+        XCTAssertEqual(link(line, on: "example"), .address("https://example.com/a,main.swift:3"))
+        let addresses = "日本語[https://example.com/a](https://example.com/b)"
+        XCTAssertEqual(link(addresses, on: "/a"), .address("https://example.com/a"))
+        XCTAssertEqual(link(addresses, on: "/b"), .address("https://example.com/b"))
+        // On neither: an address of the word still opens, but no file.
+        XCTAssertEqual(link(addresses, on: "日本語"), .address("https://example.com/a"))
+        XCTAssertNil(link("Update(main.swift:3)", on: "Update"))
+    }
+
     func testAFileLinkIsTakenWholeUnlessItHasALine() {
         let address = file.absoluteString
         XCTAssertEqual(link(address), .address(address))
@@ -40,7 +58,7 @@ final class PrintedLinkTests: XCTestCase {
     }
 
     func testPathsOnAnotherComputerAreNoLinks() {
-        XCTAssertNil(PrintedLink(in: file.path + ":3") { nil })
-        XCTAssertEqual(PrintedLink(in: "https://example.com") { nil }, .address("https://example.com"))
+        XCTAssertNil(PrintedLink(in: file.path + ":3", at: nil) { nil })
+        XCTAssertEqual(PrintedLink(in: "https://example.com", at: nil) { nil }, .address("https://example.com"))
     }
 }
