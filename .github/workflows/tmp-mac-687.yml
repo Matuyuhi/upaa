@@ -15,11 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: picture, app: none, run: picture.sh }
-          - { name: first 1, app: upaa, run: first.sh 330 }
-          - { name: first 2, app: upaa, run: first.sh 330 }
-          - { name: first 3, app: upaa, run: first.sh 330 }
-          - { name: first 4, app: upaa, run: first.sh 330 }
+          - { name: new 1, app: upaa, run: first.sh 330 }
+          - { name: new 2, app: upaa, run: first.sh 330 }
+          - { name: stall 1, app: upaa, run: stall.sh 200 }
+          - { name: stall 2, app: upaa, run: stall.sh 200 }
     name: check (${{ matrix.name }})
     runs-on: xcode-27
     timeout-minutes: 20
