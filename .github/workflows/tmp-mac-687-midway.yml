@@ -1,24 +1,27 @@
-# TEMPORARY: composing.sh on many Macs that never used Japanese input, with a log (#687). Taken out again.
-name: tmp-mac-687-firsts
+# TEMPORARY: the input method or upaa stopped while it works on a Space (#687). Taken out again.
+name: tmp-mac-687-midway
 on:
   push:
     branches: [claude/project-thread-c26urk]
 concurrency:
-  group: tmp-mac-687-firsts
+  group: tmp-mac-687-midway
   cancel-in-progress: true
 permissions:
   actions: read
   contents: read
 jobs:
-  firsts:
+  midway:
     strategy:
       fail-fast: false
-      max-parallel: 4
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-    name: firsts (${{ matrix.n }})
+        include:
+          - { name: app space1, run: 170 space1 app }
+          - { name: app space2, run: 170 space2 app }
+          - { name: ime space1, run: 170 space1 ime }
+          - { name: ime space2, run: 170 space2 ime }
+    name: midway (${{ matrix.name }})
     runs-on: xcode-27
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       WINDOW_PLACE: 60, 60
@@ -27,4 +30,4 @@ jobs:
       - run: gh run download 51736523482 --repo "$GITHUB_REPOSITORY" --name tmp-app --dir . && tar -xzf app.tgz
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: bash .github/tmp-mac/firsts.sh 60 new
+      - run: bash .github/tmp-mac/midway.sh ${{ matrix.run }}
