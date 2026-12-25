@@ -1,0 +1,42 @@
+# TEMPORARY: the text that did not reach the program (#687). Taken out again.
+name: tmp-mac-687
+on:
+  push:
+    branches: [claude/project-thread-c26urk]
+concurrency:
+  group: tmp-mac-687
+  cancel-in-progress: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: picture, app: none, run: picture.sh }
+          - { name: first 1, app: upaa, run: first.sh 330 }
+          - { name: first 2, app: upaa, run: first.sh 330 }
+          - { name: first 3, app: upaa, run: first.sh 330 }
+          - { name: first 4, app: upaa, run: first.sh 330 }
+    name: check (${{ matrix.name }})
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      WINDOW_PLACE: 60, 60
+      CONFIG: release
+    steps:
+      - run: |
+          git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+          [ "${{ matrix.app }}" = upaa ] || exit 0
+          brew install minisign
+          sh scripts/fetch-ghostty-vt.sh
+          sh scripts/fetch-zig.sh
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+          export PATH="$PWD/vendor/zig:$PATH"
+          python3 .github/tmp-mac/note-all.py
+          sh scripts/build-app.sh > build.log 2>&1 || { tail -30 build.log; exit 1; }
+      - run: bash .github/tmp-mac/${{ matrix.run }}
+        env:
+          GH_TOKEN: ${{ matrix.app == 'none' && github.token || '' }}
