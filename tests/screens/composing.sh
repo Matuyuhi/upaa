@@ -70,18 +70,11 @@ over_window() {
     END { exit !over }'
 }
 in_japanese() { [[ "$("$work/input")" = *Kotoeri* ]]; }
-# Presses Return until the program has a line. When that is an empty one, it never succeeds.
+# Presses Return until the program has a line. When that is an empty one, it never succeeds, except for the first text.
 entered() { events 'key code 36' && [ -s "$work/$1" ]; }
 # "modoranaifuguaiwonaoshite" and Space twice, for the list of candidates.
 sentence=()
 for key in 46 31 2 31 15 0 45 0 34 3 32 5 32 0 34 13 31 45 0 31 1 4 34 17 14 49 49; do sentence+=("key code $key"); done
-# Chooses letters, then Japanese input, with a Japanese keyboard's keys for them (chosen from outside, macOS can say that it
-# is on without the pane having it), and enters the sentence. True once the program has a line, whatever is in it.
-start_input_method() {
-  press 'key code 102' 'key code 104' "${sentence[@]}"
-  for _ in $(seq 10); do events 'key code 36'; sleep 0.5; [ ! -e "$work/first" ] || return 0; done
-  return 1
-}
 compose() {
   press "${sentence[@]}"
   reached over_window || stop "the candidates are not over the window: $("$work/frames" "$pid"), $(candidates)"
@@ -95,12 +88,17 @@ defaults delete "$domain" 2>/dev/null || true
 start -ApplePersistenceIgnoreState YES
 type_line "sh $work/claude"
 reached test -e "$work/started" || stop 'the stand-in did not start'
-# While the input method starts, macOS now and then loses what is composed, in TextEdit too (#687). So the first text is only
-# told, not checked.
-reached start_input_method || stop 'nothing reached the program'
-in_japanese || stop 'Japanese input did not come on'
+# The key a Japanese keyboard has for it. Chosen from outside, macOS can say that it is on without the pane having it.
+press 'key code 104'
+reached in_japanese || stop 'Japanese input did not come on'
+# The first text only warns when it is lost, as once on main for a reason that is not known (#687). macOS loses it when its
+# connection to the input method ends, in TextEdit too. The checks below are of an input method that has started.
+press "${sentence[@]}"
+reached entered first || stop 'nothing of the first text reached the program'
 reached test -e "$work/drawn" || stop 'the stand-in did not draw its input'
-echo "first text: $(tr '\n' '|' < "$work/first")"
+first="$(tr '\n' '|' < "$work/first")"
+[ "${first#|}" = "$first" ] || echo '::warning::An empty line reached the program before the first Japanese text, or in its place (#687)'
+echo "first text: $first"
 compose
 # The clause in hiragana (Control-J). The input method remembers what was chosen, which changes the candidates' order (#652).
 press 'key code 38 using {control down}'
