@@ -101,11 +101,12 @@ fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
     // Counted in cells of the whole screen, as the word can run on into the scrollback above the view or below it,
     // then cut to the view. Wrapped lines are joined in the text, so the cells run on from row to row.
     const here = onScreen(self, &ref) orelse return null;
-    const start = onScreen(self, &selection.start) orelse return null;
-    const end = onScreen(self, &selection.end) orelse return null;
     const top = (@as(usize, here.y) - cell.y) * cols;
-    const first = @max(@as(usize, start.y) * cols + start.x + cellWidth(text[0..offset]), top);
-    const last = @min((@as(usize, end.y) * cols + end.x) -| cellWidth(text[offset + address.len .. n]), top + @as(usize, cols) * rows - 1);
+    const tail = offset + lastCharacter(address);
+    const start = cellInWord(self, text[0..n], &selection, offset, cols) orelse return null;
+    const end = cellInWord(self, text[0..n], &selection, tail, cols) orelse return null;
+    const first = @max(start, top);
+    const last = @min(end + (widthAt(text, tail) -| 1), top + @as(usize, cols) * rows - 1);
     return if (first <= last) cellSpan(first - top, last - top, cols) else null;
 }
 
@@ -115,9 +116,31 @@ fn byteInWord(self: *Session, text: []const u8, word: *const vt.GhosttySelection
     var up_to = word.*;
     up_to.end = ref;
     var none: [0]u8 = .{};
-    const n = @min(self.format(&up_to, &none, .joined) orelse 0, text.len);
+    return lastCharacter(text[0..@min(self.format(&up_to, &none, .joined) orelse 0, text.len)]);
+}
+
+/// The first cell of the character at a byte of the word, counted across the rows of the whole screen: the first one that
+/// byteInWord does not give an earlier byte for. The caller holds the lock.
+fn cellInWord(self: *Session, text: []const u8, word: *const vt.GhosttySelection, byte: usize, cols: u16) ?usize {
+    const start = onScreen(self, &word.start) orelse return null;
+    const end = onScreen(self, &word.end) orelse return null;
+    var low = @as(usize, start.y) * cols + start.x;
+    var high = @as(usize, end.y) * cols + end.x;
+    while (low < high) {
+        const middle = low + (high - low) / 2;
+        const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_SCREEN, .value = .{ .coordinate = .{ .x = @intCast(middle % cols), .y = @intCast(middle / cols) } } };
+        var ref: vt.GhosttyGridRef = undefined;
+        if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return null;
+        if (byteInWord(self, text, word, ref) < byte) low = middle + 1 else high = middle;
+    }
+    // Not the empty cell that a wide character leaves at a row's end: byteInWord counts it as that character's.
+    return if (widthAt(text, byte) > 1 and low % cols == cols - 1) low + 1 else low;
+}
+
+/// The byte where the last character of text starts.
+fn lastCharacter(text: []const u8) usize {
     var start: usize = 0;
-    var it = std.unicode.Utf8View.initUnchecked(text[0..n]).iterator();
+    var it = std.unicode.Utf8View.initUnchecked(text).iterator();
     while (true) {
         const next = it.i;
         // Marks of no width of their own belong to the character before them.
@@ -152,12 +175,10 @@ fn cellSpan(first: usize, last: usize, cols: u16) Match {
     };
 }
 
-/// How many cells text takes on screen.
-fn cellWidth(text: []const u8) usize {
-    var width: usize = 0;
-    var it = std.unicode.Utf8View.initUnchecked(text).iterator();
-    while (it.nextCodepoint()) |codepoint| width += vt.ghostty_unicode_codepoint_width(codepoint);
-    return width;
+/// How many cells the character at a byte of text takes on screen.
+fn widthAt(text: []const u8, byte: usize) usize {
+    var it = std.unicode.Utf8View.initUnchecked(text[byte..]).iterator();
+    return vt.ghostty_unicode_codepoint_width(it.nextCodepoint() orelse return 0);
 }
 
 /// The word at ref that may hold a web address, written as linkAt writes it, and where it is.
