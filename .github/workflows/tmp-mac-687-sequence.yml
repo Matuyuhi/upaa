@@ -1,0 +1,46 @@
+# TEMPORARY: the first use of Japanese input after the other checks of the screens job (#687). Taken out again.
+name: tmp-mac-687-sequence
+on:
+  push:
+    branches: [claude/project-thread-c26urk]
+concurrency:
+  group: tmp-mac-687-sequence
+  cancel-in-progress: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  helper:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    env:
+      WINDOW_PLACE: 60, 60
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+      - run: gh run download 51736523482 --repo "$GITHUB_REPOSITORY" --name tmp-app --dir . && tar -xzf app.tgz
+      - run: GH_TOKEN= bash .github/tmp-mac/helper.sh 300
+  sequence:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    name: sequence (${{ matrix.n }})
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      WINDOW_PLACE: 60, 60
+      KIND: ${{ matrix.n }}
+    steps:
+      - run: git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+      - run: gh run download 51736523482 --repo "$GITHUB_REPOSITORY" --name tmp-app --dir . && tar -xzf app.tgz
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: |
+          bash tests/screens/prepare.sh build/screenshots screens
+          for step in launch-screenshots open-folder settings licenses whole-text reopen-tabs ask-about-a-line open-file-at-line tabs-by-project typed-text; do
+            bash "tests/screens/$step.sh" build/screenshots > /tmp/step.txt 2>&1 && echo "SEQ $step ok" || echo "SEQ $step failed: $(tail -2 /tmp/step.txt | cut -c1-200 | tr '\n' ';')"
+          done
+      - run: bash .github/tmp-mac/fresh.sh
