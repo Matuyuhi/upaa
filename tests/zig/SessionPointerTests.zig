@@ -241,6 +241,27 @@ test "underlineLink marks the address under the pointer, across a wrap, in a hyp
     try std.testing.expectEqual(@as(?Match, null), self.underlined_link);
 }
 
+test "underlineLink marks an address next to where a wide character did not fit at the end of a row (#685)" {
+    // On 20 columns, each leaves the last cell of the first row empty.
+    const wide = "x日本日本日本日本日本a.js:1";
+    for ([_]struct { printed: []const u8, address: []const u8, pointer: [2]u32, span: Match }{
+        .{ .printed = wide, .address = "a.js:1", .pointer = .{ 3, 1 }, .span = .{ .start = .{ .x = 2, .y = 1 }, .end = .{ .x = 7, .y = 1 } } },
+        .{ .printed = "aa.js:1日本日本日本日本", .address = "aa.js:1", .pointer = .{ 3, 0 }, .span = .{ .start = .{ .x = 0, .y = 0 }, .end = .{ .x = 6, .y = 0 } } },
+        // From the wide character on, and up to the one before the empty cell.
+        .{ .printed = wide, .address = "本a.js:1", .pointer = .{ 3, 1 }, .span = .{ .start = .{ .x = 0, .y = 1 }, .end = .{ .x = 7, .y = 1 } } },
+        .{ .printed = wide, .address = "x日本日本日本日本日", .pointer = .{ 3, 0 }, .span = .{ .start = .{ .x = 0, .y = 0 }, .end = .{ .x = 18, .y = 0 } } },
+        // All of it, over the empty cell.
+        .{ .printed = wide, .address = wide, .pointer = .{ 3, 0 }, .span = .{ .start = .{ .x = 0, .y = 0 }, .end = .{ .x = 7, .y = 1 } } },
+    }) |link| {
+        const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "read _" });
+        defer self.destroy();
+        self.feed(link.printed);
+        errdefer std.debug.print("{s} in {s}\n", .{ link.address, link.printed });
+        try std.testing.expect(self.underlineLink(pointerAt(.press, link.pointer[0], link.pointer[1], 0), link.address));
+        try std.testing.expectEqual(@as(?Match, link.span), self.underlined_link);
+    }
+}
+
 test "underlineLink marks the part in view of a long address that runs on above or below the view" {
     // 5020 bytes on 80 columns: rows 0 to 62 of the screen, the last up to column 59, then "ready" and the cursor's
     // row. The view of 6 rows shows rows 59 to 64, so the address starts in the scrollback.
