@@ -15,10 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: TextEdit 1, app: textedit }
-          - { name: TextEdit 2, app: textedit }
-          - { name: upaa 1, app: upaa }
-          - { name: upaa 2, app: upaa }
+          - { name: TextEdit 1, app: textedit, busy: 4 }
+          - { name: TextEdit 2, app: textedit, busy: 10 }
+          - { name: upaa 1, app: upaa, busy: 4 }
+          - { name: upaa 2, app: upaa, busy: 10 }
     name: lost (${{ matrix.name }})
     runs-on: xcode-27
     timeout-minutes: 15
@@ -28,6 +28,6 @@ jobs:
       - run: git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
       - run: |
           gh run download 51736523482 --repo "$GITHUB_REPOSITORY" --name tmp-app --dir . && tar -xzf app.tgz
-          GH_TOKEN= bash .github/tmp-mac/lost.sh ${{ matrix.app }} 420
+          GH_TOKEN= bash .github/tmp-mac/lost.sh ${{ matrix.app }} 300 ${{ matrix.busy }}
         env:
           GH_TOKEN: ${{ github.token }}

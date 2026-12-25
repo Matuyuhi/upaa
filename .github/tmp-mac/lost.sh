@@ -1,6 +1,7 @@
 #!/bin/bash
 # TEMPORARY: "modoranai", two Spaces, Control-J and Return with a Japanese input that was only just put among the inputs and
-# started, in upaa or TextEdit (#687): what became of the text. Then か and Return in the same app. $1 app, $2 seconds.
+# started, in upaa or TextEdit (#687): what became of the text. Then か and Return in the same app. $1 app, $2 seconds, $3 how
+# many programs keep the Mac busy.
 set -uo pipefail
 . tests/screens/keys.sh
 app="$PWD/build/upaa.app"
@@ -40,11 +41,15 @@ round() {
   events 'key code 38 using {control down}'; sleep 1; first="$(text)"
   events 'key code 36'; sleep 0.5; events 'key code 36'; sleep 0.5; second="$(text)"
   press 'key code 40' 'key code 0'; sleep 0.8; events 'key code 36'; sleep 0.5
-  echo "LOST $KIND $n ($on): before Return [$first] after two [$second] with か [$(text)] windows $above"
+  echo "LOST $KIND $n $(date +%T) ($on): before Return [$first] after two [$second] with か [$(text)] windows $above"
   if [ "$KIND" = upaa ] && [ "$second" != 'もどらない|' ]; then
     grep -E '^EV|IMKCF' "$log" | cut -c1-190 | awk '/key 36 /{p = 1} p' | sed 's/Composition(mayCompose: \([a-z]*\).*/may=\1/' | sed "s/^/LOG $n /"
   fi
   kill -KILL "$pid"; wait "$pid" 2> /dev/null; sleep 0.3
 }
+busy=()
+for _ in $(seq "${3:-0}"); do yes > /dev/null & busy+=($!); done
+echo "LOST cores $(sysctl -n hw.ncpu), busy ${#busy[@]}"
 while [ "$SECONDS" -lt "$2" ]; do round; done
+[ "${#busy[@]}" = 0 ] || kill "${busy[@]}"
 echo "LOST end"
