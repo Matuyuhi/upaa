@@ -39,10 +39,11 @@ extension TerminalView {
 
     override func mouseDown(with event: NSEvent) {
         // Before a program that asks for the mouse, which cannot be told of Cmd and so would take it as a plain click.
-        if event.modifierFlags.contains(.command), let address = session.address(at: pointer(UPAA_POINTER_PRESS, event)) {
+        if event.modifierFlags.contains(.command),
+           let link = session.link(at: pointer(UPAA_POINTER_PRESS, event), folders: { linkFolders }) {
             openedLink = true
             // Once, not again for the second press of a double click.
-            if event.clickCount == 1 { LinkOpener.open(address, config: session.config ?? Config(), window: window) }
+            if event.clickCount == 1 { LinkOpener.open(link, config: session.config ?? Config(), window: window) }
             return
         }
         if reportButton(UPAA_POINTER_PRESS, event, Button.left) { return }
@@ -147,7 +148,7 @@ extension TerminalView {
         if command || overLink {
             let (link, changed) = session.underlineLink(at: (command ? location : nil).map {
                 pointer(UPAA_POINTER_PRESS, at: $0, flags: .command, time: ProcessInfo.processInfo.systemUptime)
-            })
+            }, folders: { linkFolders })
             if changed { redraw() }
             overLink = link != nil
         }
@@ -159,6 +160,10 @@ extension TerminalView {
             NSCursor.arrow.set()
         }
     }
+
+    /// The folders that a relative path in the pane may start from. Claude Code writes them from where it works, or from
+    /// where it was started.
+    private var linkFolders: [String] { [programFolder?(), session.cwd].compactMap { $0 } }
 
     /// Whether a place in the window is over the pane itself, not over what floats above it.
     private func isOver(_ place: NSPoint) -> Bool { window?.contentView?.hitTest(place) === self }

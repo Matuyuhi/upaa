@@ -59,6 +59,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     var contentTop: NSLayoutYAxisAnchor { scroller.topAnchor }
     /// The shared font at a screen scale (RenderCache), for when the view moves to a screen of another scale.
     var cacheForScale: ((Double) -> RenderCache?)?
+    /// Where the Claude Code in the pane works, nil without one.
+    var programFolder: (() -> String?)?
     /// This view took the keyboard (a click on it, or the window choosing it).
     var onFocus: (() -> Void)?
     /// A key was pressed in this view.

@@ -28,7 +28,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Tabs in two git repositories or more are grouped by repository, worktrees with it: a heading for each in the left panel, which a click folds and a drag moves with its tabs, and the branch under each tab's name; at the top, a line between them. Cmd-1 to Cmd-9 count the tabs that are not folded
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
 - A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J); a button on a line of a diff puts the line into the input of the tab's Claude Code, for you to say what to do with it
-- A links panel with the web addresses the current tab printed, under a heading for each host, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal. Cmd-click on a file link (`file://`, as `ls --hyperlink` prints) opens a folder in Finder and a file in the editor chosen in Settings. The first link to a domain asks whether to trust it, and an address that may not go where it seems to (text before `@`, an international domain name, a name like a trusted domain's) is marked and warned about
+- A links panel with the web addresses the current tab printed, under a heading for each host, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal. Cmd-click on a file link (`file://`, as `ls --hyperlink` prints) opens a folder in Finder and a file in the editor chosen in Settings, and Cmd-click on a path with a line number, as in a compiler's error (`src/main.swift:12:5`), opens the file at that line. The first link to a domain asks whether to trust it, and an address that may not go where it seems to (text before `@`, an international domain name, a name like a trusted domain's) is marked and warned about
 - In the links panel, a pull request on github.com shows its title, its CI, its reviews and whether it is merged, read with the login of the [GitHub CLI](https://cli.github.com) (`gh`) while the panel is open. While its CI fails, a click opens the failed check's page
 - Control of other tabs and panes from a pane with the `upaa` command (see Usage)
 - 16-color, 256-color and 24-bit color, full-width characters, and input methods
@@ -177,8 +177,8 @@ claude-plugin = false
 # clear on macOS 27, erases a pane's screen and scrollback, also from the file the next time its tab is written; and with
 # none no screen is written to the disk
 closed-tab-retention = 1d
-# the app the changes panel opens files in, by bundle ID (default: the Mac's default app for the file, or its text editor when that app would run it);
-# Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs open at the clicked line of the diff
+# the app the changes panel, and Cmd-click in a pane, open files in, by bundle ID (default: the Mac's default app for the file, or its text editor when that app would run it);
+# Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs open at the clicked line
 editor = dev.zed.Zed
 # the language of upaa's text: system, or the code of a language upaa is translated into (default system); takes effect when upaa is opened again
 language = ja

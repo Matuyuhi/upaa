@@ -249,26 +249,31 @@ final class TerminalSession {
         upaa_session_report_focus(handle, gained)
     }
 
-    /// Underlines the web address that address(at:) gives for the pointer until the next call; nil takes it off.
-    /// Returns that address, and whether what is underlined changed.
-    func underlineLink(at pointer: UpaaPointer?) -> (link: URL?, changed: Bool) {
-        guard var pointer, let address = self.address(at: pointer), let link = URL(string: address) else {
+    /// Underlines the link that link(at:folders:) gives for the pointer until the next call; nil takes it off.
+    /// Returns that link, and whether what is underlined changed.
+    func underlineLink(at pointer: UpaaPointer?, folders: () -> [String]) -> (link: PrintedLink?, changed: Bool) {
+        guard var pointer, let link = self.link(at: pointer, folders: folders) else {
             return (nil, upaa_session_underline_link(handle, nil, nil, 0))
         }
-        let bytes = Array(address.utf8)
+        let bytes = Array(link.text.utf8)
         return (link, upaa_session_underline_link(handle, &pointer, bytes, bytes.count))
     }
 
-    /// The web address under the pointer, for Cmd-click: a hyperlink's target there, or one written in the word there.
-    func address(at pointer: UpaaPointer) -> String? {
+    /// The programs that show another computer's screen, whose paths are not this Mac's.
+    private static let remotes: Set<String> = ["ssh", "mosh-client"]
+
+    /// The link under the pointer, for Cmd-click: a hyperlink's target there, or one written in the word there. A relative
+    /// path is looked for in folders, in their order.
+    func link(at pointer: UpaaPointer, folders: () -> [String]) -> PrintedLink? {
         var pointer = pointer
         let n = upaa_session_link_at(handle, &pointer, nil, 0)
         guard n > 0 else { return nil }
         var out = [UInt8](repeating: 0, count: n)
         // Can be shorter than asked for: with the room to read the word whole, the core may take a part of it.
         let written = min(upaa_session_link_at(handle, &pointer, &out, out.count), n)
-        let text = String(decoding: out[..<written], as: UTF8.self)
-        return Links.find(in: text).first ?? (URL(string: text)?.isFileURL == true ? text : nil)
+        return PrintedLink(in: String(decoding: out[..<written], as: UTF8.self)) {
+            running.map(Self.remotes.contains) == true ? nil : folders()
+        }
     }
 
     /// Whether any text is selected, cheaply: for menus and services that ask often.
