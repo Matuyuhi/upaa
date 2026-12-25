@@ -1,25 +1,25 @@
-# TEMPORARY: the input method or upaa stopped while it works on a Space (#687). Taken out again.
-name: tmp-mac-687-midway
+# TEMPORARY: composing.sh with a first text that does not count (#687). Taken out again.
+name: tmp-mac-687-warm
 on:
   push:
     branches: [claude/project-thread-c26urk]
 concurrency:
-  group: tmp-mac-687-midway
+  group: tmp-mac-687-warm
   cancel-in-progress: true
 permissions:
   actions: read
   contents: read
 jobs:
-  midway:
+  warm:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: app space1, run: 170 space1 app }
-          - { name: app space2, run: 170 space2 app }
-          - { name: ime space1, run: 170 space1 ime }
-          - { name: ime space2, run: 170 space2 ime }
-    name: midway (${{ matrix.name }})
+          - { name: 1, run: 200 new-anew new-cut new }
+          - { name: 2, run: 200 new-anew new-cut new }
+          - { name: 3, run: 200 new-anew new-cut new }
+          - { name: 4, run: 200 new-anew new-cut new }
+    name: warm (${{ matrix.name }})
     runs-on: xcode-27
     timeout-minutes: 15
     env:
@@ -30,4 +30,4 @@ jobs:
       - run: gh run download 51736523482 --repo "$GITHUB_REPOSITORY" --name tmp-app --dir . && tar -xzf app.tgz
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: bash .github/tmp-mac/midway.sh ${{ matrix.run }}
+      - run: bash .github/tmp-mac/warm.sh ${{ matrix.run }}
