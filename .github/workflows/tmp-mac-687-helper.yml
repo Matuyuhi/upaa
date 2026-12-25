@@ -1,0 +1,22 @@
+# TEMPORARY: what macOS says when a helper of the input method stops or starts anew (#687). Taken out again.
+name: tmp-mac-687-helper
+on:
+  push:
+    branches: [claude/project-thread-c26urk]
+concurrency:
+  group: tmp-mac-687-helper
+  cancel-in-progress: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  helper:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    env:
+      WINDOW_PLACE: 60, 60
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+      - run: gh run download 51736523482 --repo "$GITHUB_REPOSITORY" --name tmp-app --dir . && tar -xzf app.tgz
+      - run: GH_TOKEN= bash .github/tmp-mac/helper.sh 170
