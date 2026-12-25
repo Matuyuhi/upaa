@@ -129,6 +129,10 @@ export fn upaa_session_select_all(session: *Session) void {
     session.selectAll();
 }
 
+export fn upaa_session_select_none(session: *Session) void {
+    session.selectNone();
+}
+
 /// Starts the find bar's search for needle (UTF-8) and selects the newest match. An empty needle ends the search.
 export fn upaa_session_find(session: *Session, needle: [*]const u8, len: usize) void {
     session.find(needle[0..len]);
