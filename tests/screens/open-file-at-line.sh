@@ -22,6 +22,8 @@ trap 'events "key up command" || true; [ -z "$pid" ] || kill "$pid" 2>/dev/null 
   defaults delete "$domain" 2>/dev/null || true; rm -rf "$work" "$repo" "$editor"' EXIT
 
 mkdir -p "$work/config/upaa" "$work/bin" "$work/claude/sessions" "$repo/$(dirname "$file")"
+# A repository of its own, or the header shows the branch of the checkout.
+git init -q -b main "$repo"
 echo 'let inset = 10' > "$repo/$file"
 printf '%s\n' 'mascot = false' 'notifications = false' 'editor = dev.zed.Zed' > "$work/config/upaa/config"
 # The path is in every row, so that the pointer need not find it.
