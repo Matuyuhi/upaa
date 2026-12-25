@@ -78,4 +78,20 @@ if reached copied; then echo 'ok: its key copies the selection'; else echo "wron
 if reached typed_keys ^Vwords^Cx; then echo 'ok: and does not reach the program'; else echo "wrong: the program got '$(cat -v "$work/keys")'"; failed=1; fi
 press 'keystroke "c" using control down'
 if reached typed_keys ^Vwords^Cx^C; then echo 'ok: and does right after that'; else echo "wrong: the program got '$(cat -v "$work/keys")'"; failed=1; fi
-[ -z "$failed" ]
+# TEMPORARY (#673): whether the Mac beeps for Cmd-C with nothing selected.
+cat > "$work/lldb" <<EOF
+breakpoint set -n NSBeep -G true -C "script open('$work/beeps','a').write('b')"
+process continue
+EOF
+: > "$work/beeps"
+sleep 600 | lldb -p "$pid" -s "$work/lldb" > "$work/lldb.log" 2>&1 &
+sleep 20
+copy_is() { events "get enabled of menu item \"Copy\" of menu 1 of menu bar item \"Edit\" of menu bar 1 of $process"; }
+beeps() { sleep 3; echo "beeps after $1: $(wc -c < "$work/beeps"), Copy on: $(copy_is)"; }
+beeps nothing
+press 'keystroke "c" using command down'; beeps 'Cmd-C with nothing selected'
+press 'keystroke "a" using command down' 'keystroke "c" using command down'; beeps 'Cmd-C with a selection'
+press 'keystroke "c" using control down'; beeps 'Ctrl-C with a selection'
+press 'keystroke "c" using command down'; beeps 'Cmd-C with nothing selected again'
+echo "keys: $(cat -v "$work/keys")"; echo "failed: '$failed'"
+exit 1
