@@ -1,27 +1,24 @@
-# TEMPORARY: composing.sh with a first text that does not count (#687). Taken out again.
-name: tmp-mac-687-warm
+# TEMPORARY: composing.sh on many Macs that never used Japanese input, with a log (#687). Taken out again.
+name: tmp-mac-687-firsts
 on:
   push:
     branches: [claude/project-thread-c26urk]
 concurrency:
-  group: tmp-mac-687-warm
+  group: tmp-mac-687-firsts
   cancel-in-progress: true
 permissions:
   actions: read
   contents: read
 jobs:
-  warm:
+  firsts:
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
-        include:
-          - { name: cut, run: 260 old-cut new-cut }
-          - { name: anew 1, run: 260 new-anew new }
-          - { name: anew 2, run: 260 new-anew new }
-          - { name: cut 2, run: 260 new-cut old-cut }
-    name: warm (${{ matrix.name }})
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    name: firsts (${{ matrix.n }})
     runs-on: xcode-27
-    timeout-minutes: 15
+    timeout-minutes: 10
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       WINDOW_PLACE: 60, 60
@@ -30,4 +27,4 @@ jobs:
       - run: gh run download 51736523482 --repo "$GITHUB_REPOSITORY" --name tmp-app --dir . && tar -xzf app.tgz
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: bash .github/tmp-mac/warm.sh ${{ matrix.run }}
+      - run: bash .github/tmp-mac/firsts.sh 60 new
