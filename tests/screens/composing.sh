@@ -30,8 +30,12 @@ no_answer_seconds=10
 
 mkdir "$work/upaa"
 printf '%s\n' 'mascot = false' 'window-width = 50' > "$work/upaa/config"
-# The cursor goes after the third row's text.
+# Takes what is typed while the input method starts, and only then draws. The cursor goes after the third row's text.
 cat > "$work/claude" <<SH
+touch "$work/started"
+read -r text
+echo "\$text" > "$work/first"
+while read -r -t 1 text; do echo "\$text" >> "$work/first"; done
 clear
 line="\$(printf '─%.0s' \$(seq "\$(tput cols)"))"
 printf '%s\n' '● 保存の処理を直しました。' "\$line" '❯ ログイン画面で、保存したあとに一覧へ' "\$line" '  ? for shortcuts'
@@ -40,7 +44,7 @@ touch "$work/drawn"
 read -r text
 printf '%s' "\$text" > "$work/entered"
 # Without the Returns that came too many.
-while read -r -t 1 _; do :; done
+while read -r -t 1 text; do echo "\$text" >> "$work/more"; done
 touch "$work/again"
 IFS= read -r text
 printf '%s' "\$text" > "$work/entered-late"
@@ -69,10 +73,17 @@ in_japanese() { [[ "$("$work/input")" = *Kotoeri* ]]; }
 # Presses Return until the program has a line. When that is an empty one, it never succeeds.
 entered() { events 'key code 36' && [ -s "$work/$1" ]; }
 # "modoranaifuguaiwonaoshite" and Space twice, for the list of candidates.
+sentence=()
+for key in 46 31 2 31 15 0 45 0 34 3 32 5 32 0 34 13 31 45 0 31 1 4 34 17 14 49 49; do sentence+=("key code $key"); done
+# Chooses letters, then Japanese input, with a Japanese keyboard's keys for them (chosen from outside, macOS can say that it
+# is on without the pane having it), and enters the sentence. True once the program has a line, whatever is in it.
+start_input_method() {
+  press 'key code 102' 'key code 104' "${sentence[@]}"
+  for _ in $(seq 10); do events 'key code 36'; sleep 0.5; [ ! -e "$work/first" ] || return 0; done
+  return 1
+}
 compose() {
-  local key keys=()
-  for key in 46 31 2 31 15 0 45 0 34 3 32 5 32 0 34 13 31 45 0 31 1 4 34 17 14 49 49; do keys+=("key code $key"); done
-  press "${keys[@]}"
+  press "${sentence[@]}"
   reached over_window || stop "the candidates are not over the window: $("$work/frames" "$pid"), $(candidates)"
 }
 
@@ -83,16 +94,19 @@ defaults delete "$domain" 2>/dev/null || true
 # Without a window that macOS kept from an earlier step, whose size the picture would have (#594).
 start -ApplePersistenceIgnoreState YES
 type_line "sh $work/claude"
-reached test -e "$work/drawn" || stop 'the stand-in did not start'
-# The key a Japanese keyboard has for it. Chosen from outside, macOS can say that it is on without the pane having it.
-press 'key code 104'
-reached in_japanese || stop 'Japanese input did not come on'
+reached test -e "$work/started" || stop 'the stand-in did not start'
+# While the input method starts, macOS now and then loses what is composed, in TextEdit too (#687). So the first text is only
+# told, not checked.
+reached start_input_method || stop 'nothing reached the program'
+in_japanese || stop 'Japanese input did not come on'
+reached test -e "$work/drawn" || stop 'the stand-in did not draw its input'
+echo "first text: $(tr '\n' '|' < "$work/first")"
 compose
 # The clause in hiragana (Control-J). The input method remembers what was chosen, which changes the candidates' order (#652).
 press 'key code 38 using {control down}'
 # Of the window alone, without the candidates.
 bash tests/screens/shoot.sh "$pictures/composing.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
-reached entered entered || stop "the text did not reach the program$([ ! -e "$work/entered" ] || [ -s "$work/entered" ] || echo ', but an empty line did')"
+reached entered entered || stop "the text did not reach the program$([ ! -e "$work/entered" ] || [ -s "$work/entered" ] || echo ", but an empty line did, and then: $(tr '\n' '|' < "$work/more")")"
 echo "ok: composed $(cat "$work/entered")"
 
 reached test -e "$work/again" || stop 'the stand-in did not ask again'
