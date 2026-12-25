@@ -244,6 +244,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/edit-keys.sh
 
+      # A copied file goes to a program that asks for the clipboard as its path (#684).
+      - name: Read the clipboard
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/clipboard-read.sh
+
       - name: Open a folder
         if: matrix.part == 'screens'
         run: bash tests/screens/open-folder.sh build/screenshots
