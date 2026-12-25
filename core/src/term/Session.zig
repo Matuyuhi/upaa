@@ -111,6 +111,7 @@ pub const history = @import("session/text.zig").history;
 pub const format = @import("session/text.zig").format;
 pub const selectionText = @import("session/selection.zig").selectionText;
 pub const selectAll = @import("session/selection.zig").selectAll;
+pub const selectNone = @import("session/selection.zig").selectNone;
 pub const hasSelection = @import("session/selection.zig").hasSelection;
 pub const lookUpAt = @import("session/selection.zig").lookUpAt;
 pub const wordAt = @import("session/selection.zig").wordAt;
