@@ -12,13 +12,14 @@ here="$PWD/$(dirname "$0")"
 domain=com.matuyuhi.upaa
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 work="$(cd "$(mktemp -d)" && pwd -P)"
-editor="$work/Editor.app"
 # At the same place on every run, since the header shows it.
 repo="$pictures/file-line"
+# Not in the temporary folder, whose apps macOS does not find by their identifier.
+editor="$pictures/Editor.app"
 file=Sources/Sample/SampleViewController.swift
 pid=
 trap 'events "key up command" || true; [ -z "$pid" ] || kill "$pid" 2>/dev/null || true; "$lsregister" -u "$editor" || true
-  defaults delete "$domain" 2>/dev/null || true; rm -rf "$work" "$repo"' EXIT
+  defaults delete "$domain" 2>/dev/null || true; rm -rf "$work" "$repo" "$editor"' EXIT
 
 mkdir -p "$work/config/upaa" "$work/bin" "$work/claude/sessions" "$repo/$(dirname "$file")"
 echo 'let inset = 10' > "$repo/$file"
@@ -27,7 +28,7 @@ printf '%s\n' 'mascot = false' 'notifications = false' 'editor = dev.zed.Zed' > 
 cat > "$work/bin/claude" <<SH
 #!/bin/sh
 echo '{"status":"idle","cwd":"$repo"}' > "$work/claude/sessions/\$\$.json"
-for _ in \$(seq 60); do echo "$file:12:9: error: cannot find 'gap' in scope"; done
+for _ in \$(seq 60); do echo "$file:12:9: error: cannot find gap"; done
 touch "$work/printed"
 exec cat
 SH
