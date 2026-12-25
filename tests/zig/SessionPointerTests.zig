@@ -160,8 +160,10 @@ test "linkAt gives a hyperlink's target, or the word under the pointer with a wr
     try std.testing.expectEqualStrings("(c.d)", out[0..self.linkAt(pointerAt(.press, 7, 3, 0), &out, &at)]);
     // Not elsewhere, where square brackets can be part of an address.
     try std.testing.expectEqualStrings("[::1]", out[0..self.linkAt(pointerAt(.press, 13, 3, 0), &out, &at)]);
-    // Nothing in an empty cell, and the full length when out is too short.
+    // Nothing in an empty cell, where at is left alone, and the full length when out is too short.
+    at = 7;
     try std.testing.expectEqual(@as(usize, 0), self.linkAt(pointerAt(.press, 15, 4, 0), &out, &at));
+    try std.testing.expectEqual(@as(usize, 7), at);
     try std.testing.expectEqual(@as(usize, "https://example.com/b".len), self.linkAt(pointerAt(.press, 2, 2, 0), out[0..0], &at));
 }
 
@@ -190,6 +192,22 @@ test "linkAt tells which byte of the word the pointer is on, and underlineLink m
     try std.testing.expectEqual(@as(?Match, .{ .start = .{ .x = 6, .y = 0 }, .end = .{ .x = 11, .y = 0 } }), self.underlined_link);
     try std.testing.expect(self.underlineLink(pointerAt(.press, 0, 1, 0), "a.js:1"));
     try std.testing.expectEqual(@as(?Match, .{ .start = .{ .x = 15, .y = 0 }, .end = .{ .x = 0, .y = 1 } }), self.underlined_link);
+}
+
+test "linkAt tells the byte under the pointer after a wide character that did not fit at the end of a row" {
+    // x and nine wide characters leave the last of the 20 cells empty, and the tenth starts the next row.
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "printf 'x日本日本日本日本日本a.js:1\\n'; echo ready; read _" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    var at: usize = undefined;
+    try waitForText(self, "ready", &out);
+
+    const word = "x日本日本日本日本日本a.js:1";
+    const cells = [_]struct { u32, u32, usize }{ .{ 18, 0, 25 }, .{ 19, 0, 25 }, .{ 0, 1, 28 }, .{ 2, 1, 31 }, .{ 7, 1, word.len - 1 } };
+    for (cells) |cell| {
+        try std.testing.expectEqualStrings(word, out[0..self.linkAt(pointerAt(.press, cell[0], cell[1], 0), &out, &at)]);
+        try std.testing.expectEqual(cell[2], at);
+    }
 }
 
 test "underlineLink marks the address under the pointer, across a wrap, in a hyperlink, or within its word" {

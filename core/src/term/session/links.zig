@@ -39,7 +39,7 @@ pub fn linkAt(self: *Session, p: Pointer, out: []u8, at: *usize) usize {
     }
     var selection: vt.GhosttySelection = undefined;
     n = linkWord(self, ref, out, &selection);
-    at.* = if (n <= out.len) byteAt(out[0..n], cellInWord(self, &ref, &selection) orelse 0) else n;
+    if (n > 0) at.* = if (n <= out.len) byteInWord(self, out[0..n], &selection, ref) else n;
     return n;
 }
 
@@ -89,8 +89,8 @@ fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
     const text = alloc.alloc(u8, linkWord(self, ref, &none, &selection)) catch return null;
     defer alloc.free(text);
     const n = linkWord(self, ref, text, &selection);
-    if (n > text.len) return null;
-    const pointed = byteAt(text[0..n], cellInWord(self, &ref, &selection) orelse return null);
+    if (n == 0 or n > text.len) return null;
+    const pointed = byteInWord(self, text[0..n], &selection, ref);
     // The one that the pointer is on, when the word holds the same address more than once.
     var offset = std.mem.indexOf(u8, text[0..n], address) orelse return null;
     var next: ?usize = offset;
@@ -109,22 +109,19 @@ fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
     return if (first <= last) cellSpan(first - top, last - top, cols) else null;
 }
 
-/// How many cells after the word's first one ref is; wrapped lines run on from row to row. The caller holds the lock.
-fn cellInWord(self: *Session, ref: *const vt.GhosttyGridRef, word: *const vt.GhosttySelection) ?usize {
-    const cols: usize = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_COLS);
-    const here = onScreen(self, ref) orelse return null;
-    const start = onScreen(self, &word.start) orelse return null;
-    return (here.y * cols + here.x) -| (start.y * cols + start.x);
-}
-
-/// The byte where the character on a cell of text starts, the cells counted from its first; its length past the end.
-fn byteAt(text: []const u8, cell: usize) usize {
-    var width: usize = 0;
-    var it = std.unicode.Utf8View.initUnchecked(text).iterator();
+/// The byte of the word, whose text this is, where the character at ref starts. Read from the screen up to ref, as cells do
+/// not tell it: a wide character that does not fit at a row's end leaves the last cell empty. The caller holds the lock.
+fn byteInWord(self: *Session, text: []const u8, word: *const vt.GhosttySelection, ref: vt.GhosttyGridRef) usize {
+    var up_to = word.*;
+    up_to.end = ref;
+    var none: [0]u8 = .{};
+    const n = @min(self.format(&up_to, &none, .joined) orelse 0, text.len);
+    var start: usize = 0;
+    var it = std.unicode.Utf8View.initUnchecked(text[0..n]).iterator();
     while (true) {
-        const start = it.i;
-        width += vt.ghostty_unicode_codepoint_width(it.nextCodepoint() orelse return start);
-        if (width > cell) return start;
+        const next = it.i;
+        // Marks of no width of their own belong to the character before them.
+        if (vt.ghostty_unicode_codepoint_width(it.nextCodepoint() orelse return start) > 0) start = next;
     }
 }
 
