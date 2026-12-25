@@ -1,0 +1,24 @@
+# TEMPORARY: what a program that reads the clipboard gets for a file copied in Finder (#684). Taken out before the review.
+name: tmp-mac-check
+on:
+  push:
+    branches: [claude/paste-images-and-files-a0nlzq]
+    paths: ['.github/tmp-mac/**', '.github/workflows/tmp-mac-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - run: |
+          git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+          brew install minisign
+          sh scripts/fetch-ghostty-vt.sh
+          sh scripts/fetch-zig.sh
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+          echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
+      - run: CONFIG=release sh scripts/build-app.sh
+      - run: bash .github/tmp-mac/clipboard-file.sh
