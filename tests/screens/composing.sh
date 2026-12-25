@@ -92,7 +92,7 @@ compose
 press 'key code 38 using {control down}'
 # Of the window alone, without the candidates.
 bash tests/screens/shoot.sh "$pictures/composing.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
-reached entered entered || stop "the text did not reach the program$([ ! -e "$work/entered" ] || [ -s "$work/entered" ] || echo ", but an empty line did, and then: $(tr '\n' '|' < "$work/more")")"
+reached entered entered || stop "the text did not reach the program$([ ! -e "$work/entered" ] || [ -s "$work/entered" ] || echo ", but an empty line did, and then: $(cat "$work/more" "$work/entered-late" 2>/dev/null | tr '\n' '|')")"
 echo "ok: composed $(cat "$work/entered")"
 
 reached test -e "$work/again" || stop 'the stand-in did not ask again'
