@@ -9,6 +9,7 @@
 #      install.sh, with a release of its own (tests/install.sh)
 #      The same for upaa-askpass, which ssh runs (tests/askpass-answer.py)
 #      Where macOS and other apps find the app as a terminal (tests/launch-services.sh)
+#      That no other program's code loads into the app (tests/hardened-runtime.sh)
 #   4. Compare exported screens with the baseline images (tests/snapshots/)
 #   5. Whether speed is outside the lower or upper bound
 # With UPDATE_SNAPSHOTS=1, the baseline images are replaced with the current rendering.
@@ -42,6 +43,7 @@ python3 -I tests/askpass-answer.py build/upaa.app/Contents/Resources/bin/upaa-as
 sh tests/update.sh
 sh tests/install.sh
 sh tests/launch-services.sh
+sh tests/hardened-runtime.sh
 
 mkdir -p build/snapshots tests/snapshots
 for vt in tests/fixtures/*.vt; do

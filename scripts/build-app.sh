@@ -63,6 +63,15 @@ xcrun -sdk macosx metallib build/shaders/terminal.air -o "$APP/Contents/Resource
 # A release binary leaves out its local symbols, which makes it about a quarter smaller (#97). A crash report then shows
 # fewer function names. The linker's -x leaves much more in, so strip it here, before it is signed.
 [ "$CONFIG" = debug ] || strip -x "$APP/Contents/MacOS/upaa"
-codesign --force --sign - "$APP"
+# The hardened runtime keeps other programs from loading code into upaa, which would then have what the user allowed upaa.
+# It also keeps a debugger out, so a debug build goes without. macOS takes a program in a pane for a part of upaa, so the
+# entitlements let it ask the user to control other apps, as osascript does. (The file has no comments, since codesign
+# does not read them.) Without one of its own, what such a program asks for is refused: for the microphone and the like it
+# is anyway, since Info.plist does not say what for.
+# library (library validation) is a part of runtime, but on a Mac without System Integrity Protection, such as GitHub's
+# runners, macOS keeps to it only when it is named, and the tests there would otherwise run an app without it.
+set --
+[ "$CONFIG" = debug ] || set -- --options runtime,library --entitlements Resources/upaa.entitlements
+codesign --force "$@" --sign - "$APP"
 
 echo "$APP"

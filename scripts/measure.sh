@@ -36,6 +36,8 @@ keep() {
   record binary_kib "$(kib "$app/Contents/MacOS/upaa")"
   record core_lib_kib "$(kib "$1/zig-out/lib/libupaacore.a")"
   record metallib_kib "$(kib "$app/Contents/Resources/default.metallib")"
+  # vmmap, for the memory, cannot look into an app with the hardened runtime, so the turns go without it.
+  codesign --force --sign - "$app"
 }
 
 # Only for the app here, so nothing calls them worse: the commit's own build starts with what this one left in Zig's cache,
