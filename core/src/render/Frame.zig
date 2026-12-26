@@ -7,6 +7,7 @@ const Atlas = @import("../font/Atlas.zig");
 const Face = @import("../font/Face.zig");
 const Cell = @import("Cell.zig").Cell;
 const Preedit = @import("Preedit.zig").Preedit;
+const SeenCells = @import("SeenCells.zig");
 const Session = @import("../term/Session.zig");
 
 row_iter: vt.GhosttyRenderStateRowIterator,
@@ -110,6 +111,7 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
     if (vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, @ptrCast(&frame.row_iter)) != vt.GHOSTTY_SUCCESS)
         return info;
 
+    var seen: SeenCells = .{};
     var n: usize = 0;
     var row: u16 = 0;
     while (vt.ghostty_render_state_row_iterator_next(frame.row_iter)) : (row += 1) {
@@ -120,10 +122,18 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
         selected.size = @sizeOf(vt.GhosttyRenderStateRowSelection);
         const has_selection = vt.ghostty_render_state_row_get(frame.row_iter, vt.GHOSTTY_RENDER_STATE_ROW_DATA_SELECTION, &selected) == vt.GHOSTTY_SUCCESS;
 
-        var col: u16 = 0;
-        while (vt.ghostty_render_state_row_cells_next(frame.row_cells)) : (col += 1) {
+        var raw = std.mem.zeroes(vt.GhosttyCellsView);
+        if (vt.ghostty_render_state_row_get(frame.row_iter, vt.GHOSTTY_RENDER_STATE_ROW_DATA_CELLS_RAW, @ptrCast(&raw)) != vt.GHOSTTY_SUCCESS)
+            continue;
+        for (raw.ptr[0..raw.len], 0..) |value, i| {
             if (n == out.len) break;
-            var cell = frame.readCell(face, atlas, default_fg, default_bg);
+            const col: u16 = @intCast(i);
+            var cell = seen.get(value, row) orelse read: {
+                if (vt.ghostty_render_state_row_cells_select(frame.row_cells, col) != vt.GHOSTTY_SUCCESS) break;
+                const cell = frame.readCell(face, atlas, default_fg, default_bg);
+                seen.put(value, row, cell);
+                break :read cell;
+            };
             cell.col = col;
             cell.row = row;
             // Selected cells are drawn with foreground and background swapped.

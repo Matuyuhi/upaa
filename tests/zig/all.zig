@@ -12,6 +12,7 @@ comptime {
     _ = @import("PreeditTests.zig");
     _ = @import("PtyTests.zig");
     _ = @import("ScreenTextTests.zig");
+    _ = @import("SeenCellsTests.zig");
     _ = @import("SessionCommandTests.zig");
     _ = @import("SessionCompressionTests.zig");
     _ = @import("SessionExtendSelectionTests.zig");
