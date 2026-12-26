@@ -91,6 +91,7 @@ test "a switch keeps its default unless the file sets it, and a value it cannot 
         .{ .key = "claude", .field = "claude", .default = true },
         .{ .key = "claude-plugin", .field = "claude_plugin", .default = true },
         .{ .key = "claude-keep-awake", .field = "claude_keep_awake", .default = false },
+        .{ .key = "claude-output-button", .field = "claude_output_button", .default = true },
         .{ .key = "mascot", .field = "mascot", .default = true },
         .{ .key = "mascot-chime", .field = "mascot_chime", .default = true },
         .{ .key = "notifications", .field = "notifications", .default = true },

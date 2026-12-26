@@ -15,6 +15,7 @@ comptime {
     _ = @import("SessionCompressionTests.zig");
     _ = @import("SessionHoldTests.zig");
     _ = @import("SessionInputTests.zig");
+    _ = @import("SessionOutputTests.zig");
     _ = @import("SessionPointerTests.zig");
     _ = @import("SessionProcessTests.zig");
     _ = @import("SessionReportsTests.zig");

@@ -49,6 +49,8 @@ final class Config {
     /// Whether the Mac is kept from sleeping by itself while Claude Code works in a pane (KeepAwake); only while claude
     /// is on.
     let claudeKeepAwake: Bool
+    /// Whether the output of a pane's last command has a button that puts it into a Claude Code beside it (PaneOutput).
+    let claudeOutputButton: Bool
     /// Whether the app checks every hour for a newer release (UpdateCheck).
     let autoUpdate: Bool
     /// Whether the file names a foreground or a background, instead of following light and dark mode.
@@ -97,6 +99,7 @@ final class Config {
         tabsByProject = values.tabs_by_project
         claude = values.claude
         claudeKeepAwake = values.claude_keep_awake
+        claudeOutputButton = values.claude_output_button
         autoUpdate = values.auto_update
         customColors = values.custom_colors
         closedTabDays = Int(values.closed_tab_days)

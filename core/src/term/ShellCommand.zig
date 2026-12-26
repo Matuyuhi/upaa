@@ -72,6 +72,11 @@ pub fn take(self: *ShellCommand, sequence: []const u8, now_ms: u64) ?Report {
     return .{ .ended = .{ .typed = "", .code = code, .ran_ms = 0 } };
 }
 
+/// Whether typed may be only the start of what was typed.
+pub fn typedIsCut(self: *const ShellCommand) bool {
+    return self.typed_len == typed_max;
+}
+
 /// What follows the prefix, the key and a semicolon. null without the prefix or with another key.
 pub fn value(self: *const ShellCommand, sequence: []const u8, prefix: []const u8) ?[]const u8 {
     if (!std.mem.startsWith(u8, sequence, prefix)) return null;

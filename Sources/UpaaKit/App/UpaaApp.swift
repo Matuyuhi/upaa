@@ -118,7 +118,9 @@ public enum UpaaApp {
     /// File > New Claude Tab In, which has no command of its own.
     private static var claudeIn: NSMenuItem?
     /// The commands for Claude Code, hidden with claude = false.
-    static let claudeCommands = ["new_claude_tab", "open_past_claude_session", "next_waiting_tab"]
+    static let claudeCommands = ["new_claude_tab", "open_past_claude_session", "next_waiting_tab", askAboutOutput]
+    /// This one is in a pane's menu too (TerminalView.menu).
+    static let askAboutOutput = "ask_claude_about_output"
 
     /// Edit > Undo, Redo and Cut (#629), with the keys they have in every Mac app. They are for text fields only: AppKit
     /// turns them off while a pane has the keyboard. So they have no command, and a keybind line for one of the keys has it.
@@ -222,6 +224,8 @@ public enum UpaaApp {
         add(editMenu, String(localized: "Copy"), #selector(TerminalView.copy(_:)), "copy_to_clipboard")
         add(editMenu, String(localized: "Paste"), #selector(TerminalView.paste(_:)), "paste_from_clipboard")
         add(editMenu, String(localized: "Paste Selection"), #selector(TerminalView.pasteSelection(_:)), "paste_from_selection")
+        add(editMenu, String(localized: "Ask Claude About Last Output"), #selector(TabbedWindow.askClaudeAboutOutput(_:)),
+            askAboutOutput)
         add(editMenu, String(localized: "Select All"), #selector(NSResponder.selectAll(_:)), "select_all")
         add(editMenu, String(localized: "Clear Screen"), #selector(TerminalView.clearScreen(_:)), "clear_screen")
         editMenu.addItem(.separator())

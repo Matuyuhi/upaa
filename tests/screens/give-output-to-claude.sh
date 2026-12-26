@@ -1,0 +1,107 @@
+#!/bin/bash
+# The button on the last command's output puts it into the input of the Claude Code in the pane above, and the keyboard with
+# it (#702); a long output shows in a box first, from Shift-Cmd-E, where Return gives it. In zsh, which reports its commands.
+# Claude Code is a stand-in that keeps what is typed into it, and zig one that prints an error. Also takes the pictures of the
+# button and the box.
+# Run by the unit job of .github/workflows/test.yml from the repository's root, after the build, with the folder for its
+# pictures.
+set -euo pipefail
+. "$(dirname "$0")/keys.sh"
+
+pictures="$PWD/$1"
+here="$PWD/$(dirname "$0")"
+domain=com.matuyuhi.upaa
+# In the picture, so the same on every run.
+work=/private/tmp/upaa-output
+login="$(dscl . -read "/Users/$USER" UserShell | awk '{print $2}')"
+pid=
+dark_mode='tell appearance preferences to set dark mode to'
+clean() {
+  [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+  sudo dscl . -create "/Users/$USER" UserShell "$login"
+  defaults delete "$domain" 2>/dev/null || true
+  events "$dark_mode false" || true
+  rm -rf "$work"
+}
+trap clean EXIT
+
+events "$dark_mode true"
+mkdir -p "$work/config/upaa" "$work/bin" "$work/claude/sessions" "$work/zsh" "$work/app"
+printf '%s\n' 'mascot = false' 'notifications = false' > "$work/config/upaa/config"
+printf '%s\n' 'precmd() { eval "$PROMPT_COMMAND"; }' "PS1='%1~ %% '" "PATH=$work/bin:\$PATH" "cd $work/app" > "$work/zsh/.zshrc"
+# The stand-in asks for pastes to be marked, reads the keys as they come and shows them, as Claude Code does.
+cat > "$work/bin/claude" <<SH
+#!/bin/sh
+clear
+echo '{"status":"idle","cwd":"$work/app"}' > "$work/claude/sessions/\$\$.json"
+printf '\\033[?2004h> '
+stty -icanon -echo
+exec tee "$work/typed"
+SH
+cat > "$work/output" <<'TEXT'
+src/Session.zig:412:24: error: expected 'u16'
+    const rows = self.count();
+                 ^~~~~~~~~~~~
+src/Session.zig:98:20: note: 'usize' is here
+    fn count(self: *Self) usize {
+                          ^~~~~
+Build Summary: 3/5 steps succeeded; 1 failed
+test: error: 1 compilation error
+TEXT
+# With an argument, that many lines instead.
+printf '%s\n' '#!/bin/sh' "if [ \$# = 2 ]; then seq -f 'line %g' 1 \$2; else cat $work/output; fi" 'exit 1' > "$work/bin/zig"
+chmod +x "$work/bin/claude" "$work/bin/zig"
+
+button() { at="$(place AXButton description 'Ask Claude About Last Output')"; }
+no_button() { absent button; }
+give() { place AXButton name Give > /dev/null; }
+# $at is the place found last.
+pointer() { swift "$here/pointer.swift" $at "$@"; }
+# Whether what was typed into the stand-in ends with this.
+typed() { [[ "$(cat "$work/typed" 2>/dev/null; echo .)" = *"$1." ]]; }
+picture() { bash tests/screens/shoot.sh "$pictures/$1.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"; }
+stop() { echo "wrong: $1"; cat -v "$work/typed" | tail -n 5 || true; screencapture -x "$pictures/output-failed.png"; exit 1; }
+
+sudo dscl . -create "/Users/$USER" UserShell /bin/zsh
+defaults delete "$domain" 2>/dev/null || true
+follow_shells
+UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="$work/claude" ZDOTDIR="$work/zsh" \
+  build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES &
+pid=$!
+process="(first process whose unix id is $pid)"
+reached has_window || stop 'upaa showed no window'
+reached prompted 1 || stop 'the shell showed no prompt'
+type_line claude
+reached test -e "$work/typed" || stop 'the stand-in did not start'
+press 'keystroke "d" using {command down, shift down}'
+reached prompted 2 || stop 'the shell below showed no prompt'
+type_line 'zig build'
+reached prompted 3 || stop 'zig did not end'
+
+# In the lower half of the window, on the output's first lines, to the right of the tab list.
+IFS=, read -r x y width height <<< "$(swift tests/screens/bounds.swift "$pid")"
+at="$((x + width * 2 / 3)) $((y + height / 2 + 90))"
+pointer
+reached button || stop 'no button on the output under the pointer'
+pointer
+picture output-button
+pointer click
+output="$(cat "$work/output")"
+heading=$'\e[200~`zig build` (exit 1): \e[201~'
+reached typed "$heading"$'\e[200~'"$output"$'\n\e[201~' || stop 'the output did not come as it should'
+events 'keystroke "why"'
+reached typed $'\e[201~why' || stop 'the keyboard is not in Claude Code'
+picture output-given
+
+# From the shell again, with an output longer than the pane.
+press 'key code 125 using {command down, option down}'
+type_line 'zig build 1840'
+reached prompted 4 || stop 'zig did not end again'
+events 'keystroke "e" using {command down, shift down}'
+reached give || stop 'no box for a long output'
+picture output-box
+events 'key code 36'
+reached typed $'line 1839\nline 1840\n\e[201~' || stop 'the long output did not come'
+[ "$(grep -c '^line' "$work/typed")" = 199 ] || stop "not the last 200 lines came"
+reached absent give || stop 'the box stayed'
+echo 'ok: the output went into Claude Code'

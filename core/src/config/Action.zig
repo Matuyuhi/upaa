@@ -21,6 +21,7 @@ pub const Action = enum {
     copy_to_clipboard,
     paste_from_clipboard,
     paste_from_selection,
+    ask_claude_about_output,
     select_all,
     clear_screen,
     start_search,

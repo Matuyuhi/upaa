@@ -3,26 +3,18 @@ import XCTest
 
 /// What Claude Code keeps in its config folder: its status file per process, and its transcripts.
 final class ClaudeCodeTests: XCTestCase {
-    /// ClaudeCode reads CLAUDE_CONFIG_DIR once, so every test of this class shares one folder, emptied between them.
-    private static let config = FileManager.default.temporaryDirectory.appendingPathComponent("upaa-claude-\(UUID().uuidString)")
-    private var config: URL { Self.config }
+    private var config: URL { ClaudeConfigFolder.url }
     private var work: URL!
 
-    override class func setUp() {
-        super.setUp()
-        setenv("CLAUDE_CONFIG_DIR", config.path, 1)
-    }
-
     override func setUpWithError() throws {
-        try? FileManager.default.removeItem(at: config)
-        try FileManager.default.createDirectory(at: config.appendingPathComponent("sessions"), withIntermediateDirectories: true)
+        try ClaudeConfigFolder.empty()
         // The folders Claude Code works in must exist for the past sessions.
         work = FileManager.default.temporaryDirectory.appendingPathComponent("upaa-work-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: config)
+        try? ClaudeConfigFolder.remove()
         try? FileManager.default.removeItem(at: work)
     }
 
@@ -30,7 +22,7 @@ final class ClaudeCodeTests: XCTestCase {
     private let pid: Int32 = 4242
 
     private func status(_ json: String) throws {
-        try json.write(to: config.appendingPathComponent("sessions/\(pid).json"), atomically: true, encoding: .utf8)
+        try ClaudeConfigFolder.write(json, for: pid)
     }
 
     /// The folder Claude Code keeps a project's transcripts in: the folder's path with each character other than an

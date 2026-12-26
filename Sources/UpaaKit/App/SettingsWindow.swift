@@ -32,13 +32,15 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate, NSTableViewDat
     let updateSwitch = NSSwitch()
     let commandFinishSwitch = NSSwitch()
     /// The panels a window has, whether upaa works with Claude Code and keeps the Mac awake while it works, whether it
-    /// uses macOS's notifications, whether a password asked for turns on Secure Keyboard Entry, and whether the tabs are
-    /// grouped by project: each switch's key in the file, and the setting it shows.
+    /// uses macOS's notifications, whether a password asked for turns on Secure Keyboard Entry, whether the tabs are
+    /// grouped by project, and whether a command's output has the button for Claude Code: each switch's key in the file, and
+    /// the setting it shows.
     let featureSwitches: [(key: String, setting: KeyPath<Config, Bool>, control: NSSwitch)] =
         [("changes-panel", \.changesPanel, NSSwitch()), ("links-panel", \.linksPanel, NSSwitch()),
          ("usage-panel", \.usagePanel, NSSwitch()), ("claude", \.claude, NSSwitch()),
          ("claude-keep-awake", \.claudeKeepAwake, NSSwitch()), ("notifications", \.notifications, NSSwitch()),
-         ("macos-auto-secure-input", \.autoSecureInput, NSSwitch()), ("tabs-by-project", \.tabsByProject, NSSwitch())]
+         ("macos-auto-secure-input", \.autoSecureInput, NSSwitch()), ("tabs-by-project", \.tabsByProject, NSSwitch()),
+         ("claude-output-button", \.claudeOutputButton, NSSwitch())]
     func featureSwitch(_ key: String) -> NSSwitch { featureSwitches.first { $0.key == key }!.control }
     /// How many days closed tabs are kept, each item's tag; 0 until upaa quits.
     let retentionButton = NSPopUpButton()

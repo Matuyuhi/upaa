@@ -1,7 +1,7 @@
 import AppKit
 
 /// A rounded rectangle of one color that follows light and dark mode.
-final class Fill: NSView {
+class Fill: NSView {
     var color: NSColor {
         didSet { needsDisplay = true }
     }
@@ -9,6 +9,9 @@ final class Fill: NSView {
     var edge: NSColor? {
         didSet { needsDisplay = true }
     }
+
+    /// Whether clicks and the pointer go to what is under it.
+    var isClickedThrough = false
 
     init(_ color: NSColor, cornerRadius: CGFloat = 0) {
         self.color = color
@@ -21,6 +24,8 @@ final class Fill: NSView {
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not used")
     }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { isClickedThrough ? nil : super.hitTest(point) }
 
     override var wantsUpdateLayer: Bool { true }
 
