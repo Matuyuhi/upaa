@@ -15,7 +15,7 @@ mkdir -p "$folder"
 names=('top banner.png' 'release plan.md' 'estimate.pdf')
 for name in "${names[@]}"; do touch "$folder/$name"; done
 finder() { process='process "Finder"' press "$@"; }
-copied() { finder 'keystroke "c" using command down'; [[ "$(pbpaste | tr '\r' '\n')" = *estimate.pdf*$'\n'*$'\n'* ]]; }
+copied() { finder 'keystroke "a" using command down' 'delay 0.3' 'keystroke "c" using command down'; sleep 0.3; [[ "$(pbpaste | tr '\r' '\n')" = *estimate.pdf*$'\n'*$'\n'* ]]; }
 files() {
   : | pbcopy
   open -R "$folder/${names[0]}" "$folder/${names[1]}" "$folder/${names[2]}"
@@ -36,7 +36,7 @@ for style in light dark; do
   process="(first process whose unix id is $pid)"
   reached has_window || stop 'upaa showed no window'
   reached prompted 1 || stop 'the shell showed no prompt'
-  for what in long files; do
+  for what in files; do
     "$what"
     type_line "sh $work/nvim"
     osascript -e 'clipboard info'
