@@ -10,11 +10,17 @@ stop() { echo "$1"; exit 1; }
 mkdir -p "$work/upaa"
 printf '%s\n' "printf '\\033]52;c;?\\007'" 'sleep 1' > "$work/nvim"
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
+folder="$HOME/site"
+mkdir -p "$folder"
+names=('top banner.png' 'release plan.md' 'estimate.pdf')
+for name in "${names[@]}"; do touch "$folder/$name"; done
+finder() { process='process "Finder"' press "$@"; }
+copied() { finder 'keystroke "c" using command down'; [[ "$(pbpaste | tr '\r' '\n')" = *estimate.pdf*$'\n'*$'\n'* ]]; }
 files() {
-  osascript -l JavaScript -e 'ObjC.import("AppKit"); const p = $.NSPasteboard.generalPasteboard; p.clearContents;
-    const items = ["/Users/me/work/site/images/top%20banner.png", "/Users/me/work/site/notes/release%20plan.md", "/Users/me/Documents/2026/estimate.pdf"].map(f => {
-      const item = $.NSPasteboardItem.alloc.init; item.setStringForType($("file://" + f), $("public.file-url")); return item });
-    p.writeObjects($(items))'
+  : | pbcopy
+  open -R "$folder/${names[0]}" "$folder/${names[1]}" "$folder/${names[2]}"
+  reached copied || pbpaste | cat -v
+  finder 'keystroke "w" using command down'
 }
 show() { sips -Z "$2" "$1" > /dev/null; echo "BEGIN $(basename "$1" .png)"; base64 -i "$1" | fold -w 1000; echo "END $(basename "$1" .png)"; }
 long() {
