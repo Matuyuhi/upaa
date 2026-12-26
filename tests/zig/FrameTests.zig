@@ -391,11 +391,11 @@ test "bold and italic glyphs, faint text, the lines, and text that blinks" {
 test "an emoji's cell says that it has its own colors, and one hidden by SGR 8 has no glyph (#697)" {
     var screen = try Screen.init(8, 1);
     defer screen.deinit();
-    try screen.write("a✅\x1b[8m✅\x1b[0m✔");
+    try screen.write("a✅\x1b[8m✅\x1b[0m✔✅");
     _ = screen.build(.{}, &.{}, true);
     const color = Cell.Flags.color;
     const tail = Cell.Flags.wide_tail;
-    for ([_]u32{ 0, color, tail, 0, tail, 0 }, screen.cells[0..6]) |flags, cell| try std.testing.expectEqual(flags, cell.flags);
+    for ([_]u32{ 0, color, tail, 0, tail, 0, color, tail }, screen.cells[0..8]) |flags, cell| try std.testing.expectEqual(flags, cell.flags);
     try std.testing.expect(screen.cells[1].glyph.width > 0);
     try std.testing.expectEqual(@as(u16, 0), screen.cells[3].glyph.width);
 
@@ -403,4 +403,28 @@ test "an emoji's cell says that it has its own colors, and one hidden by SGR 8 h
     try screen.write("\x1b[2J\x1b[H");
     _ = screen.build(typed("✅"), &.{}, true);
     try std.testing.expectEqual(color | Cell.Flags.underline, screen.cells[0].flags);
+}
+
+test "a character that comes again looks as it does there, not as it did before" {
+    var screen = try Screen.init(8, 2);
+    defer screen.deinit();
+    const cells = &screen.cells;
+    // The same letter plain, in a color, on a color and with two other marks, then on the next row plain and underlined.
+    try screen.write("ee\x1b[31me\x1b[41me\x1b[0me\u{301}e\u{300}e\r\ne\x1b[4me\x1b[0m\x1b[?25l");
+    _ = screen.build(.{}, &.{}, true);
+
+    const plain = screen.atlas.get(screen.face, "e");
+    for ([_]usize{ 0, 1, 2, 3, 6, 8, 9 }) |at| try std.testing.expectEqual(plain, cells[at].glyph);
+    try std.testing.expectEqual(screen.atlas.get(screen.face, "e\u{301}"), cells[4].glyph);
+    try std.testing.expectEqual(screen.atlas.get(screen.face, "e\u{300}"), cells[5].glyph);
+    try std.testing.expect(!std.meta.eql(cells[4].glyph, cells[5].glyph));
+    for ([_]usize{ 1, 4, 5, 6, 8, 9 }) |at| try std.testing.expectEqual(cells[0].fg, cells[at].fg);
+    try std.testing.expect(!std.mem.eql(u8, &cells[0].fg, &cells[2].fg));
+    try std.testing.expectEqual(cells[2].fg, cells[3].fg);
+    try std.testing.expectEqual(cells[0].bg, cells[2].bg);
+    try std.testing.expectEqual(cells[3].fg, cells[3].bg);
+    try std.testing.expectEqual(@as(u32, 0), cells[8].flags);
+    try std.testing.expectEqual(Cell.Flags.underline, cells[9].flags);
+    // Each in its own place.
+    for (cells, 0..) |cell, at| try std.testing.expectEqual([2]usize{ at % 8, at / 8 }, [2]usize{ cell.col, cell.row });
 }
