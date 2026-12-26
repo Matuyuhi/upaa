@@ -367,7 +367,6 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// them, and the last ones shown come once it ends.
     func show(_ items: [Item], groups: [TabGroup], selected: Int) {
         latest = (items, groups, selected)
-        fputs(String(format: "#717 shown while dragging \(table.dragging) @%.3f\n", ProcessInfo.processInfo.systemUptime), stderr)
         if !table.dragging { update() }
     }
 

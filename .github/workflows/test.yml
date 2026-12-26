@@ -131,7 +131,7 @@ jobs:
       # Where a shot that captures a part of the screen first puts its window, from the screen's top left: a launch
       # centers the window, a pixel higher on one run than on another.
       WINDOW_PLACE: "60, 60"
-    timeout-minutes: 50
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -209,14 +209,6 @@ jobs:
 
       - name: Put Zig on the PATH
         run: echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
-
-      # Only for a look at #717, to be taken out.
-      - name: Drag a heading again and again
-        if: matrix.part == 'unit'
-        run: |
-          CONFIG=release sh scripts/build-app.sh > /dev/null
-          bash tests/screens/prepare.sh build/screenshots unit
-          bash tests/screens/repeat-temp.sh
 
       - name: Test
         if: matrix.part == 'unit'

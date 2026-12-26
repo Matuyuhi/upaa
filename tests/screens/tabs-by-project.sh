@@ -49,7 +49,8 @@ export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="
 # The tabs' folders by name in order, with * after the one that has the keyboard.
 tabs() { upaa list | awk -F '\t' '{ sub(".*/", "", $5); printf "%s%s%s", sep, $5, ($4 == "*" ? "*" : ""); sep = " " }'; }
 tabs_are() { [ "$(tabs)" = "$1" ]; }
-expect() { reached tabs_are "$1" || stop "$2: the tabs are $(tabs), not $1"; echo "ok: $2"; }
+# The picture shows whether a row that did not go is still in the air (#717).
+expect() { reached tabs_are "$1" || { picture projects-failed || true; stop "$2: the tabs are $(tabs), not $1"; }; echo "ok: $2"; }
 pane_in() { upaa list | awk -F '\t' -v folder="$work/$1" '$5 == folder { print $1 }'; }
 heading() { swift tests/screens/heading.swift "$pid" "$@"; }
 picture() { bash tests/screens/shoot.sh "$pictures/$1.png" 1 -x -o -l "$id"; }

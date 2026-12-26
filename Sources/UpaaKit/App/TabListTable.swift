@@ -36,36 +36,17 @@ final class TabListTable: NSTableView {
 
     override func mouseDown(with event: NSEvent) {
         // A press while the last row dragged still settles is not taken.
-        if lifted != nil { say("#717 press while one settles") }
         guard lifted == nil else { return }
         let row = row(at: convert(event.locationInWindow, from: nil))
         guard row >= 0 else { return super.mouseDown(with: event) }
         held = (row, 0, event.locationInWindow.y)
-        watch(event)
         onPress?(row)
     }
 
-    private var watching = false
-    private weak var pressedOn: NSView?
-    private func watch(_ event: NSEvent) {
-        pressedOn = window?.contentView?.superview?.hitTest(event.locationInWindow)
-        say("#717 press at \(event.locationInWindow.y) on \(pressedOn.map { "\($0)" } ?? "nothing")")
-        guard !watching else { return }
-        watching = true
-        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
-            let late = String(format: "%.3f", ProcessInfo.processInfo.systemUptime - event.timestamp)
-            let view = self?.pressedOn
-            say("#717 app got \(event.type.rawValue) at \(event.locationInWindow.y), \(late) s late, window \(event.windowNumber) of \(self?.window?.windowNumber ?? 0), active \(NSApp.isActive), pressed view there \(view != nil) in window \(view?.window != nil)")
-            return event
-        }
-    }
-
     override func mouseDragged(with event: NSEvent) {
-        say("#717 table got a move at \(event.locationInWindow.y)")
         guard let hold = held, lifted != nil || abs(event.locationInWindow.y - hold.start) > Chrome.dragDistance,
               places?(hold.row).isEmpty == false else { return }
         if lifted == nil {
-            say("#717 lift \(abs(event.locationInWindow.y - hold.start)) points away, \(ProcessInfo.processInfo.systemUptime - event.timestamp) s late")
             onLift?(hold.row)
             lift(hold.row, from: hold.start)
         }
@@ -143,7 +124,6 @@ final class TabListTable: NSTableView {
     /// The picture slides into the place the rows left for it, and the row shows again in its stead.
     override func mouseUp(with event: NSEvent) {
         guard let hold = held else { return super.mouseUp(with: event) }
-        say("#717 release, moved \(hold.moved), lifted \(lifted != nil)")
         held = nil
         guard let lifted, let host = lifted.view.superview else {
             // Letting go on another row takes the press back, as a button does.
@@ -159,10 +139,7 @@ final class TabListTable: NSTableView {
             lifted.view.removeFromSuperview()
             lifted.row.alphaValue = 1
             self?.lifted = nil
-            say("#717 settled by \(hold.moved)")
             self?.onMoved?(hold.row, hold.moved)
         }
     }
 }
-
-private func say(_ text: String) { fputs(text + String(format: " @%.3f\n", ProcessInfo.processInfo.systemUptime), stderr) }
