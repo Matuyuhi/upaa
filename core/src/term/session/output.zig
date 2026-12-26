@@ -8,10 +8,27 @@ const text = @import("text.zig");
 
 /// A command starts at the cursor. The caller holds the lock, as for outputEnded.
 pub fn outputStarted(self: *Session) void {
+    const output = &self.output;
     const at = cursor(self);
-    self.output.ended = false;
-    self.output.started = mark(self, &self.output.start, text.activePoint(at.x, at.y));
-    self.output.rows_above = if (at.y > 0 and isTyped(self, text.activePoint(0, at.y - 1))) at.y else 0;
+    output.ended = false;
+    output.started = mark(self, &output.start, text.activePoint(at.x, at.y));
+    output.rows_above = at.y;
+    output.has_prompt = false;
+    if (at.y == 0) return;
+    const over = text.activePoint(0, at.y - 1);
+    output.has_prompt = isTyped(self, over) and mark(self, &output.prompt, over);
+}
+
+/// The terminal is about to get another size, and then has it. The marks move with their rows, but how many rows are over the
+/// output changes. The caller holds the lock.
+pub fn outputResizing(self: *Session) void {
+    if (self.output.started and onPrimaryScreen(self)) findClearedStart(self);
+}
+
+pub fn outputResized(self: *Session) void {
+    if (!self.output.started or !onPrimaryScreen(self)) return;
+    const start = placeFrom(vt.GHOSTTY_POINT_TAG_ACTIVE, self.output.start);
+    self.output.rows_above = if (start) |at| @intCast(at.y) else 0;
 }
 
 /// It ended at the cursor. A program that was killed on the alternate screen leaves it there, with nothing to mark.
@@ -29,15 +46,19 @@ pub fn outputEnded(self: *Session, code: i32) void {
     output.id += 1;
 }
 
-/// Moves the start's mark up when the command cleared the screen, as in "clear && ls", which leaves the mark where it was: the
-/// prompt is not over it any more. Then the output starts at what was the top of the screen, or under an older prompt that is
-/// still there. Not later than at the end: from then on the marks follow a new width, which the count of rows does not.
+/// Moves the start's mark up when the command cleared the screen, as in "clear && ls", which leaves the mark where it was but
+/// erases the prompt over it. Then the output starts at what was the top of the screen, or under an older prompt that is
+/// still there. Not later than at the end or before a new size: the count of rows is right only until then.
 fn findClearedStart(self: *Session) void {
-    const start = place(self.output.start) orelse return;
-    var first = start.y;
-    var above = self.output.rows_above;
+    const output = &self.output;
+    if (!output.has_prompt) return;
+    const prompt = place(output.prompt) orelse return;
+    if (isTyped(self, screenPoint(prompt))) return;
+    var first = (place(output.start) orelse return).y;
+    var above = output.rows_above;
     while (above > 0 and first > 0 and !isTyped(self, screenPoint(.{ .x = 0, .y = first - 1 }))) : (above -= 1) first -= 1;
-    if (first != start.y) _ = mark(self, &self.output.start, screenPoint(.{ .x = 0, .y = first }));
+    _ = mark(self, &output.start, screenPoint(.{ .x = 0, .y = first }));
+    output.has_prompt = false;
 }
 
 /// The last command's output, null while one runs, after one that printed nothing, and once the screen was cleared.
@@ -129,8 +150,13 @@ fn mark(self: *Session, ref: *vt.GhosttyTrackedGridRef, point: vt.GhosttyPoint) 
 
 /// Where the mark is, counted from the top of the scrollback; null once its row is gone.
 fn place(ref: vt.GhosttyTrackedGridRef) ?vt.GhosttyPointCoordinate {
+    return placeFrom(vt.GHOSTTY_POINT_TAG_SCREEN, ref);
+}
+
+/// The same, counted from what the tag names; null too when the mark is above that.
+fn placeFrom(tag: vt.GhosttyPointTag, ref: vt.GhosttyTrackedGridRef) ?vt.GhosttyPointCoordinate {
     var point: vt.GhosttyPointCoordinate = undefined;
-    return if (vt.ghostty_tracked_grid_ref_point(ref, vt.GHOSTTY_POINT_TAG_SCREEN, &point) == vt.GHOSTTY_SUCCESS) point else null;
+    return if (vt.ghostty_tracked_grid_ref_point(ref, tag, &point) == vt.GHOSTTY_SUCCESS) point else null;
 }
 
 fn onPrimaryScreen(self: *Session) bool {

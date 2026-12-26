@@ -123,6 +123,8 @@ pub const select = @import("session/selection.zig").select;
 pub const lastOutput = @import("session/output.zig").lastOutput;
 pub const outputText = @import("session/output.zig").outputText;
 pub const outputCommand = @import("session/output.zig").outputCommand;
+const outputResizing = @import("session/output.zig").outputResizing;
+const outputResized = @import("session/output.zig").outputResized;
 pub const linkAt = @import("session/links.zig").linkAt;
 pub const underlineLink = @import("session/links.zig").underlineLink;
 pub const paste = @import("session/clipboard.zig").paste;
@@ -408,7 +410,9 @@ pub fn key(self: *Session, event: KeyEvent) void {
 pub fn resize(self: *Session, size: Pty.Size, cell_width_px: u32, cell_height_px: u32) void {
     self.lock();
     defer self.unlock();
+    self.outputResizing();
     _ = vt.ghostty_terminal_resize(self.terminal, size.cols, size.rows, cell_width_px, cell_height_px);
+    self.outputResized();
     self.pty.resize(size);
 }
 
