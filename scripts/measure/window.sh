@@ -12,6 +12,14 @@ cpu_s=12
 bench="$("$bin" --bench-headless "$PWD/build/bench.txt")"
 record headless_cat_mb_per_s "$(echo "$bench" | sed -n 's/^cat (no rendering): \([0-9.]*\) MB\/s.*/\1/p')"
 record headless_frame_ms "$(echo "$bench" | sed -n 's/^1 frame build: \([0-9.]*\) ms.*/\1/p')"
+# Only for one run on a pull request (#697, #698), taken out again: the same with text, Japanese and emoji.
+[ -f build/emoji.txt ] || awk 'BEGIN { for (i = 0; i < 40000; i++) print i, "✅ 直しました ❌ 失敗 🟢 🔴 🟡 🔵 🚀 🎉 🐛 🔥 📦 📝 🧪 🔧 ⏳ 👍 👀 💡 🎯 🌙 ⭐ 🍎 🐟 🐙 🦀 🧵" }' > build/emoji.txt
+[ -f build/japanese.txt ] || awk 'BEGIN { for (i = 0; i < 80000; i++) print i, "変換している日本語の文章を、端末にたくさん流したときの速さを測るための行です。カタカナとABCも少し混ぜる。" }' > build/japanese.txt
+for text in emoji japanese; do
+  bench="$("$bin" --bench-headless "$PWD/build/$text.txt")"
+  record "headless_${text}_mb_per_s" "$(echo "$bench" | sed -n 's/^cat (no rendering): \([0-9.]*\) MB\/s.*/\1/p')"
+  record "headless_${text}_frame_ms" "$(echo "$bench" | sed -n 's/^1 frame build: \([0-9.]*\) ms.*/\1/p')"
+done
 # The part of a launch before AppKit starts.
 start=$(now)
 "$bin" --version > /dev/null
@@ -26,6 +34,15 @@ record launch_to_window_s "$(calc 3 "$(now) - $start")"
 sleep 8
 record idle_cpu_percent "$(cpu_over "$cpu_s")"
 record idle_footprint_mib "$(footprint)"
+
+# With emoji on the screen, and output of them drawn as it comes (as above, only for one run).
+type_line "clear; head -n 20 $PWD/build/emoji.txt"
+sleep 3
+record emoji_footprint_mib "$(footprint)"
+[ -x "$out/colors" ] || swiftc -O "$here/EmojiColors.swift" -o "$out/colors"
+screencapture -x -o -l "$("$out/window" "$pid")" "$out/emoji-$which.png" && "$out/colors" "$out/emoji-$which.png" > "$out/colors.txt" || : > "$out/colors.txt"
+while read -r hue count; do record "emoji_${hue}_pixels" "$count"; done < "$out/colors.txt"
+timed cat_emoji "cat $PWD/build/emoji.txt"
 
 # Hidden (Cmd-H): nothing on screen needs drawing.
 osascript -e "tell application \"System Events\" to set visible of (first process whose unix id is $pid) to false"
