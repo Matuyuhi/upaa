@@ -531,7 +531,7 @@ pub fn reportMouse(self: *Session, p: Pointer) void {
         _ = vt.ghostty_mouse_event_set_action(ev, switch (p.kind) {
             .press => vt.GHOSTTY_MOUSE_ACTION_PRESS,
             .release => vt.GHOSTTY_MOUSE_ACTION_RELEASE,
-            .drag, .autoscroll => vt.GHOSTTY_MOUSE_ACTION_MOTION,
+            .drag, .autoscroll, .extend => vt.GHOSTTY_MOUSE_ACTION_MOTION,
         });
         if (p.button == 0) _ = vt.ghostty_mouse_event_clear_button(ev) else _ = vt.ghostty_mouse_event_set_button(ev, p.button);
         _ = vt.ghostty_mouse_event_set_mods(ev, p.mods);
