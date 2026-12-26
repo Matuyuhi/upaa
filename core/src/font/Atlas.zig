@@ -1,8 +1,11 @@
-//! Keeps glyphs packed into one 8-bit image (density only). The Swift side turns this image into a Metal texture.
+//! Keeps glyphs packed into one 8-bit image, which the Swift side turns into a Metal texture. A glyph is its density, which
+//! the shader draws in the text's color. An emoji has colors of its own (#697): its red, green, blue and alpha are four such
+//! images side by side, so that it needs no second image and no second texture.
 const Atlas = @This();
 
 const std = @import("std");
 const c = @import("apple");
+const Cluster = @import("../term/Cluster.zig");
 const Face = @import("Face.zig");
 
 const alloc = std.heap.c_allocator;
@@ -13,7 +16,7 @@ pub const size = 2048;
 /// given no memory for them.
 pixels: []u8,
 /// For each Face.Style, keyed by the cell's text (one grapheme cluster, UTF-8). The keys are owned by the atlas.
-glyphs: [Face.styles]std.StringHashMapUnmanaged(Glyph) = @splat(.empty),
+glyphs: [Face.styles]std.StringHashMapUnmanaged(Image) = @splat(.empty),
 /// Where the next glyph goes (placed left to right on a shelf; moves to the next shelf when full).
 cursor_x: u32 = 1,
 cursor_y: u32 = 1,
@@ -26,7 +29,8 @@ clears: u64 = 0,
 full: bool = false,
 
 pub const Glyph = extern struct {
-    /// Position and size in the atlas. Size 0 means nothing to draw (e.g. a blank).
+    /// Position and size in the atlas, for one with its own colors those of its red. Size 0 means nothing to draw (e.g. a
+    /// blank).
     x: u16 = 0,
     y: u16 = 0,
     width: u16 = 0,
@@ -35,6 +39,16 @@ pub const Glyph = extern struct {
     offset_x: i16 = 0,
     offset_y: i16 = 0,
 };
+
+/// A glyph, and whether it has its own colors (Cell.Flags.color).
+pub const Image = struct { glyph: Glyph = .{}, has_color: bool = false };
+
+/// How Ghostty draws an emoji: as large as fits into its cells, in their middle, with this much of their width free on
+/// each side.
+const emoji_cells = 2;
+const emoji_margin = 0.025;
+/// Red, green, blue and alpha.
+const channels = 4;
 
 pub fn init() error{OutOfMemory}!Atlas {
     const pixels: [*]u8 = @ptrCast(std.c.calloc(size, size) orelse return error.OutOfMemory);
@@ -78,27 +92,26 @@ pub fn clear(atlas: *Atlas) void {
 /// text is one cell's grapheme cluster (UTF-8). New text is drawn here on first use.
 /// Text that cannot be drawn, or that does not fit (setting full), gets an empty glyph.
 pub fn get(atlas: *Atlas, face: Face, text: []const u8) Glyph {
-    return atlas.styled(face, .{}, text);
+    return atlas.styled(face, .{}, text).glyph;
 }
 
-/// get, in bold or italic (#309).
-pub fn styled(atlas: *Atlas, face: Face, style: Face.Style, text: []const u8) Glyph {
-    const index: u2 = @bitCast(style);
-    const glyphs = &atlas.glyphs[index];
-    if (glyphs.get(text)) |glyph| return glyph;
-    const drawn = if (brailleBits(text)) |bits| atlas.drawBraille(face.metrics, bits) else atlas.rasterize(face.variants[index], face.metrics.baseline, text);
+/// get, in bold or italic (#309), and whether it has its own colors.
+pub fn styled(atlas: *Atlas, face: Face, style: Face.Style, text: []const u8) Image {
+    const glyphs = &atlas.glyphs[@as(u2, @bitCast(style))];
+    if (glyphs.get(text)) |image| return image;
+    const image = (if (brailleBits(text)) |bits| atlas.drawBraille(face.metrics, bits) else atlas.rasterize(face, style, text)) orelse Image{};
     // One that did not fit is not kept, so it is drawn once the atlas has room again.
-    if (drawn == null and atlas.full) return .{};
-    const glyph = drawn orelse Glyph{};
-    const key = alloc.dupe(u8, text) catch return glyph;
-    glyphs.put(alloc, key, glyph) catch alloc.free(key);
-    return glyph;
+    if (image.glyph.width == 0 and atlas.full) return image;
+    const key = alloc.dupe(u8, text) catch return image;
+    glyphs.put(alloc, key, image) catch alloc.free(key);
+    return image;
 }
 
 /// Draws text with a CTLine, so CoreText composes combining marks and picks a fallback font for characters the face lacks.
 /// Where the family lacks the style, the outline is drawn as well for bold, and the glyph leans for italic
-/// (Face.Variant), fallback fonts included. baseline is Face.Metrics's.
-fn rasterize(atlas: *Atlas, variant: Face.Variant, baseline: u32, text: []const u8) ?Glyph {
+/// (Face.Variant), fallback fonts included.
+fn rasterize(atlas: *Atlas, face: Face, style: Face.Style, text: []const u8) ?Image {
+    const variant = face.variants[@as(u2, @bitCast(style))];
     const str = c.CFStringCreateWithBytes(null, text.ptr, @intCast(text.len), c.kCFStringEncodingUTF8, 0) orelse return null;
     defer c.CFRelease(str);
     // A negative stroke width, in percent of the font size, draws the outline over the filled glyph.
@@ -116,7 +129,9 @@ fn rasterize(atlas: *Atlas, variant: Face.Variant, baseline: u32, text: []const 
     defer c.CFRelease(line);
 
     const rect = c.CTLineGetBoundsWithOptions(line, c.kCTLineBoundsUseGlyphPathBounds);
-    if (rect.size.width <= 0 or rect.size.height <= 0) return Glyph{};
+    if (rect.size.width <= 0 or rect.size.height <= 0) return Image{};
+    // An emoji looks the same in every style.
+    if (isEmoji(text, line)) return if (style == Face.Style{}) atlas.rasterizeColor(line, rect, face.metrics) else atlas.styled(face, .{}, text);
 
     // Pixel range enclosing the glyph, in baseline-origin upward coordinates. Expand by 1 on each side for the
     // antialiasing bleed, by half the outline where it is drawn, and sideways by how far the bottom and the top lean.
@@ -153,19 +168,67 @@ fn rasterize(atlas: *Atlas, variant: Face.Variant, baseline: u32, text: []const 
     c.CTLineDraw(line, ctx);
 
     atlas.generation += 1;
-    return .{
+    return .{ .glyph = .{
         .x = @intCast(pos.x),
         .y = @intCast(pos.y),
         .width = @intCast(width),
         .height = @intCast(height),
         .offset_x = @intCast(x0),
-        .offset_y = @intCast(@as(i32, @intCast(baseline)) - y1),
-    };
+        .offset_y = @intCast(@as(i32, @intCast(face.metrics.baseline)) - y1),
+    } };
 }
+
+/// Draws a line that has its own colors, whose glyphs are in rect, over the cells of an emoji.
+fn rasterizeColor(atlas: *Atlas, line: c.CTLineRef, rect: c.CGRect, metrics: Face.Metrics) ?Image {
+    const width = emoji_cells * metrics.cell_width;
+    const height = metrics.cell_height;
+    const pixels = alloc.alloc([channels]u8, width * height) catch return null;
+    defer alloc.free(pixels);
+    @memset(pixels, @splat(0));
+    // The screen's colors are sRGB too.
+    const space = c.CGColorSpaceCreateWithName(c.kCGColorSpaceSRGB) orelse return null;
+    defer c.CGColorSpaceRelease(space);
+    const ctx = c.CGBitmapContextCreate(pixels.ptr, width, height, 8, width * channels, space, c.kCGImageAlphaPremultipliedLast) orelse return null;
+    defer c.CGContextRelease(ctx);
+    const w: f64 = @floatFromInt(width);
+    const h: f64 = @floatFromInt(height);
+    const scale = @min(w * (1 - 2 * emoji_margin) / rect.size.width, h / rect.size.height);
+    c.CGContextTranslateCTM(ctx, w / 2, h / 2);
+    c.CGContextScaleCTM(ctx, scale, scale);
+    c.CGContextSetTextPosition(ctx, -(rect.origin.x + rect.size.width / 2), -(rect.origin.y + rect.size.height / 2));
+    c.CTLineDraw(line, ctx);
+
+    const pos = atlas.reserve(channels * width, height) orelse return null;
+    for (0..height) |y| for (pixels[y * width ..][0..width], 0..) |pixel, x| for (pixel, 0..) |value, channel| {
+        atlas.pixels[(pos.y + y) * size + pos.x + channel * width + x] = value;
+    };
+    atlas.generation += 1;
+    return .{ .glyph = .{ .x = @intCast(pos.x), .y = @intCast(pos.y), .width = @intCast(width), .height = @intCast(height) }, .has_color = true };
+}
+
+/// Whether text is shown as an emoji: the terminal gives those two cells. The rest are text also where only an emoji font
+/// has them, such as the bullet Claude Code prints (U+23FA).
+fn isEmoji(text: []const u8, line: c.CTLineRef) bool {
+    const cluster = Cluster.first(text) orelse return false;
+    return cluster.width == emoji_cells and hasColor(line);
+}
+
+/// Whether one of the line's fonts has glyphs with their own colors, as Apple Color Emoji does.
+fn hasColor(line: c.CTLineRef) bool {
+    const runs = c.CTLineGetGlyphRuns(line);
+    var i: c.CFIndex = 0;
+    while (i < c.CFArrayGetCount(runs)) : (i += 1) {
+        const attrs = c.CTRunGetAttributes(@ptrCast(c.CFArrayGetValueAtIndex(runs, i)));
+        const font = c.CFDictionaryGetValue(attrs, c.kCTFontAttributeName) orelse continue;
+        if (c.CTFontGetSymbolicTraits(@ptrCast(font)) & color_trait != 0) return true;
+    }
+    return false;
+}
+const color_trait: c.CTFontSymbolicTraits = c.kCTFontTraitColorGlyphs;
 
 /// Braille (U+2800 to U+28FF) is drawn here as square dots in a 2 x 4 grid filling the cell, not with a font:
 /// fonts draw small dots with gaps between lines, so pictures made of braille fall apart into stripes.
-fn drawBraille(atlas: *Atlas, metrics: Face.Metrics, bits: u8) ?Glyph {
+fn drawBraille(atlas: *Atlas, metrics: Face.Metrics, bits: u8) ?Image {
     const w = metrics.cell_width;
     const h = metrics.cell_height;
     const pos = atlas.reserve(w, h) orelse return null;
@@ -179,7 +242,7 @@ fn drawBraille(atlas: *Atlas, metrics: Face.Metrics, bits: u8) ?Glyph {
         for (0..side) |dy| @memset(atlas.pixels[(pos.y + y + dy) * size + pos.x + x ..][0..side], 255);
     }
     atlas.generation += 1;
-    return .{ .x = @intCast(pos.x), .y = @intCast(pos.y), .width = @intCast(w), .height = @intCast(h) };
+    return .{ .glyph = .{ .x = @intCast(pos.x), .y = @intCast(pos.y), .width = @intCast(w), .height = @intCast(h) } };
 }
 
 fn brailleBits(text: []const u8) ?u8 {

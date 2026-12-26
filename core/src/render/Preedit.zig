@@ -1,5 +1,5 @@
 const std = @import("std");
-const vt = @import("ghostty");
+const Cluster = @import("../term/Cluster.zig");
 
 /// The text an input method composes, and where it goes on the grid: from the cursor's cell on, and on into the next rows
 /// where the row is too short (#626). Same layout as UpaaPreedit in Sources/CUpaaCore. Cells are counted over the rows
@@ -51,36 +51,30 @@ pub const Preedit = extern struct {
     pub fn characters(preedit: Preedit, cols: usize, start: usize) Characters {
         const text = if (preedit.text) |text| text[0..preedit.len] else "";
         const view = std.unicode.Utf8View.init(text) catch std.unicode.Utf8View.initComptime("");
-        return .{ .text = view.iterator(), .cols = cols, .cell = start };
+        return .{ .text = view.bytes, .cols = cols, .cell = start };
     }
 
     pub const Characters = struct {
-        text: std.unicode.Utf8Iterator,
+        text: []const u8,
+        /// Where the next one starts in the text, in bytes.
+        at: usize = 0,
         cols: usize,
         /// Where the next one goes, or the insertion point after the last.
         cell: usize,
 
         pub fn next(self: *Characters) ?Character {
-            while (true) {
-                const start = self.text.i;
-                // As many cells as the terminal gives it once it is entered (#698).
-                var codepoints: [32]u32 = undefined;
-                var count: usize = 0;
-                var ahead = self.text;
-                while (count < codepoints.len) : (count += 1) codepoints[count] = ahead.nextCodepoint() orelse break;
-                var width: u8 = 0;
-                const taken = vt.ghostty_unicode_grapheme_width(&codepoints, count, &width);
-                if (taken == 0) return null;
-                for (0..taken) |_| _ = self.text.nextCodepointSlice();
-                const utf8 = self.text.bytes[start..self.text.i];
+            while (Cluster.first(self.text[self.at..])) |cluster| {
+                const start = self.at;
+                self.at += cluster.len;
                 // A mark alone is not drawn, nor a wide character in a single column.
-                if (width == 0 or width > self.cols) continue;
+                if (cluster.width == 0 or cluster.width > self.cols) continue;
                 // A wide one does not go over two rows.
                 const col = self.cell % self.cols;
-                const cell = if (col + width > self.cols) self.cell + self.cols - col else self.cell;
-                self.cell = cell + width;
-                return .{ .utf8 = utf8, .start = start, .cell = cell, .width = width };
+                const cell = if (col + cluster.width > self.cols) self.cell + self.cols - col else self.cell;
+                self.cell = cell + cluster.width;
+                return .{ .utf8 = self.text[start..self.at], .start = start, .cell = cell, .width = cluster.width };
             }
+            return null;
         }
     };
 

@@ -447,6 +447,8 @@ typedef struct {
 // foreground color too. UPAA_CELL_FAINT draws the glyph and the lines at half strength.
 // UPAA_CELL_BLINK marks text that blinks (not used for drawing: the core hides it while it is off).
 // UPAA_CELL_CONVERTING marks text an input method converts, whose underlines are thicker.
+// UPAA_CELL_COLOR marks a glyph with its own colors, such as an emoji: its red, green, blue and alpha are side by side in
+// the atlas, each glyph_width wide.
 enum {
     UPAA_CELL_UNDERLINE = 1 << 0,
     UPAA_CELL_WIDE_TAIL = 1 << 1,
@@ -463,6 +465,7 @@ enum {
     UPAA_CELL_FAINT = 1 << 12,
     UPAA_CELL_BLINK = 1 << 13,
     UPAA_CELL_CONVERTING = 1 << 14,
+    UPAA_CELL_COLOR = 1 << 15,
 };
 
 typedef struct {

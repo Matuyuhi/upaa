@@ -15,6 +15,7 @@ pub const Preedit = @import("render/Preedit.zig").Preedit;
 pub const Face = @import("font/Face.zig");
 pub const Check = @import("link/Check.zig");
 pub const Outbox = @import("term/Outbox.zig");
+pub const Cluster = @import("term/Cluster.zig");
 pub const TypedEcho = @import("term/TypedEcho.zig");
 pub const Pty = @import("term/Pty.zig");
 pub const file_limit = @import("term/file_limit.zig");

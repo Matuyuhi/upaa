@@ -37,9 +37,17 @@ pub const Cell = extern struct {
         /// Text an input method converts (#626): the underline is thick under the clause being converted, and a dotted
         /// one, under the rest of the text, has larger dots.
         pub const converting: u32 = 1 << 14;
+        /// The glyph has its own colors (Atlas.Image), as an emoji does, instead of the foreground color (#697).
+        pub const color: u32 = 1 << 15;
         /// Every line drawn with the text.
         pub const lines = underline | underline_double | underline_curly | underline_dotted | underline_dashed | strikethrough | overline;
     };
+
+    /// Makes the image the cell's glyph.
+    pub fn show(cell: *Cell, image: Atlas.Image) void {
+        cell.glyph = image.glyph;
+        if (image.has_color) cell.flags |= Flags.color;
+    }
 
     comptime {
         if (@sizeOf(Cell) != 28) @compileError("Cell must be 28 bytes. Keep in sync with Shaders/terminal.metal");

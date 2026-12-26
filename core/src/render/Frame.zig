@@ -201,8 +201,8 @@ fn overlayPreedit(cells: []Cell, cols: usize, start: usize, preedit: Preedit, fa
             if (preedit.selects(character)) Cell.Flags.underline else Cell.Flags.underline_dotted;
         const taken = cells[character.cell..end];
         clear(taken, fg, bg);
-        taken[0].glyph = atlas.get(face, character.utf8);
         for (taken, 0..) |*cell, half| cell.flags = if (half == 0) line else line | Cell.Flags.wide_tail;
+        taken[0].show(atlas.styled(face, .{}, character.utf8));
     }
     // The right half of a wide character whose left half the text covers.
     if (end < cells.len and cells[end].flags & Cell.Flags.wide_tail != 0) clear(cells[end..][0..1], fg, bg);
@@ -293,13 +293,15 @@ fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default
 
     var flags: u32 = 0;
     var look: Face.Style = .{};
+    var is_hidden = false;
     var has_styling = false;
     _ = vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_HAS_STYLING, &has_styling);
     if (has_styling) {
         var style: vt.GhosttyStyle = undefined;
         if (vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE, &style) == vt.GHOSTTY_SUCCESS) {
             if (style.flags & vt.GHOSTTY_STYLE_FLAG_INVERSE != 0) std.mem.swap([4]u8, &fg, &bg);
-            if (style.flags & vt.GHOSTTY_STYLE_FLAG_INVISIBLE != 0) fg = bg;
+            is_hidden = style.flags & vt.GHOSTTY_STYLE_FLAG_INVISIBLE != 0;
+            if (is_hidden) fg = bg;
             look = .{ .bold = style.flags & vt.GHOSTTY_STYLE_FLAG_BOLD != 0, .italic = style.flags & vt.GHOSTTY_STYLE_FLAG_ITALIC != 0 };
             flags |= underlines[(style.flags >> vt.GHOSTTY_STYLE_UNDERLINE_SHIFT) & (underlines.len - 1)];
             for (marks) |mark| {
@@ -319,9 +321,11 @@ fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default
     var text: [64]u8 = undefined;
     var buf: vt.GhosttyBuffer = .{ .ptr = &text, .cap = text.len, .len = 0 };
     const read = vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8, &buf);
-    const glyph: Atlas.Glyph = if (read == vt.GHOSTTY_SUCCESS and buf.len > 0) atlas.styled(face, look, text[0..buf.len]) else .{};
-
-    return .{ .col = 0, .row = 0, .glyph = glyph, .fg = fg, .bg = bg, .flags = flags };
+    var cell: Cell = .{ .col = 0, .row = 0, .glyph = .{}, .fg = fg, .bg = bg, .flags = flags };
+    const image: Atlas.Image = if (read == vt.GHOSTTY_SUCCESS and buf.len > 0) atlas.styled(face, look, text[0..buf.len]) else .{};
+    // The background's color does not hide an image with its own.
+    if (!(is_hidden and image.has_color)) cell.show(image);
+    return cell;
 }
 
 fn rgba(color: vt.GhosttyColorRgb) [4]u8 {
