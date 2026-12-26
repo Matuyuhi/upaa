@@ -13,6 +13,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// Runs while a selection drag is past the top or bottom edge, scrolling one row per tick.
     var autoscrollTimer: Timer?
     var lastDrag: NSEvent?
+    /// When the last press came that began a selection (extendsSelection).
+    var selectionPress: TimeInterval = 0
     /// The click under way opened a link (Cmd-click), so its drag and release go nowhere.
     var openedLink = false
     /// The buttons held whose press the program was told of (reportButton).
