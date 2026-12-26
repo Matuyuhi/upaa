@@ -11,6 +11,7 @@ pub const Session = @import("term/Session.zig");
 pub const Config = @import("Config.zig");
 pub const Cell = @import("render/Cell.zig").Cell;
 pub const Frame = @import("render/Frame.zig");
+pub const SeenCells = @import("render/SeenCells.zig");
 pub const Preedit = @import("render/Preedit.zig").Preedit;
 pub const Face = @import("font/Face.zig");
 pub const Check = @import("link/Check.zig");
