@@ -88,8 +88,10 @@ final class TypedLinesView: NSView {
                 return count > 1 ? String(localized: "Files: \(count). Given as one line, with spaces between.") : nil
             }
             guard scrolls else { return nil }
-            return count == 1 ? String(localized: "Characters in all: \(lines.charactersShown). Scroll to see the rest.")
-                : String(localized: "Lines in all: \(count). Scroll to see the rest.")
+            if count == 1, let characters = lines.charactersShown {
+                return String(localized: "Characters in all: \(characters). Scroll to see the rest.")
+            }
+            return String(localized: "Lines in all: \(count). Scroll to see the rest.")
         }
         let left = lines.charactersLeft > 0 ? String(localized: "Characters not shown: \(lines.charactersLeft)")
             : String(localized: "Lines not shown: \(lines.linesLeft)")
