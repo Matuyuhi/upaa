@@ -30,5 +30,7 @@ jobs:
           echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
       - if: matrix.part == 'panes'
         run: CONFIG=release sh scripts/build-app.sh
-      - run: bash tests/screens/read-a-pane.sh || echo "FAILED read-a-pane"
-      - run: bash .github/tmp-mac/vo3.sh
+      - run: |
+          git worktree add -q "$RUNNER_TEMP/base" e6d80f9; ln -s "$PWD/vendor" "$RUNNER_TEMP/base/vendor"
+          cd "$RUNNER_TEMP/base" && CONFIG=release sh scripts/build-app.sh; echo "BASE_APP=$PWD/build/upaa.app" >> "$GITHUB_ENV"
+      - run: bash .github/tmp-mac/vo4.sh
