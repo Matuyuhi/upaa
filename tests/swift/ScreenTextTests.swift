@@ -9,7 +9,7 @@ final class ScreenTextTests: XCTestCase {
         text: "ls\nあ👍\n\nabcdef",
         starts: [0, 1, 2, 2, 3, 3, 4, 4, 7, 7, 7, 7, 8, 9, 10, 11, 12, 13, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14],
         cols: 4, rows: 5, selection: NSRange(location: 14, length: 0))
-    private let empty = ScreenText(text: "", starts: [], cols: 0, rows: 0, selection: NSRange(location: 0, length: 0))
+    private let empty = ScreenText.empty
 
     func testARowHasItsPartOfTheTextWithTheLineEnd() {
         let rows = (-1...5).map { screen.string(in: screen.range(ofRow: $0)) }

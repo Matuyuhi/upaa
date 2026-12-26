@@ -12,6 +12,8 @@ struct ScreenText {
     /// The selected text, or the cursor's place with a length of 0. At the end while the cursor is below the view.
     let selection: NSRange
 
+    static let empty = ScreenText(text: "", starts: [], cols: 0, rows: 0, selection: NSRange(location: 0, length: 0))
+
     var length: Int { text.utf16.count }
 
     /// The row that a place is in: of those that begin at it or before, the last.
