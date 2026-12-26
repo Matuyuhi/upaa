@@ -8,11 +8,15 @@ mkdir -p "$W/config/upaa" "$W/zsh"; printf '%s\n' 'mascot = false' 'notification
 echo 'precmd() { eval "$PROMPT_COMMAND"; }' > "$W/zsh/.zshrc"; echo "PS1='%% '" >> "$W/zsh/.zshrc"; cp "$W/zsh/.zshrc" "$HOME/.zshrc"
 sudo dscl . -create "/Users/$USER" UserShell /bin/zsh
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$W/config" ZDOTDIR="$W/zsh"
-# One frame's build before and after, both built here, in turns, with VoiceOver off.
-head -c 3000000 /dev/urandom | base64 -b 100 > "$W/bench.txt"
-frame() { "$1/Contents/MacOS/upaa" --bench-headless "$W/bench.txt" | sed -n 's/^1 frame build: \([0-9.]*\) ms.*/\1/p'; }
-for _ in $(seq 40); do echo "old $(frame "$BASE_APP")"; echo "new $(frame "$built")"; echo "new $(frame "$built")"; echo "old $(frame "$BASE_APP")"; done > "$W/frames"
-for a in old new; do echo "frame build, $a: $(grep "^$a" "$W/frames" | cut -d' ' -f2 | sort -n | awk '{v[NR]=$1} END {print "least " v[1] ", quarter " v[int(NR/4)] ", median " v[int(NR/2)] ", of " NR}')"; done
+cat > "$W/list" <<'S'
+clear; for i in one two three four five six; do echo "item $i"; sleep 0.4; done; echo the end
+S
+# As Claude Code while it works: the cursor hidden, a line drawn again and again above an input.
+cat > "$W/spin" <<'S'
+clear; printf '\033[?25l'; echo working; echo; printf '> '; i=0
+while [ $i -lt 60 ]; do printf '\r\033[2A\033[2Kworking %s seconds\033[2B\r\033[2C' $i; i=$((i + 1)); sleep 0.1; done
+printf '\033[?25h\n'; echo finished
+S
 swiftc -O -o "$W/told" "$T/told.swift"
 unset ZDOTDIR; . "$T/setup-vo.sh"
 key() {
@@ -27,12 +31,21 @@ moves() {
   key Delete 'key code 51'; key "Command-A" 'keystroke "a" using command down' 8
   kill "$told"; wait "$told" 2>/dev/null
 }
-printf 'one two\nthree four\n' > "$W/words.txt"
-say "######## TextEdit"; open -a TextEdit "$W/words.txt"; sleep 4; process='process "TextEdit"'; press 'key code 125 using command down'; moves "$(pgrep -x TextEdit)"; pkill -x TextEdit; sleep 1
-say "######## Terminal.app"; open -a Terminal; sleep 5; process='process "Terminal"'; moves "$(pgrep -x Terminal)"; pkill -x Terminal; sleep 1
+prints() {
+  press 'keystroke "u" using control down'
+  say "a list, over 3 seconds"; type_line "sh $W/list"; heard 14; under
+  say "a line drawn again and again"; type_line "sh $W/spin"; heard 26; under; sleep 2
+}
+touch "$W/tells"
+say "######## Terminal.app"; open -a Terminal; sleep 5; process='process "Terminal"'; prints; pkill -x Terminal; sleep 1
 export ZDOTDIR="$W/zsh"
-for trial in plain unknown move rows; do
+for trial in both order; do
   export UPAA_AX_TELL=$trial; app="$built"; say "######## upaa, $trial"; defaults delete com.matuyuhi.upaa 2>/dev/null; start -ApplePersistenceIgnoreState YES; sleep 2
-  moves "$pid"; kill "$pid"; wait "$pid" 2>/dev/null
+  moves "$pid"; prints
+  say "a password"; type_line "read -rs p"; key "a key of it" 'keystroke "k"'; events 'key code 36' > /dev/null
+  key "Command-F" 'keystroke "f" using command down'; key Escape 'key code 53'
+  say "another pane beside it prints"; type_line "clear; sleep 3; sh $W/list"; press 'keystroke "d" using command down'; sleep 1; heard 14; under
+  key "type e there" 'keystroke "e"'
+  kill "$pid"; wait "$pid" 2>/dev/null
 done
 exit 0

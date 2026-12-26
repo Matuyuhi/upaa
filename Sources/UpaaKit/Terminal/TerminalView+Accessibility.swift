@@ -30,34 +30,11 @@ extension TerminalView {
         }
         let now = paneText.screen, last = told
         // TEMPORARY
-        let trial = ProcessInfo.processInfo.environment["UPAA_AX_TELL"] ?? "plain"
-        if trial != "plain", let last {
-            told = now
-            if now.text != last.text { NSAccessibility.post(element: paneText, notification: .valueChanged) }
-            guard now.selection != last.selection else { return }
-            if trial == "rows" {
-                NSAccessibility.post(element: paneText, notification: .selectedTextChanged)
-                NSAccessibility.post(element: paneText, notification: .selectedRowsChanged)
-                NSAccessibility.post(element: paneText, notification: .selectedColumnsChanged)
-                return
-            }
-            var info: [String: Any] = [
-                "AXTextStateChangeType": 0, "AXTextSelectionDirection": 0, "AXTextSelectionGranularity": 0, "AXTextStateSync": true,
-                "AXTextChangeElement": paneText,
-            ]
-            if trial == "move" {
-                let moved = now.selection.location - last.selection.location
-                info["AXTextStateChangeType"] = now.selection.length > 0 ? 3 : 2
-                info["AXTextSelectionDirection"] = moved < 0 ? 3 : 4
-                info["AXTextSelectionGranularity"] = now.selection.length > 0 ? 8 : abs(moved) == 1 ? 1 : now.row(at: now.selection.location) == now.row(at: last.selection.location) ? 2 : 3
-            }
-            NSAccessibility.post(
-                element: paneText, notification: .selectedTextChanged,
-                userInfo: Dictionary(uniqueKeysWithValues: info.map { (NSAccessibility.NotificationUserInfoKey(rawValue: $0), $1) }))
-            return
-        }
+        let trial = ProcessInfo.processInfo.environment["UPAA_AX_TELL"] ?? "both"
         told = now
-        if now.text != last?.text { NSAccessibility.post(element: paneText, notification: .valueChanged) }
-        if now.selection != last?.selection { NSAccessibility.post(element: paneText, notification: .selectedTextChanged) }
+        let text = now.text != last?.text, selection = now.selection != last?.selection
+        guard text || selection else { return }
+        if selection || trial == "both" { NSAccessibility.post(element: paneText, notification: .selectedTextChanged) }
+        if text || trial == "both" { NSAccessibility.post(element: paneText, notification: .valueChanged) }
     }
 }
