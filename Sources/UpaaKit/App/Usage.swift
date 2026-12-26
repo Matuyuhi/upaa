@@ -54,24 +54,11 @@ enum Usage {
         }
         let answer = get("https://api.anthropic.com/api/oauth/usage",
                          ["Authorization": "Bearer \(token)", "anthropic-beta": "oauth-2025-04-20"])
-        guard let limits = (answer.json as? [String: Any])?["limits"] as? [[String: Any]] else {
+        guard let limits = claudeLimits(in: answer.json) else {
             tool.problem = answer.problem
             return tool
         }
-        for limit in limits {
-            guard let percent = limit["percent"] as? Double else { continue }
-            let name: String
-            switch limit["kind"] as? String {
-            case "session": name = String(localized: "5h")
-            case "weekly_all": name = String(localized: "Week")
-            case "weekly_scoped":
-                let model = ((limit["scope"] as? [String: Any])?["model"] as? [String: Any])?["display_name"] as? String
-                name = String(localized: "Week (\(model ?? "?"))")
-            default: continue
-            }
-            tool.limits.append(Limit(name: name, usedPercent: percent,
-                                     resets: (limit["resets_at"] as? String).flatMap(date(iso:))))
-        }
+        tool.limits = limits
         return tool
     }
 
@@ -82,56 +69,36 @@ enum Usage {
             #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"upaa","version":"1"}}}"#,
             #"{"jsonrpc":"2.0","id":2,"method":"account/rateLimits/read","params":{}}"#,
         ]
-        let answer = run("codex", ["app-server"], messages: messages)?.split(separator: "\n")
+        let answer = run("codex", ["app-server"], messages: messages, from: toolPaths)?.split(separator: "\n")
             .first { $0.contains(#""id":2"#) }
-        guard let answer, let limits = ((json(String(answer)) as? [String: Any])?["result"] as? [String: Any])?["rateLimits"]
-            as? [String: Any]
-        else {
+        guard let answer, let limits = codexLimits(in: json(String(answer))) else {
             tool.problem = String(localized: "Could not read codex (is it installed and signed in?)")
             return tool
         }
-        if let month = limits["individualLimit"] as? [String: Any], let left = month["remainingPercent"] as? Double {
-            tool.limits.append(Limit(name: String(localized: "Month"), usedPercent: whole - left,
-                                     resets: (month["resetsAt"] as? Double).map(Date.init(timeIntervalSince1970:))))
-        }
-        // Some plans have a short window and a weekly one instead. The names are the app-server's (RateLimitWindow in
-        // codex-rs/app-server-protocol, v2), and resetsAt is in seconds since 1970, as individualLimit's is.
-        for key in ["primary", "secondary"] {
-            guard let window = limits[key] as? [String: Any], let used = window["usedPercent"] as? Double else { continue }
-            let week = (window["windowDurationMins"] as? Double ?? 0) >= minutesInWeek
-            tool.limits.append(Limit(name: week ? String(localized: "Week") : String(localized: "5h"), usedPercent: used,
-                                     resets: (window["resetsAt"] as? Double).map(Date.init(timeIntervalSince1970:))))
-        }
+        tool.limits = limits
         return tool
     }
 
-    /// All of a quota, in percent. Codex and Copilot give what is left, which is turned into what is used.
-    private static let whole: Double = 100
-
-    /// A window this long or longer is a week's.
-    private static let minutesInWeek: Double = 7 * 24 * 60
-
     private static func copilot() -> Tool {
         var tool = Tool(name: "Copilot")
-        guard let token = run("gh", ["auth", "token"])?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
-            tool.problem = String(localized: "Not signed in to gh (gh auth login)")
+        guard let token = gitHubToken(from: toolPaths) else {
+            tool.problem = String(localized: "Not signed in to gh (gh auth login --hostname github.com)")
             return tool
         }
         let answer = get("https://api.github.com/copilot_internal/user", ["Authorization": "token \(token)"])
-        guard let body = answer.json as? [String: Any],
-              let premium = (body["quota_snapshots"] as? [String: Any])?["premium_interactions"] as? [String: Any]
-        else {
+        guard let limits = copilotLimits(in: answer.json) else {
             tool.problem = answer.problem
             return tool
         }
-        if (premium["unlimited"] as? Bool) != true, let left = premium["percent_remaining"] as? Double {
-            let day = DateFormatter()
-            day.dateFormat = "yyyy-MM-dd"
-            day.timeZone = TimeZone(identifier: "UTC")
-            tool.limits.append(Limit(name: String(localized: "Premium"), usedPercent: whole - left,
-                                     resets: (body["quota_reset_date"] as? String).flatMap(day.date(from:))))
-        }
+        tool.limits = limits
         return tool
+    }
+
+    /// The token of gh's login for github.com, whatever gh's own default host is. gh is looked for in folders first.
+    static func gitHubToken(from folders: [String]) -> String? {
+        let token = run("gh", ["auth", "token", "--hostname", "github.com"], from: folders)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return token?.isEmpty == false ? token : nil
     }
 
     // MARK: Reading
@@ -161,12 +128,13 @@ enum Usage {
     /// Where Homebrew and the tools' own installers put gh and codex, which an app opened from the Finder does not
     /// have on its PATH. Only these two are looked for there: the folders are the user's to write, so a system
     /// command is never run from them.
-    private static let toolPaths = [NSHomeDirectory() + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+    static let toolPaths = [NSHomeDirectory() + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
 
-    /// Runs a command and returns what it printed, nil if it failed or printed nothing. A command named without a
-    /// path is looked for on toolPaths, then the PATH. With messages, each is written as a line once the answer to
-    /// the one before (the line with its id) came.
-    private static func run(_ command: String, _ arguments: [String], messages: [String] = []) -> String? {
+    /// Runs a command and returns what it printed, nil if it printed nothing: the commands run here print nothing when
+    /// they fail, except gh api, whose answer without a part it could not get still counts (PullRequestReads). A command
+    /// named without a path is looked for in folders, then on the PATH. With messages, each is written as a line once the
+    /// answer to the one before (the line with its id) came.
+    static func run(_ command: String, _ arguments: [String], messages: [String] = [], from folders: [String] = []) -> String? {
         let process = Process()
         if command.hasPrefix("/") {
             process.executableURL = URL(fileURLWithPath: command)
@@ -177,7 +145,7 @@ enum Usage {
             // Empty and relative entries would make env look in the current directory.
             let inherited = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").filter { $0.hasPrefix("/") }
             process.environment = ProcessInfo.processInfo.environment
-                .merging(["PATH": (toolPaths + inherited.map(String.init)).joined(separator: ":")]) { $1 }
+                .merging(["PATH": (folders + inherited.map(String.init)).joined(separator: ":")]) { $1 }
         }
         let input = Pipe(), output = Pipe()
         process.standardInput = input
@@ -204,22 +172,13 @@ enum Usage {
         try? input.fileHandleForWriting.close()
         if messages.isEmpty {
             printed = output.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else { return nil }
         } else if process.isRunning {
             process.terminate()
         }
         return printed.isEmpty ? nil : String(decoding: printed, as: UTF8.self)
     }
 
-    private static func json(_ text: String) -> Any? {
+    static func json(_ text: String) -> Any? {
         try? JSONSerialization.jsonObject(with: Data(text.utf8))
-    }
-
-    /// An ISO 8601 time, with or without fractions of a second (Claude's have six digits, more than the formatter takes).
-    private static func date(iso text: String) -> Date? {
-        let formatter = ISO8601DateFormatter()
-        let whole = text.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)
-        return formatter.date(from: whole)
     }
 }

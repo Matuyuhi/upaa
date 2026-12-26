@@ -1,0 +1,151 @@
+import Metal
+import XCTest
+@testable import UpaaKit
+
+final class RendererTests: XCTestCase {
+    /// An odd number of columns, so that the middle of a picture is the middle of a cell.
+    private static let grid = (cols: 13, rows: 4)
+
+    func testAFrameKeepsItsCellsWhileTheNextOneIsBuilt() throws { // #620
+        let colors = ["255;0;0", "0;0;255"]
+        // Each fills the screen with the color, and writes it at the top.
+        let screens = colors.map { (text: "\u{1B}[48;2;\($0)m\u{1B}[2J\u{1B}[H\($0)", word: $0) }
+        XCTAssertEqual(try middles(ofFramesOf: screens), colors)
+    }
+
+    func testAFrameKeepsItsGlyphsWhenTheAtlasStartsOverForTheNextOne() throws { // #622
+        // Red blocks in every cell, then one dot, which leaves nothing where the block was in the atlas.
+        let blocks = String(repeating: "█", count: Self.grid.cols * Self.grid.rows)
+        let screens = [(text: "\u{1B}[H\u{1B}[38;2;255;0;0m\(blocks)\u{1B}[Hred", word: "red"), (text: "\u{1B}[2J\u{1B}[H.", word: ".")]
+        let colors = try middles(ofFramesOf: screens) { cache, config in
+            XCTAssertTrue(cache.setFont(name: config.fontFamily, size: config.fontSize))
+        }
+        XCTAssertEqual(colors.first, "255;0;0")
+    }
+
+    func testTheCursorIsDrawnInItsShape() throws {
+        // What each shape covers of its cell: the left, the top, the right, the bottom and the middle. The program picks
+        // the shape (DECSCUSR), and a pane without the keyboard shows a hollow box.
+        let shapes: [(name: String, style: Int, focused: Bool, covers: [Bool])] = [
+            ("block", 2, true, [true, true, true, true, true]),
+            ("underline", 4, true, [false, false, false, true, false]),
+            ("bar", 6, true, [true, false, false, false, false]),
+            ("hollow", 2, false, [true, true, true, true, false]),
+        ]
+        let config = Config(text: ""), cache = try RenderCache(ofBuiltApp: config)
+        let renderer = try XCTUnwrap(Renderer(cache: cache)), session = try newSession()
+        let queue = try XCTUnwrap(cache.device.makeCommandQueue())
+        for shape in shapes {
+            // The cursor is red (OSC 12), and right after the name.
+            session.write("\u{1B}]12;#ff0000\u{1B}\\\u{1B}[\(shape.style) q\u{1B}[2J\u{1B}[H\(shape.name)")
+            XCTAssertTrue(session.waitForText(shape.name))
+            renderer.focused = shape.focused
+            let frame = try draw(session, with: renderer, on: queue)
+            frame.commandBuffer.waitUntilCompleted()
+            let cell = renderer.cellSize
+            let left = renderer.padding.horizontal + shape.name.count * cell.width, top = renderer.padding.top
+            let points = [(0, cell.height / 2), (cell.width / 2, 0), (cell.width - 1, cell.height / 2),
+                          (cell.width / 2, cell.height - 1), (cell.width / 2, cell.height / 2)]
+            XCTAssertEqual(points.map { color(of: frame.picture, x: left + $0.0, y: top + $0.1) == "255;0;0" }, shape.covers, shape.name)
+        }
+    }
+
+    func testTheClauseBeingConvertedHasAThickLineAndTheRestHasDots() throws { // #626
+        let config = Config(text: ""), cache = try RenderCache(ofBuiltApp: config)
+        let renderer = try XCTUnwrap(Renderer(cache: cache)), session = try newSession()
+        let queue = try XCTUnwrap(cache.device.makeCommandQueue())
+        let cell = renderer.cellSize, col = "ready".count
+        // How many pixels of each column of the cell are not the background. Composed spaces have nothing but their lines.
+        func heights(of picture: MTLTexture, col: Int) -> [Int] {
+            func pixel(_ col: Int, _ x: Int, _ y: Int) -> String {
+                color(of: picture, x: renderer.padding.horizontal + col * cell.width + x, y: renderer.padding.top + y)
+            }
+            return (0..<cell.width).map { x in (0..<cell.height).filter { pixel(col, x, $0) != pixel(Self.grid.cols - 1, 0, 0) }.count }
+        }
+        func lines(under selected: NSRange) throws -> [[Int]] {
+            let frame = try draw(session, composing: MarkedText("  ", selected: selected), with: renderer, on: queue)
+            frame.commandBuffer.waitUntilCompleted()
+            return [col, col + 1].map { heights(of: frame.picture, col: $0) }
+        }
+        let typed = try lines(under: NSRange(location: 2, length: 0))
+        let converted = try lines(under: NSRange(location: 0, length: 1))
+        let thin = try XCTUnwrap(typed[0].first), thick = try XCTUnwrap(converted[0].first)
+        XCTAssertGreaterThan(thin, 0)
+        XCTAssertGreaterThan(thick, thin)
+        XCTAssertEqual(typed, [[Int]](repeating: [Int](repeating: thin, count: cell.width), count: 2))
+        XCTAssertEqual(converted[0], [Int](repeating: thick, count: cell.width))
+        XCTAssertEqual(converted[1].min(), 0)
+        XCTAssertGreaterThan(try XCTUnwrap(converted[1].max()), 0)
+    }
+
+    func testCandidatesGoUnderWhatTheInputMethodAsksForOnceThereIsAFrame() throws { // #626
+        let config = Config(text: ""), cache = try RenderCache(ofBuiltApp: config)
+        let renderer = try XCTUnwrap(Renderer(cache: cache)), session = try newSession()
+        func place(_ location: Int, of text: String) -> [Int]? {
+            renderer.cell(at: location, of: MarkedText(text, selected: NSRange(location: 0, length: 0))).map { [$0.col, $0.row] }
+        }
+        XCTAssertNil(place(0, of: ""))
+        try draw(session, with: renderer, on: XCTUnwrap(cache.device.makeCommandQueue())).commandBuffer.waitUntilCompleted()
+        // After "ready": the cursor's cell, also for a place that is not in the text, the text's first, and one in the next row.
+        XCTAssertEqual(place(NSNotFound, of: ""), [5, 0])
+        XCTAssertEqual(place(0, of: "いちらんへ戻らない"), [5, 0])
+        XCTAssertEqual(place(5, of: "いちらんへ戻らない"), [2, 1])
+    }
+
+    /// Draws a frame of each screen, with the GPU starting on none before all are built, and returns the colors in their
+    /// middles. A screen's word is there once all of its text is.
+    private func middles(ofFramesOf screens: [(text: String, word: String)],
+                         betweenFrames: (RenderCache, Config) -> Void = { _, _ in }) throws -> [String] {
+        let config = Config(text: ""), cache = try RenderCache(ofBuiltApp: config)
+        let renderer = try XCTUnwrap(Renderer(cache: cache)), session = try newSession()
+        let queue = try XCTUnwrap(cache.device.makeCommandQueue())
+        let allBuilt = try XCTUnwrap(cache.device.makeSharedEvent())
+        let frames = try screens.enumerated().map { place, screen in
+            if place > 0 { betweenFrames(cache, config) }
+            session.write(screen.text)
+            XCTAssertTrue(session.waitForText(screen.word))
+            return try draw(session, with: renderer, on: queue, after: allBuilt)
+        }
+        allBuilt.signaledValue = 1
+        frames.forEach { $0.commandBuffer.waitUntilCompleted() }
+        return frames.map { color(of: $0.picture, x: $0.picture.width / 2, y: $0.picture.height / 2) }
+    }
+
+    /// Shows what it is sent.
+    private func newSession() throws -> TerminalSession {
+        let session = try TerminalSession(cols: UInt16(Self.grid.cols), rows: UInt16(Self.grid.rows),
+                                          command: "stty raw -echo; printf ready; cat")
+        XCTAssertTrue(session.waitForText("ready"))
+        return session
+    }
+
+    /// The GPU starts on the frame once event is signaled, or at once.
+    private func draw(_ session: TerminalSession, composing preedit: MarkedText = MarkedText(), with renderer: Renderer,
+                      on queue: MTLCommandQueue, after event: MTLSharedEvent? = nil) throws -> (picture: MTLTexture, commandBuffer: MTLCommandBuffer) {
+        let commandBuffer = try XCTUnwrap(queue.makeCommandBuffer())
+        if let event { commandBuffer.encodeWaitForEvent(event, value: 1) }
+        let picture = try picture(on: renderer.device, of: renderer.pixelSize(cols: Self.grid.cols, rows: Self.grid.rows))
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = picture
+        pass.colorAttachments[0].storeAction = .store
+        renderer.draw(session: session, preedit: preedit, commandBuffer: commandBuffer, pass: pass, viewport: (picture.width, picture.height))
+        commandBuffer.commit()
+        return (picture, commandBuffer)
+    }
+
+    private func picture(on device: MTLDevice, of size: (width: Int, height: Int)) throws -> MTLTexture {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: Renderer.pixelFormat, width: size.width, height: size.height, mipmapped: false)
+        descriptor.usage = .renderTarget
+        descriptor.storageMode = .shared
+        return try XCTUnwrap(device.makeTexture(descriptor: descriptor))
+    }
+
+    /// The color of one pixel, as an escape sequence takes it.
+    private func color(of picture: MTLTexture, x: Int, y: Int) -> String {
+        var pixel = [UInt8](repeating: 0, count: 4)
+        picture.getBytes(&pixel, bytesPerRow: picture.width * pixel.count, from: MTLRegionMake2D(x, y, 1, 1), mipmapLevel: 0)
+        // The texture has blue first.
+        return "\(pixel[2]);\(pixel[1]);\(pixel[0])"
+    }
+}

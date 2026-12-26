@@ -4,16 +4,19 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # release.yml runs it on its version commit, which must pass before it goes to main.
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run still going for its earlier commit. Other runs are never cancelled.
+# A new push to a pull request cancels the run for its earlier commit. On main, one run goes at a time, and GitHub
+# cancels one that still waits for it when a newer commit comes. One that has started goes on there, or no run would end
+# while commits come faster than a run takes. A run by hand is never cancelled: release.yml waits for the one it starts.
 concurrency:
-  group: test-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: test-${{ github.event.pull_request.number || github.event_name == 'push' && 'main' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Check that the actions still use the commits pinned in actions.lock.
@@ -33,14 +36,24 @@ jobs:
           gh actions-lock --verify
 
   # Picks the Mac jobs the changed files need: unit (scripts/test.sh) and screens (the app launched and photographed).
-  # With screens, unit goes on with the launches that main's pictures are not compared with, so that both take about as long.
-  # A pull request is compared with its base, a push to main with the commit before it. A run by hand, or a diff that
-  # cannot be made (a force push), runs both.
+  # With screens, unit goes on with a share of the launches, so that both take about as long.
+  # A pull request is compared with its base, a push to main with the last commit that passed there, since the runs of
+  # those between them may have been cancelled. A run by hand, a commit older than that one (its run started again), or a
+  # diff that cannot be made (a force push) runs both.
+  # A draft gets no screens, so that a push to it takes one Mac, not two. Marking it ready runs what has not passed on its
+  # commit yet. Making it a draft again runs nothing, and the new run cancels the one before it, which frees its Macs.
+  # Whether it is a draft is read now, not taken from the event, for the reason in review.yml.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       parts: ${{ steps.pick.outputs.parts }}
+      # Whether the changed files need the app launched. unit does its share of that on a draft too.
+      app: ${{ steps.pick.outputs.app }}
+      draft: ${{ steps.pick.outputs.draft }}
     steps:
       # The whole history for the diff, without file contents, which the list of changed files does not need.
       - uses: actions/checkout@v7.0.1
@@ -53,16 +66,23 @@ jobs:
         id: pick
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          ACTION: ${{ github.event.action }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [ "$EVENT" = push ]; then
+            BASE="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha')" && git merge-base --is-ancestor "$BASE" "$HEAD" || BASE=unknown
+          fi
           # Without renames, a file moved lists both its old and new paths, so moving one out of Sources/ is not skipped.
           # Files that neither the app nor this workflow's jobs read. Other workflows test what they change themselves.
-          others='^(\.github/|\.claude/|docs/|README\.md$|CLAUDE\.md$|\.gitignore$|install\.sh$|scripts/measure(\.sh$|/))'
+          others='^(\.github/|\.claude/|docs/|CLAUDE\.md$|\.gitignore$|scripts/measure(\.sh$|/))'
           # Except these, which change how the jobs below run.
           workflow='^\.github/workflows/(test\.yml|actions\.lock)$'
-          # Files only the unit job reads.
-          unit_only='^(tests/([^/]*$|(fish|fixtures|snapshots|swift|zig|zsh)/)|scripts/test\.sh$)'
+          # Files only the unit job reads, among them README.md (ReadmeConfigTests) and install.sh (tests/install.sh).
+          unit_only='^(README\.md$|install\.sh$|tests/([^/]*$|(fish|fixtures|snapshots|swift|zig|zsh)/)|scripts/test\.sh$)'
           if [ "$EVENT" = workflow_dispatch ] || ! files="$(git diff --name-only --no-renames "$BASE...$HEAD")"; then
             parts='["unit","screens"]'
           else
@@ -72,6 +92,24 @@ jobs:
             [ -z "$needed" ] || parts='["unit"]'
             [ -z "$(printf '%s\n' "$needed" | grep -vE "$unit_only")" ] || parts='["unit","screens"]'
           fi
+          case "$parts" in *screens*) echo "app=true" >> "$GITHUB_OUTPUT" ;; esac
+          leave_out='[]'
+          if [ "$EVENT" = pull_request ]; then
+            draft="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft)"
+            echo "draft=$draft" | tee -a "$GITHUB_OUTPUT"
+            if [ "$draft" = true ] && [ "$ACTION" = converted_to_draft ]; then
+              leave_out="$parts"
+            elif [ "$draft" = true ]; then
+              leave_out='["screens"]'
+            elif [ "$ACTION" = ready_for_review ] || [ "$ACTION" = converted_to_draft ]; then
+              # The jobs that passed the last time this workflow ran them for this commit.
+              actions="repos/$GITHUB_REPOSITORY/actions"
+              runs="$(gh api "$actions/workflows/test.yml/runs?head_sha=$HEAD&event=pull_request" --jq '.workflow_runs[].id')"
+              for run in $runs; do gh api "$actions/runs/$run/jobs" --jq '.jobs[]'; done > "$RUNNER_TEMP/jobs"
+              leave_out="$(jq -cs 'group_by(.name) | map(max_by(.started_at) | select(.conclusion == "success") | .name)' "$RUNNER_TEMP/jobs")"
+            fi
+          fi
+          parts="$(jq -cn --argjson parts "$parts" --argjson leave_out "$leave_out" '$parts - $leave_out')"
           echo "jobs: $parts"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
 
@@ -181,1008 +219,127 @@ jobs:
         if: matrix.part == 'screens'
         run: CONFIG=release sh scripts/build-app.sh
 
-      # What the launches below need, in either job.
       - name: Prepare the launches
-        if: contains(needs.changes.outputs.parts, 'screens')
-        run: |
-          # The shell prompt shows the host name, which differs on every runner; one name keeps it out of the comparison.
-          sudo scutil --set HostName upaa-ci
-          dir=build/screenshots
-          mkdir -p "$dir/default/upaa" "$dir/config/upaa" "$dir/plain/upaa" "$dir/clear/upaa" "$dir/panels/upaa" "$dir/remote/upaa" "$dir/quiet/upaa" "$dir/alone/upaa" "$dir/zsh"
-          # zsh's own startup files for the launches that start zsh: none, so zsh does not ask to make them.
-          : > "$dir/zsh/.zshrc"
-          printf '%s\n' 'font-family = Menlo' 'font-family = Apple Color Emoji' 'font-size = 16' 'foreground = #cdd6f4' 'background = #1e1e2e' 'window-width = 100' \
-            'cursor-style = bar' 'window-height = 2' > "$dir/config/upaa/config"
-          # The background's two sliders in Settings: no gradient, and a window the desktop shows through. plain is also in
-          # dark mode by its file while the runner is in light mode, for the appearance setting.
-          printf '%s\n' 'background-gradient = 0' 'appearance = dark' > "$dir/plain/upaa/config"
-          echo 'background-opacity = 0.6' > "$dir/clear/upaa/config"
-          # The changes, the usage and Claude Code turned off: the links' button alone in place of the two-button switch,
-          # no row of tools under the tab list and no New Claude Tab button over it.
-          printf '%s\n' 'changes-panel = false' 'usage-panel = false' 'claude = false' > "$dir/panels/upaa/config"
-          # For the colors shots and the upaa command's step: the command on, and no macOS notification, as for the notice shots.
-          printf '%s\n' 'remote-control = true' 'notifications = false' > "$dir/remote/upaa/config"
-          # For the notice shots: no macOS notification, which would ask the runner for permission if upaa were not in front.
-          echo 'notifications = false' > "$dir/quiet/upaa/config"
-          printf '%s\n' 'notifications = false' 'mascot = false' > "$dir/alone/upaa/config"
-          # Prints the id of the window owned by the given process, to photograph that window alone.
-          # With "wait", it first waits up to 15 seconds for the window to show, for a launch to go on as soon as it has,
-          # and fails if none shows, so a launch with no window stops the step instead of passing a later check.
-          cat > "$dir/window.swift" <<'SWIFT'
-          import CoreGraphics
-          import Foundation
-          let pid = Int(CommandLine.arguments[1])!
-          for _ in 0..<(CommandLine.arguments.count > 2 ? 150 : 1) {
-              let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
-              if let id = windows.first(where: { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 })?["kCGWindowNumber"] {
-                  print(id)
-                  exit(0)
-              }
-              usleep(100_000)
-          }
-          if CommandLine.arguments.count > 2 {
-              FileHandle.standardError.write("upaa (pid \(pid)) showed no window\n".data(using: .utf8)!)
-              exit(1)
-          }
-          SWIFT
+        if: needs.changes.outputs.app
+        run: bash tests/screens/prepare.sh build/screenshots ${{ matrix.part }}
 
-      # Open the real window and photograph it, without and with a config file. The file has two lines upaa cannot read,
-      # for the footer and Settings to show.
-      # Only a launch failure, a crash, a missing window or an upaa command that does not return (#387) fails here;
-      # screenshots-comment compares the pictures with main's.
       - name: Launch screenshots
         if: matrix.part == 'screens'
-        env:
-          UPAA_NO_UPDATE_CHECK: "1"
-        run: |
-          dir=build/screenshots
-          # upaa starts the account's login shell, bash on the runner, so the shots in zsh switch the account to it while
-          # they run.
-          login="$(dscl . -read "/Users/$USER" UserShell | awk '{print $2}')"
-          # A repository with changed lines wider than the right panel, indented, for the changes shot.
-          repo="$PWD/$dir/repo"
-          git init -q "$repo"
-          printf '%s\n' 'func show() {' '    let panel = ChangesPanel()' '    panel.refresh(directory: root)' '}' > "$repo/Sample.swift"
-          # The panel shows the commit's hash and age: a fixed date keeps the hash the same on every run, and one years
-          # back keeps the age's words the same for a year.
-          git -C "$repo" add . && GIT_AUTHOR_DATE=2020-01-01T00:00:00Z GIT_COMMITTER_DATE=2020-01-01T00:00:00Z \
-            git -C "$repo" -c user.name=ci -c user.email=ci@localhost commit -qm base
-          printf '%s\n' 'func show() {' '    let panel = ChangesPanel(frame: NSRect(x: 0, y: 0, width: Chrome.sidePanelWidth, height: 400))' \
-            '    // 長い行はパネルの幅で折り返し、横にスクロールしなくても最後まで読める。' '    panel.refresh(directory: root)' '}' > "$repo/Sample.swift"
-          # A repository inside it that git does not track, for the heading's repository menu (#259).
-          git init -q "$repo/plugin"
-          # Addresses for the links shot: in sentences and Markdown (a badge too: an image in a link), one too long for a line, a hyperlink (OSC 8) whose label
-          # is no address, and one printed twice.
-          cat > "$dir/links.sh" <<'SH'
-          clear
-          echo 'Opened https://github.com/Matuyuhi/upaa/pull/70 for review.'
-          echo 'It closes [#16](https://github.com/Matuyuhi/upaa/issues/16).'
-          echo 'Badge: [![test](https://github.com/Matuyuhi/upaa/actions/workflows/test.yml/badge.svg)](https://github.com/Matuyuhi/upaa/actions/workflows/test.yml)'
-          echo 'Notes: https://www.notion.so/matuyuhi/upaa-design-notes-0123456789abcdef0123456789abcdef'
-          echo 'See https://developer.apple.com/documentation/appkit/nssplitviewitem/inspector-with-view-controller-swift.type.method'
-          printf '\033]8;;https://github.com/Matuyuhi/upaa/pull/64\033\\%s\033]8;;\033\\\n' 'a hyperlinked label'
-          echo 'Again: https://github.com/Matuyuhi/upaa/pull/70'
-          SH
-          # For the usage shots: a codex in the first folder upaa looks in, which answers upaa's two requests as
-          # codex app-server does, with a 5-hour and a weekly limit, so the panel has bars. Claude Code and gh are not
-          # signed in on the runner, so their rows show why they could not be read.
-          mkdir -p "$HOME/.local/bin"
-          cat > "$HOME/.local/bin/codex" <<'SH'
-          #!/bin/sh
-          read -r _; echo '{"jsonrpc":"2.0","id":1,"result":{}}'
-          now=$(date +%s)
-          read -r _; echo '{"jsonrpc":"2.0","id":2,"result":{"rateLimits":{"primary":{"usedPercent":42,"windowDurationMins":300,"resetsAt":'$((now + 7800))'},"secondary":{"usedPercent":76,"windowDurationMins":10080,"resetsAt":'$((now + 302400))'}}}}'
-          SH
-          chmod +x "$HOME/.local/bin/codex"
-          # For the past shot: three sessions of Claude Code in the repository above, written as Claude Code writes them. The
-          # newest was renamed with /rename after it got its title; the next has its name only in the file Claude Code
-          # keeps beside the transcript, as when the name is in neither end of a long one; the oldest was not renamed. The
-          # list shows the two names and the title.
-          claude="$PWD/$dir/claude"
-          sessions="$claude/projects/$(printf '%s' "$repo" | tr -c 'A-Za-z0-9' -)"
-          mkdir -p "$sessions"
-          # Writes a transcript: the session, the message sent, the title Claude Code gave it, the name given with /rename
-          # (none if empty), and how many hours ago it was used.
-          past() {
-            file="$sessions/$1.jsonl"
-            title='{"type":"ai-title","aiTitle":"%s","sessionId":"%s"}\n'
-            printf '{"type":"user","cwd":"%s","sessionId":"%s","message":{"role":"user","content":"%s"}}\n' "$repo" "$1" "$2" > "$file"
-            printf "$title" "$3" "$1" >> "$file"
-            if [ -n "$4" ]; then
-              printf '{"type":"custom-title","customTitle":"%s","sessionId":"%s"}\n' "$4" "$1" >> "$file"
-              printf "$title" "$3" "$1" >> "$file"
-            fi
-            touch -t "$(date -v-"$5"H +%Y%m%d%H%M)" "$file"
-          }
-          past 11111111-1111-4111-8111-111111111111 'Fix the build' 'Fix the release build' 'Release checklist' 1
-          past 22222222-2222-4222-8222-222222222222 'Tidy the docs' 'Tidy the docs' '' 2
-          mkdir -p "$sessions/22222222-2222-4222-8222-222222222222"
-          echo '{"customTitle":"Docs for 1.0"}' > "$sessions/22222222-2222-4222-8222-222222222222/custom-title.json"
-          past 33333333-3333-4333-8333-333333333333 'Look at the tab list' 'Tab list spacing' '' 3
-          # For the waiting shot: a stand-in Claude Code that waits for a permission, as Claude Code marks it in its
-          # status file per process and says it (OSC 7501, with its line "Run zig build test?" in base64), and then stays
-          # in the foreground.
-          mkdir -p "$claude/sessions"
-          cat > "$dir/waiting.sh" <<SH
-          echo '{"status":"waiting","waitingFor":"permission prompt"}' > "$claude/sessions/\$\$.json"
-          clear
-          printf '\033]7501;state=blocked:kind=permission:app=claude-code:msg=UnVuIHppZyBidWlsZCB0ZXN0Pw==\a'
-          exec sleep 600
-          SH
-          # For the colors shots: this tab with a blue background, then four more after it: one with a red name, one green
-          # in both, one with no color and one orange, and this tab shown again. Its last line makes a file, for the step
-          # to know that it is done.
-          cat > "$dir/colors.sh" <<SH
-          u="$PWD/build/upaa.app/Contents/Resources/bin/upaa"
-          clear
-          "\$u" color --background blue
-          a=\$("\$u" new-tab) && "\$u" color --pane "\$a" --text red
-          b=\$("\$u" new-tab --pane "\$a") && "\$u" color --pane "\$b" --text green --background green
-          c=\$("\$u" new-tab --pane "\$b")
-          d=\$("\$u" new-tab --pane "\$c") && "\$u" color --pane "\$d" --background orange
-          "\$u" focus
-          touch "$PWD/$dir/colored"
-          SH
-          # Prints where the largest window owned by the given process is (the terminal's, not a popover's, which is on
-          # the same layer), as screencapture -R takes it, for a shot that has to show a popover over the window.
-          cat > "$dir/bounds.swift" <<'SWIFT'
-          import CoreGraphics
-          let pid = Int(CommandLine.arguments[1])!
-          let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
-          let frames = windows.filter { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 }
-              .compactMap { $0["kCGWindowBounds"] as? [String: Double] }
-          if let bounds = frames.max(by: { ($0["Width"] ?? 0) * ($0["Height"] ?? 0) < ($1["Width"] ?? 0) * ($1["Height"] ?? 0) }) {
-              print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
-          }
-          SWIFT
-          # Takes a picture of a window with the mascot: the picture's file, how many seconds from now the screen may still
-          # change, then screencapture's arguments. The mascot's gills sway and it blinks, so one capture keeps whichever
-          # pose shows at that moment. This captures all along, and once those seconds are over keeps the first picture that
-          # has come back twice, each time after just one other: the pose with the mouth closed, which the idle loop
-          # (core/src/render/Mascot.zig) shows between any two others, on a screen where nothing else changed meanwhile.
-          # Or the first one taken so many times in a row that no pose lasts as long (0.6 seconds at most): no mascot
-          # moves. When neither comes within a few seconds more, as with slow captures, the one taken most often in them.
-          cat > "$dir/shoot.sh" <<'SH'
-          out="$1" settle="$2"
-          shift 2
-          takes="$(mktemp -d)"
-          longest=4 still=10
-          count=0 row=0 last= shown=(- - - -)
-          sleep "$settle" &
-          settling=$!
-          SECONDS=0
-          while [ "$SECONDS" -lt $((settle + longest)) ]; do
-            count=$((count + 1))
-            # One failed capture does not end the step (#451). With no picture at all, the last mv does.
-            screencapture "$@" "$takes/$count.png" || { echo "$out: take $count failed after $SECONDS seconds"; continue; }
-            sum="$(md5 -q "$takes/$count.png")"
-            if [ "$sum" = "$last" ]; then row=$((row + 1)); else row=1 last="$sum" shown+=("$sum"); fi
-            if kill -0 "$settling" 2>/dev/null; then rm "$takes/$count.png"; continue; fi
-            changes=${#shown[@]}
-            if [ "${shown[changes - 3]} ${shown[changes - 5]}" = "$sum $sum" ] || [ "$row" -ge "$still" ]; then
-              echo "$out: take $count, after $((changes - 4)) changes, $row in a row"
-              mv "$takes/$count.png" "$out"
-              exit
-            fi
-          done
-          read -r most kept <<< "$(md5 -r "$takes"/*.png | awk '{ seen[$1]++; file[$1] = $2 } END { for (sum in seen) if (seen[sum] > most) { most = seen[sum]; kept = file[sum] } print most, kept }')"
-          echo "$out: the picture taken $most times of the last $(ls "$takes" | wc -l)"
-          mv "$kept" "$out"
-          SH
-          # Waits up to 10 seconds for the given command to succeed, for a shot to go on once the screen is as it should be.
-          reached() { for _ in $(seq 50); do "$@" && return; sleep 0.2; done; return 1; }
-          # Which runner image and screen took the pictures. Pictures from another differ all over (the window's size, the
-          # edges of the text), so screenshots-comment compares these only with main's from the same.
-          echo "${ImageOS:-} ${ImageVersion:-}, screen $(osascript -e 'tell application "Finder" to get bounds of window of desktop' || true)" | tee "$dir/runner.txt"
-          for name in default config plain clear panels top top-many top-panel tabs colors colors-top split reopen recent past find ja changes links usage usage-top copied notice notice-top notice-here dark usage-dark close close-ja update waiting colors-dark; do
-            # top: no config file, with the tab list hidden (Cmd-B), so the tabs are in the toolbar, and a second tab opened there (Cmd-T),
-            # while the first one rings the bell and prints a line, for its bell mark (#270).
-            # top-many, top-panel: no config file, with the tab list hidden (Cmd-B) and eleven more tabs opened there
-            # (Cmd-T), more than fit, so they scroll with the last one, which is selected, in view (#293); top-panel with
-            # the right panel shown too (Cmd-J), which leaves the tabs the room left of it.
-            # tabs: no config file, with a second tab (Cmd-T) showing /etc/shells in less, whose screen is the same on every run, while the first one prints a line, for its dot of new output.
-            # split: no config file, with a second tab (Cmd-T) split right (Cmd-D), so that the one mascot of the window shows
-            # in its right pane only.
-            # reopen: no config file, with a second tab (Cmd-T) moved to /usr and listing it in color, closed (Cmd-W) and
-            # opened again (Cmd-Shift-T), so its screen shows above the new shell.
-            # recent: no config file, with two tabs closed and File > Recent Tabs open; the screen from below the menu bar,
-            # whose clock changes from run to run, to the window's bottom right, for the menus over the window.
-            # past: no config file, with File > Open Past Claude Session showing the sessions above.
-            # find: no config file, with a line echoed and the find bar (Cmd-F) looking for a word in it.
-            # changes: no config file, in the repository above, with the right panel shown (Cmd-J).
-            # links: no config file, with the script above run and the links panel shown (Shift-Cmd-J).
-            # usage, usage-dark: no config file, with the usage shown under the tab list (Option-Cmd-J); usage-dark in dark mode.
-            # usage-top: the same with the tab list hidden (Cmd-B), so the usage shows in a popover under the toolbar's button.
-            # copied: no config file, with a program's copy arriving (OSC 52), so the mascot says so in its bubble (#320).
-            # ja: with the config file, in Japanese, and its Settings window (Cmd-,) as well, so the problems show in Japanese.
-            # plain, clear, panels: the config files above. clear is photographed with what is behind the window.
-            # The others are in English.
-            # dark: no config file, with the runner switched to dark mode.
-            # close, close-ja: no config file, in zsh with upaa's startup files, with a job left in the background and
-            # Cmd-W pressed, so the sheet asking whether to close the window shows over it, in English and in Japanese.
-            # waiting: no config file, in English, with the stand-in Claude Code above waiting in the repository above,
-            # for the tab list's second line and the header, which show what for and its line (#350).
-            # colors, colors-top, colors-dark: remote control on, with the script above coloring the tabs (#302); colors-top
-            # with the tab list hidden (Cmd-B), colors-dark in dark mode, as every shot after dark is.
-            # notice, notice-top: a program in the first tab sends a notification and its progress at 62% (OSC 9 and
-            # OSC 9;4) while a second tab (Cmd-T) is shown, where the cursor is set to a bar: the first tab's bell mark, the
-            # notification's words on its second line and the line along its bottom (#314), and the bar (#313);
-            # notice-top with the tab list hidden (Cmd-B).
-            # notice-here: the mascot off, with a program's notification in the one tab, the one looked at: it stays on
-            # the tab, with the bell's mark (#314).
-            # update: no config file, in Japanese, with the update check's last result a newer version, checked just now
-            # so that GitHub is not asked, for the toolbar's update button and its notice. It runs a copy outside the
-            # checkout, as an installed app, so that the notice has Update and Restart in place of the command.
-            conf="$name"
-            lang=en
-            shell="$login"
-            case "$name" in close*) shell=/bin/zsh ;; esac
-            case "$name" in top* | tabs | split | reopen | recent | past | find | changes | links | usage* | copied | close | waiting) conf=default ;; esac
-            case "$name" in colors*) conf=remote ;; esac
-            case "$name" in notice*) conf=quiet ;; esac
-            if [ "$name" = notice-here ]; then conf=alone; fi
-            if [ "$name" = ja ]; then conf=config; lang=ja; fi
-            if [ "$name" = close-ja ] || [ "$name" = update ]; then conf=default; lang=ja; fi
-            if [ "$name" = dark ]; then
-              conf=default
-              osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
-            fi
-            # On the hour the mascot says the time for a few seconds (#262), which no shot is for: a launch that could
-            # be running then waits until that is over.
-            while [ "$(date +%M)" = 59 ] || [ "$(date +%M%S)" -lt 0010 ]; do sleep 1; done
-            # Each launch starts at the config's size, not where the last one left its window, and with no closed tabs.
-            defaults delete com.matuyuhi.upaa 2>/dev/null || true
-            rm -rf "$HOME/Library/Caches/com.matuyuhi.upaa/closed-tabs"
-            check=
-            app=build/upaa.app
-            if [ "$name" = update ]; then
-              check="-u UPAA_NO_UPDATE_CHECK"
-              app="$dir/installed/upaa.app"
-              mkdir -p "$dir/installed"
-              ditto build/upaa.app "$app"
-              defaults write com.matuyuhi.upaa updateCheck.latestTag v99.0.0
-              defaults write com.matuyuhi.upaa updateCheck.lastChecked -date "$(date -u '+%Y-%m-%d %H:%M:%S +0000')"
-            fi
-            # The sessions above, in place of the runner's own Claude Code folder.
-            case "$name" in past | waiting) check="CLAUDE_CONFIG_DIR=$claude" ;; esac
-            sudo dscl . -create "/Users/$USER" UserShell "$shell"
-            env $check SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" "$app/Contents/MacOS/upaa" -AppleLanguages "($lang)" &
-            pid=$!
-            swift "$dir/window.swift" "$pid" wait > /dev/null
-            sleep 1
-            sudo dscl . -create "/Users/$USER" UserShell "$login"
-            kill -0 "$pid" || { echo "upaa exited during launch ($name)"; exit 1; }
-            # How many seconds the screen may still change once a shot's keys are pressed, for shoot.sh to wait out: the
-            # tab list, the panels and Claude Code are read every 3 seconds.
-            settle=3
-            if [ "$name" = top ]; then
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "(sleep 2; printf \\\\a; echo done) &"' \
-                -e 'tell application "System Events" to key code 36' \
-                -e 'tell application "System Events" to keystroke "b" using command down' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "t" using command down' || echo "could not press Cmd-B, Cmd-T"
-              settle=4
-            fi
-            if [ "$name" = top-many ] || [ "$name" = top-panel ]; then
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "b" using command down' \
-                -e 'delay 1' \
-                -e 'repeat 11 times' \
-                -e 'tell application "System Events" to keystroke "t" using command down' \
-                -e 'delay 0.5' \
-                -e 'end repeat' || echo "could not press Cmd-B, Cmd-T"
-              [ "$name" = top-many ] || osascript -e 'tell application "System Events" to keystroke "j" using command down' ||
-                echo "could not press Cmd-J"
-              settle=4
-            fi
-            if [ "$name" = tabs ]; then
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "(sleep 2; echo done) &"' \
-                -e 'tell application "System Events" to key code 36' \
-                -e 'delay 0.5' \
-                -e 'tell application "System Events" to keystroke "t" using command down' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "less /etc/shells"' \
-                -e 'tell application "System Events" to key code 36' || echo "could not press Cmd-T, run less"
-              settle=5
-            fi
-            if [ "$name" = split ]; then
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "t" using command down' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "d" using command down' || echo "could not press Cmd-T, Cmd-D"
-              settle=4
-            fi
-            if [ "$name" = reopen ]; then
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "t" using command down' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "cd /usr && ls -G"' \
-                -e 'tell application "System Events" to key code 36' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "w" using command down' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "t" using {command down, shift down}' || echo "could not press Cmd-T, Cmd-W, Cmd-Shift-T"
-              settle=4
-            fi
-            if [ "$name" = recent ]; then
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e "tell application \"System Events\" to set position of window 1 of (first process whose unix id is $pid) to {$WINDOW_PLACE}" \
-                -e 'tell application "System Events" to keystroke "t" using command down' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "cd /usr"' \
-                -e 'tell application "System Events" to key code 36' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "w" using command down' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "t" using command down' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "cd /tmp"' \
-                -e 'tell application "System Events" to key code 36' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "w" using command down' \
-                -e 'delay 1' \
-                -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu bar item \"File\" of menu bar 1" \
-                -e 'delay 1' \
-                -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu item \"Recent Tabs\" of menu 1 of menu bar item \"File\" of menu bar 1" \
-                || echo "could not close two tabs and open File > Recent Tabs"
-            fi
-            if [ "$name" = past ]; then
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu item \"Open Past Claude Session…\" of menu 1 of menu bar item \"File\" of menu bar 1" \
-                || echo "could not open File > Open Past Claude Session"
-            fi
-            if [ "$name" = find ]; then
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "echo upaa finds upaa"' \
-                -e 'tell application "System Events" to key code 36' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "f" using command down' \
-                -e 'delay 0.5' \
-                -e 'tell application "System Events" to keystroke "upaa"' || echo "could not press Cmd-F"
-            fi
-            if [ "$name" = changes ]; then
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e "tell application \"System Events\" to keystroke \"cd $repo && clear\"" \
-                -e 'tell application "System Events" to key code 36' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "j" using command down' || echo "could not type cd, Cmd-J"
-              settle=4
-            fi
-            if [ "$name" = links ]; then
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/links.sh\"" \
-                -e 'tell application "System Events" to key code 36' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "j" using {command down, shift down}' || echo "could not type sh, Shift-Cmd-J"
-              settle=5
-            fi
-            case "$name" in usage*)
-              if [ "$name" = usage-top ]; then
-                osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                  -e 'tell application "System Events" to keystroke "b" using command down' || echo "could not press Cmd-B"
-                sleep 1
-              fi
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "j" using {command down, option down}' || echo "could not press Option-Cmd-J"
-              # The usage is read in the background when it shows.
-              settle=4 ;;
-            esac
-            case "$name" in colors*)
-              rm -f "$dir/colored"
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/colors.sh\"" \
-                -e 'tell application "System Events" to key code 36' || echo "could not type sh"
-              reached test -e "$dir/colored" || { echo "the colors script did not end, so an upaa command in it did not return"; exit 1; }
-              if [ "$name" = colors-top ]; then
-                osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                  -e 'tell application "System Events" to keystroke "b" using command down' || echo "could not press Cmd-B"
-              fi
-              settle=4 ;;
-            esac
-            if [ "$name" = copied ]; then
-              # The mouth moves for about a second after the copy, and the bubble stays for 8 (bubble_ms in
-              # core/src/render/Mascot.zig), so shoot.sh is done in between.
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "printf \\\\033]52\\;c\\;dXBhYQ==\\\\a"' \
-                -e 'tell application "System Events" to key code 36' || echo "could not type printf"
-            fi
-            if [ "$name" = notice-here ]; then
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "printf \\\\033]9\\;Tests\\ passed\\\\a"' \
-                -e 'tell application "System Events" to key code 36' || echo "could not type printf"
-            fi
-            case "$name" in notice | notice-top)
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "sleep 3; printf \\\\033]9\\;Tests\\ passed\\\\a\\\\033]9\\;4\\;1\\;62\\\\a; sleep 60"' \
-                -e 'tell application "System Events" to key code 36' \
-                -e 'delay 0.5' \
-                -e 'tell application "System Events" to keystroke "t" using command down' \
-                -e 'delay 1' \
-                -e 'tell application "System Events" to keystroke "printf \\\\033[6\\ q"' \
-                -e 'tell application "System Events" to key code 36' || echo "could not type printf, press Cmd-T"
-              if [ "$name" = notice-top ]; then
-                osascript -e 'tell application "System Events" to keystroke "b" using command down' || echo "could not press Cmd-B"
-              fi
-              settle=6 ;;
-            esac
-            if [ "$name" = waiting ]; then
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e "tell application \"System Events\" to keystroke \"cd $repo && sh $PWD/$dir/waiting.sh\"" \
-                -e 'tell application "System Events" to key code 36' || echo "could not type cd, sh"
-              settle=5
-            fi
-            case "$name" in close*)
-              pkill -fx 'sleep 600' || true
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "sleep 600 &"' \
-                -e 'tell application "System Events" to key code 36' || echo "could not type sleep"
-              reached pgrep -fx 'sleep 600' > /dev/null || echo "zsh did not start the job"
-              osascript -e 'tell application "System Events" to keystroke "w" using command down' || echo "could not press Cmd-W"
-              # Now and then a run had no sheet two seconds after Cmd-W, with the window still open; why is not known
-              # (#323). Without the sheet there is no picture, rather than one of another screen, and a line for the cause.
-              sheet() { [ "$(osascript -e "tell application \"System Events\" to exists sheet 1 of window 1 of (first process whose unix id is $pid)")" = true ]; }
-              if ! reached sheet; then
-                echo "no sheet showed after Cmd-W ($name), so it has no picture; upaa's window, if it still has one: $(swift "$dir/window.swift" "$pid" || true)"
-                kill "$pid" 2>/dev/null || true
-                wait "$pid" || true
-                continue
-              fi ;;
-            esac
-            id="$(swift "$dir/window.swift" "$pid")"
-            [ -n "$id" ] || { echo "upaa opened no window ($name)"; exit 1; }
-            if [ "$name" = update ] || [ "$name" = clear ] || [ "$name" = usage-top ] || [ "$name" = past ]; then
-              bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x -R "$(swift "$dir/bounds.swift" "$pid")"
-            elif [ "$name" = recent ]; then
-              # The whole screen if the menu bar or the window is not found.
-              bar="$(osascript -e "tell application \"System Events\" to get item 2 of (get size of menu bar 1 of (first process whose unix id is $pid))")" || bar=
-              bounds="$(swift "$dir/bounds.swift" "$pid")" || bounds=
-              if [ -n "$bar" ] && [ -n "$bounds" ]; then
-                IFS=, read -r x y w h <<< "$bounds"
-                bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x -R "0,$bar,$((x + w)),$((y + h - bar))"
-              else
-                bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x
-              fi
-            else
-              bash "$dir/shoot.sh" "$dir/$name.png" "$settle" -x -o -l "$id"
-            fi
-            sips -g pixelWidth -g pixelHeight "$dir/$name.png"; wc -c "$dir/$name.png"
-            if [ "$name" = ja ]; then
-              osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-                -e 'tell application "System Events" to keystroke "," using command down' || echo "could not press Cmd-,"
-              sleep 2
-              id="$(swift "$dir/window.swift" "$pid")"
-              [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-ja.png"
-            fi
-            kill "$pid"
-            wait "$pid" || true
-          done
+        run: bash tests/screens/launch-screenshots.sh build/screenshots
 
-      # Cmd-W on the last pane closes the window without asking when it would end nothing: in zsh with only a job it
-      # disowned, as themes start their daemons (powerlevel10k's gitstatusd), and in an idle bash. Fails if the window
-      # stays, and keeps a picture of it, or if zsh did not start the job.
       - name: Close without asking
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
-        env:
-          UPAA_NO_UPDATE_CHECK: "1"
-        run: |
-          dir=build/screenshots
-          login="$(dscl . -read "/Users/$USER" UserShell | awk '{print $2}')"
-          failed=
-          for shell in zsh bash; do
-            typed=
-            [ "$shell" = bash ] || typed='sleep 600 &!'
-            pkill -x sleep || true
-            defaults delete com.matuyuhi.upaa 2>/dev/null || true
-            sudo dscl . -create "/Users/$USER" UserShell "/bin/$shell"
-            SHELL="/bin/$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
-            pid=$!
-            swift "$dir/window.swift" "$pid" wait > /dev/null
-            sleep 1
-            sudo dscl . -create "/Users/$USER" UserShell "$login"
-            osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-              -e "tell application \"System Events\" to keystroke \"$typed\"" \
-              -e 'tell application "System Events" to key code 36' \
-              -e 'delay 1' \
-              -e 'tell application "System Events" to keystroke "w" using command down' || echo "could not press Cmd-W"
-            sleep 2
-            id="$(swift "$dir/window.swift" "$pid")"
-            if [ -n "$id" ]; then
-              echo "the window stayed open after Cmd-W ($shell)"
-              screencapture -x -o -l "$id" "$dir/close-$shell.png"
-              failed=1
-            else
-              echo "the window closed without asking ($shell)"
-            fi
-            # The disowned job outlives the window.
-            if [ -n "$typed" ] && ! pkill -x sleep; then echo "zsh did not start the job"; failed=1; fi
-            kill "$pid" 2>/dev/null || true
-            wait "$pid" || true
-          done
-          [ -z "$failed" ]
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/close-without-asking.sh build/screenshots
 
-      # The upaa command in a pane, on the app itself (#405): a script typed into the pane runs it, stands in for Claude Code
-      # by what Claude Code says it is doing (OSC 7501), and writes what it finds to a file, while this step presses Allow
-      # in the sheets that ask. Fails if anything there is wrong, or the script does not get to its end.
       - name: The upaa command
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
-        env:
-          UPAA_NO_UPDATE_CHECK: "1"
-        run: |
-          dir=build/screenshots
-          found="$PWD/$dir/commands.txt"
-          cat > "$dir/commands.sh" <<'SH'
-          u="$1"
-          exec 3> "$2"
-          me=$PPID
-          # Waits up to 5 seconds until the command given prints what it should.
-          check() {
-            name="$1" expected="$2"
-            shift 2
-            for _ in $(seq 25); do
-              got="$("$@")"
-              if [ "$got" = "$expected" ]; then echo "ok: $name" >&3; return; fi
-              sleep 0.2
-            done
-            echo "wrong: $name ('$got', expected '$expected')" >&3
-          }
-          # A column of a pane's line in upaa list, and what upaa exits with.
-          column() { "$u" list | awk -F '\t' -v id="$1" -v column="$2" '$1 == id { print $column }'; }
-          code() { "$u" "$@" > /dev/null 2>&1; echo $?; }
-          # What Claude Code says.
-          say() { printf '\033]7501;state=%s:app=claude-code\a' "$1"; }
-          check "list without Claude Code" - column "$me" 9
-          say blocked
-          check "list while Claude Code asks" asking column "$me" 9
-          other="$("$u" new-tab)"
-          check "a new tab has the keyboard" '*' column "$other" 4
-          check "focus --waiting" 0 code focus --waiting
-          check "focus --waiting goes to Claude Code" '*' column "$me" 4
-          check "focus --waiting takes no pane" 2 code focus --waiting --pane "$me"
-          say working
-          check "list while Claude Code works" working column "$me" 9
-          check "focus --waiting with none waiting" 1 code focus --waiting
-          say idle
-          check "list once its turn is over" idle column "$me" 9
-          rm -f "$2.typed" "$2.notified" "$2.ran" "$2.claude" "$2.slept" "$2.closed" "$2.over"
-          check "send --enter, once the sheet allows it" 0 code send --pane "$other" --enter "echo typed > '$2.typed'"
-          check "the shell runs what send --enter types" typed cat "$2.typed"
-          check "type notify into the other tab" 0 code send --pane "$other" --enter "'$u' notify \"\$(printf 'Build\\ndone')\"; echo \$? > '$2.notified'"
-          check "notify" 0 cat "$2.notified"
-          check "notify takes no pane" 2 code notify --pane "$other" "Build done"
-          pane="$("$u" split --in /usr --run "pwd > '$2.ran'; cat")"
-          check "split --run runs in the folder of --in, once the sheet allows it" /usr cat "$2.ran"
-          check "and goes on in the pane whose ID it printed" cat column "$pane" 6
-          check "--in with no such folder" 1 code new-tab --in /nowhere
-          check "--run and --claude together" 2 code new-tab --run ls --claude
-          "$u" new-tab --in /usr --claude > /dev/null
-          check "new-tab --claude starts Claude Code in the folder of --in" /usr cat "$2.claude"
-          # Its shell has not even started when wait begins.
-          slow="$("$u" split --run "sleep 2; touch '$2.slept'")"
-          ended="$("$u" wait --pane "$slow" --timeout 30)"
-          [ -e "$2.slept" ] || ended="$ended, too early"
-          check "wait until the command of --run ends" done echo "$ended"
-          check "wait gives up after --timeout" 1 code wait --pane "$pane" --timeout 1
-          "$u" wait --pane "$pane" > "$2.closed" &
-          check "close" 0 code close --pane "$pane"
-          check "wait ends with the pane" closed cat "$2.closed"
-          say working
-          (sleep 2; touch "$2.over"; say idle) &
-          ended="$("$u" wait --pane "$me" --timeout 30)"
-          [ -e "$2.over" ] || ended="$ended, too early"
-          check "wait for the end of Claude Code's turn" idle echo "$ended"
-          echo end >&3
-          SH
-          # A claude that says where it was started.
-          mkdir -p "$dir/bin"
-          printf '#!/bin/sh\npwd > "%s.claude"\n' "$found" > "$dir/bin/claude"
-          chmod +x "$dir/bin/claude"
-          defaults delete com.matuyuhi.upaa 2>/dev/null || true
-          PATH="$PWD/$dir/bin:$PATH" XDG_CONFIG_HOME="$PWD/$dir/remote" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
-          pid=$!
-          swift "$dir/window.swift" "$pid" wait > /dev/null
-          sleep 1
-          osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-            -e "tell application \"System Events\" to keystroke \"sh $PWD/$dir/commands.sh $PWD/build/upaa.app/Contents/Resources/bin/upaa $found\"" \
-            -e 'tell application "System Events" to key code 36' || echo "could not type sh"
-          for _ in $(seq 60); do
-            ! grep -qx end "$found" 2>/dev/null || break
-            osascript -e "tell application \"System Events\" to click button \"Allow\" of sheet 1 of window 1 of (first process whose unix id is $pid)" > /dev/null 2>&1 || true
-            sleep 1
-          done
-          # notify's words are on the tab that is not looked at, on one line. System Events names the window by its title,
-          # which may change on the way once the script is over, so this looks again for a while.
-          for _ in $(seq 10); do
-            osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid)" -e 'set found to ""' \
-              -e 'repeat with candidate in (get entire contents of window 1)' \
-              -e 'if role of candidate is "AXStaticText" then set found to found & (value of candidate as text) & linefeed' \
-              -e 'end repeat' -e 'return found' -e 'end tell' > "$dir/commands-window.txt" || true
-            ! grep -qx 'Build done' "$dir/commands-window.txt" || break
-            sleep 1
-          done
-          kill "$pid"
-          wait "$pid" || true
-          grep -qx 'Build done' "$dir/commands-window.txt" ||
-            { echo "wrong: notify's words are not on the tab"; cat "$dir/commands-window.txt"; } >> "$found"
-          cat "$found"
-          grep -qx end "$found" || { echo "the script did not end"; exit 1; }
-          ! grep '^wrong' "$found"
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/upaa-command.sh build/screenshots
 
-      # Secure Keyboard Entry, which keeps other apps from reading the keys, turns on by itself only while su asks for a
-      # password in the pane typed into (#374). Fails if upaa keeps it on with the system after that, in another app or
-      # tab, with the setting off or once it is killed, or if the end of a question undoes the one turned on in the menu.
       - name: Secure Keyboard Entry
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
-        env:
-          UPAA_NO_UPDATE_CHECK: "1"
-        run: |
-          dir=build/screenshots
-          defaults delete com.matuyuhi.upaa 2>/dev/null || true
-          mkdir -p "$dir/secure/upaa"
-          : > "$dir/secure/upaa/config"
-          XDG_CONFIG_HOME="$PWD/$dir/secure" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
-          pid=$!
-          swift "$dir/window.swift" "$pid" wait > /dev/null
-          sleep 1
-          failed=
-          events() { osascript -e "tell application \"System Events\" to $1" > /dev/null || { echo "could not: $1"; failed=1; }; }
-          process="(first process whose unix id is $pid)"
-          front() { events "set frontmost of $process to true"; }
-          ask() { events 'keystroke "su root -c true"'; events 'key code 36'; }
-          menu() { events "tell $process to click menu item \"Secure Keyboard Entry\" of menu 1 of menu bar item 2 of menu bar 1"; }
-          # The process that has secure input on, from the login session's record; none when no one has.
-          holder() { ioreg -d 1 -k IOConsoleUsers -w 0 | sed -n 's/.*"kCGSSessionSecureInputPID"=\([0-9]*\).*/\1/p'; }
-          # Waits up to 10 seconds, since su takes a while to refuse a password.
-          expect() {
-            for _ in $(seq 50); do
-              [ "$(holder)" != "$1" ] || { echo "ok: $2"; return; }
-              sleep 0.2
-            done
-            echo "wrong: $2 (secure input: '$(holder)', expected '$1')"
-            failed=1
-          }
-          front
-          # Settings shows every General switch as the defaults have it, from the top: the mascot, its chime, notifications,
-          # passwords, the three panels, Claude Code, keeping the Mac awake (off) and the check for a new version.
-          events 'keystroke "," using command down'
-          sleep 2
-          switches="$(osascript -e "tell application \"System Events\" to tell $process" -e 'set found to ""' \
-            -e 'repeat with candidate in (get entire contents of window "Settings")' \
-            -e 'set theRole to (role of candidate as text) & " " & (subrole of candidate as text)' -e 'set theValue to "?"' \
-            -e 'try' -e 'set theValue to (value of candidate as text)' -e 'end try' -e 'log theRole & ": " & theValue' \
-            -e 'if theRole contains "Switch" or theRole contains "CheckBox" or theRole contains "Toggle" then' \
-            -e 'set found to found & theValue & " "' -e 'end if' \
-            -e 'end repeat' -e 'return found' -e 'end tell' | sed 's/true/1/g; s/false/0/g')"
-          if [ "$switches" = "1 1 1 1 1 1 1 1 0 1 " ]; then
-            echo "ok: the switches in Settings"
-          else
-            echo "wrong: the switches in Settings ($switches)"
-            failed=1
-          fi
-          events 'keystroke "w" using {command down, shift down}'
-          expect "" "off at the prompt"
-          ask
-          expect "$pid" "on while su asks"
-          events 'set frontmost of process "Finder" to true'
-          expect "" "off in another app"
-          front
-          expect "$pid" "on again back in upaa"
-          events 'keystroke "t" using command down'
-          expect "" "off in another tab"
-          events 'keystroke "w" using command down'
-          expect "$pid" "on again in the tab that asks"
-          echo 'macos-auto-secure-input = false' > "$dir/secure/upaa/config"
-          expect "" "off with the setting"
-          echo 'macos-auto-secure-input = true' > "$dir/secure/upaa/config"
-          expect "$pid" "on with the setting back"
-          events 'key code 36'
-          expect "" "off after the password"
-          menu
-          expect "$pid" "on from the menu"
-          # The su before may still be refusing its password, and the menu's one hides when this su asks.
-          sleep 4
-          ask
-          sleep 2
-          events 'key code 36'
-          sleep 4
-          expect "$pid" "still on from the menu after a password"
-          menu
-          expect "" "off from the menu"
-          ask
-          expect "$pid" "on before upaa is killed"
-          kill "$pid"
-          wait "$pid" || true
-          expect "" "off without upaa"
-          defaults delete com.matuyuhi.upaa 2>/dev/null || true
-          [ -z "$failed" ]
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/secure-keyboard-entry.sh build/screenshots
 
-      # A folder opened with upaa as Finder's Open With and the Dock icon open it (open -a) goes to the running upaa, as a
-      # new tab in that folder (#252), photographed. Fails if a second upaa starts for it or the window goes.
+      # Cmd-X and Cmd-Z in a text field, and in a pane, where they do nothing (#629).
+      - name: Keys that edit a text field
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/edit-keys.sh
+
+      # A file copied in Finder goes to a program that asks for the clipboard as its path (#684).
+      - name: Read the clipboard
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/clipboard-read.sh
+
       - name: Open a folder
         if: matrix.part == 'screens'
-        env:
-          UPAA_NO_UPDATE_CHECK: "1"
-        run: |
-          dir=build/screenshots
-          defaults delete com.matuyuhi.upaa 2>/dev/null || true
-          XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
-          pid=$!
-          swift "$dir/window.swift" "$pid" wait > /dev/null
-          sleep 1
-          open -a "$PWD/build/upaa.app" /usr/share
-          sleep 3
-          pgrep -x upaa
-          [ "$(pgrep -x upaa | wc -l)" -eq 1 ] || { echo "open -a started another upaa"; pkill -x upaa; exit 1; }
-          id="$(swift "$dir/window.swift" "$pid")"
-          [ -n "$id" ] || { echo "upaa has no window after open -a"; kill "$pid"; exit 1; }
-          bash "$dir/shoot.sh" "$dir/open-folder.png" 1 -x -o -l "$id"
-          kill "$pid"
-          wait "$pid" || true
+        run: bash tests/screens/open-folder.sh build/screenshots
 
-      # The Settings window (Cmd-,), alone, with the config file above. Pressing keys needs the runner to allow it,
-      # so a missing picture does not fail here.
       - name: Settings screenshot
         if: matrix.part == 'screens'
-        env:
-          UPAA_NO_UPDATE_CHECK: "1"
-        run: |
-          dir=build/screenshots
-          XDG_CONFIG_HOME="$PWD/$dir/config" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
-          pid=$!
-          swift "$dir/window.swift" "$pid" wait > /dev/null
-          sleep 1
-          osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-            -e 'tell application "System Events" to keystroke "," using command down' || echo "could not press Cmd-,"
-          sleep 2
-          id="$(swift "$dir/window.swift" "$pid")"
-          [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings.png"
-          # The file changed by hand reaches the open window: the size shows 20, and the lines it could not read are gone.
-          sed -i '' -e '/^cursor-style/d' -e '/^window-height/d' "$dir/config/upaa/config"
-          printf '%s\n' 'font-size = 20' >> "$dir/config/upaa/config"
-          sleep 2
-          [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-reload.png"
-          # Restore Defaults… asks in a sheet, photographed with the window under it. Restore All then takes every page's
-          # lines out of the file and keeps the file as it was beside it; fails if it pressed Restore All and either is not so.
-          cat > "$dir/frame.swift" <<'SWIFT'
-          import CoreGraphics
-          let id = CGWindowID(CommandLine.arguments[1])!
-          let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]] ?? []
-          if let bounds = windows.first?["kCGWindowBounds"] as? [String: Double] {
-              print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? 0)) }.joined(separator: ","))
-          }
-          SWIFT
-          process="first process whose unix id is $pid"
-          # The button is deep in the window's views, so it is looked for among all of them.
-          osascript -e "tell application \"System Events\" to tell ($process)" \
-            -e 'repeat with candidate in (get entire contents of window "Settings")' \
-            -e 'if role of candidate is "AXButton" and name of candidate is "Restore Defaults…" then return click candidate' \
-            -e 'end repeat' -e 'error "no button"' -e 'end tell' || echo "could not click Restore Defaults…"
-          sleep 2
-          frame=
-          [ -z "$id" ] || frame="$(swift "$dir/frame.swift" "$id")"
-          [ -z "$frame" ] || screencapture -x -R "$frame" "$dir/settings-restore.png"
-          failed=
-          if osascript -e "tell application \"System Events\" to tell ($process) to click button \"Restore All\" of sheet 1 of window \"Settings\""; then
-            sleep 2
-            cat "$dir/config/upaa/config"
-            if grep -q '^font-size' "$dir/config/upaa/config"; then echo "Restore All left font-size in the file"; failed=1; fi
-            if ! grep -q '^font-size = 20' "$dir"/config/upaa/config.*.bak; then echo "Restore All kept no copy of the file"; failed=1; fi
-          else
-            echo "could not click Restore All"
-          fi
-          # The Colors page, the third row of the sidebar, with the background's two sliders: at full opacity, so the
-          # gradient's slider is turned off.
-          echo 'background-opacity = 1' >> "$dir/config/upaa/config"
-          osascript -e "tell application \"System Events\" to tell ($process)" -e 'set found to {}' \
-            -e 'repeat with candidate in (get entire contents of window "Settings")' \
-            -e 'if role of candidate is "AXRow" then set end of found to contents of candidate' \
-            -e 'end repeat' -e 'set selected of item 3 of found to true' -e 'end tell' || echo "could not select Colors"
-          sleep 1
-          [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-colors.png"
-          # Settings made larger, its groups as wide as the page, and as small as it goes. Fails if it does not take a size.
-          resize() {
-            osascript -e "tell application \"System Events\" to tell ($process)" -e "set position of window \"Settings\" to {$WINDOW_PLACE}" \
-              -e "set size of window \"Settings\" to {$1, $2}" -e 'delay 1' -e 'get size of window "Settings"' -e 'end tell'
-          }
-          size="$(resize 900 640)" || true
-          [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-large.png"
-          [ "$size" = '900, 640' ] || { echo "Settings did not take the size 900, 640 ($size)"; failed=1; }
-          echo "the smallest Settings: $(resize 1 1)"
-          [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/settings-small.png"
-          # Cmd-W closes Settings, and not the tab behind it. Then the same for About upaa, a panel and not a main window,
-          # so File's commands go on from it to the terminal (#409): Option-Cmd-W leaves the tab, and Cmd-W closes the
-          # panel. Fails if a key could not be pressed, or if the terminal is not what is left.
-          press() { osascript -e "tell application \"System Events\" to keystroke \"w\" using $1"; }
-          # The windows' names, front to back. About upaa has none.
-          names() { osascript -e "tell application \"System Events\" to get name of every window of ($process)" 2>/dev/null || echo 'no upaa'; }
-          shows() { [ "$(names)" = "$1" ]; }
-          # Waits up to 10 seconds for the given command to succeed.
-          reached() { for _ in $(seq 50); do "$@" && return; sleep 0.2; done; return 1; }
-          if reached shows 'Settings, upaa' && press 'command down' && reached shows upaa; then
-            echo "ok: Cmd-W closed Settings and left the terminal"
-          else
-            echo "wrong: after Cmd-W in Settings, the windows are: $(names)"
-            failed=1
-          fi
-          if osascript -e "tell application \"System Events\" to click menu item 1 of menu 1 of menu bar item 2 of menu bar 1 of ($process)" &&
-            reached shows ', upaa' && press '{command down, option down}' && press 'command down' && reached shows upaa; then
-            echo "ok: Cmd-W closed About upaa and left the terminal"
-          else
-            echo "wrong: after Option-Cmd-W and Cmd-W in About upaa, the windows are: $(names)"
-            failed=1
-          fi
-          kill "$pid" || true
-          wait "$pid" || true
-          # Launched again, Settings opens at the size it was given last.
-          XDG_CONFIG_HOME="$PWD/$dir/config" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
-          pid=$!
-          process="first process whose unix id is $pid"
-          swift "$dir/window.swift" "$pid" wait > /dev/null
-          size() { osascript -e "tell application \"System Events\" to get size of window \"Settings\" of ($process)"; }
-          front() { [ "$(osascript -e "tell application \"System Events\" to get frontmost of ($process)")" = true ]; }
-          if osascript -e "tell application \"System Events\" to set frontmost of ($process) to true" && reached front &&
-            osascript -e 'tell application "System Events" to keystroke "," using command down' &&
-            reached shows 'Settings, upaa' && [ "$(size)" = '720, 320' ]; then
-            echo "ok: Settings opened at the size it was given last"
-          else
-            echo "wrong: opened again, the windows are: $(names), and Settings is $(size || echo 'not open')"
-            failed=1
-          fi
-          kill "$pid" || true
-          wait "$pid" || true
-          [ -z "$failed" ]
+        run: bash tests/screens/settings.sh build/screenshots
 
-      # The app menu with Licenses in it, and the Licenses window it opens. Clicking the menu needs the runner to allow
-      # it, so a missing picture does not fail here.
       - name: Licenses screenshots
         if: matrix.part == 'screens'
-        env:
-          UPAA_NO_UPDATE_CHECK: "1"
-        run: |
-          dir=build/screenshots
-          defaults delete com.matuyuhi.upaa 2>/dev/null || true
-          XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
-          pid=$!
-          swift "$dir/window.swift" "$pid" wait > /dev/null
-          sleep 1
-          menu="menu bar item 2 of menu bar 1 of (first process whose unix id is $pid)"
-          osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-            -e "tell application \"System Events\" to set position of window 1 of (first process whose unix id is $pid) to {$WINDOW_PLACE}" ||
-            echo "could not bring upaa to the front and place its window"
-          # A click that opens a menu returns only once the menu closes, so it runs in the background while the menu is
-          # photographed, and Escape closes the menu.
-          osascript -e "tell application \"System Events\" to click $menu" &
-          opener=$!
-          sleep 2
-          # The top left of the screen, where the app menu opens.
-          screencapture -x -R 0,0,520,360 "$dir/licenses-menu.png" || true
-          osascript -e 'tell application "System Events" to key code 53' || echo "could not press Escape"
-          wait "$opener" || echo "could not open the app menu"
-          osascript -e "tell application \"System Events\" to click menu item \"Licenses\" of menu 1 of $menu" || echo "could not click Licenses"
-          sleep 2
-          id="$(swift "$dir/window.swift" "$pid")"
-          [ -z "$id" ] || screencapture -x -o -l "$id" "$dir/licenses.png"
-          kill "$pid"
-          wait "$pid" || true
+        run: bash tests/screens/licenses.sh build/screenshots
 
-      # Quit with Cmd-Q and launch again, with the system set both ways: to bring back the windows open at the quit, and
-      # to close them, when upaa opens one window where the front one was. Two windows are open, the front one moved and
-      # resized. Fails if a window comes back elsewhere or at another size.
       - name: Restart
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
-        env:
-          UPAA_NO_UPDATE_CHECK: "1"
-        run: |
-          dir=build/screenshots
-          # Prints where each window of the given process is and its size, front to back, one per line.
-          cat > "$dir/frames.swift" <<'SWIFT'
-          import CoreGraphics
-          let pid = Int(CommandLine.arguments[1])!
-          let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
-          for window in windows where window["kCGWindowOwnerPID"] as? Int == pid && window["kCGWindowLayer"] as? Int == 0 {
-              let bounds = window["kCGWindowBounds"] as? [String: Double] ?? [:]
-              print(["X", "Y", "Width", "Height"].map { String(Int(bounds[$0] ?? -1)) }.joined(separator: " "))
-          }
-          SWIFT
-          failed=
-          for keep in false true; do
-            defaults delete com.matuyuhi.upaa 2>/dev/null || true
-            defaults write com.matuyuhi.upaa NSQuitAlwaysKeepsWindows -bool "$keep"
-            build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
-            pid=$!
-            swift "$dir/window.swift" "$pid" wait > /dev/null
-            sleep 1
-            app="first process whose unix id is $pid"
-            osascript -e "tell application \"System Events\" to set frontmost of ($app) to true" \
-              -e 'tell application "System Events" to keystroke "n" using command down' -e 'delay 1' \
-              -e "tell application \"System Events\" to set position of window 1 of ($app) to {120, 90}" \
-              -e "tell application \"System Events\" to set size of window 1 of ($app) to {900, 560}" || echo "could not open or move a window"
-            sleep 1
-            before="$(swift "$dir/frames.swift" "$pid")"
-            [ "$keep" = true ] || before="$(echo "$before" | head -n 1)"
-            osascript -e "tell application \"System Events\" to set frontmost of ($app) to true" \
-              -e 'tell application "System Events" to keystroke "q" using command down'
-            for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-            kill -0 "$pid" 2>/dev/null && { echo "upaa did not quit on Cmd-Q"; kill "$pid"; exit 1; }
-            build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
-            pid=$!
-            # Restored windows can come one after another, so this keeps a fixed wait rather than going on at the first.
-            sleep 5
-            after="$(swift "$dir/frames.swift" "$pid")"
-            kill "$pid"
-            wait "$pid" || true
-            printf 'keep windows %s\nbefore the quit:\n%s\nafter the launch:\n%s\n' "$keep" "$before" "$after"
-            [ "$(echo "$before" | sort)" = "$(echo "$after" | sort)" ] || { echo "the windows did not come back as they were"; failed=1; }
-          done
-          defaults delete com.matuyuhi.upaa 2>/dev/null || true
-          [ -z "$failed" ]
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/windows-after-restart.sh build/screenshots
+
+      # The dot of a tab where Claude Code finished, in the window looked at and in one behind it (#514).
+      - name: The dot when Claude Code finishes
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/dot-when-claude-finishes.sh
+
+      # A path and a name cut short show whole under the pointer (#444).
+      - name: Whole text under the pointer
+        if: matrix.part == 'screens'
+        run: bash tests/screens/whole-text.sh build/screenshots
 
       # What was open comes back, however upaa ended (#422).
       - name: Reopen the tabs from last time
         if: matrix.part == 'screens'
         run: bash tests/screens/reopen-tabs.sh build/screenshots
 
-      # Short videos of the window while keys are pressed, for the animations a screenshot cannot show. Each records the
-      # window's place on the screen with screencapture -v, so anything over the window would show too.
-      # screenshots-comment puts them on the page its comment links to. A clip that could not be made does not fail here.
-      # The clips take about 70 seconds. A recording once hung until the job's limit (#125), so the step has a limit of
-      # its own, a hang only loses the clips, not the test result, and set -x shows the command it stopped on.
+      # A line of the changes goes into Claude Code's input (#491).
+      - name: Ask about a line of the changes
+        if: matrix.part == 'screens'
+        run: bash tests/screens/ask-about-a-line.sh build/screenshots
+
+      # A path with a line that Claude Code printed opens in the editor there (#682).
+      - name: Open a file at the line clicked
+        if: matrix.part == 'screens'
+        run: bash tests/screens/open-file-at-line.sh build/screenshots
+
+      - name: Tabs by project
+        if: matrix.part == 'screens'
+        run: bash tests/screens/tabs-by-project.sh build/screenshots
+
+      # The questions before a paste that may run commands and before upaa send, with the text's lines (#506, #525).
+      - name: Ask before a text is typed
+        if: matrix.part == 'screens'
+        run: bash tests/screens/typed-text.sh build/screenshots
+
+      # Japanese composed at an input like Claude Code's, on in the next row, with the clause being converted marked (#626).
+      - name: Compose Japanese
+        if: matrix.part == 'screens'
+        run: bash tests/screens/composing.sh build/screenshots
+
+      # Why no tab opens, on a sheet and as the upaa command's answer, while another program has every terminal (#586).
+      - name: Say that no terminals are left
+        if: matrix.part == 'screens'
+        run: bash tests/screens/no-terminals-left.sh build/screenshots
+
+      # What was open in two that ran at the same time comes back (#589).
+      - name: Reopen the tabs of two upaas
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/two-upaas.sh
+
+      # The newer version installed from the app menu, with a sheet open in the window.
+      - name: Update and Restart from the menu
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/update-from-menu.sh build/screenshots
+
+      # What an ssh that Claude Code runs asks shows over the pane, and only its answer reaches it (#540).
+      - name: Ask ssh's questions over the pane
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/ssh-question.sh build/screenshots
+
+      # A clip that could not be made fails nothing, and a hang only loses the clips.
       - name: Motion clips
-        if: matrix.part == 'unit' && contains(needs.changes.outputs.parts, 'screens')
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         timeout-minutes: 5
         continue-on-error: true
-        env:
-          UPAA_NO_UPDATE_CHECK: "1"
-        run: |
-          set -x
-          dir=build/screenshots
-          defaults delete com.matuyuhi.upaa 2>/dev/null || true
-          # Without the two windows that macOS kept from Restart.
-          XDG_CONFIG_HOME="$PWD/$dir/default" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES &
-          pid=$!
-          swift "$dir/window.swift" "$pid" wait > /dev/null && sleep 1 && read -r x y w h < <(swift "$dir/frames.swift" "$pid" | head -n 1) ||
-            { echo "no window to record"; kill "$pid"; exit 0; }
-          # Records the given seconds while the given AppleScript lines run, starting a second in, as screencapture
-          # takes about that long to start.
-          clip() {
-            name="$1" seconds="$2"
-            shift 2
-            screencapture -x -v -V "$seconds" -R "$x,$y,$w,$h" "$dir/$name.mov" &
-            rec=$!
-            sleep 1
-            osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
-              "$@" || echo "could not press the keys ($name)"
-            wait "$rec" || echo "could not record $name"
-            ls -l "$dir/$name.mov" || true
-          }
-          se='tell application "System Events" to keystroke'
-          # Tabs added to the list on the left and closed again.
-          clip tabs 6 -e "$se \"t\" using command down" -e 'delay 1' -e "$se \"t\" using command down" -e 'delay 1' \
-            -e "$se \"w\" using command down" -e 'delay 1' -e "$se \"w\" using command down"
-          # The list hidden (Cmd-B), so the tabs go along the top, a tab added and closed there, and the list shown again.
-          clip tabs-top 7 -e "$se \"b\" using command down" -e 'delay 1' -e "$se \"t\" using command down" -e 'delay 1' \
-            -e "$se \"w\" using command down" -e 'delay 1' -e "$se \"b\" using command down"
-          # The changes panel (Cmd-J) and the links panel (Shift-Cmd-J), each shown and hidden.
-          clip panels 7 -e "$se \"j\" using command down" -e 'delay 1' -e "$se \"j\" using command down" -e 'delay 1' \
-            -e "$se \"j\" using {command down, shift down}" -e 'delay 1' -e "$se \"j\" using {command down, shift down}"
-          # The find bar (Cmd-F) shown, a word typed, and closed with Escape.
-          clip find 5 -e "$se \"f\" using command down" -e 'delay 1' -e "$se \"upaa\"" -e 'delay 1' \
-            -e 'tell application "System Events" to key code 53'
-          # 40 seconds with nothing happening, then a key, for the mascot to rest after 30 seconds and wake again.
-          clip idle 40 -e 'delay 35' -e "$se \"a\""
-          kill "$pid"
-          wait "$pid" || true
+        run: bash tests/screens/motion-clips.sh build/screenshots
 
       - name: Keep the launch screenshots or the clips
-        if: always() && contains(needs.changes.outputs.parts, 'screens')
+        if: always() && needs.changes.outputs.app
         uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ matrix.part == 'screens' && 'launch-screenshots' || 'motion-clips' }}
           path: |
             build/screenshots/*.png
             build/screenshots/*.mov
-            build/screenshots/runner.txt
+            build/screenshots/runner-*.txt
           if-no-files-found: ignore
 
       - name: Keep the exported screens
@@ -1194,7 +351,10 @@ jobs:
 
   # The check that the "main PR" ruleset and release.yml wait for, with lockfile. It passes when each job above passed
   # or was skipped as not needed, so it reports on every commit, also one that changes no file the Mac jobs read.
+  # On a draft it has another name: under this one, it would let the pull request be merged as soon as it is marked ready,
+  # before screens has run.
   test:
+    name: ${{ needs.changes.outputs.draft == 'true' && 'test (draft)' || 'test' }}
     needs: [changes, mac]
     if: always()
     runs-on: ubuntu-latest
@@ -1240,10 +400,14 @@ jobs:
           # comment, as a newer run may have finished meanwhile.
           [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }
           gh run download "$GITHUB_RUN_ID" --name launch-screenshots --dir shots || { echo "screens kept no pictures"; exit 0; }
-          gh run download "$GITHUB_RUN_ID" --name motion-clips --dir shots || echo "unit kept no clips"
+          # unit's pictures and clips are in the draft's run when it passed there.
+          clips="$(gh api "repos/$GH_REPO/actions/artifacts?name=motion-clips&per_page=100" \
+            --jq "[.artifacts[] | select(.workflow_run.head_sha == \"$SHA\") | .workflow_run.id][0] // empty")"
+          gh run download "${clips:-$GITHUB_RUN_ID}" --name motion-clips --dir shots || echo "unit kept no pictures or clips"
           # main's pictures: those of the commit this pull request was tested on, or else the latest ones of main, of the
-          # few latest the first from the same runner image and screen as these (runner.txt, from screens): pictures from
-          # another differ all over, so they are not compared. Pictures from before runner.txt count as from the same.
+          # few latest the first from the same runner image and screen as these (runner-screens.txt): pictures from
+          # another differ all over, so they are not compared. Pictures without that file count as from the same.
+          same_runner() { [ ! -f "$1" ] || cmp -s "$1" "shots/${1##*/}"; }
           runs="$(gh api "repos/$GH_REPO/actions/artifacts?name=launch-screenshots&per_page=100" --paginate \
             --jq ".artifacts[] | select(.expired | not) | select(.workflow_run.head_repository_id == .workflow_run.repository_id)
               | select(.workflow_run.head_sha == \"$BASE\" or .workflow_run.head_branch == \"main\")
@@ -1253,12 +417,16 @@ jobs:
           while read -r sha run; do
             rm -rf main
             [ -n "$run" ] && gh run download "$run" --name launch-screenshots --dir main || continue
-            if [ ! -f main/runner.txt ] || cmp -s main/runner.txt shots/runner.txt; then
+            if same_runner main/runner-screens.txt; then
               main="$sha $run"
               break
             fi
-            none="main's latest pictures are from another runner ($(cat main/runner.txt), here $(cat shots/runner.txt)), so they are not compared."
+            none="main's latest pictures are from another runner ($(cat main/runner-screens.txt), here $(cat shots/runner-screens.txt)), so they are not compared."
           done <<< "$({ printf '%s\n' "$runs" | awk -v base="$BASE" '$1 == base'; printf '%s\n' "$runs"; } | awk 'NF && !seen[$0]++' | head -n "$tries")"
+          # And those from main's unit. When its runner was another, they stay in main-unit and are not compared.
+          if [ -n "$main" ] && gh run download "${main#* }" --name motion-clips --dir main-unit && same_runner main-unit/runner-unit.txt; then
+            mv main-unit/*.png main || echo "main's unit kept no pictures"
+          fi
           command -v compare > /dev/null && command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick ffmpeg > /dev/null; }
           # The page is one file and can link to no other, so a picture or a clip goes into it as text, and the words
           # from here with their &, < and > written the way a page shows them.
@@ -1290,14 +458,16 @@ jobs:
           # A pixel counts as changed when its color moves by more than 20%, which leaves out anti-aliasing,
           # and a screen when over 0.05% of its pixels changed, which leaves out what differs from run to run in a few
           # pixels (the number of a background job). A screen that shows the time of day has, after its label, the share
-          # for it instead: the most that its times changed between the runs measured in #323, and the 0.05% more.
+          # for it instead: the most that its times changed between the runs measured in #323, and the 0.05% more. So has
+          # that of Recent Tabs, which says how many seconds ago each was closed (0.13% in #617). The one of upaa send
+          # shows a pane's ID, for which its share is an estimate.
           while IFS='|' read -r name label allowed; do
             if [ ! -f "shots/$name.png" ]; then
               [ ! -f "main/$name.png" ] || report "$label: not taken, though main has it" >> changed.html
               continue
             fi
             { printf '<h3>%s</h3>\n' "$(esc "$label")"; picture "shots/$name.png"; } >> all.html
-            [ -n "$main" ] || continue
+            [ -n "$main" ] && [ ! -f "main-unit/$name.png" ] || continue
             if [ ! -f "main/$name.png" ]; then
               report "$label: new" 'this pull request' "shots/$name.png" >> changed.html
               continue
@@ -1322,6 +492,7 @@ jobs:
           done <<'SHOTS'
           default|Without a config file
           config|With a config file
+          whole-path|The header's path cut short, whole under the pointer
           plain|background-gradient = 0 and appearance = dark, with the runner in light mode
           clear|background-opacity = 0.6, over the desktop
           panels|changes-panel, usage-panel and claude = false: the links button alone, no row of tools under the tab list, no New Claude Tab button
@@ -1333,14 +504,26 @@ jobs:
           colors-top|The same along the top (Cmd-B)
           split|A second tab split right (Cmd-D), the mascot in its right pane only
           reopen|A closed tab opened again in /usr below its screen (Cmd-Shift-T)|0.2
-          recent|File > Recent Tabs with two closed tabs
+          recent|File > Recent Tabs with two closed tabs|0.2
           last-tabs|A launch after the last window was closed with its tabs open: the toolbar's button to reopen them
           last-tabs-reopened|The same once it is pressed: the tabs as they were, the shells below their screens|0.35
+          last-tabs-windows|The tabs of two windows reopened after upaa was killed: each in a window of its own again|0.35
+          recent-tabs|File > Choose from Recent Tabs with three closed tabs, all of them chosen|0.35
+          projects|Tabs in two repositories, a worktree of the first and a folder outside, one with Claude Code waiting
+          projects-folded|The same with the second repository's tabs put away
+          projects-top|The same along the top (Cmd-B), the second repository dragged to the first place
           past|File > Open Past Claude Session, with two sessions renamed with /rename
           find|Find (Cmd-F)
+          paste|Cmd-V with a text that may run commands: its lines in the question, one wrapped, and characters that would not be seen
+          send|upaa send: the lines it would type, in the sheet that asks|0.3
+          composing|Japanese being composed at an input like Claude Code's: on in the next row, the first clause being converted
+          no-terminals-left|Cmd-T while other programs have every terminal of the Mac: why no tab opens
           ja|In Japanese, with the config file
           changes|Changes panel with lines wider than it (Cmd-J)
-          links|Links panel with addresses printed, wrapped and hyperlinked (Shift-Cmd-J)|0.35
+          ask|The button on the changed line under the pointer, which passes it to the tab's Claude Code
+          file-line|A path with a line under the pointer with Cmd held: underlined, as a web address is
+          ssh-question|What an ssh that Claude Code runs asks, in a box over the pane
+          links|Links panel with addresses printed, wrapped and hyperlinked, and how the pull requests stand (Shift-Cmd-J)|0.35
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
           usage-top|The same in a popover, with the tabs along the top (Cmd-B)
           copied|A program's copy arrived (OSC 52): the mascot says "Copied."
@@ -1351,8 +534,12 @@ jobs:
           dark|In dark mode
           close|Cmd-W in zsh with a job in the background
           close-ja|The same in Japanese
+          ended|A long command that succeeded and one that failed, in tabs not looked at, in Japanese
+          ended-dark|The same once the Mac is in dark mode
           update|A newer version published, in Japanese
-          waiting|Claude Code waiting for a permission, with its line, in a folder with a long path
+          updating|An update being installed, started from the app menu: the notice, and the footer
+          restart|The version is installed and only the restart is left, as the quit was kept back: the notice
+          waiting|Claude Code waiting for a permission, with its line, a long title and a long path, shown again from a second tab (Shift-Cmd-A)
           colors-dark|The colored tabs in dark mode
           close-zsh|Cmd-W in zsh with nothing running left the window open
           close-bash|Cmd-W in bash with nothing running left the window open

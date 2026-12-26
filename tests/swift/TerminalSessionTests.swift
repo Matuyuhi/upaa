@@ -25,10 +25,10 @@ final class TerminalSessionTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let (ready, typed) = (folder.appendingPathComponent("ready"), folder.appendingPathComponent("typed"))
         // Reads the keys as they come, as Claude Code does, and ends each read with a bar.
-        let session = try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: """
+        let session = try TerminalSession(cols: 80, rows: 24, command: """
             stty raw -echo; echo > '\(ready.path)'
             for _ in 1 2 3 4; do dd bs=4096 count=1 2> /dev/null; printf '|'; done > '\(typed.path)'
-            """))
+            """)
         let start = try await content(of: ready, expecting: "\n")
         XCTAssertEqual(start, "\n")
         // The pane of the second closes before its turn.
@@ -44,13 +44,14 @@ final class TerminalSessionTests: XCTestCase {
         XCTAssertEqual(reads, expected)
     }
 
-    /// upaa shows a title among its own words.
-    func testATitleDoesNotChangeTheDirectionOfTheTextAroundIt() throws {
-        // "a", U+202E (right to left from here on), "b".
-        let session = try XCTUnwrap(TerminalSession(
-            cols: 80, rows: 24, command: #"printf '\033]2;a\342\200\256b\007'; exec sleep 600"#))
-        let titled = expectation(for: NSPredicate { _, _ in session.title != nil }, evaluatedWith: nil)
-        wait(for: [titled], timeout: Self.limit)
+    /// upaa shows the title a program sets, and the name it was started by (#443), among its own words, on one line (#524).
+    func testATitleOrANameDoesNotChangeTheDirectionOfTheTextAroundItOrStartANewLine() throws {
+        let session = try TerminalSession(cols: 80, rows: 24, command: "/bin/sh")
+        // "a", U+202E (right to left from here on), U+2028 and U+0085 (each a new line), "b".
+        session.write(#"n=$(printf 'a\342\200\256\342\200\250\302\205b'); (printf '\033]2;%s\007' "$n"; exec -a "$n" sleep 600)"# + "\n")
+        let started = expectation(for: NSPredicate { _, _ in session.title != nil && session.running == "ab" }, evaluatedWith: nil)
+        wait(for: [started], timeout: Self.limit)
         XCTAssertEqual(session.title, "ab")
+        XCTAssertEqual(session.programs, ["ab"])
     }
 }

@@ -12,7 +12,7 @@ Check a thing in the lowest layer that can catch it, and do not check it again i
 | 2. C boundary (`tests/zig/`, through `upaa_core.h`) | Layout and size of the structs, enum values, functions given empty, largest and cut-off input | What layer 1 already checked |
 | 3. Swift unit tests (`tests/swift/`) | Decisions and conversions: reading text and JSON, the order and selection of tabs, choosing a state, permissions, VoiceOver text | AppKit itself, how it looks, the middle of an animation |
 | 4. Screens (`tests/fixtures/*.vt`) | One drawn frame: text, colors, cursor, underlines | Operating the app, window parts |
-| 5. The app on the CI Mac (`.github/workflows/test.yml`, `screens` and the end of `unit`) | That the parts are connected: launch, menus and keys, windows opening and closing, the state macOS was told | Each case of a decision (layer 3) |
+| 5. The app on the CI Mac (`tests/screens/`, run by `screens` and the end of `unit` in `.github/workflows/test.yml`) | That the parts are connected: launch, menus and keys, windows opening and closing, the state macOS was told | Each case of a decision (layer 3) |
 | `tests/*.py`, `tests/*.sh` | What no build catches between files (`localized-strings.py`), and the scripts and commands around the app | What a unit test can reach |
 
 ## What one test covers
@@ -30,7 +30,7 @@ Check a thing in the lowest layer that can catch it, and do not check it again i
 
 - Tests are in files of their own, one for each type: `tests/swift/<Type>Tests.swift` and `tests/zig/<Type>Tests.zig`. When a type has too many for one file, split by what they check: `<Type><What>Tests`.
 - `zig build test` runs the files listed in `tests/zig/all.zig`; `scripts/test.sh` fails when one is not listed. SwiftPM finds the Swift ones by itself.
-- Zig tests see the core as the module `core`, through what is `pub` in `core/src/root.zig`. New tests go there even when the code's older ones are still beside it in `core/src/`. Those run too, and move in the order of #412, in pull requests of their own.
+- Zig tests see the core as the module `core`, through what is `pub` in `core/src/root.zig`. None are beside the code in `core/src/`, where they would not run.
 - The name is a sentence about the behavior, in English (in Swift, a camel-case one), with the issue number for a bug: `test "a new tab's command ends (#387)"`.
 - A helper more than one test file needs has a file of its own named after what it does, in the same folder. Look for an existing one first. A helper for one file stays in it.
 - Short sample input goes in the test, long input in a folder of its own in `tests/fixtures/`, whose `*.vt` files are layer 4's screens.
@@ -38,11 +38,11 @@ Check a thing in the lowest layer that can catch it, and do not check it again i
 
 ## Keeping tests stable
 
-- What the code takes from outside (the time, a folder): pass it in as an argument, which the app passes too, without a default that only the app uses. Wait until something is true, with a limit, through one shared helper; do not sleep for a fixed time.
+- What the code takes from outside (the time, a folder): pass it in as an argument, which the app passes too, without a default that only the app uses. Wait until something is true, with a limit, through one shared helper; do not sleep for a fixed time. In `tests/screens/` the helper is `reached` in `keys.sh`, with `absent` for something that must not be there, and a fixed wait that stays has a comment on why nothing can be asked.
 - Animation: check only the state after it ends.
-- Focus: before sending a key, check that the right window is in front. When a step's result is checked, failing to send it fails the test.
+- Focus: before sending a key, check that the right window is in front. Failing to send it fails the test, except in the motion clips, where nothing is checked.
 - Processes: run `/bin/sh` with a fixed script, and end it when the test ends. The real zsh and fish are only for the shell integration tests.
-- The user's own data: never touch the real config, `~/.claude`, history or clipboard. Use a temporary folder for each test, and defaults and a pasteboard with their own names.
+- The user's own data: never touch the real config, `~/.claude`, history or clipboard. Use a temporary folder for each test, and defaults and a pasteboard with their own names. The scripts in `tests/screens/` change the Mac they run on, so each that `test.yml` runs reads `keys.sh` first, which stops it away from CI.
 - A test that sometimes fails is a bug: open an issue and fix the cause. Passing on a second run does not settle it.
 
 ## What a change needs
@@ -50,7 +50,7 @@ Check a thing in the lowest layer that can catch it, and do not check it again i
 | Change | Tests |
 |---|---|
 | New feature | Layer 1 or 3 for each behavior. When it is on screen, one path or one picture in layer 5 |
-| Bug fix | A test that fails first. Push the test alone, see it fail in CI, then push the fix, and link the failed run in the pull request. When there cannot be one, the pull request says why |
+| Bug fix | A test that fails first. Push the test alone, see it fail in CI (a draft runs no `screens`, so mark it ready for a test there), then push the fix, and link the failed run in the pull request. When there cannot be one, the pull request says why |
 | Fix of a weakness that someone could use against the user | The test and the fix in the same push. The pull request says that it is one and not how to reproduce it, so that it is not public before the fix |
 | Anything between Zig and Swift | Layer 2 |
 | Drawing | Layer 4 |
@@ -66,4 +66,4 @@ Go through these in order, and ask only when none can do it. The issue that asks
 3. Use a stand-in: a fake Claude Code, a temporary git repository, a local server.
 4. A picture or a short clip from CI.
 
-What is expected to remain: how VoiceOver sounds, Siri, sleeping on battery, and how something feels to use.
+What is expected to remain: how VoiceOver sounds, what Ask Siri does with the selected text, sleeping on battery, and how something feels to use.

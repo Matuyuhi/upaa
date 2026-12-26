@@ -2,28 +2,25 @@
 //! Only export fn lives here; the implementation is in each module.
 const std = @import("std");
 const vt = @import("ghostty");
-const version = @import("version.zig");
 const Renderer = @import("render/Renderer.zig");
-const Atlas = @import("font/Atlas.zig");
 // pub is what the tests in tests/zig see.
+pub const Mascot = @import("render/Mascot.zig");
+pub const Atlas = @import("font/Atlas.zig");
+pub const version = @import("version.zig");
 pub const Session = @import("term/Session.zig");
 pub const Config = @import("Config.zig");
 pub const Cell = @import("render/Cell.zig").Cell;
 pub const Frame = @import("render/Frame.zig");
+pub const Preedit = @import("render/Preedit.zig").Preedit;
 pub const Face = @import("font/Face.zig");
 pub const Check = @import("link/Check.zig");
 pub const Outbox = @import("term/Outbox.zig");
+pub const TypedEcho = @import("term/TypedEcho.zig");
+pub const Pty = @import("term/Pty.zig");
+pub const file_limit = @import("term/file_limit.zig");
+pub const ShellCommand = @import("term/ShellCommand.zig");
 pub const keymap = @import("term/keymap.zig");
-
-comptime {
-    _ = @import("term/Pty.zig");
-    _ = @import("font/Face.zig");
-    _ = @import("font/Atlas.zig");
-    _ = @import("render/Frame.zig");
-    _ = @import("render/Mascot.zig");
-    _ = @import("Config.zig");
-    _ = @import("link/Check.zig");
-}
+pub const typed_name = @import("term/typed_name.zig");
 
 /// upaa's own version (.version in build.zig.zon).
 export fn upaa_version() [*:0]const u8 {
@@ -74,7 +71,7 @@ export fn upaa_link_check(config: *const Config, url: [*]const u8, len: usize, o
 /// integration_dir is the directory with upaa's startup files for the login shell, as for Pty.spawn. screen is output to
 /// show before the shell's (VT sequences, such as upaa_session_history's), screen_len bytes of it.
 /// The colors are libghostty-vt's until upaa_session_set_colors.
-export fn upaa_session_new(cols: u16, rows: u16, command: ?[*:0]const u8, cwd: ?[*:0]const u8, integration_dir: ?[*:0]const u8, screen: ?[*]const u8, screen_len: usize, callbacks: ?*const Session.Callbacks) ?*Session {
+export fn upaa_session_new(cols: u16, rows: u16, command: ?[*:0]const u8, cwd: ?[*:0]const u8, integration_dir: ?[*:0]const u8, screen: ?[*]const u8, screen_len: usize, callbacks: ?*const Session.Callbacks, failure: ?*Session.StartFailure) ?*Session {
     return Session.create(.{
         .size = .{ .cols = cols, .rows = rows },
         .command = command,
@@ -82,7 +79,10 @@ export fn upaa_session_new(cols: u16, rows: u16, command: ?[*:0]const u8, cwd: ?
         .integration_dir = integration_dir,
         .screen = if (screen) |s| s[0..screen_len] else "",
         .callbacks = if (callbacks) |cb| cb.* else .{},
-    }) catch null;
+    }) catch |err| {
+        if (failure) |out| out.* = .of(err);
+        return null;
+    };
 }
 
 /// Sets the default colors for light or dark mode: config's, and design A3's where it names none (config null: all A3's).
@@ -129,6 +129,10 @@ export fn upaa_session_select_all(session: *Session) void {
     session.selectAll();
 }
 
+export fn upaa_session_select_none(session: *Session) void {
+    session.selectNone();
+}
+
 /// Starts the find bar's search for needle (UTF-8) and selects the newest match. An empty needle ends the search.
 export fn upaa_session_find(session: *Session, needle: [*]const u8, len: usize) void {
     session.find(needle[0..len]);
@@ -144,7 +148,7 @@ export fn upaa_session_find_count(session: *Session, selected: *usize) usize {
     return session.findCount(selected);
 }
 
-/// Whether the program asked for mouse events. If so, send clicks and the wheel to upaa_session_report_mouse unless Shift is held.
+/// Whether the program asked for mouse events. If so, send clicks, movement and the wheel to upaa_session_report_mouse unless Shift is held.
 export fn upaa_session_wants_mouse(session: *Session) bool {
     return session.wantsMouse();
 }
@@ -159,10 +163,10 @@ export fn upaa_session_report_focus(session: *Session, gained: bool) void {
     session.reportFocus(gained);
 }
 
-/// What may be a web address under the pointer: a hyperlink's target, or the word there. Returns the full length (0 for
-/// nothing); anything beyond cap is truncated.
-export fn upaa_session_link_at(session: *Session, pointer: *const Session.Pointer, out: [*]u8, cap: usize) usize {
-    return session.linkAt(pointer.*, out[0..cap]);
+/// What may be a web address or the line of a file under the pointer: a hyperlink's target, or the word there. Returns the
+/// full length (0 for nothing); anything beyond cap is truncated. at gets the byte the pointer is on (Session.linkAt).
+export fn upaa_session_link_at(session: *Session, pointer: *const Session.Pointer, out: [*]u8, cap: usize, at: *usize) usize {
+    return session.linkAt(pointer.*, out[0..cap], at);
 }
 
 /// Whether any text is selected, without writing it out.
@@ -180,7 +184,7 @@ export fn upaa_session_look_up(session: *Session, pointer: *const Session.Pointe
     return n;
 }
 
-/// Underlines address, the web address found in upaa_session_link_at's text, where it is under the pointer, until the
+/// Underlines address, the part found in upaa_session_link_at's text, where it is under the pointer, until the
 /// next call; a null pointer takes it off. Returns whether what is underlined changed.
 export fn upaa_session_underline_link(session: *Session, pointer: ?*const Session.Pointer, address: ?[*]const u8, len: usize) bool {
     return session.underlineLink(if (pointer) |p| p.* else null, if (address) |a| a[0..len] else "");
@@ -313,6 +317,11 @@ export fn upaa_font_atlas_size() u32 {
     return Atlas.size;
 }
 
+/// How many times the atlas has started over, which gives glyphs new places in it.
+export fn upaa_font_atlas_clears(font: *Renderer.Font) u64 {
+    return font.atlas.clears;
+}
+
 /// font must outlive the renderer. It starts without the mascot (upaa_renderer_set_mascot).
 export fn upaa_renderer_new(font: *Renderer.Font) ?*Renderer {
     return Renderer.create(font) catch null;
@@ -355,9 +364,17 @@ export fn upaa_renderer_poke_mascot(renderer: *Renderer, col: i32, row: i32) boo
 }
 
 /// Writes the session's current screen to cells. cells may point directly into the Metal buffer's contents.
-/// preedit is the IME composing string (UTF-8). null if none.
-export fn upaa_renderer_frame(renderer: *Renderer, session: *Session, preedit: ?[*]const u8, preedit_len: usize, cells: [*]Cell, cap: usize) Frame.Info {
-    const text: []const u8 = if (preedit) |p| p[0..preedit_len] else "";
-    return renderer.buildFrame(session, text, cells[0..cap]);
+/// preedit is the text being composed with an input method.
+export fn upaa_renderer_frame(renderer: *Renderer, session: *Session, preedit: *const Preedit, cells: [*]Cell, cap: usize) Frame.Info {
+    return renderer.buildFrame(session, preedit.*, cells[0..cap]);
+}
+
+/// The cell of the character at the byte at of preedit (Renderer.preeditCell). Returns false while the cursor is not in
+/// view.
+export fn upaa_renderer_preedit_cell(renderer: *const Renderer, preedit: *const Preedit, at: usize, col: *u16, row: *u16) bool {
+    const cell = renderer.preeditCell(preedit.*, at) orelse return false;
+    col.* = @intCast(cell % renderer.cols);
+    row.* = @intCast(cell / renderer.cols);
+    return true;
 }
 

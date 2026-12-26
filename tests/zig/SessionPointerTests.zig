@@ -62,6 +62,49 @@ test "mouse gestures select words, ranges and everything" {
     self.selectAll();
     const all = out[0..self.selectionText(&out).?];
     try std.testing.expect(std.mem.indexOf(u8, all, "hello world\nsecond line") != null);
+
+    self.selectNone();
+    try std.testing.expect(!self.hasSelection());
+}
+
+test "a line that the screen wrapped is copied as one line, and every other line as its own (#625)" {
+    // As wide as the screen.
+    const full = "01234567890123456789";
+    for ([_]struct { printed: []const u8, copied: []const u8 }{
+        // Wrapped after a space, before a wide character that does not fit in the last cell, and more than once.
+        .{ .printed = "aaaaaaaaa bbbbbbbbb ccc\r\nend", .copied = "aaaaaaaaa bbbbbbbbb ccc\nend" },
+        .{ .printed = full[0..19] ++ "日本", .copied = full[0..19] ++ "日本" },
+        .{ .printed = full ++ full ++ "end", .copied = full ++ full ++ "end" },
+        // Up in the scrollback.
+        .{ .printed = full ++ "abc\r\n1\r\n2\r\n3\r\n4", .copied = full ++ "abc\n1\n2\n3\n4" },
+        // A line that ends at the edge, also in a full-screen program, which goes to the next row by itself.
+        .{ .printed = full ++ "\r\nend", .copied = full ++ "\nend" },
+        .{ .printed = "\x1b[?1049h\x1b[H" ++ full ++ "\x1b[2;1Hend", .copied = full ++ "\nend" },
+    }) |line| {
+        const self = try Session.create(.{ .size = .{ .cols = full.len, .rows = 3 }, .command = "read _" });
+        defer self.destroy();
+        self.feed(line.printed);
+        self.selectAll();
+        var out: [4096]u8 = undefined;
+        try std.testing.expectEqualStrings(line.copied, out[0..self.selectionText(&out).?]);
+    }
+}
+
+test "a rectangle is copied row by row, also over a line that the screen wrapped (#625)" {
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 3 }, .command = "read _" });
+    defer self.destroy();
+    self.feed("aaaaaaaaa bbbbbbbbb ccccccccc");
+    for ([_]Pointer.Kind{ .press, .drag, .release }) |kind| {
+        const start = kind == .press;
+        var pointer = pointerAt(kind, if (start) 0 else 4, if (start) 0 else 1, 1000);
+        pointer.cols = 20;
+        pointer.rows = 3;
+        pointer.rectangle = true;
+        _ = self.select(pointer);
+    }
+    var out: [4096]u8 = undefined;
+    // Up to the middle of the fifth cell, which leaves that one out.
+    try std.testing.expectEqualStrings("aaaa\ncccc", out[0..self.selectionText(&out).?]);
 }
 
 test "lookUpAt gives the selected text under the pointer, or else the word there, and where it begins" {
@@ -102,23 +145,69 @@ test "linkAt gives a hyperlink's target, or the word under the pointer with a wr
     // 20 columns, so the address wraps onto the second row.
     const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "printf 'see https://example.com/a/long/path\\n\\033]8;;https://example.com/b\\033\\\\label\\033]8;;\\033\\\\ \"quoted\"\\n[a.b](c.d) [::1]\\n'; echo ready; read _" });
     defer self.destroy();
+    var at: usize = undefined;
     var out: [4096]u8 = undefined;
     try waitForText(self, "ready", &out);
 
-    try std.testing.expectEqualStrings("https://example.com/a/long/path", out[0..self.linkAt(pointerAt(.press, 2, 1, 0), &out)]);
-    try std.testing.expectEqualStrings("https://example.com/a/long/path", out[0..self.linkAt(pointerAt(.press, 6, 0, 0), &out)]);
-    try std.testing.expectEqualStrings("see", out[0..self.linkAt(pointerAt(.press, 1, 0, 0), &out)]);
-    try std.testing.expectEqualStrings("https://example.com/b", out[0..self.linkAt(pointerAt(.press, 2, 2, 0), &out)]);
+    try std.testing.expectEqualStrings("https://example.com/a/long/path", out[0..self.linkAt(pointerAt(.press, 2, 1, 0), &out, &at)]);
+    try std.testing.expectEqualStrings("https://example.com/a/long/path", out[0..self.linkAt(pointerAt(.press, 6, 0, 0), &out, &at)]);
+    try std.testing.expectEqualStrings("see", out[0..self.linkAt(pointerAt(.press, 1, 0, 0), &out, &at)]);
+    try std.testing.expectEqualStrings("https://example.com/b", out[0..self.linkAt(pointerAt(.press, 2, 2, 0), &out, &at)]);
     // Not the quote marks around a word.
-    try std.testing.expectEqualStrings("quoted", out[0..self.linkAt(pointerAt(.press, 9, 2, 0), &out)]);
+    try std.testing.expectEqualStrings("quoted", out[0..self.linkAt(pointerAt(.press, 9, 2, 0), &out, &at)]);
     // Of a Markdown link, the text or the target, whichever is clicked.
-    try std.testing.expectEqualStrings("a.b", out[0..self.linkAt(pointerAt(.press, 2, 3, 0), &out)]);
-    try std.testing.expectEqualStrings("(c.d)", out[0..self.linkAt(pointerAt(.press, 7, 3, 0), &out)]);
+    try std.testing.expectEqualStrings("a.b", out[0..self.linkAt(pointerAt(.press, 2, 3, 0), &out, &at)]);
+    try std.testing.expectEqualStrings("(c.d)", out[0..self.linkAt(pointerAt(.press, 7, 3, 0), &out, &at)]);
     // Not elsewhere, where square brackets can be part of an address.
-    try std.testing.expectEqualStrings("[::1]", out[0..self.linkAt(pointerAt(.press, 13, 3, 0), &out)]);
-    // Nothing in an empty cell, and the full length when out is too short.
-    try std.testing.expectEqual(@as(usize, 0), self.linkAt(pointerAt(.press, 15, 4, 0), &out));
-    try std.testing.expectEqual(@as(usize, "https://example.com/b".len), self.linkAt(pointerAt(.press, 2, 2, 0), out[0..0]));
+    try std.testing.expectEqualStrings("[::1]", out[0..self.linkAt(pointerAt(.press, 13, 3, 0), &out, &at)]);
+    // Nothing in an empty cell, where at is left alone, and the full length when out is too short.
+    at = 7;
+    try std.testing.expectEqual(@as(usize, 0), self.linkAt(pointerAt(.press, 15, 4, 0), &out, &at));
+    try std.testing.expectEqual(@as(usize, 7), at);
+    try std.testing.expectEqual(@as(usize, "https://example.com/b".len), self.linkAt(pointerAt(.press, 2, 2, 0), out[0..0], &at));
+}
+
+test "linkAt tells which byte of the word the pointer is on, and underlineLink marks the address there" {
+    // Wide characters, two cells and three bytes each, then the same path twice; it wraps after 20 columns.
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "printf 'x 日本a.js:1,b,a.js:1\\n\\033]8;;https://example.com/b\\033\\\\label\\033]8;;\\033\\\\\\n'; echo ready; read _" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    var at: usize = undefined;
+    try waitForText(self, "ready", &out);
+
+    const word = "日本a.js:1,b,a.js:1";
+    const cells = [_]struct { u32, u32, usize }{ .{ 2, 0, 0 }, .{ 4, 0, 3 }, .{ 5, 0, 3 }, .{ 6, 0, 6 }, .{ 19, 0, 19 }, .{ 0, 1, 20 } };
+    for (cells) |cell| {
+        try std.testing.expectEqualStrings(word, out[0..self.linkAt(pointerAt(.press, cell[0], cell[1], 0), &out, &at)]);
+        try std.testing.expectEqual(cell[2], at);
+    }
+    // All of a hyperlink, and a word that does not fit.
+    const target = "https://example.com/b";
+    _ = self.linkAt(pointerAt(.press, 2, 2, 0), &out, &at);
+    try std.testing.expectEqual(target.len, at);
+    _ = self.linkAt(pointerAt(.press, 2, 0, 0), out[0..0], &at);
+    try std.testing.expectEqual(word.len, at);
+
+    try std.testing.expect(self.underlineLink(pointerAt(.press, 7, 0, 0), "a.js:1"));
+    try std.testing.expectEqual(@as(?Match, .{ .start = .{ .x = 6, .y = 0 }, .end = .{ .x = 11, .y = 0 } }), self.underlined_link);
+    try std.testing.expect(self.underlineLink(pointerAt(.press, 0, 1, 0), "a.js:1"));
+    try std.testing.expectEqual(@as(?Match, .{ .start = .{ .x = 15, .y = 0 }, .end = .{ .x = 0, .y = 1 } }), self.underlined_link);
+}
+
+test "linkAt tells the byte under the pointer after a wide character that did not fit at the end of a row" {
+    // x and nine wide characters leave the last of the 20 cells empty, which counts as the tenth's, on the next row.
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "printf 'x日本日本日本日本日本a.js:1\\n'; echo ready; read _" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    var at: usize = undefined;
+    try waitForText(self, "ready", &out);
+
+    const word = "x日本日本日本日本日本a.js:1";
+    const cells = [_]struct { u32, u32, usize }{ .{ 18, 0, 25 }, .{ 19, 0, 28 }, .{ 0, 1, 28 }, .{ 2, 1, 31 }, .{ 7, 1, word.len - 1 } };
+    for (cells) |cell| {
+        try std.testing.expectEqualStrings(word, out[0..self.linkAt(pointerAt(.press, cell[0], cell[1], 0), &out, &at)]);
+        try std.testing.expectEqual(cell[2], at);
+    }
 }
 
 test "underlineLink marks the address under the pointer, across a wrap, in a hyperlink, or within its word" {
@@ -152,6 +241,27 @@ test "underlineLink marks the address under the pointer, across a wrap, in a hyp
     try std.testing.expectEqual(@as(?Match, null), self.underlined_link);
 }
 
+test "underlineLink marks an address next to where a wide character did not fit at the end of a row (#685)" {
+    // On 20 columns, each leaves the last cell of the first row empty.
+    const wide = "x日本日本日本日本日本a.js:1";
+    for ([_]struct { printed: []const u8, address: []const u8, pointer: [2]u32, span: Match }{
+        .{ .printed = wide, .address = "a.js:1", .pointer = .{ 3, 1 }, .span = .{ .start = .{ .x = 2, .y = 1 }, .end = .{ .x = 7, .y = 1 } } },
+        .{ .printed = "aa.js:1日本日本日本日本", .address = "aa.js:1", .pointer = .{ 3, 0 }, .span = .{ .start = .{ .x = 0, .y = 0 }, .end = .{ .x = 6, .y = 0 } } },
+        // From the wide character on, and up to the one before the empty cell.
+        .{ .printed = wide, .address = "本a.js:1", .pointer = .{ 3, 1 }, .span = .{ .start = .{ .x = 0, .y = 1 }, .end = .{ .x = 7, .y = 1 } } },
+        .{ .printed = wide, .address = "x日本日本日本日本日", .pointer = .{ 3, 0 }, .span = .{ .start = .{ .x = 0, .y = 0 }, .end = .{ .x = 18, .y = 0 } } },
+        // All of it, over the empty cell.
+        .{ .printed = wide, .address = wide, .pointer = .{ 3, 0 }, .span = .{ .start = .{ .x = 0, .y = 0 }, .end = .{ .x = 7, .y = 1 } } },
+    }) |link| {
+        const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "read _" });
+        defer self.destroy();
+        self.feed(link.printed);
+        errdefer std.debug.print("{s} in {s}\n", .{ link.address, link.printed });
+        try std.testing.expect(self.underlineLink(pointerAt(.press, link.pointer[0], link.pointer[1], 0), link.address));
+        try std.testing.expectEqual(@as(?Match, link.span), self.underlined_link);
+    }
+}
+
 test "underlineLink marks the part in view of a long address that runs on above or below the view" {
     // 5020 bytes on 80 columns: rows 0 to 62 of the screen, the last up to column 59, then "ready" and the cursor's
     // row. The view of 6 rows shows rows 59 to 64, so the address starts in the scrollback.
@@ -183,6 +293,13 @@ test "mouse events go to programs that ask for them" {
     self.reportMouse(press);
     // Left button pressed on column 3, row 4 (1-based). The terminal echoes the escape as ^[.
     try waitForText(self, "[<0;3;4M", &out);
+
+    // The wheel up, down, left and right.
+    for ([_][]const u8{ "[<64;3;4M", "[<65;3;4M", "[<66;3;4M", "[<67;3;4M" }, 4..) |expected, button| {
+        press.button = @intCast(button);
+        self.reportMouse(press);
+        try waitForText(self, expected, &out);
+    }
 }
 
 test "the wheel sends up and down keys to a full-screen program that does not ask for the mouse (#310)" {
@@ -224,4 +341,31 @@ test "the wheel sends up and down keys to a full-screen program that does not as
     n = self.plainText(&out) orelse return error.FormatFailed;
     // Three from the first step, two from the second.
     try std.testing.expectEqual(@as(usize, 5), std.mem.count(u8, out[0..n], "^["));
+}
+
+test "a program hears of the pointer's movement as it asked to, once for each cell (#628)" {
+    // Clicks only, also drags, and every movement. The terminal echoes what the program gets, an escape as ^[.
+    const click = "^[[<0;5;4M";
+    const drag = "^[[<32;4;4M";
+    for ([_][]const u8{ "1000", "1002", "1003" }, [_][]const u8{ "ready" ++ click, "ready" ++ drag ++ click, "ready^[[<35;3;4M" ++ drag ++ click }) |mode, expected| {
+        var command: [64]u8 = undefined;
+        const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = try std.fmt.bufPrintSentinel(&command, "printf '\\033[?{s}h\\033[?1006hready'; cat", .{mode}, 0) });
+        defer self.destroy();
+        var out: [4096]u8 = undefined;
+        try waitForText(self, "ready", &out);
+
+        // With no button held: twice in a cell, then past the edge of the pane.
+        self.reportMouse(pointerAt(.drag, 2, 3, 0));
+        self.reportMouse(pointerAt(.drag, 2, 3, 0));
+        var outside = pointerAt(.drag, 0, 3, 0);
+        outside.x = -1;
+        self.reportMouse(outside);
+        // With the left button held.
+        for ([_]Pointer{ pointerAt(.drag, 3, 3, 0), pointerAt(.press, 4, 3, 0) }) |p| {
+            var left = p;
+            left.button = 1;
+            self.reportMouse(left);
+        }
+        try waitForText(self, expected, &out);
+    }
 }

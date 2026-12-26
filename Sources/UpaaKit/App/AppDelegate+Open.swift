@@ -42,12 +42,14 @@ extension AppDelegate {
     private func openTerminal(in folder: String, newWindow: Bool) -> TerminalView? {
         NSApp.activate(ignoringOtherApps: true)
         if !newWindow, let front { return front.openTab(in: folder) }
-        guard let terminal = makeTerminal(cwd: folder), let window = makeWindow(first: terminal) else {
-            NSSound.beep()
+        do {
+            let terminal = try makeTerminal(cwd: folder)
+            show(try makeWindow(first: terminal))
+            return terminal
+        } catch {
+            say(StartFailure.newWindow, because: error, on: front?.window)
             return nil
         }
-        show(window)
-        return terminal
     }
 
     /// Runs the file in a new tab in its folder, once the user agrees: its path is typed into the shell, as Terminal runs a
@@ -56,15 +58,7 @@ extension AppDelegate {
         // A control character would act as a key while the path is typed.
         guard !path.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return NSSound.beep() }
         NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Run “\(TypedText.visible((path as NSString).lastPathComponent))” in a new tab?")
-        alert.informativeText = TypedText.visible(path)
-        if URL(fileURLWithPath: path).cameFromTheInternet {
-            alert.informativeText += "\n\n" + String(localized: "This file came from the internet.")
-        }
-        alert.addButton(withTitle: String(localized: "Run"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        guard alert.runModal() == .alertFirstButtonReturn,
+        guard RunQuestion(path: path, cameFromTheInternet: URL(fileURLWithPath: path).cameFromTheInternet).ask(),
               let terminal = openTerminal(in: (path as NSString).deletingLastPathComponent, newWindow: false) else { return }
         terminal.session.write(TerminalView.shellEscaped(path) + TabbedWindow.enter)
     }

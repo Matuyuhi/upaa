@@ -7,13 +7,15 @@ import AppKit
 /// to nothing, and when they do not all fit, they narrow as far as their names can still be read and then scroll
 /// sideways, with two fingers or the wheel, fading at the ends they go past; the selected tab is brought into view
 /// (#293) and kept there when the room changes, unless the tabs were scrolled away from it by hand (#330), and a tab
-/// dragged to an end brings the tabs past that end to it (#329). VoiceOver reads each tab as a tab with its name,
-/// whether it is selected, what its dot means and whether it opens soon, in the order they are shown, and selects it
-/// with a press (#175).
+/// dragged to an end brings the tabs past that end to it (#329). With the tabs grouped by project (#489), a thin line
+/// sets each project's apart from the one's before, and a tab is dragged within its project. VoiceOver reads each tab as a
+/// tab with its name, whether it is selected, what its dot means and whether it opens soon, in the order they are shown,
+/// and selects it with a press (#175).
 final class TabStrip: NSView {
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
-    var onMove: ((_ from: Int, _ to: Int) -> Void)?
+    /// A tab was dragged past so many others, to the left when negative.
+    var onMove: ((_ tab: UUID, _ by: Int) -> Void)?
     /// Fills a tab's menu (a right click).
     var onMenu: ((Int, NSMenu) -> Void)?
     /// The widest the strip may be, from what the toolbar's buttons leave, which the window sets before the first tab
@@ -33,7 +35,7 @@ final class TabStrip: NSView {
     /// In order, with the closing ones still in their places until they have narrowed.
     private var tabs: [TabStripTab] = []
     private var animation: Timer?
-    /// The tab held down: where it was, where the pointer took it, and whether it has moved yet.
+    /// The tab held down: where it was as it began to move, where the pointer took it, and whether it has moved yet.
     private var held: (tab: TabStripTab, from: Int, start: CGFloat, offset: CGFloat, moved: Bool)?
     /// What the owner showed while a tab was being dragged, shown once the drag ends.
     private var pending: (items: [Item], selected: Int)?
@@ -41,6 +43,8 @@ final class TabStrip: NSView {
     private var scroll: CGFloat = 0
     /// The tab to bring into view at the next layout: the one just selected, until the tabs have stopped widening.
     private weak var reveal: TabStripTab?
+    /// The lines between the projects.
+    private var dividers: [Fill] = []
     /// Fades the ends the tabs are scrolled past.
     private let ends = CAGradientLayer()
     /// Scrolls the tabs while one is dragged and kept at an end.
@@ -48,6 +52,10 @@ final class TabStrip: NSView {
 
     private static let height: CGFloat = 28
     private static let gap: CGFloat = 2
+    /// Between two projects' tabs: the space in the gap's place, and the line in its middle.
+    private static let divider = (gap: CGFloat(11), width: CGFloat(1), height: CGFloat(14))
+    /// Before the tabs widen from nothing: AppKit logs a warning for an item it measures with no width (#516).
+    private static let leastWidth: CGFloat = 1
     private static let widest: CGFloat = 200
     /// A tab narrows no further than this, where about four letters of its name still show; a shorter name's tab keeps
     /// its own width.
@@ -73,11 +81,12 @@ final class TabStrip: NSView {
     }
 
     /// `dot` is what the tab's dot means, as the tab list says it, or nil for no dot; `progress` how far along a program
-    /// in the tab says it is, a line under the name (#314).
-    typealias Item = (id: ObjectIdentifier, title: String, dot: String?, waiting: Bool, bell: Bool, colors: TabColors,
-                      progress: TerminalSession.Progress?, opening: Bool)
+    /// in the tab says it is, a line under the name (#314); `project` the one it is grouped under, nil for all without
+    /// groups.
+    typealias Item = (id: UUID, title: String, dot: String?, waiting: Bool, bell: Bool, colors: TabColors,
+                      progress: TerminalSession.Progress?, opening: Bool, project: Project?)
 
-    /// The tabs by their owner's identity, so that one that opens, closes or moves is told from the others. While a
+    /// The tabs by their id, so that one that opens, closes or moves is told from the others. While a
     /// tab is being dragged, the tabs stay as the drag left them, and the last ones shown come once it ends.
     func show(_ items: [Item], selected: Int) {
         guard held?.moved != true else { return pending = (items, selected) }
@@ -92,6 +101,7 @@ final class TabStrip: NSView {
             tab.bell = item.bell
             tab.colors = item.colors
             tab.opening = item.opening
+            tab.project = item.project
             tab.progress.progress = item.progress
             if index == selected, !tab.isSelected { reveal = tab }
             tab.isSelected = index == selected
@@ -101,10 +111,11 @@ final class TabStrip: NSView {
             let before = tabs[..<index].last { order.contains($0) }
             order.insert(tab, at: before.flatMap { order.firstIndex(of: $0) }.map { $0 + 1 } ?? 0)
         }
+        let moved = tabs != order
         tabs = order
         animate()
-        // With no width on its way, the tabs slide to where the selected one is in view.
-        if reveal != nil, animation == nil { slide() }
+        // With no width on its way, the tabs slide to their new order, and to where the selected one is in view.
+        if moved || reveal != nil, animation == nil { slide() }
     }
 
     /// Coming into the toolbar, the tabs widen from nothing.
@@ -116,7 +127,7 @@ final class TabStrip: NSView {
         animate()
     }
 
-    private func newTab(_ id: ObjectIdentifier) -> TabStripTab {
+    private func newTab(_ id: UUID) -> TabStripTab {
         let tab = TabStripTab(id: id)
         tab.onSelect = { [weak self, weak tab] in
             if let self, let tab, let index = self.open.firstIndex(of: tab) { self.onSelect?(index) }
@@ -180,7 +191,15 @@ final class TabStrip: NSView {
         return zip(natural, spare).map { $0 - $1 * share }
     }
 
-    private var gaps: CGFloat { tabs.dropFirst().map { Self.gap * ease($0.shown) }.reduce(0, +) }
+    /// The space before the tab at the index.
+    private func gap(before index: Int) -> CGFloat {
+        guard index > 0 else { return 0 }
+        return (startsProject(index) ? Self.divider.gap : Self.gap) * ease(tabs[index].shown)
+    }
+
+    private func startsProject(_ index: Int) -> Bool { index > 0 && tabs[index].project != tabs[index - 1].project }
+
+    private var gaps: CGFloat { tabs.indices.map(gap(before:)).reduce(0, +) }
 
     /// The tabs' width side by side, which is more than the room while they scroll.
     private var content: CGFloat { widths().reduce(0, +) + gaps }
@@ -188,7 +207,7 @@ final class TabStrip: NSView {
     private func ease(_ t: CGFloat) -> CGFloat { t * t * (3 - 2 * t) }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: min(room, content), height: Self.height)
+        NSSize(width: min(room, max(Self.leastWidth, content)), height: Self.height)
     }
 
     override func layout() {
@@ -196,8 +215,8 @@ final class TabStrip: NSView {
         let widths = self.widths()
         var starts: [CGFloat] = []
         var x: CGFloat = 0
-        for (index, (tab, width)) in zip(tabs, widths).enumerated() {
-            if index > 0 { x += Self.gap * ease(tab.shown) }
+        for (index, width) in widths.enumerated() {
+            x += gap(before: index)
             starts.append(x)
             x += width
         }
@@ -214,6 +233,20 @@ final class TabStrip: NSView {
                                    height: Self.height)
             }
             tab.alphaValue = ease(tab.shown)
+        }
+        let lines = tabs.indices.filter(startsProject).map { index in
+            NSRect(x: starts[index] - scroll - (gap(before: index) + Self.divider.width) / 2,
+                   y: (bounds.height - Self.divider.height) / 2, width: Self.divider.width, height: Self.divider.height)
+        }
+        while dividers.count > lines.count { dividers.removeLast().removeFromSuperview() }
+        for (index, line) in lines.enumerated() {
+            if index == dividers.count {
+                // In its place before it is in the strip, so that it does not slide there from the strip's corner.
+                dividers.append(Fill(.tertiaryLabelColor))
+                dividers[index].frame = line
+                addSubview(dividers[index])
+            }
+            dividers[index].frame = line
         }
         // An end fades in over the first points the tabs are scrolled past it, not at once.
         CATransaction.begin()
@@ -257,7 +290,7 @@ final class TabStrip: NSView {
     override func mouseDown(with event: NSEvent) {
         let x = pointer(event)
         guard let tab = open.first(where: { $0.frame.minX...$0.frame.maxX ~= x }) else { return }
-        held = (tab, open.firstIndex(of: tab)!, x, x - tab.frame.minX, false)
+        held = (tab, 0, x, x - tab.frame.minX, false)
     }
 
     /// The held tab follows the pointer, and the others make room for it where its middle is.
@@ -265,6 +298,8 @@ final class TabStrip: NSView {
         guard var hold = held else { return }
         let x = pointer(event)
         guard hold.moved || abs(x - hold.start) > Chrome.dragDistance else { return }
+        // The tabs can change places until then.
+        if !hold.moved, let from = open.firstIndex(of: hold.tab) { hold.from = from }
         hold.moved = true
         held = hold
         hold.tab.frame.origin.x = min(max(0, x - hold.offset), bounds.width - hold.tab.frame.width)
@@ -272,10 +307,11 @@ final class TabStrip: NSView {
         if edging == nil { edge() }
     }
 
-    /// Puts the held tab among the others where its middle is.
+    /// Puts the held tab among the others of its project where its middle is.
     private func place(_ tab: TabStripTab) {
         let others = open.filter { $0 !== tab }
-        let place = others.filter { $0.frame.midX < tab.frame.midX }.count
+        let before = open.prefix { $0.project != tab.project }.count
+        let place = before + others.filter { $0.project == tab.project && $0.frame.midX < tab.frame.midX }.count
         guard place != open.firstIndex(of: tab) else { return }
         tabs.removeAll { $0 === tab }
         tabs.insert(tab, at: place < others.count ? tabs.firstIndex(of: others[place])! : tabs.count)
@@ -309,11 +345,11 @@ final class TabStrip: NSView {
         edging?.invalidate()
         edging = nil
         guard hold.moved else {
-            onSelect?(hold.from)
+            if let index = open.firstIndex(of: hold.tab) { onSelect?(index) }
             return
         }
         slide()
-        if let to = open.firstIndex(of: hold.tab), to != hold.from { onMove?(hold.from, to) }
+        if let to = open.firstIndex(of: hold.tab), to != hold.from { onMove?(hold.tab.id, to - hold.from) }
         if let pending { show(pending.items, selected: pending.selected) }
     }
 

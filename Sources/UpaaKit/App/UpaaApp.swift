@@ -3,6 +3,8 @@ import CUpaaCore
 
 /// Entry point of the app. The executable (Sources/upaa/main.swift) calls only this.
 ///
+/// Started as upaa-askpass, it asks a question of ssh's and nothing else (Askpass).
+///
 /// Arguments:
 ///   list, focus, new-tab, split, color, notify, wait, read, close, send ...
 ///                                        From a pane, act on the app's tabs and panes (RemoteControl)
@@ -10,18 +12,17 @@ import CUpaaCore
 ///   -v, --version                        Print the version and exit
 ///   --snapshot <png> [--command <command>] [--input <string>]
 ///                                        Send a string to the shell (or to --command if given), write the resulting screen to a PNG, and exit
-///   --compare-png <baseline> <current> [--max-diff <ratio>]
-///                                        Compare two PNGs. Fail if the ratio of differing pixels exceeds the limit (default 0.01)
+///   --compare-png <baseline> <current>
+///                                        Compare two PNGs. Fail if any pixel differs clearly (Snapshot.difference)
 ///   --bench-headless <file> [--max-frame-ms <ms>] [--min-mb-per-s <MB/s>]
 ///                                        Without a window, measure how fast the file is cat'ed and how long one frame takes to build. Fail if outside the upper or lower limit
 public enum UpaaApp {
     /// The start of the argument that older macOS adds when Finder or the Dock opens an app (-psn_0_12345).
     private static let processSerialNumber = "-psn_"
-    /// --compare-png's limit without --max-diff.
-    private static let defaultMaxDiff = 0.01
 
     public static func main() -> Never {
         let arguments = CommandLine.arguments
+        if (arguments[0] as NSString).lastPathComponent == Askpass.name { exit(Askpass.run(Array(arguments.dropFirst()))) }
         let first = arguments.count > 1 ? arguments[1] : nil
         if let first, !first.hasPrefix("-") {
             exit(RemoteControl.run(Array(arguments.dropFirst())))
@@ -47,9 +48,8 @@ public enum UpaaApp {
             if let index = arguments.firstIndex(of: "--compare-png"), index + 2 < arguments.count {
                 let difference = try Snapshot.difference(
                     URL(fileURLWithPath: arguments[index + 1]), URL(fileURLWithPath: arguments[index + 2]))
-                let limit = value(after: "--max-diff", in: arguments).flatMap(Double.init) ?? defaultMaxDiff
-                print(String(format: "Differing pixels: %.4f%% (limit %.4f%%)", difference * 100, limit * 100))
-                exit(difference <= limit ? 0 : 1)
+                print(String(format: "Differing pixels: %.4f%%", difference * 100))
+                exit(difference == 0 ? 0 : 1)
             }
 
             if let file = value(after: "--bench-headless", in: arguments) {
@@ -61,16 +61,17 @@ public enum UpaaApp {
                 exit(result.megabytesPerSecond >= minSpeed && result.frameMilliseconds <= maxFrame ? 0 : 1)
             }
         } catch {
-            FileHandle.standardError.write(Data("upaa: \(error)\n".utf8))
+            RemoteControl.printError("upaa: \(error)\n")
             exit(1)
         }
         // Anything else on the command line is a mistake, such as a mistyped option, so the app does not start for it.
         if first != nil, !onlyDefaults(arguments.dropFirst().filter { !$0.hasPrefix(processSerialNumber) }) {
-            FileHandle.standardError.write(Data(RemoteControl.help.utf8))
+            RemoteControl.printError(RemoteControl.help)
             exit(Int32(RemoteControl.usageCode))
         }
 
-        OldIdentifier.copy()
+        OldIdentifier.copy(from: OldIdentifier.identifier, to: Bundle.main.bundleIdentifier,
+                           library: FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0])
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         let delegate = AppDelegate()
@@ -97,7 +98,7 @@ public enum UpaaApp {
     private static let claudeFolders = ClaudeFolders()
 
     /// The main menu's items for upaa's commands, by the command's name in a keybind line (Action in
-    /// core/src/Config.zig), and the hidden copies of them that bindKeys made for their other keys.
+    /// core/src/config/Action.zig), and the hidden copies of them that bindKeys made for their other keys.
     static var commands: [String: NSMenuItem] = [:]
     private static var keyCopies: [NSMenuItem] = []
     /// Cmd-1 to Cmd-8 pick a tab, and Cmd-9 the last one, as in Ghostty.
@@ -116,8 +117,12 @@ public enum UpaaApp {
 
     /// File > New Claude Tab In, which has no command of its own.
     private static var claudeIn: NSMenuItem?
-    /// The commands File has for Claude Code, hidden with claude = false.
-    static let claudeCommands = ["new_claude_tab", "open_past_claude_session"]
+    /// The commands for Claude Code, hidden with claude = false.
+    static let claudeCommands = ["new_claude_tab", "open_past_claude_session", "next_waiting_tab"]
+
+    /// Edit > Undo, Redo and Cut (#629), with the keys they have in every Mac app. They are for text fields only: AppKit
+    /// turns them off while a pane has the keyboard. So they have no command, and a keybind line for one of the keys has it.
+    private static var fieldItems: [(item: NSMenuItem, key: String)] = []
 
     /// Gives upaa's commands in the main menu the keys the config binds them to (Config.keybinds): a command's first key
     /// is on its item, and each other key on a hidden copy after it. The Claude Code items are hidden with claude =
@@ -126,9 +131,11 @@ public enum UpaaApp {
         for copy in keyCopies { copy.menu?.removeItem(copy) }
         keyCopies = []
         for item in commands.values { item.keyEquivalent = "" }
+        for (item, key) in fieldItems { item.keyEquivalent = key }
         for item in claudeCommands.compactMap({ commands[$0] }) + [claudeIn].compactMap({ $0 }) { item.isHidden = !config.claude }
         for bind in config.keybinds {
             guard var item = commands[bind.action], config.claude || !claudeCommands.contains(bind.action) else { continue }
+            if bind.modifiers == .command { fieldItems.first { $0.key == bind.key }?.item.keyEquivalent = "" }
             if !item.keyEquivalent.isEmpty, let menu = item.menu {
                 let copy = NSMenuItem(title: item.title, action: item.action, keyEquivalent: "")
                 copy.target = item.target
@@ -151,6 +158,8 @@ public enum UpaaApp {
         // The items every Mac app has, in their usual order.
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: String(localized: "About upaa"), action: #selector(AppDelegate.showAbout(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: String(localized: "Update and Restart…"), action: #selector(AppDelegate.installUpdate(_:)),
+                        keyEquivalent: "")
         appMenu.addItem(withTitle: String(localized: "Licenses"), action: #selector(AppDelegate.showLicenses(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         add(appMenu, String(localized: "Settings…"), #selector(AppDelegate.showSettings(_:)), "open_config")
@@ -189,6 +198,8 @@ public enum UpaaApp {
         let recentMenu = NSMenu(title: String(localized: "Recent Tabs"))
         recentMenu.delegate = recentTabs
         fileMenu.addItem(withTitle: String(localized: "Recent Tabs"), action: nil, keyEquivalent: "").submenu = recentMenu
+        add(fileMenu, String(localized: "Choose from Recent Tabs…"), #selector(AppDelegate.chooseRecentTabs(_:)),
+            "choose_recent_tabs")
         add(fileMenu, String(localized: "Split Right"), #selector(TabbedWindow.splitRight(_:)), "new_split:right")
         add(fileMenu, String(localized: "Split Down"), #selector(TabbedWindow.splitDown(_:)), "new_split:down")
         add(fileMenu, String(localized: "Close"), #selector(TabbedWindow.closePane(_:)), "close_surface")
@@ -197,10 +208,17 @@ public enum UpaaApp {
         add(fileMenu, String(localized: "Close Window"), #selector(NSWindow.performClose(_:)), "close_window")
         mainMenu.addItem(fileItem)
 
-        // The actions go to the first responder (TerminalView).
+        // The actions go to the first responder (TerminalView, or a text field).
         let editItem = NSMenuItem()
         let editMenu = NSMenu(title: String(localized: "Edit"))
         editItem.submenu = editMenu
+        // A capital letter is the key with Shift.
+        fieldItems = [
+            (editMenu.addItem(withTitle: String(localized: "Undo"), action: Selector(("undo:")), keyEquivalent: ""), "z"),
+            (editMenu.addItem(withTitle: String(localized: "Redo"), action: Selector(("redo:")), keyEquivalent: ""), "Z"),
+        ]
+        editMenu.addItem(.separator())
+        fieldItems.append((editMenu.addItem(withTitle: String(localized: "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: ""), "x"))
         add(editMenu, String(localized: "Copy"), #selector(TerminalView.copy(_:)), "copy_to_clipboard")
         add(editMenu, String(localized: "Paste"), #selector(TerminalView.paste(_:)), "paste_from_clipboard")
         add(editMenu, String(localized: "Paste Selection"), #selector(TerminalView.pasteSelection(_:)), "paste_from_selection")
@@ -269,6 +287,7 @@ public enum UpaaApp {
         windowMenu.addItem(withTitle: String(localized: "Resize Pane"), action: nil, keyEquivalent: "").submenu = resizeMenu
         add(windowMenu, String(localized: "Show Previous Tab"), #selector(TabbedWindow.showPreviousTab(_:)), "previous_tab")
         add(windowMenu, String(localized: "Show Next Tab"), #selector(TabbedWindow.showNextTab(_:)), "next_tab")
+        add(windowMenu, String(localized: "Show Next Waiting Tab"), #selector(AppDelegate.showNextWaitingTab(_:)), "next_waiting_tab")
         // The tabs by number, without listing nine items in the menu.
         for number in tabNumbers {
             let command = number == tabNumbers.upperBound ? "last_tab" : "goto_tab:\(number)"

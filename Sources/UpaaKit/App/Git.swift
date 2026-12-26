@@ -9,8 +9,11 @@ enum Git {
     typealias Settings = [(key: String, value: String)]
 
     private static let always: Settings = [("core.hooksPath", "/dev/null"), ("log.showSignature", "false")]
-    /// A path is only that file, whatever characters are in its name.
-    private static let environment = ["GIT_OPTIONAL_LOCKS": "0", "GIT_ALLOW_PROTOCOL": "", "GIT_LITERAL_PATHSPECS": "1"]
+    /// A path is only that file, whatever characters are in its name. git takes no other way to read paths with it.
+    private static let environment = [
+        "GIT_OPTIONAL_LOCKS": "0", "GIT_ALLOW_PROTOCOL": "", "GIT_LITERAL_PATHSPECS": "1",
+        "GIT_GLOB_PATHSPECS": "0", "GIT_ICASE_PATHSPECS": "0", "GIT_NOGLOB_PATHSPECS": "0",
+    ]
     /// git takes a run's config from its environment too, where a key may hold any character: how many there are, then
     /// each key and value by number.
     private static let settingCount = "GIT_CONFIG_COUNT", settingKey = "GIT_CONFIG_KEY_", settingValue = "GIT_CONFIG_VALUE_"
@@ -37,12 +40,8 @@ enum Git {
         }
         variables[settingCount] = String(count)
         process.environment = variables
-        let output = Pipe()
-        process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        guard let data = try? process.output() else { return nil }
         return process.terminationStatus <= 1 ? String(decoding: data, as: UTF8.self) : nil
     }
 

@@ -169,6 +169,16 @@ final class GitChangesTests: XCTestCase {
         XCTAssertEqual(texts(try read("repo", selected: "[id].txt")), ["@@ -1 +1 @@", "-before", "+after"])
     }
 
+    func testADiffShowsWhateverWayTheEnvironmentHasGitReadPaths() throws {
+        try folder.repository("repo")
+        try folder.write("after\n", to: "repo/note.txt")
+        for variable in ["GIT_GLOB_PATHSPECS", "GIT_ICASE_PATHSPECS", "GIT_NOGLOB_PATHSPECS"] {
+            setenv(variable, "1", 1)
+            defer { unsetenv(variable) }
+            XCTAssertEqual(texts(try read("repo")), ["@@ -1 +1 @@", "-before", "+after"], variable)
+        }
+    }
+
     func testTheBranchIsNamedAlsoBeforeTheFirstCommitAndNotOnADetachedHead() throws {
         try FileManager.default.createDirectory(atPath: folder.path("empty"), withIntermediateDirectories: true)
         try folder.git("init", "-q", "-b", "topic", in: "empty")
@@ -195,7 +205,6 @@ final class GitChangesTests: XCTestCase {
         XCTAssertEqual(first.repositories.map(\.name), ["one", "two"])
         XCTAssertEqual(first.repositories.map(\.kind), [.inside, .inside])
         XCTAssertEqual(first.root, first.repositories[0].path)
-        XCTAssertNil(first.folderBranch)
 
         let second = first.repositories[1].path
         XCTAssertEqual(try read("", chosen: (home: first.home, path: second)).root, second)

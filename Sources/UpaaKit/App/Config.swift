@@ -26,6 +26,8 @@ final class Config {
     let mascotChime: Bool
     /// Whether a program's notification that arrives while upaa is behind other apps goes to macOS's (Notifications).
     let notifications: Bool
+    /// Whether a tab not looked at says how a long command ended (notify-on-command-finish, CommandEnd).
+    let notifyCommandFinish: Bool
     /// Whether Secure Keyboard Entry turns on by itself while a program asks for a password (SecureInput).
     let autoSecureInput: Bool
     /// The lines that could not be read, each with its key (empty when the line has none) and in the user's language.
@@ -39,6 +41,8 @@ final class Config {
     let changesPanel: Bool
     let linksPanel: Bool
     let usagePanel: Bool
+    /// Whether the tabs are grouped by the git repository they are in (TabGroups).
+    let tabsByProject: Bool
     /// Whether upaa works with Claude Code: reads what it does in the panes (TabbedWindow.readClaude), has the Claude
     /// tabs and sessions in its menus (UpaaApp.bindKeys) and passes it the plugin (AppDelegate.shareClaudePlugin).
     let claude: Bool
@@ -63,8 +67,8 @@ final class Config {
     let trustedDomains: [String]
     /// Which Option keys type as Alt (macos-option-as-alt), as UPAA_OPTION_AS_ALT_*; optionIsAlt reads it.
     let optionAsAlt: Int
-    /// The keys bound to upaa's commands (keybind lines over the defaults in core/src/Config.zig): the command's name,
-    /// and the key as a menu item's key equivalent. A command's first key is the one its menu item shows
+    /// The keys bound to upaa's commands (keybind lines over the defaults in core/src/config/Keybind.zig): the command's
+    /// name, and the key as a menu item's key equivalent. A command's first key is the one its menu item shows
     /// (UpaaApp.bindKeys).
     let keybinds: [(action: String, key: String, modifiers: NSEvent.ModifierFlags)]
 
@@ -83,12 +87,14 @@ final class Config {
         mascot = values.mascot
         mascotChime = values.mascot_chime
         notifications = values.notifications
+        notifyCommandFinish = values.notify_command_finish
         autoSecureInput = values.auto_secure_input
         remoteControl = values.remote_control
         claudePlugin = values.claude_plugin
         changesPanel = values.changes_panel
         linksPanel = values.links_panel
         usagePanel = values.usage_panel
+        tabsByProject = values.tabs_by_project
         claude = values.claude
         claudeKeepAwake = values.claude_keep_awake
         autoUpdate = values.auto_update
@@ -140,11 +146,11 @@ final class Config {
     /// Puts the file's language before the Mac's for this app, in its own defaults as macOS's per-app language does,
     /// so that the text is in it from now on. Called before any text is looked up. The app's own entry from before (a
     /// language chosen for upaa in System Settings, or none) is kept aside, and back on the Mac's language it returns.
-    func applyLanguage() {
-        let defaults = UserDefaults.standard
+    /// domain is the app's own in defaults, which also give what is set for every app.
+    func applyLanguage(in defaults: UserDefaults, domain: String) {
         if let language {
             if defaults.object(forKey: Self.languagesBeforeKey) == nil {
-                let own = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?[Self.languagesKey]
+                let own = defaults.persistentDomain(forName: domain)?[Self.languagesKey]
                 defaults.set(own ?? [String](), forKey: Self.languagesBeforeKey)
             }
             defaults.set([language], forKey: Self.languagesKey)
@@ -179,8 +185,8 @@ final class Config {
     private static let modifierSymbols: [(flag: NSEvent.ModifierFlags, symbol: String)] = [
         (.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘"),
     ]
-    /// The symbols of the keys core/src/Config.zig's key_names gives with no character to show, by the character or
-    /// AppKit's code for the key (NSUpArrowFunctionKey and the like).
+    /// The symbols of the keys core/src/config/Trigger.zig's key_names gives with no character to show, by the character
+    /// or AppKit's code for the key (NSUpArrowFunctionKey and the like).
     private static let keySymbols: [String: String] = [
         "\r": "↩", "\t": "⇥", "\u{8}": "⌫", "\u{1B}": "⎋", " ": String(localized: "Space"),
         "\u{F700}": "↑", "\u{F701}": "↓", "\u{F702}": "←", "\u{F703}": "→",

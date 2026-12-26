@@ -48,6 +48,40 @@ final class UpaaAppMenuKeysTests: XCTestCase {
         XCTAssertEqual(items(for: "t", .command).map(\.action), [UpaaApp.commands["close_tab"]?.action])
     }
 
+    /// Undo, Redo and Cut, for text fields, have the keys of every Mac app until a line has them (#629).
+    func testALineTakesAKeyFromTheItemsForTextFields() {
+        for (line, key, action) in [("super+z", "z", "undo:"), ("super+shift+z", "Z", "redo:"), ("super+x", "x", "cut:")] {
+            UpaaApp.bindKeys(Config())
+            XCTAssertEqual(items(for: key, .command).map(\.action), [Selector((action))], line)
+            UpaaApp.bindKeys(Config(text: "keybind = \(line)=new_tab"))
+            XCTAssertEqual(items(for: key, .command).map(\.action), [UpaaApp.commands["new_tab"]?.action], line)
+        }
+    }
+
+    private final class Presses: NSObject {
+        var count = 0
+        @objc func press(_ sender: Any?) { count += 1 }
+    }
+
+    /// F13 to F20 are on larger keyboards (#463).
+    func testAPressOfEachFunctionKeyRunsItsCommand() throws {
+        // Carbon's kVK_F1 to kVK_F20.
+        let codes: [UInt16] = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
+        let presses = Presses()
+        let item = try XCTUnwrap(UpaaApp.commands["new_tab"])
+        item.target = presses
+        item.action = #selector(Presses.press(_:))
+        for (index, code) in codes.enumerated() {
+            UpaaApp.bindKeys(Config(text: "keybind = f\(index + 1)=new_tab"))
+            let character = String(try XCTUnwrap(UnicodeScalar(NSF1FunctionKey + index)))
+            let event = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .function, timestamp: 0, windowNumber: 0, context: nil,
+                characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code))
+            XCTAssertTrue(menu.performKeyEquivalent(with: event), "F\(index + 1)")
+            XCTAssertEqual(presses.count, index + 1, "F\(index + 1)")
+        }
+    }
+
     /// Reading the file again does not leave the keys of the last time.
     func testAKeyIsGoneOnceItsLineIs() {
         UpaaApp.bindKeys(Config(text: "keybind = super+f5=new_tab\nkeybind = super+f6=new_tab"))
@@ -61,13 +95,14 @@ final class UpaaAppMenuKeysTests: XCTestCase {
     }
 
     /// AppKit gives Minimize Cmd-M by itself, which has to go too (#454).
-    func testClearTakesTheKeyOffEveryItem() {
+    func testClearTakesTheKeyOffEveryCommand() {
         // In a new menu, and in one that had the keys, as when the file changes while upaa runs.
         for had in [false, true] {
             menu = UpaaApp.makeMainMenu(recentTabs: recentTabs)
             if had { UpaaApp.bindKeys(Config()) }
             UpaaApp.bindKeys(Config(text: "keybind = clear"))
-            XCTAssertEqual(items(in: menu).filter { !$0.keyEquivalent.isEmpty }.map(\.title), [], "had the keys: \(had)")
+            // Those for text fields are not commands.
+            XCTAssertEqual(items(in: menu).filter { !$0.keyEquivalent.isEmpty }.map(\.title), ["Undo", "Redo", "Cut"], "had the keys: \(had)")
         }
     }
 

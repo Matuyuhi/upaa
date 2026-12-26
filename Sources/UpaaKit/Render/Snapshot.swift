@@ -126,13 +126,10 @@ enum Snapshot {
             guard let device = MTLCreateSystemDefaultDevice() else { throw Failure.message("no Metal device") }
             let defaults = Config()
             let cache = try RenderCache(device: device, fontName: defaults.fontFamily, fontSize: defaults.fontSize,
-                                        scale: Snapshot.scale)
+                                        scale: Snapshot.scale, shaders: .main)
             guard let renderer = Renderer(cache: cache) else { throw Failure.message("failed to create renderer") }
             self.renderer = renderer
-            guard let session = TerminalSession(cols: UInt16(cols), rows: UInt16(rows), command: command) else {
-                throw Failure.message("failed to start terminal session")
-            }
-            self.session = session
+            session = try TerminalSession(cols: UInt16(cols), rows: UInt16(rows), command: command)
 
             let (width, height) = renderer.pixelSize(cols: cols, rows: rows)
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(

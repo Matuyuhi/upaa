@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreText
 import CUpaaCore
+import Foundation
 import Metal
 
 /// What every pane drawing with one font at one scale shares (#133): the font and its glyph atlas (in Zig), the atlas's
@@ -18,8 +19,10 @@ final class RenderCache {
     let handle: OpaquePointer
     let backgroundPipeline: MTLRenderPipelineState
     let glyphPipeline: MTLRenderPipelineState
-    let atlasTexture: MTLTexture
-    private var atlasGeneration: UInt64 = 0
+    /// A new one each time the atlas starts over, so that the frames the GPU has not finished keep the glyphs they were
+    /// built with (#622).
+    private(set) var atlasTexture: MTLTexture
+    private var atlasGeneration: UInt64 = 0, atlasClears: UInt64 = 0
     /// Size of one cell (pixels).
     private(set) var cellSize: (width: Int, height: Int)
     /// Size of one cell in points, the same on every screen.
@@ -32,8 +35,8 @@ final class RenderCache {
     /// The font in points, for text AppKit lays over the cells (Look Up).
     private(set) var font: CTFont
 
-    /// fontName is the font, then its fallbacks, one per line. fontSize is in points.
-    init(device: MTLDevice, fontName: String, fontSize: Double, scale: Double) throws {
+    /// fontName is the font, then its fallbacks, one per line. fontSize is in points. shaders is the app that has them.
+    init(device: MTLDevice, fontName: String, fontSize: Double, scale: Double, shaders: Bundle) throws {
         guard let handle = upaa_font_new(fontName, fontSize * scale) else { throw SetupError.font }
         self.handle = handle
         self.device = device
@@ -46,7 +49,7 @@ final class RenderCache {
 
         let library: MTLLibrary
         do {
-            library = try device.makeDefaultLibrary(bundle: .main)
+            library = try device.makeDefaultLibrary(bundle: shaders)
         } catch {
             upaa_font_free(handle)
             throw SetupError.metal("failed to read default.metallib: \(error)")
@@ -68,13 +71,10 @@ final class RenderCache {
             return try device.makeRenderPipelineState(descriptor: descriptor)
         }
 
-        let atlasSize = Int(upaa_font_atlas_size())
-        let atlasDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .r8Unorm, width: atlasSize, height: atlasSize, mipmapped: false)
         do {
             backgroundPipeline = try pipeline("background", blending: false)
             glyphPipeline = try pipeline("glyph", blending: true)
-            guard let texture = device.makeTexture(descriptor: atlasDescriptor) else {
+            guard let texture = Self.atlasTexture(on: device) else {
                 throw SetupError.metal("failed to create atlas texture")
             }
             atlasTexture = texture
@@ -101,12 +101,22 @@ final class RenderCache {
     func uploadAtlas(generation: UInt64) {
         guard generation != atlasGeneration else { return }
         atlasGeneration = generation
+        let clears = upaa_font_atlas_clears(handle)
+        if clears != atlasClears, let texture = Self.atlasTexture(on: device) {
+            atlasTexture = texture
+            atlasClears = clears
+        }
         let size = atlasTexture.width
         atlasTexture.replace(
             region: MTLRegionMake2D(0, 0, size, size),
             mipmapLevel: 0,
             withBytes: upaa_font_atlas_pixels(handle),
             bytesPerRow: size)
+    }
+
+    private static func atlasTexture(on device: MTLDevice) -> MTLTexture? {
+        let size = Int(upaa_font_atlas_size())
+        return device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .r8Unorm, width: size, height: size, mipmapped: false))
     }
 
     private static func metrics(_ handle: OpaquePointer) -> (cell: (width: Int, height: Int), lines: SIMD3<Float>, baseline: Int) {

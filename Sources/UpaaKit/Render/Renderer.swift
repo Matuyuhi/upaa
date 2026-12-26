@@ -26,7 +26,9 @@ final class Renderer {
     private static let cellCorners = 4
 
     private let handle: OpaquePointer
-    private var cellBuffer: MTLBuffer?
+    /// The last frames, each with the buffer its cells were written to. Those the GPU has finished go when the next one is
+    /// drawn, so there is one, or two or three while frames come faster than the GPU draws them.
+    private var frames: [(cells: MTLBuffer, commandBuffer: MTLCommandBuffer)] = []
     /// Seconds after the last draw until it should be drawn again (the mascot changes, or the find bar's search has
     /// more of the scrollback to go through), or nil if nothing waits on it.
     private(set) var redrawDelay: TimeInterval?
@@ -34,6 +36,8 @@ final class Renderer {
     /// The last frame's place in the scrollback, in rows: how many there are (the scrollback and the screen), the one
     /// at the top of the view, and how many are in view.
     private(set) var scroll = (total: 0, top: 0, visible: 0)
+    /// The last frame's cell with the cursor, also while the program hides it. nil when it is not in view.
+    private(set) var cursorCell: (col: Int, row: Int)?
 
     /// How much of the default background color covers what is behind the view (0 to 1).
     let backgroundOpacity: Double
@@ -87,27 +91,21 @@ final class Renderer {
     }
 
     /// Draws the session's current screen into the pass's drawing target. viewport is the size of the drawing target (pixels).
-    /// preedit is the text being composed with IME (empty if none).
-    /// Returns the cursor cell (nil if the cursor is hidden or nothing was drawn).
-    @discardableResult
+    /// preedit is the text being composed with IME.
     func draw(
         session: TerminalSession,
-        preedit: String = "",
+        preedit: MarkedText = MarkedText(),
         commandBuffer: MTLCommandBuffer,
         pass: MTLRenderPassDescriptor,
         viewport: (width: Int, height: Int)
-    ) -> (col: Int, row: Int)? {
+    ) {
         // Allocate room for every cell that could fit in the drawing target, including cells that extend past the edges.
         let capacity = (viewport.width / cellSize.width + 1) * (viewport.height / cellSize.height + 1)
         let stride = MemoryLayout<UpaaCell>.stride
-        if cellBuffer == nil || cellBuffer!.length < capacity * stride {
-            cellBuffer = device.makeBuffer(length: capacity * stride, options: .storageModeShared)
-        }
-        guard let cellBuffer else { return nil }
+        guard let cellBuffer = cellBuffer(length: capacity * stride, for: commandBuffer) else { return }
 
         let cells = cellBuffer.contents().bindMemory(to: UpaaCell.self, capacity: capacity)
-        let preeditBytes = Array(preedit.utf8)
-        let frame = upaa_renderer_frame(handle, session.handle, preeditBytes, preeditBytes.count, cells, capacity)
+        let frame = preedit.withCore { upaa_renderer_frame(handle, session.handle, $0, cells, capacity) }
         cache.uploadAtlas(generation: frame.atlas_generation)
         scroll = (Int(clamping: frame.scroll_total), Int(clamping: frame.scroll_top), Int(clamping: frame.scroll_visible))
         // While the find bar's search goes through the scrollback, it goes on every frame.
@@ -119,10 +117,10 @@ final class Renderer {
         pass.colorAttachments[0].clearColor = MTLClearColor(
             red: Double(bg.0) / 255 * alpha, green: Double(bg.1) / 255 * alpha, blue: Double(bg.2) / 255 * alpha, alpha: alpha)
         pass.colorAttachments[0].loadAction = .clear
-        let cursor = frame.cursor_visible ? (col: Int(frame.cursor_col), row: Int(frame.cursor_row)) : nil
-        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return cursor }
+        cursorCell = frame.cursor_in_view ? (col: Int(frame.cursor_col), row: Int(frame.cursor_row)) : nil
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         defer { encoder.endEncoding() }
-        guard frame.cell_count > 0 else { return cursor }
+        guard frame.cell_count > 0 else { return }
 
         let edge = frame.cursor_color
         var uniforms = Uniforms(
@@ -143,7 +141,28 @@ final class Renderer {
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.cellCorners, instanceCount: count)
         encoder.setRenderPipelineState(cache.glyphPipeline)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.cellCorners, instanceCount: count)
-        return cursor
+    }
+
+    /// Where the character at location, in UTF-16, of preedit is, composed over the last frame's screen. nil while the
+    /// cursor is not in view.
+    func cell(at location: Int, of preedit: MarkedText) -> (col: Int, row: Int)? {
+        var col: UInt16 = 0, row: UInt16 = 0
+        let byte = preedit.byte(at: location)
+        guard preedit.withCore({ upaa_renderer_preedit_cell(handle, $0, byte, &col, &row) }) else { return nil }
+        return (Int(col), Int(row))
+    }
+
+    /// A buffer of at least length bytes for the frame that commandBuffer draws. The GPU has finished with it, since writing
+    /// to one that it still reads would change the frame before (#620).
+    private func cellBuffer(length: Int, for commandBuffer: MTLCommandBuffer) -> MTLBuffer? {
+        func isFinished(_ commandBuffer: MTLCommandBuffer) -> Bool {
+            commandBuffer.status.rawValue >= MTLCommandBufferStatus.completed.rawValue
+        }
+        let finished = frames.first { isFinished($0.commandBuffer) && $0.cells.length >= length }?.cells
+        frames.removeAll { isFinished($0.commandBuffer) }
+        guard let cells = finished ?? device.makeBuffer(length: length, options: .storageModeShared) else { return nil }
+        frames.append((cells, commandBuffer))
+        return cells
     }
 
     /// Something happened in the view, so the mascot's idle loop goes on for a while longer before it rests.

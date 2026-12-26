@@ -5,14 +5,19 @@ import AppKit
 /// every change in the repository, not only what Claude Code made. Over the files, the working tree's row and the
 /// latest commits' rows pick what the files and diff are of, so a commit Claude Code made can be read too (#217).
 /// Whole Diff shows every file's diff in place of one's, and a click on a line of a diff opens the file at that line
-/// in the config's editor (#15): the file as it is now, even for a commit's line.
+/// in the config's editor (#15): the file as it is now, even for a commit's line. A button on the line under the pointer
+/// passes the line to the tab's Claude Code (#491).
 /// The repositories inside the folder's (submodules, and ones git does not track), or in a folder that is not one, are
 /// listed in a menu on the heading, which picks the repository shown (#259).
 final class ChangesPanel: NSView {
-    /// After each read: the branch (nil outside a git repository or on a detached HEAD).
-    var onUpdate: ((_ branch: String?) -> Void)?
     /// The config's editor: the bundle identifier of the app files open in (Editor).
     var editor: () -> String = { "" }
+    /// A line of the diff is to go to the tab's Claude Code.
+    var onAsk: ((LineMention) -> Void)?
+    /// What that Claude Code is doing, nil without one.
+    var claude: ClaudeStatus? {
+        didSet { diffRows?.claude = claude }
+    }
 
     private var state: GitChanges?
     /// The folder last asked for.
@@ -25,10 +30,9 @@ final class ChangesPanel: NSView {
     private var whole = false
     private var reading = false
     /// A read asked for while one was running, done once it ends.
-    private var queued: (directory: String, full: Bool)?
+    private var queued: String?
     private let rows = NSStackView()
-    /// The diff's lines as shown, in the order of state's diff, for a click to find its line.
-    private var diffRows: NSStackView?
+    private(set) var diffRows: DiffRows?
     private let openButton = NSButton(title: String(localized: "Open in Editor"), target: nil, action: nil)
     private let wholeButton = NSButton(title: String(localized: "Whole Diff"), target: nil, action: nil)
     private let buttons = NSStackView()
@@ -45,8 +49,14 @@ final class ChangesPanel: NSView {
     private static let chip = (padding: NSEdgeInsets(top: 3, left: 10, bottom: 3, right: 10), radius: CGFloat(10),
                                inset: CGFloat(2), above: CGFloat(8))
     private static let diffBox = (padding: CGFloat(6), radius: CGFloat(10), opacity: 0.8, above: CGFloat(8))
+    /// A system color with an opacity stays the one of the mode it was made in, so this makes it for each (#517).
+    private static let diffBoxColor = NSColor(name: nil) { appearance in
+        var color = NSColor.textBackgroundColor
+        appearance.performAsCurrentDrawingAppearance { color = color.withAlphaComponent(diffBox.opacity) }
+        return color
+    }
     private static let diffFontSize: CGFloat = 11.5
-    private static let diffLineHeight: CGFloat = 17
+    static let diffLineHeight: CGFloat = 17
     private static let diffLineInset: CGFloat = 10
     /// The space between a heading and the note under it.
     private static let noteGap: CGFloat = 6
@@ -85,29 +95,24 @@ final class ChangesPanel: NSView {
     }
 
     /// Reads git in the background and redraws when something changed. directory nil (unknown) shows nothing.
-    /// With full false (the panel does not show), only the branch is read, for the window's title.
-    func refresh(directory: String?, full: Bool = true) {
+    func refresh(directory: String?) {
         guard let directory else { return apply(nil) }
         folder = directory
-        guard !reading else {
-            queued = (directory, full || queued?.full == true)
-            return
-        }
+        guard !reading else { return queued = directory }
         reading = true
         // Another repository than the one shown lists from the start.
         let selected = selectedPath, commit = selectedCommit, limit = commitLimit, whole = self.whole
         let shown = state?.root, chosen = self.chosen
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let state = full ? GitChanges.read(directory: directory, chosen: chosen, selected: selected, commit: commit,
-                                               limit: limit, shown: shown, whole: whole) : nil
-            let branch = full ? nil : GitChanges.branch(in: directory)
+            let state = GitChanges.read(directory: directory, chosen: chosen, selected: selected, commit: commit,
+                                        limit: limit, shown: shown, whole: whole)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.reading = false
-                if full { self.apply(state, asked: commit) } else { self.onUpdate?(branch) }
+                self.apply(state, asked: commit)
                 guard let next = self.queued else { return }
                 self.queued = nil
-                self.refresh(directory: next.directory, full: next.full)
+                self.refresh(directory: next)
             }
         }
     }
@@ -115,7 +120,6 @@ final class ChangesPanel: NSView {
     /// asked is the commit the read was for: when it is still the one picked but no longer listed, the pick goes back
     /// to the working tree, so it does not come back when the branch does. Another repository's list starts short again.
     private func apply(_ new: GitChanges?, asked: String? = nil) {
-        onUpdate?(new?.folderBranch)
         if selectedCommit == asked { selectedCommit = new?.commit }
         if new?.root != state?.root { commitLimit = GitChanges.commitStep }
         guard new != state else { return }
@@ -209,15 +213,6 @@ final class ChangesPanel: NSView {
         openFile(path, line: state?.diff.first { $0.file == path && "+-".contains($0.text.first ?? " ") }?.line)
     }
 
-    @objc private func openLine(_ click: NSClickGestureRecognizer) {
-        guard let state, let diffRows else { return }
-        let point = click.location(in: diffRows)
-        guard let index = diffRows.arrangedSubviews.firstIndex(where: { $0.frame.contains(point) }),
-              index < state.diff.count
-        else { return }
-        openFile(state.diff[index].file, line: state.diff[index].line)
-    }
-
     private func openFile(_ path: String, line: Int?) {
         guard let root = state?.root else { return NSSound.beep() }
         let file = URL(fileURLWithPath: root).appendingPathComponent(path)
@@ -299,20 +294,18 @@ final class ChangesPanel: NSView {
             add(chips, inset: Self.chip.inset, top: Self.chip.above)
         }
         guard !state.diff.isEmpty else { return }
-        let diff = NSStackView()
-        diff.orientation = .vertical
-        diff.alignment = .leading
-        diff.spacing = 0
+        let diff = DiffRows(state.diff) { Self.diffLine($0.text, heading: $0.line == nil) }
         diff.edgeInsets = NSEdgeInsets(top: Self.diffBox.padding, left: 0, bottom: Self.diffBox.padding, right: 0)
-        for line in state.diff {
-            diff.addFullWidth(Self.diffLine(line.text, heading: line.line == nil))
+        diff.onOpen = { [weak self] in self?.openFile($0.file, line: $0.line) }
+        diff.onAsk = { [weak self] in
+            self?.onAsk?(LineMention(line: $0, root: state.root, isPast: state.commit != nil))
         }
+        diff.claude = claude
         diffRows = diff
-        let box = Fill(.textBackgroundColor.withAlphaComponent(Self.diffBox.opacity), cornerRadius: Self.diffBox.radius)
+        let box = Fill(Self.diffBoxColor, cornerRadius: Self.diffBox.radius)
         box.addSubview(diff)
         diff.pin(to: box)
         box.toolTip = String(localized: "Click a line to open the file there")
-        box.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(openLine(_:))))
         add(box, top: Self.diffBox.above)
         if state.cut {
             add(Chrome.label(String(localized: "Showing the first \(GitChanges.maxDiffLines) lines"), size: Chrome.smallText,

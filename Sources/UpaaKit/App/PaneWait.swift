@@ -14,13 +14,14 @@ final class PaneWait {
     private var ended: (word: String, at: Date)?
 
     /// How the pane ended, for the command to print, or nil while it goes on: done with its shell at the prompt, or with a
-    /// Claude Code in it idle or asking (ClaudeState).
-    func look(claude: ClaudeStatus?, atPrompt: Bool, now: Date) -> String? {
+    /// Claude Code in it idle or asking (ClaudeStatus.word). command, how the shell's last one ended, takes the place of
+    /// done: nil when that is not asked for or not known.
+    func look(claude: ClaudeStatus?, atPrompt: Bool, command: CommandEnd?, now: Date) -> String? {
         let word: String?
         if let claude {
-            word = claude == .working ? nil : ClaudeState(claude).rawValue
+            word = claude == .working ? nil : claude.word
         } else {
-            word = atPrompt ? "done" : nil
+            word = atPrompt ? command?.result ?? "done" : nil
         }
         if word != ended?.word { ended = word.map { ($0, now) } }
         guard let ended, now.timeIntervalSince(ended.at) >= (claude == nil ? Self.promptSettles : Self.claudeSettles)

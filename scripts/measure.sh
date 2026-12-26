@@ -1,7 +1,7 @@
 #!/bin/sh
 # Measures how big and how fast upaa is, for the weekly measurements (.github/workflows/measure.yml):
 #   measure.sh [<commit>]
-# Builds the release app, then launches it and presses keys with System Events, as the launch screenshots in test.yml do,
+# Builds the release app, then launches it and presses keys with System Events, as tests/screens/launch-screenshots.sh does,
 # so it needs a Mac with a desktop session that allows that. With a commit, it also builds the app of that commit, and
 # the two take turns: the runner's own speed changes by more within a day than upaa does in a week, but both see the
 # same. Prints each number and writes build/measure/results.json: for each name the middle number of the app here (new)

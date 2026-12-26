@@ -12,11 +12,14 @@ final class ClosedTabsFilesTests: XCTestCase {
     }
 
     /// As a launch makes it.
-    private func launch(days: Int = 1) -> ClosedTabs { ClosedTabs(days: days, folder: folder) }
+    private func launch(days: Int = 1, openElsewhere: Set<UUID> = []) -> ClosedTabs {
+        ClosedTabs(days: days, folder: folder, openElsewhere: openElsewhere)
+    }
 
     private func add(_ title: String, to closed: ClosedTabs) {
-        closed.add(id: UUID(), title: title, cwd: "/tmp", index: 0, screens: [Array("screen".utf8)], pane: 0, claude: nil,
-                   colors: TabColors())
+        let id = UUID()
+        let pane = LastPane(session: nil, cwd: "/tmp", colors: TabColors(), window: 0, tab: id.uuidString, index: 0, places: [])
+        closed.add(id: id, title: title, index: 0, screens: [Array("screen".utf8)], panes: [pane], pane: pane)
     }
 
     /// The file of a tab that closed so long ago, under its name.
@@ -24,7 +27,7 @@ final class ClosedTabsFilesTests: XCTestCase {
     private func keep(_ title: String, closed ago: TimeInterval) throws -> String {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let tab = ClosedTabs.Tab(id: UUID(), title: title, cwd: "/tmp", closed: Date(timeIntervalSinceNow: -ago), index: 0,
-                                 claude: nil, colors: nil, lengths: nil, pane: nil)
+                                 claude: nil, colors: nil, lengths: nil, pane: nil, panes: nil)
         try (JSONEncoder().encode(tab) + Data("\nscreen".utf8)).write(to: folder.appendingPathComponent(tab.id.uuidString))
         return tab.id.uuidString
     }
@@ -80,6 +83,21 @@ final class ClosedTabsFilesTests: XCTestCase {
         for number in 0...ClosedTabs.limit { add("\(number)", to: closed) }
         XCTAssertEqual(closed.tabs.map(\.title), (1...ClosedTabs.limit).reversed().map { "\($0)" })
         XCTAssertEqual(files, closed.tabs.map(\.id.uuidString).sorted())
+    }
+
+    /// Two running at the same time have the same folder (#589).
+    func testTheFilesOfAnotherUpaaStay() {
+        let closed = launch(), other = launch()
+        add("a", to: closed)
+        add("b", to: other)
+        XCTAssertEqual(files.count, 2)
+        XCTAssertEqual(closed.take()?.screens.count, 1)
+    }
+
+    func testATabOpenInAnotherUpaaIsNotListedAndItsFileStays() throws {
+        let open = try keep("open there", closed: 0), closed = try keep("closed", closed: 0)
+        XCTAssertEqual(try launch(openElsewhere: [XCTUnwrap(UUID(uuidString: open))]).tabs.map(\.title), ["closed"])
+        XCTAssertEqual(files, [open, closed].sorted())
     }
 
     func testTurningTheDaysToNoneDeletesWhatWasKept() throws {

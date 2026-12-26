@@ -27,6 +27,8 @@ extension SettingsWindow {
         chimeSwitch.action = #selector(chimeChanged(_:))
         updateSwitch.target = self
         updateSwitch.action = #selector(updateChanged(_:))
+        commandFinishSwitch.target = self
+        commandFinishSwitch.action = #selector(commandFinishChanged(_:))
         for (_, _, control) in featureSwitches {
             control.target = self
             control.action = #selector(featureChanged(_:))
@@ -53,10 +55,13 @@ extension SettingsWindow {
                 Self.row(String(localized: "Use macOS notifications"),
                          detail: String(localized: "While upaa is behind other apps. In upaa, the tab or the mascot shows a program's notification."),
                          [featureSwitch("notifications")]),
+                Self.row(String(localized: "Show how a long command ended"),
+                         detail: String(localized: "When a command that ran for more than \(Int(CommandEnd.long)) seconds ends in a tab you are not looking at, the tab list says whether it succeeded and how long it took. In zsh and fish, not over ssh."),
+                         [commandFinishSwitch]),
             ]),
             Self.group(String(localized: "Passwords"), [
                 Self.row(String(localized: "Secure Keyboard Entry for passwords"),
-                         detail: String(localized: "On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work."),
+                         detail: String(localized: "On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work, and input switches to plain letters."),
                          [featureSwitch("macos-auto-secure-input")]),
             ]),
             Self.group(String(localized: "Panels"), zip([String(localized: "Changes"), String(localized: "Links"), String(localized: "Usage")],
@@ -69,8 +74,8 @@ extension SettingsWindow {
                          [featureSwitch("claude-keep-awake")]),
             ], note: String(localized: """
                 With “Work with Claude Code” off, the tabs do not show what Claude Code does or follow its folder, a closed \
-                tab does not resume its session, File has no Claude items, Claude Code started in a pane does not get the \
-                skill for the upaa command, and the Mac is not kept awake.
+                tab does not resume its session, the menus have no Claude items, Claude Code started in a pane does not \
+                get the skill for the upaa command, and the Mac is not kept awake.
                 """)),
             Self.group(String(localized: "Updates"), [
                 Self.row(String(localized: "Check for a new version every hour"),
@@ -81,13 +86,15 @@ extension SettingsWindow {
             ], note: String(localized: """
                 File > Recent Tabs lists them, with those open when upaa quit, and opening one again shows its screen and \
                 scrollback above a new shell. \
-                The screens are saved in your Caches folder, readable only by you; Until upaa Quits saves nothing.
+                The screens are saved in your Caches folder, readable only by you. Those of open tabs are saved too, every \
+                30 seconds, in case upaa crashes. Until upaa Quits saves nothing.
                 """)),
             Self.group(String(localized: "Changes"), [
                 Self.row(String(localized: "Open files in"), [editorButton]),
             ], note: String(localized: """
-                A click on a line of a diff opens the file at that line in Zed, Visual Studio Code, Cursor, Xcode and \
-                JetBrains IDEs. The default app opens the file only.
+                A click on a line of a diff, or a Cmd-click on a path with a line in a pane (main.swift:12), opens the \
+                file at that line in Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs. The default app opens \
+                the file only.
                 """)),
         ])
     }
@@ -110,6 +117,7 @@ extension SettingsWindow {
         chimeDetail.stringValue = config.claude
             ? String(localized: "In a bubble, with how many tabs Claude is waiting in.") : String(localized: "In a bubble.")
         updateSwitch.state = config.autoUpdate ? .on : .off
+        commandFinishSwitch.state = config.notifyCommandFinish ? .on : .off
         for (_, setting, control) in featureSwitches { control.state = config[keyPath: setting] ? .on : .off }
         featureSwitch("claude-keep-awake").isEnabled = config.claude
         retentionButton.removeAllItems()
@@ -160,6 +168,10 @@ extension SettingsWindow {
 
     @objc private func updateChanged(_ sender: NSSwitch) {
         save("auto-update", [sender.state == .on ? "check" : "off"], nil)
+    }
+
+    @objc private func commandFinishChanged(_ sender: NSSwitch) {
+        save("notify-on-command-finish", [sender.state == .on ? "unfocused" : "never"], nil)
     }
 
     @objc private func retentionChanged(_ sender: NSPopUpButton) {

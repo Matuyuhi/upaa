@@ -102,6 +102,10 @@ typedef struct {
     bool claude_keep_awake;
     // Whether Secure Keyboard Entry turns on by itself while a program asks for a password (macos-auto-secure-input = true).
     bool auto_secure_input;
+    // Whether a tab not looked at says how a long command ended (notify-on-command-finish = unfocused).
+    bool notify_command_finish;
+    // Whether the tabs are grouped by the git repository they are in (tabs-by-project = true).
+    bool tabs_by_project;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.
@@ -191,6 +195,9 @@ typedef struct {
     // next prompt.
     void (*on_status)(void *userdata, uint8_t status, uint8_t need, const uint8_t *app, size_t app_len,
                       const uint8_t *message, size_t message_len);
+    // A command typed at the shell's prompt ended, in zsh and fish: what was typed (UTF-8, its start when it is long),
+    // valid only during the call, its exit code and how long it ran. Or one started: typed is NULL then.
+    void (*on_command)(void *userdata, const uint8_t *typed, size_t typed_len, int32_t code, uint64_t ran_ms);
 } UpaaSessionCallbacks;
 
 // What a program reports of its progress: none takes the report off, busy has no percentage.
@@ -202,7 +209,7 @@ enum {
     UPAA_PROGRESS_PAUSED = 4,
 };
 
-// What a program says it is doing. Same values as Status in core/src/term/Session.zig.
+// What a program says it is doing. Same values as Status in core/src/term/Status.zig.
 enum {
     UPAA_STATUS_IDLE = 0,
     UPAA_STATUS_WORKING = 1,
@@ -212,7 +219,7 @@ enum {
     UPAA_STATUS_CLEAR = 5,
 };
 
-// What a blocked program needs from the user. Same values as Need in core/src/term/Session.zig.
+// What a blocked program needs from the user. Same values as Need in core/src/term/Need.zig.
 enum {
     UPAA_NEED_UNSAID = 0,
     UPAA_NEED_PERMISSION = 1,
@@ -220,14 +227,19 @@ enum {
     UPAA_NEED_LOGIN = 3,
 };
 
+// Why a session could not start: as many terminals are open, in all apps together, as macOS allows, or upaa has as many
+// files open as it may. Same values as StartFailure in core/src/term/StartFailure.zig.
+enum { UPAA_START_OTHER = 0, UPAA_START_NO_TERMINALS = 1, UPAA_START_TOO_MANY_FILES = 2 };
+
 // If command is NULL, starts the login shell; otherwise starts /bin/sh -c command. cwd NULL starts in the home
 // directory (login shell) or the current one (command). integration_dir is the directory with upaa's startup files for
 // zsh and fish (Resources/shell-integration), used when the login shell is one of them; NULL starts it as it is.
 // screen is output shown before the shell's, as VT sequences (upaa_session_history's, for a closed tab opened again),
-// screen_len bytes; NULL for none. Returns NULL on failure.
+// screen_len bytes; NULL for none. Returns NULL on failure, with the reason (UPAA_START_*) in failure, which can be NULL.
 // The colors are libghostty-vt's until upaa_session_set_colors.
 UpaaSession *upaa_session_new(uint16_t cols, uint16_t rows, const char *command, const char *cwd, const char *integration_dir,
-                              const uint8_t *screen, size_t screen_len, const UpaaSessionCallbacks *callbacks);
+                              const uint8_t *screen, size_t screen_len, const UpaaSessionCallbacks *callbacks,
+                              uint8_t *failure);
 // Sets the default colors for light or dark mode: config's, and design A3's where it names none (config NULL: all A3's).
 // config can be freed afterwards.
 void upaa_session_set_colors(UpaaSession *session, const UpaaConfig *config, bool dark);
@@ -257,7 +269,8 @@ enum { UPAA_MOD_SHIFT = 1 << 0, UPAA_MOD_CTRL = 1 << 1, UPAA_MOD_ALT = 1 << 2, U
 typedef struct {
     // UPAA_POINTER_*
     uint8_t kind;
-    // GhosttyMouseButton (1 left, 2 right, 3 middle, 4 wheel up, 5 wheel down). Only used for reporting.
+    // GhosttyMouseButton (1 left, 2 right, 3 middle, 4 to 7 wheel up, down, left, right, 8 back,
+    // 9 forward), or 0 for a drag with none held, which is the pointer moving. Only used for reporting.
     uint8_t button;
     // UPAA_MOD_* added together. Only used for reporting.
     uint8_t mods;
@@ -289,6 +302,7 @@ enum { UPAA_POINTER_PRESS = 0, UPAA_POINTER_DRAG = 1, UPAA_POINTER_RELEASE = 2, 
 // Returns the autoscroll direction a drag asks for (0 none, 1 up, 2 down); send UPAA_POINTER_AUTOSCROLL from a timer while it is not 0.
 uint8_t upaa_session_select(UpaaSession *session, const UpaaPointer *pointer);
 void upaa_session_select_all(UpaaSession *session);
+void upaa_session_select_none(UpaaSession *session);
 // Starts the find bar's search through the screen and the scrollback for needle (UTF-8; ASCII letters match either
 // case) and selects the newest match. A needle that matches the same way as the last one keeps its results. An empty
 // needle ends the search. While it runs, upaa_renderer_frame marks the matches in view.
@@ -301,17 +315,19 @@ size_t upaa_session_find_count(UpaaSession *session, size_t *selected);
 // The selected text (UTF-8). Returns the full length (0 if nothing is selected); anything beyond cap is truncated. -1 on failure.
 ptrdiff_t upaa_session_selection_text(UpaaSession *session, uint8_t *out, size_t cap);
 enum { UPAA_PASTE_PASTED = 0, UPAA_PASTE_REJECTED = 1, UPAA_PASTE_FAILED = 2 };
-// Whether the program asked for mouse events (vim with mouse=a, htop, ...). If so, send clicks and the wheel to
+// Whether the program asked for mouse events (vim with mouse=a, htop, ...). If so, send clicks, movement and the wheel to
 // upaa_session_report_mouse instead of selecting and scrolling, unless Shift is held.
 bool upaa_session_wants_mouse(UpaaSession *session);
-// Sends a mouse event to the program in the format it asked for. A wheel step is a press of button 4 (up) or 5 (down).
+// Sends a mouse event to the program in the format it asked for. A wheel step is a press of button 4 (up), 5 (down),
+// 6 (left) or 7 (right). Movement goes only to a program that asked for it, once for each cell.
 void upaa_session_report_mouse(UpaaSession *session, const UpaaPointer *pointer);
 // Tells the program that the pane took the keyboard (gained) or gave it up, if it asked to be told (DEC mode 1004).
 void upaa_session_report_focus(UpaaSession *session, bool gained);
-// What may be a web address under the pointer (UTF-8): the target of a hyperlink (OSC 8) there, or else the word there,
-// wrapped lines joined. Returns the full length (0 for nothing); anything beyond cap is truncated. With too small a cap
-// the length can be more than a call with room for it then writes.
-size_t upaa_session_link_at(UpaaSession *session, const UpaaPointer *pointer, uint8_t *out, size_t cap);
+// What may be a web address or the line of a file under the pointer (UTF-8): the target of a hyperlink (OSC 8) there, or
+// else the word there, wrapped lines joined. Returns the full length (0 for nothing); anything beyond cap is truncated. With too small a cap
+// the length can be more than a call with room for it then writes. at gets the byte of the word that the pointer is on, or
+// the length for a hyperlink, all of which it is on, and for a word that does not fit in cap; it is left alone for nothing.
+size_t upaa_session_link_at(UpaaSession *session, const UpaaPointer *pointer, uint8_t *out, size_t cap, size_t *at);
 // Whether any text is selected, without writing it out as upaa_session_selection_text does.
 bool upaa_session_has_selection(UpaaSession *session);
 // What Look Up (a force click or a three-finger tap) shows for the pointer (UTF-8): the selected text when the pointer is
@@ -319,12 +335,13 @@ bool upaa_session_has_selection(UpaaSession *session);
 // truncated. col and row get the viewport cell where the text begins (the pointer's when it begins above the view).
 size_t upaa_session_look_up(UpaaSession *session, const UpaaPointer *pointer, uint8_t *out, size_t cap, uint16_t *col,
                             uint32_t *row);
-// Underlines address (UTF-8), the web address found in upaa_session_link_at's text, where it is under the pointer, until
-// the next call; a NULL pointer, or an address not there, takes it off. Returns whether what is underlined changed.
+// Underlines address (UTF-8), the part found in upaa_session_link_at's text, where it is under the pointer, until the next
+// call; a NULL pointer, or an address not there, takes it off. Returns whether what is underlined changed.
 bool upaa_session_underline_link(UpaaSession *session, const UpaaPointer *pointer, const uint8_t *address, size_t len);
 // Pastes text into the shell, framed for the terminal's current mode (bracketed paste when the program asks for it).
 // Returns UPAA_PASTE_REJECTED for text that could run a command by itself (such as a line break outside bracketed
-// paste) unless allow_unsafe; ask the user, then call again with allow_unsafe.
+// paste) unless allow_unsafe; ask the user, then call again with allow_unsafe. An empty text sends an empty bracketed
+// paste, or nothing when the program did not ask for that.
 uint8_t upaa_session_paste(UpaaSession *session, const uint8_t *text, size_t len, bool allow_unsafe);
 // Answers the clipboard read on_clipboard_read asked about: with text (UTF-8, len bytes) when the user lets the
 // program read it, with an empty clipboard when text is NULL. Does nothing when no read waits.
@@ -376,7 +393,8 @@ bool upaa_session_at_prompt(UpaaSession *session);
 size_t upaa_session_programs(UpaaSession *session, uint8_t *out, size_t cap);
 // The title the program set (UTF-8). Returns the full length (0 if none); anything beyond cap is truncated.
 size_t upaa_session_title(UpaaSession *session, uint8_t *out, size_t cap);
-// Plain text of the screen. The return value is the original length; anything beyond cap is truncated. -1 on failure.
+// Plain text of the screen, with wrapped lines joined. The return value is the original length; anything beyond cap is
+// truncated. -1 on failure.
 ptrdiff_t upaa_session_plain_text(UpaaSession *session, uint8_t *out, size_t cap);
 // The text printed since the last call (all of it on the first), as VT sequences with wrapped lines joined, for the
 // links panel. On the alternate screen, that screen alone. Returns how many bytes it wrote; if more than cap, the start is
@@ -427,6 +445,7 @@ typedef struct {
 // The other underlines, UPAA_CELL_STRIKETHROUGH (through the text) and UPAA_CELL_OVERLINE (above it) are drawn in the
 // foreground color too. UPAA_CELL_FAINT draws the glyph and the lines at half strength.
 // UPAA_CELL_BLINK marks text that blinks (not used for drawing: the core hides it while it is off).
+// UPAA_CELL_CONVERTING marks text an input method converts, whose underlines are thicker.
 enum {
     UPAA_CELL_UNDERLINE = 1 << 0,
     UPAA_CELL_WIDE_TAIL = 1 << 1,
@@ -442,6 +461,7 @@ enum {
     UPAA_CELL_OVERLINE = 1 << 11,
     UPAA_CELL_FAINT = 1 << 12,
     UPAA_CELL_BLINK = 1 << 13,
+    UPAA_CELL_CONVERTING = 1 << 14,
 };
 
 typedef struct {
@@ -451,11 +471,11 @@ typedef struct {
     uint8_t background[4];
     // Incremented every time the atlas image changes. If it differs from last time, the texture is updated.
     uint64_t atlas_generation;
-    // The cell with the cursor, the left half when it is on a wide character. Used as the position for the candidate window.
-    // Meaningless when cursor_visible is false.
+    // The cell with the cursor, the left half when it is on a wide character. Meaningless when cursor_in_view is false.
     uint16_t cursor_col;
     uint16_t cursor_row;
-    bool cursor_visible;
+    // The cell is in view, also while the program hides the cursor, as Claude Code does with it at its input.
+    bool cursor_in_view;
     // The find bar's search has more of the scrollback to go through: draw again soon.
     bool searching;
     // Milliseconds until the screen should be drawn again: the mascot changes, blinking text goes on or off, or a
@@ -482,6 +502,8 @@ UpaaMetrics upaa_font_metrics(UpaaFont *font);
 // Atlas image. 1 byte per pixel; each side is upaa_font_atlas_size pixels.
 const uint8_t *upaa_font_atlas_pixels(UpaaFont *font);
 uint32_t upaa_font_atlas_size(void);
+// How many times the atlas has started over (a new font, or no room left), which gives glyphs new places in it.
+uint64_t upaa_font_atlas_clears(UpaaFont *font);
 
 // font must outlive the renderer. It starts without the mascot (upaa_renderer_set_mascot). NULL on failure.
 UpaaRenderer *upaa_renderer_new(UpaaFont *font);
@@ -502,9 +524,21 @@ void upaa_renderer_wake_mascot(UpaaRenderer *renderer);
 void upaa_renderer_say_mascot(UpaaRenderer *renderer, const char *words, size_t len);
 // Plays the mascot's greeting again if the cell (col, row) is on it. Returns whether it was.
 bool upaa_renderer_poke_mascot(UpaaRenderer *renderer, int32_t col, int32_t row);
+// The text being composed with an input method.
+typedef struct {
+    // UTF-8. NULL if nothing is composed.
+    const uint8_t *text;
+    size_t len;
+    // The clause being converted, in bytes of text. With a length of 0 none is, and it starts at the insertion point.
+    size_t selected_start;
+    size_t selected_len;
+} UpaaPreedit;
 // Writes the session's current screen into cells. cells may point directly at the contents of the Metal buffer.
-// preedit is the text being composed with IME (UTF-8). NULL if none. Overlaid with an underline starting at the cursor position.
-UpaaFrame upaa_renderer_frame(UpaaRenderer *renderer, UpaaSession *session, const uint8_t *preedit, size_t preedit_len, UpaaCell *cells, size_t cap);
+// preedit is overlaid from the cursor's cell on, and on into the next rows, which moves the screen up where there are none.
+UpaaFrame upaa_renderer_frame(UpaaRenderer *renderer, UpaaSession *session, const UpaaPreedit *preedit, UpaaCell *cells, size_t cap);
+// The cell of the character at the byte at of preedit's text, or the one after its last, composed over the last frame's
+// screen. Returns false while the cursor is not in view.
+bool upaa_renderer_preedit_cell(const UpaaRenderer *renderer, const UpaaPreedit *preedit, size_t at, uint16_t *col, uint16_t *row);
 
 
 #endif

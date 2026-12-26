@@ -2,6 +2,8 @@
 
 /* Menus */
 "About upaa" = "upaaについて";
+"Update and Restart…" = "アップデートして再起動…";
+"Restart upaa…" = "upaa を再起動…";
 "Licenses" = "ライセンス";
 "Settings…" = "設定…";
 "Secure Keyboard Entry" = "セキュリティ保護されたキーボード入力";
@@ -32,6 +34,9 @@
 "Close" = "閉じる";
 "Close Window" = "ウィンドウを閉じる";
 "Edit" = "編集";
+"Undo" = "取り消す";
+"Redo" = "やり直す";
+"Cut" = "カット";
 "Copy" = "コピー";
 "Paste" = "ペースト";
 "Select All" = "すべてを選択";
@@ -64,6 +69,7 @@
 "Show Pane Right" = "右のペインを表示";
 "Show Previous Tab" = "前のタブを表示";
 "Show Next Tab" = "次のタブを表示";
+"Show Next Waiting Tab" = "次の返事待ちのタブを表示";
 
 /* Window, tabs and toolbar */
 "Tabs" = "タブ";
@@ -77,10 +83,13 @@
 "Claude wants permission" = "Claude 許可待ち";
 "Claude has a question" = "Claude 質問";
 "Claude needs a login" = "Claude ログイン待ち";
+"ssh has a question" = "ssh の質問";
 "Waiting for permission" = "許可待ち";
 "Question" = "質問";
 "Waiting for login" = "ログイン待ち";
+"Question from ssh" = "ssh の質問";
 "Waiting" = "返事待ち";
+"Tabs where Claude is waiting: %lld" = "返事待ちのタブ: %lld";
 "Claude finished" = "Claude 完了";
 "Bell" = "ベル";
 "Space" = "スペース";
@@ -92,6 +101,16 @@
 "Find (⌘F)" = "検索 (⌘F)";
 "Close Find" = "検索を閉じる";
 "Split" = "分割";
+
+/* Why a pane could not open: a sheet, and the upaa command's answer (StartFailure, #586) */
+"Could not open a new tab" = "新しいタブを開けません";
+"Could not split the pane" = "ペインを分割できません";
+"Could not open a new window" = "新しいウィンドウを開けません";
+"Could not reopen a tab" = "タブを開き直せません";
+"Could not reopen a window" = "ウィンドウを開き直せません";
+"This Mac has no terminals left: %lld can be open at once, and upaa has %lld of them. Close tabs that you do not use, or quit other apps that use terminals, then try again." = "この Mac で一度に開ける端末（%lld 個）を使い切っています。upaa が使っているのは %lld 個です。使っていないタブを閉じるか、端末を使うほかのアプリを終了してから、もう一度開いてください。";
+"upaa has as many files open as it can. Close tabs that you do not use, then try again." = "upaa が一度に開けるファイルの数を使い切っています。使っていないタブを閉じてから、もう一度開いてください。";
+"Could not start a shell." = "シェルを起動できませんでした。";
 
 /* Asking before closing or quitting */
 "Close this tab?" = "このタブを閉じますか？";
@@ -107,6 +126,12 @@
 "Paste text that may run commands?" = "コマンドが実行されるかもしれないテキストをペーストしますか？";
 "The text contains a line break or a control sequence, so the shell may run it as soon as it is pasted." = "改行か制御シーケンスが含まれているため、ペーストしたとたんにシェルが実行するかもしれません。";
 "Characters not shown: %lld" = "表示していない文字: %lld";
+"Lines not shown: %lld" = "表示していない行: %lld";
+"%@. Then presses Return." = "%@。最後に Return を押します。";
+"Lines in all: %lld. Scroll to see the rest." = "全部で %lld 行。スクロールで続きを見られます。";
+"Characters in all: %lld. Scroll to see the rest." = "全部で %lld 文字。スクロールで続きを見られます。";
+"Files: %lld. Given as one line, with spaces between." = "ファイル %lld 個。空白でつないで1行で渡します。";
+"Files in all: %lld. Scroll to see the rest." = "ファイル %lld 個。スクロールで続きを見られます。";
 "Let the program read the clipboard?" = "クリップボードを読ませますか？";
 "The program in “%@” asks for what the clipboard holds now." = "「%@」のプログラムが、いまの中身を求めています。";
 "A program asks to read the clipboard" = "プログラムがクリップボードを読もうとしています";
@@ -117,6 +142,7 @@
 "Open in Editor" = "エディタで開く";
 "Whole Diff" = "全体の差分";
 "Click a line to open the file there" = "行をクリックすると、ファイルのその行を開きます";
+"Ask Claude About This Line" = "この行を Claude に頼む";
 "Showing the first %lld lines" = "最初の %lld 行だけを表示しています";
 "Not a git repository" = "git のリポジトリではありません";
 "Changes" = "変更";
@@ -134,10 +160,19 @@
 "Links in This Session · %lld" = "このセッションに出たリンク · %lld";
 "No links yet" = "まだリンクはありません";
 "Other" = "その他";
-"PR #%lld" = "PR #%lld";
-"Issue #%lld" = "Issue #%lld";
-"Discussion #%lld" = "Discussion #%lld";
+"PR #%@" = "PR #%@";
+"Issue #%@" = "Issue #%@";
+"Discussion #%@" = "Discussion #%@";
 "Notion page" = "Notion のページ";
+"CI passed" = "CI 通過";
+"CI running %lld/%lld" = "CI 実行中 %lld/%lld";
+"CI failed" = "CI 失敗";
+"Waiting for review" = "レビュー待ち";
+"Approved" = "承認済み";
+"Changes requested" = "修正依頼";
+"Draft" = "下書き";
+"Merged" = "マージ済み";
+"Closed" = "クローズ済み";
 "Open Link" = "リンクを開く";
 "Copy Link" = "リンクをコピー";
 "looks like %@" = "%@ に似たドメイン";
@@ -199,9 +234,15 @@
 "Notifications" = "通知";
 "Use macOS notifications" = "macOS の通知を使う";
 "While upaa is behind other apps. In upaa, the tab or the mascot shows a program's notification." = "upaa がほかのアプリの裏にあるときに使います。upaa の中では、プログラムからの通知をタブかマスコットが知らせます。";
+"Show how a long command ended" = "長いコマンドの成否をタブに出す";
+"When a command that ran for more than %lld seconds ends in a tab you are not looking at, the tab list says whether it succeeded and how long it took. In zsh and fish, not over ssh." = "見ていないタブで%lld秒より長くかかったコマンドが終わると、成功か失敗かと、かかった時間をタブ一覧に出します。zsh と fish だけで、ssh 先のコマンドは出ません。";
+"%@ succeeded · %@" = "%1$@ 成功 · %2$@";
+"%@ failed (%lld) · %@" = "%1$@ 失敗 (%2$lld) · %3$@";
+"%@ succeeded after %@" = "%1$@ が成功しました · %2$@";
+"%@ failed (%lld) after %@" = "%1$@ が失敗しました (%2$lld) · %3$@";
 "Passwords" = "パスワード";
 "Secure Keyboard Entry for passwords" = "パスワードの入力を自動で保護する";
-"On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work." = "プログラムに聞かれている間だけ、セキュリティ保護されたキーボード入力にします。その間はほかのアプリがキー入力を読めないので、スニペット展開も効きません。";
+"On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work, and input switches to plain letters." = "プログラムに聞かれている間だけ、セキュリティ保護されたキーボード入力にします。その間はほかのアプリがキー入力を読めないので、スニペット展開も効きません。日本語入力も英字に切り替わります。";
 "It's %@." = "%@だよ";
 "It's %@. Claude is waiting in a tab." = "%@だよ。Claudeが1タブで返事待ち";
 "It's %@. Claude is waiting in %lld tabs." = "%@だよ。Claudeが%lldタブで返事待ち";
@@ -212,7 +253,7 @@
 "Work with Claude Code" = "Claude Code と連携する";
 "Keep the Mac awake while Claude Code works" = "Claude Code の作業中は Mac をスリープさせない";
 "The display still turns off. Closing the lid still puts the Mac to sleep." = "画面はいつもどおり消えます。ふたを閉じたときはスリープします。";
-"With “Work with Claude Code” off, the tabs do not show what Claude Code does or follow its folder, a closed tab does not resume its session, File has no Claude items, Claude Code started in a pane does not get the skill for the upaa command, and the Mac is not kept awake." = "「Claude Code と連携する」をオフにすると、タブに Claude Code の状態を出さず、作業フォルダーにも合わせません。閉じたタブを開き直してもセッションを再開せず、ファイルメニューから Claude の項目がなくなり、ペインで起動した Claude Code に upaa コマンドの skill を渡しません。Mac のスリープも止めません。";
+"With “Work with Claude Code” off, the tabs do not show what Claude Code does or follow its folder, a closed tab does not resume its session, the menus have no Claude items, Claude Code started in a pane does not get the skill for the upaa command, and the Mac is not kept awake." = "「Claude Code と連携する」をオフにすると、タブに Claude Code の状態を出さず、作業フォルダーにも合わせません。閉じたタブを開き直してもセッションを再開せず、メニューから Claude の項目がなくなり、ペインで起動した Claude Code に upaa コマンドの skill を渡しません。Mac のスリープも止めません。";
 "Updates" = "アップデート";
 "Check for a new version every hour" = "新しい版を1時間ごとに確かめる";
 "When there is one, upaa tells you; it does not update by itself." = "見つけたら知らせるだけで、自分では更新しません。";
@@ -244,6 +285,8 @@
 "columns" = "列";
 "rows" = "行";
 "The size of windows opened from now on. Open windows keep theirs." = "これから開くウインドウの大きさです。今開いているウインドウは変わりません。";
+"Group tabs by project" = "タブをプロジェクトごとにまとめる";
+"When they are in two git repositories or more. The tab list has a heading for each." = "2つ以上の git リポジトリのタブがあるときにまとめます。タブ一覧では、それぞれに見出しが付きます。";
 
 /* Update check (the toolbar's button and its sheet) */
 "%@ is available" = "%@ が出ています";
@@ -253,8 +296,13 @@
 "You have %@. Updating opens upaa again." = "いまは %@ です。アップデートすると upaa を開き直します。";
 "You have %@." = "いまは %@ です。";
 "Update Available" = "アップデートがあります";
+"Restart to use %@" = "再起動すると %@ になります";
+"It is installed. %@ is still running." = "もう入っています。いまは %@ です。";
+"Restart to Update" = "再起動するとアップデートが済みます";
 "Later" = "あとで";
 "Update and Restart" = "アップデートして再起動";
+"Restart" = "再起動";
+"Restart upaa?" = "upaa を再起動しますか？";
 "Update and restart upaa?" = "upaa をアップデートして再起動しますか？";
 "Every tab closes, and upaa opens again in the new version." = "すべてのタブが閉じて、新しい版の upaa が開きます。";
 "Updating…" = "アップデート中…";
@@ -296,14 +344,17 @@
 "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in." = "ペインの ID はそのシェルのプロセス ID で、upaa list で見られます。--pane を省くと、コマンドを実行したペインが対象です。";
 "new-tab and split start a shell in DIR, or else in the pane's directory, and run COMMAND or Claude Code in it." = "new-tab と split は、DIR（省くとペインのディレクトリ）でシェルを始め、そこで COMMAND か Claude Code を動かします。";
 "wait goes on until the pane's command ends, or its Claude Code finishes or needs you, and prints done, idle, asking or closed." = "wait は、ペインのコマンドが終わるか、そこの Claude Code の番が終わる（または返事待ちになる）まで待ち、done、idle、asking、closed のどれかを出します。";
+"wait --result prints succeeded, or failed and the exit code, in place of done, in a shell that reports it (zsh and fish)." = "wait --result は、結果を知らせるシェル（zsh と fish）では、done の代わりに succeeded か、failed と終了コードを出します。";
+"read prints the text on the pane's screen, without the scrollback. A line that the screen wrapped comes as one line." = "read は、ペインの画面の文字を出します。スクロールして隠れた分は出しません。画面の幅で折り返した行は、1行につなぎます。";
 "The pane is still busy." = "ペインはまだ動いています。";
 "No pane %@." = "ペイン %@ はありません。";
 "The folder %@ cannot be opened." = "フォルダー %@ を開けません。";
 "It runs in the folder %@." = "実行するフォルダーは %@ です。";
 "The command is longer than %lld bytes. Put it in a script." = "コマンドが %lld バイトを超えています。スクリプトに書いて、それを実行してください。";
 "Name the pane with --pane: this process is not in an upaa pane." = "--pane でペインを指定してください。このプロセスは upaa のペインの中にありません。";
-"Could not start a shell." = "シェルを起動できませんでした。";
+"%@. %@" = "%@。%@";
 "The tab did not allow this." = "タブがこの操作を許可しませんでした。";
+"Claude is not waiting in any tab." = "返事を待っている Claude はいません。";
 "The window is already asking something. Answer it, then try again." = "ウィンドウがほかのことを確認中です。それに答えてから、もう一度試してください。";
 "Run this in an upaa pane." = "upaa のペインの中で実行してください。";
 "color colors the pane's tab: its name with --text and its background with --background. COLOR is one of %@." = "color はペインのタブに色を付けます。--text で名前、--background で背景の色を指定し、COLOR は %@ のいずれかです。";
@@ -313,14 +364,25 @@
 "Recent Tabs" = "最近閉じたタブ";
 "No Closed Tabs" = "閉じたタブはありません";
 "Clear Recent Tabs" = "最近閉じたタブを消去";
+"Choose from Recent Tabs…" = "最近閉じたタブから選んで開く…";
+"Search Names and Folders" = "名前とフォルダーを検索";
+"Name" = "名前";
+"Date Closed" = "閉じた時刻";
+"Open 1 Tab" = "1 個のタブを開く";
+"Open %lld Tabs" = "%lld 個のタブを開く";
+"⇧ for a range, ⌘ for one at a time" = "⇧ で範囲、⌘ で1つずつ選べます";
+"No Matches" = "見つかりません";
+"Nothing Selected" = "何も選んでいません";
+"Shell" = "シェル";
+"Panes" = "ペイン";
 "Restored from %@" = "%@ に閉じたときの画面";
 "Closed Tabs" = "閉じたタブ";
 "Keep closed tabs for" = "閉じたタブを残す期間";
 "Until upaa Quits" = "upaa を終了するまで";
 "Open files in" = "ファイルを開くアプリ";
 "Default App" = "既定のアプリ";
-"A click on a line of a diff opens the file at that line in Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs. The default app opens the file only." = "差分の行をクリックすると、Zed、Visual Studio Code、Cursor、Xcode、JetBrains の IDE ではファイルのその行を開きます。既定のアプリではファイルを開くだけです。";
-"File > Recent Tabs lists them, with those open when upaa quit, and opening one again shows its screen and scrollback above a new shell. The screens are saved in your Caches folder, readable only by you; Until upaa Quits saves nothing." = "upaa を終了したときに開いていたタブと一緒に、ファイル > 最近閉じたタブ に並び、開き直すと新しいシェルの上にそのときの画面とスクロールバックが出ます。画面はあなただけが読めるキャッシュフォルダーに保存されます。「upaa を終了するまで」では何も保存しません。";
+"A click on a line of a diff, or a Cmd-click on a path with a line in a pane (main.swift:12), opens the file at that line in Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs. The default app opens the file only." = "差分の行をクリックするか、ペインに出たパスと行番号（main.swift:12）を ⌘クリックすると、Zed、Visual Studio Code、Cursor、Xcode、JetBrains の IDE ではファイルのその行を開きます。既定のアプリではファイルを開くだけです。";
+"File > Recent Tabs lists them, with those open when upaa quit, and opening one again shows its screen and scrollback above a new shell. The screens are saved in your Caches folder, readable only by you. Those of open tabs are saved too, every 30 seconds, in case upaa crashes. Until upaa Quits saves nothing." = "upaa を終了したときに開いていたタブと一緒に、ファイル > 最近閉じたタブ に並び、開き直すと新しいシェルの上にそのときの画面とスクロールバックが出ます。画面はあなただけが読めるキャッシュフォルダーに保存されます。開いているタブの画面も、落ちたときのために30秒ごとに保存します。「upaa を終了するまで」では何も保存しません。";
 "Usage (⌥⌘J)" = "使用量 (⌥⌘J)";
 "Usage" = "使用量";
 "Settings (⌘,)" = "設定 (⌘,)";
@@ -333,7 +395,7 @@
 "Premium" = "プレミアム";
 "Not signed in to Claude Code" = "Claude Code にログインしていません";
 "Could not read codex (is it installed and signed in?)" = "codex を読めませんでした（インストールとログインを確認してください）";
-"Not signed in to gh (gh auth login)" = "gh にログインしていません（gh auth login）";
+"Not signed in to gh (gh auth login --hostname github.com)" = "gh にログインしていません（gh auth login --hostname github.com）";
 "No answer" = "応答がありません";
 "Unrecognized answer" = "応答の形式が想定と違います";
 "HTTP %lld" = "HTTP %lld";
@@ -364,25 +426,16 @@
 "“%@” is not a domain name." = "「%@」はドメイン名ではありません。";
 "Stop trusting every domain?" = "すべてのドメインの信頼をやめますか？";
 
-/* Shortcuts and Siri (Sources/UpaaKit/Shortcuts, #363) */
-"Idle" = "待機中";
-"Working" = "作業中";
-"Tab" = "タブ";
-"Name" = "名前";
-"Claude is not waiting in any tab." = "返事を待っている Claude はいません。";
-"The tab is closed." = "そのタブは閉じられています。";
-"Open Waiting Tab" = "返事待ちのタブを開く";
-"Brings upaa forward with the tab where Claude Code waits for an answer." = "Claude Code が返事を待っているタブを開いて、upaa を前に出します。";
-"Opens a tab in upaa, in a folder, with Claude Code started in it if you like." = "upaa でタブを開きます。フォルダーを選べて、Claude Code を始めることもできます。";
-"Start Claude Code" = "Claude Code を始める";
-"List Tabs" = "タブの一覧";
-"Gives upaa’s tabs, with their folders and what Claude Code is doing in them." = "upaa のタブを、フォルダーと Claude Code の状態つきで返します。";
-"Open Tab" = "タブを開く";
-"Brings upaa forward with the tab." = "そのタブを開いて、upaa を前に出します。";
-"Send Text to Tab" = "タブに文字を送る";
-"Types text into a tab of upaa, if the tab allows it." = "upaa のタブに文字を入力します。タブが許可したときだけです。";
-"Press Return" = "最後に Return を押す";
-"Read Tab’s Screen" = "タブの画面を読む";
-"Gives the text on a tab’s screen in upaa, if the tab allows it." = "upaa のタブの画面の文字を返します。タブが許可したときだけです。";
-"Asked by the Shortcuts app or Siri." = "ショートカット App か Siri からの依頼です。";
-"Could not find where the folder is." = "フォルダーの場所がわかりませんでした。";
+/* What an ssh that Claude Code runs asks (QuestionBox, #540) */
+"Key passphrase: %@" = "鍵のパスフレーズ: %@";
+"Password: %@" = "パスワード: %@";
+"Passphrase" = "パスフレーズ";
+"Password" = "パスワード";
+"Answer" = "答え";
+"First connection to %@" = "%@ に初めてつなぎます";
+"%@ fingerprint" = "%@ の指紋";
+"%@ (tab in %@)" = "%1$@　（%2$@ のタブ）";
+"Continue" = "続ける";
+"Connect" = "接続する";
+"Hide" = "隠す";
+"That was not accepted. Try again." = "違っていたようです。もう一度入力してください。";

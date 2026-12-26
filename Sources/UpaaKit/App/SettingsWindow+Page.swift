@@ -29,12 +29,13 @@ extension SettingsWindow {
         var keys: Set<String> {
             switch self {
             case .general:
-                return ["language", "appearance", "mascot", "mascot-chime", "notifications", "macos-auto-secure-input",
+                return ["language", "appearance", "mascot", "mascot-chime", "notifications", "notify-on-command-finish",
+                        "macos-auto-secure-input",
                         "changes-panel", "links-panel", "usage-panel", "claude", "claude-keep-awake",
                         "auto-update", "closed-tab-retention", "editor"]
             case .font: return ["font-family", "font-size"]
             case .colors: return ["foreground", "background", "palette", "background-opacity", "background-gradient"]
-            case .window: return ["window-width", "window-height"]
+            case .window: return ["window-width", "window-height", "tabs-by-project"]
             case .links: return [Config.trustedDomainKey]
             }
         }

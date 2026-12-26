@@ -6,7 +6,7 @@ import XCTest
 final class TerminalSessionEventsTests: XCTestCase {
     /// The session of a script that then waits, so that it does not end before the test.
     private func run(_ script: String) throws -> TerminalSession {
-        try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: script + "\nread _"))
+        try TerminalSession(cols: 80, rows: 24, command: script + "\nread _")
     }
 
     /// Runs what waits for the main thread, in its order.
@@ -93,8 +93,50 @@ final class TerminalSessionEventsTests: XCTestCase {
         }
     }
 
+    /// Not only the newest: a command that starts at once does not hide how the one before it ended.
+    func testEachCommandsStartAndEndArrive() throws {
+        let session = try run(#"""
+            for code in 0 2; do
+              printf '\033]7385;run=%s;make %s\007\033]7385;end=%s;%s\007' "$UPAA_REPORT_KEY" $code "$UPAA_REPORT_KEY" $code
+            done
+            printf done
+            """#)
+        var heard: [CommandEnd?] = []
+        session.onCommand = { heard.append($0) }
+        XCTAssertTrue(session.waitForText("done"))
+        runWhatWaits()
+        XCTAssertEqual(heard.map { $0.map { "\($0.name) \($0.code)" } }, [nil, "make 0", nil, "make 2"])
+        XCTAssertEqual(session.lastCommand?.code, 2)
+    }
+
+    func testACommandThatRunsHasNoResultOfTheOneBeforeIt() throws {
+        let session = try run(#"""
+            printf '\033]7385;run=%s;make\007\033]7385;end=%s;2\007' "$UPAA_REPORT_KEY" "$UPAA_REPORT_KEY"
+            printf '\033]7385;run=%s;make\007done' "$UPAA_REPORT_KEY"
+            """#)
+        XCTAssertTrue(session.waitForText("done"))
+        runWhatWaits()
+        XCTAssertNil(session.lastCommand)
+    }
+
+    func testASubmittedCommandDoesNotPassForTheOneBeforeIt() throws {
+        let session = try run(#"""
+            printf '\033]7385;run=%s;make\007\033]7385;end=%s;0\007done' "$UPAA_REPORT_KEY" "$UPAA_REPORT_KEY"
+            """#)
+        XCTAssertTrue(session.waitForText("done"))
+        runWhatWaits()
+        XCTAssertEqual(session.lastCommand?.code, 0)
+        let submitted = expectation(description: "the command was typed")
+        Task {
+            _ = await session.submit("make test") { true }
+            submitted.fulfill()
+        }
+        wait(for: [submitted], timeout: 5)
+        XCTAssertNil(session.lastCommand)
+    }
+
     func testTheShellsEndIsHeard() throws {
-        let session = try XCTUnwrap(TerminalSession(cols: 80, rows: 24, command: "exit 3"))
+        let session = try TerminalSession(cols: 80, rows: 24, command: "exit 3")
         let ended = expectation(description: "the shell ended")
         session.onExit = { ended.fulfill() }
         wait(for: [ended], timeout: 5)

@@ -1,8 +1,8 @@
 //! What the program gets for keys, pastes and the keyboard's coming and going.
 const std = @import("std");
-const c = @import("posix");
 const Session = @import("core").Session;
 const waitForText = @import("waitForText.zig").waitForText;
+const waitForPrograms = @import("waitForPrograms.zig").waitForPrograms;
 const KeyEvent = Session.KeyEvent;
 const PasteResult = Session.PasteResult;
 
@@ -18,11 +18,33 @@ test "keys are encoded for the child" {
     // Ctrl+C (keycode 8 is C) stops sleep, and the next command runs.
     typeText(self, "sleep 100");
     self.key(.{ .key_code = 36, .action = .press });
-    _ = c.usleep(200 * 1000);
+    try waitForPrograms(self, "sleep\n");
     self.key(.{ .key_code = 8, .action = .press, .mods = KeyEvent.Mods.ctrl, .unshifted_codepoint = 'c' });
+    try waitForPrograms(self, "");
     typeText(self, "echo key-$((1+1))");
     self.key(.{ .key_code = 36, .action = .press });
     try waitForText(self, "key-2", &out);
+}
+
+test "a line typed for the user while the shell starts shows only at its prompt (#483)" {
+    // The sleep stands for a slow startup file.
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "sleep 0.3; exec /bin/bash --norc" });
+    defer self.destroy();
+    // As a login shell that is bash has.
+    self.pty.edits_lines = true;
+    self.write("echo upaa-$((40+2))\r");
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "upaa-42", &out);
+    const n = self.plainText(&out) orelse return error.FormatFailed;
+    try std.testing.expectEqual(1, std.mem.count(u8, out[0..@min(n, out.len)], "echo upaa-$((40+2))"));
+}
+
+test "a line typed for the user stays where the shell does not show it itself" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "read line; echo \"got ${#line}\"; read _" });
+    defer self.destroy();
+    self.write("typed\r");
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "typed\ngot 5", &out);
 }
 
 test "Option types as Alt only in a press that says so" {
@@ -51,6 +73,23 @@ test "paste sends safe text, and holds back text that could run a command" {
     try std.testing.expectEqual(PasteResult.rejected, self.paste("\ntwo\n", false));
     try std.testing.expectEqual(PasteResult.pasted, self.paste("\ntwo\n", true));
     try waitForText(self, "got:one/two", &out);
+}
+
+test "an empty paste reaches only a program that asked for bracketed paste (#627)" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "echo ready; read _; printf '\\033[?2004h'; echo asked; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "ready", &out);
+
+    // What reaches the program is echoed, the escape as ^[. Before it asks, that would be above "asked".
+    try std.testing.expectEqual(PasteResult.pasted, self.paste("", false));
+    self.write("\n");
+    try waitForText(self, "asked", &out);
+    const n = self.plainText(&out) orelse return error.FormatFailed;
+    try std.testing.expect(std.mem.indexOf(u8, out[0..@min(n, out.len)], "[200~") == null);
+
+    try std.testing.expectEqual(PasteResult.pasted, self.paste("", false));
+    try waitForText(self, "^[[200~^[[201~", &out);
 }
 
 test "a program that asks is told when the pane takes the keyboard and gives it up (#312)" {

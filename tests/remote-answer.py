@@ -12,7 +12,13 @@ import threading
 binary = sys.argv[1]
 
 
-def run(answer, *arguments):
+def upaa(arguments, env, streams):
+    """Runs upaa and reads what it prints, except where streams has it print elsewhere."""
+    return subprocess.run([binary, *arguments], env=env, timeout=10,
+                          **{"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, **streams})
+
+
+def run(answer, *arguments, **streams):
     """Runs upaa (read --pane 1 without arguments) against a socket that answers with these bytes. Returns the request and
     the result."""
     with tempfile.TemporaryDirectory() as folder:
@@ -36,8 +42,7 @@ def run(answer, *arguments):
 
         thread = threading.Thread(target=serve)
         thread.start()
-        result = subprocess.run([binary, *(arguments or ["read", "--pane", "1"])], env={**os.environ, "UPAA_SOCKET": path},
-                                capture_output=True, timeout=10)
+        result = upaa(arguments or ["read", "--pane", "1"], {**os.environ, "UPAA_SOCKET": path}, streams)
         thread.join(5)
         server.close()
         return requests[0] if requests else None, result
@@ -69,10 +74,10 @@ _, cut = run(answer(0, b"hello\n")[:-2])
 assert cut.returncode != 0 and cut.stdout == b"" and cut.stderr != b"", cut
 
 
-def alone(*arguments):
+def alone(*arguments, **streams):
     """Runs upaa with these arguments outside a pane. A timeout means the app started."""
     env = {key: value for key, value in os.environ.items() if key != "UPAA_SOCKET"}
-    return subprocess.run([binary, *arguments], env=env, capture_output=True, timeout=10)
+    return upaa(arguments, env, streams)
 
 
 zon = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build.zig.zon")).read()
@@ -88,5 +93,26 @@ for flag in ["-h", "--help"]:
 for arguments in [["--hepl"], ["-x"], ["-V"], ["lsit"], ["--snapshot"], ["-AppleLanguages", "(en)", "--bogus"], ["-psn_0_1", "-x"]]:
     wrong = alone(*arguments)
     assert wrong.returncode == 2 and wrong.stdout == b"" and wrong.stderr.startswith(b"usage: upaa"), (arguments, wrong)
+
+
+def closed(stream):
+    """For stdout or stderr whose reader is gone, as head is once it has its lines. SIGPIPE, which would end upaa then, is
+    ignored, as in a GitHub Actions job."""
+    reader, writer = os.pipe()
+    os.close(reader)
+    return {stream: writer, "restore_signals": False}
+
+
+# A reader that closes first ends nothing but the printing (#515).
+for code, stream in [(0, "stdout"), (1, "stderr")]:
+    _, unread = run(answer(code, b"hello\n"), **closed(stream))
+    assert unread.returncode == code and not unread.stdout and not unread.stderr, (stream, unread)
+unread = alone("lsit", **closed("stderr"))
+assert unread.returncode == 2 and unread.stdout == b"", unread
+
+# Output that cannot be written for another reason is an error, so that a file cut short does not pass for a whole one.
+with open(os.devnull, "rb") as unwritable:
+    _, lost = run(answer(0, b"hello\n"), stdout=unwritable)
+assert lost.returncode == 1 and lost.stderr.startswith(b"upaa: "), lost
 
 print("upaa command: all passed")

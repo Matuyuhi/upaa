@@ -72,22 +72,21 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-    // The tests in tests/zig, and those still beside the code they test.
+    // The tests in tests/zig.
     const tests_mod = b.createModule(.{
         .root_source_file = b.path("tests/zig/all.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
             .{ .name = "core", .module = test_mod },
+            .{ .name = "apple", .module = opts.apple },
             .{ .name = "ghostty", .module = opts.ghostty },
             .{ .name = "upaa_core", .module = header.createModule() },
             .{ .name = "posix", .module = opts.posix },
         },
     });
     const test_step = b.step("test", "Run the Zig-side tests");
-    for ([_]*std.Build.Module{ tests_mod, test_mod }) |mod| {
-        test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = mod })).step);
-    }
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = tests_mod })).step);
 }
 
 const ModuleOptions = struct {

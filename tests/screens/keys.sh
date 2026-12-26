@@ -1,0 +1,65 @@
+# What the scripts here share: waiting for something, launching the app $app, finding things and pressing keys in the one
+# launched as $process (a System Events reference to it), and the upaa command of the app $app, which runs with the ID $pid.
+# Read with ".", before anything else: away from CI, it stops the script that reads it.
+
+[ -n "${GITHUB_ACTIONS:-}" ] || {
+  echo "stopped: this is only for a CI Mac, since it changes upaa's settings and closed tabs, the login shell, the host name and ~/.local/bin/gh" >&2
+  exit 1
+}
+
+# Waits up to 15 seconds for the command to succeed, and says so when it does not. The caller may go on or wait again.
+reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; echo "not so after 15 seconds: $*" >&2; return 1; }
+# System Events gives an app about 1.5 seconds to answer. After that it says that the app has no windows, though they are
+# there (#693), so what is asked of a window, and moving it, goes through reached. A click does not: it could click twice.
+events() { osascript -e "tell application \"System Events\" to $1"; }
+# Follows the shells of the upaa launched next, through files in a new folder. Each prompt adds a line to one: bash runs
+# PROMPT_COMMAND by itself, and zsh with a startup file that does (prepare.sh). $shells is the folder, for them too.
+follow_shells() {
+  shells="$(mktemp -d)"
+  : > "$shells/prompts"
+  export shells PROMPT_COMMAND="echo >> '$shells/prompts'"
+}
+# Whether there have been this many prompts, so that the shell with the last one takes what is typed.
+prompted() { [ "$(wc -l < "$shells/prompts")" -ge "$1" ]; }
+# In a line typed into a shell, "$(gate name)" waits until this script has come to "go name".
+gate() { echo "until test -e $shells/$1; do sleep 0.1; done"; }
+go() { touch "$shells/$1"; }
+# Launches the app in English, with its first window, a shell that takes what is typed and what else it is given. A script
+# with this has a function stop, which ends it with a reason.
+start() {
+  follow_shells
+  "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' "$@" &
+  pid=$!
+  process="(first process whose unix id is $pid)"
+  reached has_window || stop 'upaa showed no window'
+  reached prompted 1 || stop 'the shell showed no prompt'
+}
+ended() { ! kill -0 "$pid" 2>/dev/null; }
+has_window() { [ "$(events "exists window 1 of $process" 2>/dev/null)" = true ]; }
+has_sheet() { [ "$(events "exists sheet 1 of window 1 of $process" 2>/dev/null)" = true ]; }
+# Whether what the command looks for is not there. An upaa that does not answer in time seems to have nothing either (#695),
+# so a no counts only when it answers right after, and it is still no. Wait for it with reached, as for a yes.
+absent() { ! "$@" && has_window && ! "$@"; }
+# Now and then System Events says no for an app that has been in front all along (#662), so one no means nothing: wait for a
+# yes, with reached.
+in_front() { [ "$(events "frontmost of $process" 2>/dev/null)" = true ]; }
+# Runs commands of System Events, such as keystroke, one after another, once upaa is in front. Fails if it does not come.
+press() {
+  local line lines=()
+  for line; do lines+=(-e "$line"); done
+  osascript -e 'tell application "System Events"' -e "set frontmost of $process to true" \
+    -e 'repeat 50 times' -e "if frontmost of $process then" "${lines[@]}" -e 'return' -e 'end if' -e 'delay 0.1' -e 'end repeat' \
+    -e 'error "upaa is not in front, but " & name of (first process whose frontmost is true)' -e 'end tell'
+}
+# Return goes out on its own, a moment later: the runner's screen can miss the last of many frames drawn at once.
+type_line() { press "keystroke \"$1\"" && events 'key code 36'; }
+# The middle of the first element of the window with the role ($1) whose value or description ($2) is $3, as "x y".
+place() {
+  osascript -e "tell application \"System Events\" to tell $process" \
+    -e 'repeat with candidate in (get entire contents of window 1)' \
+    -e "if role of candidate is \"$1\" and $2 of candidate is \"$3\" then" \
+    -e 'set {x, y} to position of candidate' -e 'set {w, h} to size of candidate' \
+    -e 'return ((x + w div 2) as text) & " " & ((y + h div 2) as text)' \
+    -e 'end if' -e 'end repeat' -e 'error "none"' -e 'end tell' 2>/dev/null
+}
+upaa() { UPAA_SOCKET="${TMPDIR%/}/upaa-$pid.sock" "$app/Contents/Resources/bin/upaa" "$@"; }

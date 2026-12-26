@@ -17,6 +17,7 @@ const structs = .{
     .{ header.UpaaPointer, core.Session.Pointer },
     .{ header.UpaaMetrics, core.Face.Metrics },
     .{ header.UpaaFrame, core.Frame.Info },
+    .{ header.UpaaPreedit, core.Preedit },
 };
 
 /// Each group of the header's values: what their names begin with, and the core's enum, or struct of constants, with
@@ -32,6 +33,7 @@ const values = .{
     .{ "UPAA_PROGRESS_", core.Session.Progress },
     .{ "UPAA_STATUS_", core.Session.Status },
     .{ "UPAA_NEED_", core.Session.Need },
+    .{ "UPAA_START_", core.Session.StartFailure },
     .{ "UPAA_KEY_", core.Session.KeyEvent.Action },
     .{ "UPAA_MOD_", core.Session.KeyEvent.Mods },
     .{ "UPAA_POINTER_", core.Session.Pointer.Kind },
@@ -106,13 +108,13 @@ test "each value of the core's enums is in the header" {
 }
 
 test "the config's values reach the header's struct, from the first to the last" {
-    const text = "font-family = Monaco\nwindow-width = 120\nmacos-auto-secure-input = false\nnot a setting\n";
+    const text = "font-family = Monaco\nwindow-width = 120\ntabs-by-project = false\nnot a setting\n";
     const config = header.upaa_config_new(text, text.len) orelse return error.OutOfMemory;
     defer header.upaa_config_free(config);
     const read = header.upaa_config_values(config);
     try testing.expectEqualStrings("Monaco", std.mem.span(read.font_family));
     try testing.expectEqual(120, read.window_width);
-    try testing.expect(!read.auto_secure_input);
+    try testing.expect(!read.tabs_by_project);
     try testing.expectEqual(1, read.problem_count);
     try testing.expectEqual(4, read.problems[0].line);
     try testing.expectEqual(header.UPAA_CONFIG_NOT_KEY_VALUE, read.problems[0].kind);
@@ -131,7 +133,7 @@ test "no text is a config with nothing set, and a link that is refused" {
 
 test "text longer than the room for it is cut, and its whole length returned" {
     const screen = "hello";
-    const session = header.upaa_session_new(20, 3, "read _", null, null, screen, screen.len, null) orelse
+    const session = header.upaa_session_new(20, 3, "read _", null, null, screen, screen.len, null, null) orelse
         return error.NoSession;
     defer header.upaa_session_free(session);
     var out: [screen.len]u8 = @splat('-');

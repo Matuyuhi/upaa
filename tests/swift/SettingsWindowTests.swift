@@ -33,6 +33,20 @@ final class SettingsWindowTests: XCTestCase {
         }
     }
 
+    func testTheSwitchForLongCommandsWritesGhosttysValues() {
+        var saved: [String] = []
+        let settings = SettingsWindow(config: Config(), problems: []) { key, values, _ in saved.append("\(key) = \(values)") }
+        let control = settings.commandFinishSwitch
+        XCTAssertEqual(control.state, .off)
+        for state in [NSControl.StateValue.on, .off] {
+            control.state = state
+            control.sendAction(control.action, to: control.target)
+        }
+        XCTAssertEqual(saved, [#"notify-on-command-finish = ["unfocused"]"#, #"notify-on-command-finish = ["never"]"#])
+        settings.show(config: Config(text: "notify-on-command-finish = unfocused"), problems: [])
+        XCTAssertEqual(control.state, .on)
+    }
+
     // Which scroll bars a Mac shows depends on its mouse and on System Settings.
     func testEveryPageFitsAtAnySizeWithScrollBarsOverIt() throws { try checkPages(bars: .overlay) }
     func testEveryPageFitsAtAnySizeWithScrollBarsBesideIt() throws { try checkPages(bars: .legacy) }
@@ -61,10 +75,7 @@ final class SettingsWindowTests: XCTestCase {
                 let page = try XCTUnwrap(scroll.documentView)
                 // A bar beside the page shows once the page is laid out, and AppKit fits the page to what is left when the
                 // window next updates, which layoutIfNeeded does not wait for.
-                let limit = Date(timeIntervalSinceNow: 1)
-                while abs(page.frame.width - scroll.contentView.bounds.width) > 1, Date() < limit {
-                    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
-                }
+                wait(for: "width that fits the \(place)", limit: 1) { abs(page.frame.width - scroll.contentView.bounds.width) <= 1 }
                 XCTAssertEqual(page.frame.width, scroll.contentView.bounds.width, accuracy: 1, place)
 
                 // A control's own parts, such as a stepper's arrows, are not looked at.

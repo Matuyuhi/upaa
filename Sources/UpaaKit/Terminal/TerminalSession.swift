@@ -92,10 +92,22 @@ final class TerminalSession {
         set { events.onStatus = newValue }
     }
 
+    /// A command typed at the shell's prompt ended, in zsh and fish; nil when one started. Called on the main thread for
+    /// each: only the shell can send these, one command after another, so they do not pile up there.
+    var onCommand: ((CommandEnd?) -> Void)? {
+        get { events.onCommand }
+        set { events.onCommand = newValue }
+    }
+
+    /// How the last such command ended; nil while one runs or is stopped, once submit types the next, before the first,
+    /// and in a shell that does not report them.
+    var lastCommand: CommandEnd? { events.lastCommand }
+
     /// If command is nil, starts the login shell; otherwise starts /bin/sh -c command. cwd nil starts in the home directory
     /// (or the current one for a command). screen is shown before the shell's output: history() of a closed tab opened again.
     /// The colors are libghostty-vt's until setColors; config gives the ones it names.
-    init?(cols: UInt16, rows: UInt16, command: String? = nil, cwd: String? = nil, screen: [UInt8] = [], config: Config? = nil) {
+    /// Throws a StartFailure.
+    init(cols: UInt16, rows: UInt16, command: String? = nil, cwd: String? = nil, screen: [UInt8] = [], config: Config? = nil) throws {
         let events = Events()
         var callbacks = UpaaSessionCallbacks(
             userdata: Unmanaged.passUnretained(events).toOpaque(),
@@ -135,13 +147,25 @@ final class TerminalSession {
                 let text = { String(decoding: UnsafeBufferPointer(start: $0, count: $1), as: UTF8.self) }
                 Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue().said(
                     Status(status: status, need: need, app: text(app, appLen), message: text(message, messageLen)))
+            },
+            on_command: { userdata, typed, typedLen, code, ranMs in
+                let events = Unmanaged<Events>.fromOpaque(userdata!).takeUnretainedValue()
+                let end = typed.map {
+                    CommandEnd(typed: String(decoding: UnsafeBufferPointer(start: $0, count: typedLen), as: UTF8.self),
+                               code: Int(code), ran: TimeInterval(ranMs) / TimeInterval(MSEC_PER_SEC))
+                }
+                DispatchQueue.main.async {
+                    events.lastCommand = end
+                    events.onCommand?(end)
+                }
             }
         )
         // A zsh or fish login shell reads upaa's startup files first, which mark the prompt so a resize can clear
         // it (#59, #69). nil outside the .app, where the files are not, so the shell starts as usual.
         let integrationDir = Bundle.main.path(forResource: "shell-integration", ofType: nil)
-        guard let handle = upaa_session_new(cols, rows, command, cwd, integrationDir, screen, screen.count, &callbacks)
-        else { return nil }
+        var failure = UInt8(UPAA_START_OTHER)
+        guard let handle = upaa_session_new(cols, rows, command, cwd, integrationDir, screen, screen.count, &callbacks, &failure)
+        else { throw StartFailure(failure) }
         self.handle = handle
         self.events = events
         self.config = config
@@ -181,6 +205,8 @@ final class TerminalSession {
             _ = await lastSubmit?.value
             for part in [text, TabbedWindow.enter] {
                 guard let self, isOpen() else { return false }
+                // The shell may take a moment to start it, and until then the one before it is not its result.
+                self.events.lastCommand = nil
                 self.write(part)
                 try? await Task.sleep(for: Self.returnDelay)
             }
@@ -211,7 +237,8 @@ final class TerminalSession {
     /// Whether the program asked for mouse events (vim with mouse=a, htop, ...).
     var wantsMouse: Bool { upaa_session_wants_mouse(handle) }
 
-    /// Sends a mouse event to the program. A wheel step is a press of button 4 (up) or 5 (down).
+    /// Sends a mouse event to the program. A wheel step is a press of button 4 (up), 5 (down),
+    /// 6 (left) or 7 (right).
     func reportMouse(_ pointer: UpaaPointer) {
         var pointer = pointer
         upaa_session_report_mouse(handle, &pointer)
@@ -222,26 +249,32 @@ final class TerminalSession {
         upaa_session_report_focus(handle, gained)
     }
 
-    /// Underlines the web address that address(at:) gives for the pointer until the next call; nil takes it off.
-    /// Returns that address, and whether what is underlined changed.
-    func underlineLink(at pointer: UpaaPointer?) -> (link: URL?, changed: Bool) {
-        guard var pointer, let address = self.address(at: pointer), let link = URL(string: address) else {
+    /// Underlines the link that link(at:folders:) gives for the pointer until the next call; nil takes it off.
+    /// Returns that link, and whether what is underlined changed.
+    func underlineLink(at pointer: UpaaPointer?, folders: () -> [String]) -> (link: PrintedLink?, changed: Bool) {
+        guard var pointer, let link = self.link(at: pointer, folders: folders) else {
             return (nil, upaa_session_underline_link(handle, nil, nil, 0))
         }
-        let bytes = Array(address.utf8)
+        let bytes = Array(link.text.utf8)
         return (link, upaa_session_underline_link(handle, &pointer, bytes, bytes.count))
     }
 
-    /// The web address under the pointer, for Cmd-click: a hyperlink's target there, or one written in the word there.
-    func address(at pointer: UpaaPointer) -> String? {
+    /// The programs that show another computer's screen, whose paths are not this Mac's.
+    private static let remotes: Set<String> = ["ssh", "mosh-client"]
+
+    /// The link under the pointer, for Cmd-click: a hyperlink's target there, or one written in the word there. A relative
+    /// path is looked for in folders, in their order.
+    func link(at pointer: UpaaPointer, folders: () -> [String]) -> PrintedLink? {
         var pointer = pointer
-        let n = upaa_session_link_at(handle, &pointer, nil, 0)
+        var at = 0
+        let n = upaa_session_link_at(handle, &pointer, nil, 0, &at)
         guard n > 0 else { return nil }
         var out = [UInt8](repeating: 0, count: n)
         // Can be shorter than asked for: with the room to read the word whole, the core may take a part of it.
-        let written = min(upaa_session_link_at(handle, &pointer, &out, out.count), n)
-        let text = String(decoding: out[..<written], as: UTF8.self)
-        return Links.find(in: text).first ?? (URL(string: text)?.isFileURL == true ? text : nil)
+        let written = min(upaa_session_link_at(handle, &pointer, &out, out.count, &at), n)
+        return PrintedLink(in: String(decoding: out[..<written], as: UTF8.self), at: at < written ? at : nil) {
+            running.map(Self.remotes.contains) == true ? nil : folders()
+        }
     }
 
     /// Whether any text is selected, cheaply: for menus and services that ask often.
@@ -268,6 +301,10 @@ final class TerminalSession {
 
     func selectAll() {
         upaa_session_select_all(handle)
+    }
+
+    func selectNone() {
+        upaa_session_select_none(handle)
     }
 
     /// Starts the find bar's search through the screen and the scrollback, and selects the newest match. "" ends it.
@@ -347,7 +384,9 @@ final class TerminalSession {
     /// Erases the screen and the scrollback. Returns false while a full-screen program shows, which is left as it is, or
     /// while a sequence from the program is only partly read; pressing again once the output pauses erases it.
     func clear() -> Bool {
-        upaa_session_clear(handle, true)
+        let erased = upaa_session_clear(handle, true)
+        if erased { clears += 1 }
+        return erased
     }
 
     /// Whether clear() would erase now, for Edit > Clear Screen (#274).
@@ -380,6 +419,10 @@ final class TerminalSession {
     /// How many bytes the program has sent. While it stays the same, the program is silent.
     var received: UInt64 { upaa_session_received(handle) }
 
+    /// Another number once history() can give something else: the program printed, or clear() erased the screen.
+    var changes: UInt64 { received + clears }
+    private var clears: UInt64 = 0
+
     /// The shell's process ID, which the upaa command names the pane by.
     var pid: Int32 { upaa_session_pid(handle) }
 
@@ -394,7 +437,7 @@ final class TerminalSession {
     var running: String? {
         var out = [UInt8](repeating: 0, count: Room.name)
         let n = upaa_session_running(handle, &out, out.count)
-        return n < 0 ? nil : String(decoding: out.prefix(n), as: UTF8.self)
+        return n < 0 ? nil : String(decoding: out.prefix(n), as: UTF8.self).plainLine
     }
 
     /// Whether the terminal hides what is typed, as while sudo or ssh asks for a password.
@@ -408,21 +451,19 @@ final class TerminalSession {
     var programs: [String] {
         var out = [UInt8](repeating: 0, count: Room.text)
         let n = upaa_session_programs(handle, &out, out.count)
-        return String(decoding: out.prefix(n), as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
-            .dropLast().map(String.init)
+        return out.prefix(n).split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+            .dropLast().map { String(decoding: $0, as: UTF8.self).plainLine }
     }
 
-    /// The title the program set (OSC 0 or 2), or nil if it set none. It is shown among upaa's own words, so what would
-    /// change the direction of those is taken out.
+    /// The title the program set (OSC 0 or 2), or nil if it set none.
     var title: String? {
         var out = [UInt8](repeating: 0, count: Room.text)
         let n = upaa_session_title(handle, &out, out.count)
-        var title = String(decoding: out.prefix(n), as: UTF8.self)
-        title.unicodeScalars.removeAll(where: \.properties.isBidiControl)
+        let title = String(decoding: out.prefix(n), as: UTF8.self).plainLine
         return title.isEmpty ? nil : title
     }
 
-    /// Plain text of the screen.
+    /// Plain text of the screen, with wrapped lines joined.
     func plainText() -> String {
         var out = [UInt8](repeating: 0, count: Room.screen)
         let n = upaa_session_plain_text(handle, &out, out.count)
@@ -430,10 +471,12 @@ final class TerminalSession {
     }
 
     /// The screen and the scrollback above it as VT sequences, with colors, to show again in a closed tab opened again.
+    /// It takes milliseconds for a long one, and may be called off the main thread.
     func history() -> [UInt8] {
-        var out = [UInt8](repeating: 0, count: Room.history)
-        let n = upaa_session_history(handle, &out, out.count)
-        return Array(out.prefix(n))
+        // Most are far shorter than the room, so it is not filled in beforehand.
+        [UInt8](unsafeUninitializedCapacity: Room.history) { room, count in
+            count = upaa_session_history(handle, room.baseAddress!, room.count)
+        }
     }
 
     /// Where the addresses are looked for in what the sessions printed: tens of milliseconds for a long log, which would
@@ -477,6 +520,9 @@ final class TerminalSession {
         var onNotify: ((_ title: String, _ body: String) -> Void)?
         var onProgress: (() -> Void)?
         var onStatus: ((Status) -> Void)?
+        var onCommand: ((CommandEnd?) -> Void)?
+        /// On the main thread only.
+        var lastCommand: CommandEnd?
         /// As the last report has it, also before onProgress is called for that one. The main thread sets it too.
         var progress: Progress? {
             get { lock.withLock { latest } }

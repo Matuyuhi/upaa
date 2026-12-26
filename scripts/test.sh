@@ -2,9 +2,12 @@
 # Run the same tests locally and in CI.
 #   0. THIRD_PARTY_LICENSES.md lists the libghostty-vt that is fetched
 #      Every text of the app has its Japanese (tests/localized-strings.py)
-#   1. Zig tests (tests/zig, and those still in core/src)
+#      The scripts of tests/screens/ stop away from CI (tests/screens-only-on-ci.sh)
+#   1. Zig tests (tests/zig)
 #   2. App build, and the Swift tests (tests/swift)
 #   3. The upaa command against a stand-in for the app's socket (tests/remote-answer.py), and its update (tests/update.sh)
+#      install.sh, with a release of its own (tests/install.sh)
+#      The same for upaa-askpass, which ssh runs (tests/askpass-answer.py)
 #      Where macOS and other apps find the app as a terminal (tests/launch-services.sh)
 #      That no other program's code loads into the app (tests/hardened-runtime.sh)
 #   4. Compare exported screens with the baseline images (tests/snapshots/)
@@ -26,6 +29,7 @@ for file in $(grep -l '^test ' tests/zig/*.zig); do
   grep -qF "@import(\"$(basename "$file")\")" tests/zig/all.zig ||
     { echo "$file is not in tests/zig/all.zig" >&2; exit 1; }
 done
+sh tests/screens-only-on-ci.sh
 zig build test --summary all
 
 CONFIG=release sh scripts/build-app.sh
@@ -35,7 +39,9 @@ BIN=build/upaa.app/Contents/MacOS/upaa
 swift test --scratch-path .build/tests
 
 python3 -I tests/remote-answer.py "$BIN"
+python3 -I tests/askpass-answer.py build/upaa.app/Contents/Resources/bin/upaa-askpass
 sh tests/update.sh
+sh tests/install.sh
 sh tests/launch-services.sh
 sh tests/hardened-runtime.sh
 
