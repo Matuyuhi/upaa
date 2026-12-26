@@ -1,0 +1,200 @@
+diff --git a/core/src/render/Frame.zig b/core/src/render/Frame.zig
+index 69190da..f4de750 100644
+--- a/core/src/render/Frame.zig
++++ b/core/src/render/Frame.zig
+@@ -7,6 +7,7 @@ const Atlas = @import("../font/Atlas.zig");
+ const Face = @import("../font/Face.zig");
+ const Cell = @import("Cell.zig").Cell;
+ const Preedit = @import("Preedit.zig").Preedit;
++const SeenCells = @import("SeenCells.zig");
+ const Session = @import("../term/Session.zig");
+ 
+ row_iter: vt.GhosttyRenderStateRowIterator,
+@@ -113,6 +114,7 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
+     if (vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, @ptrCast(&frame.row_iter)) != vt.GHOSTTY_SUCCESS)
+         return info;
+ 
++    var seen: SeenCells = .{};
+     var n: usize = 0;
+     var row: u16 = 0;
+     while (vt.ghostty_render_state_row_iterator_next(frame.row_iter)) : (row += 1) {
+@@ -123,10 +125,18 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
+         selected.size = @sizeOf(vt.GhosttyRenderStateRowSelection);
+         const has_selection = vt.ghostty_render_state_row_get(frame.row_iter, vt.GHOSTTY_RENDER_STATE_ROW_DATA_SELECTION, &selected) == vt.GHOSTTY_SUCCESS;
+ 
+-        var col: u16 = 0;
+-        while (vt.ghostty_render_state_row_cells_next(frame.row_cells)) : (col += 1) {
++        var raw = std.mem.zeroes(vt.GhosttyCellsView);
++        if (vt.ghostty_render_state_row_get(frame.row_iter, vt.GHOSTTY_RENDER_STATE_ROW_DATA_CELLS_RAW, @ptrCast(&raw)) != vt.GHOSTTY_SUCCESS)
++            continue;
++        for (raw.ptr[0..raw.len], 0..) |value, i| {
+             if (n == out.len) break;
+-            var cell = frame.readCell(face, atlas, default_fg, default_bg);
++            const col: u16 = @intCast(i);
++            var cell = seen.get(value, row) orelse read: {
++                if (vt.ghostty_render_state_row_cells_select(frame.row_cells, col) != vt.GHOSTTY_SUCCESS) break;
++                const cell = frame.readCell(face, atlas, default_fg, default_bg);
++                seen.put(value, row, cell);
++                break :read cell;
++            };
+             cell.col = col;
+             cell.row = row;
+             // Selected cells are drawn with foreground and background swapped.
+diff --git a/core/src/render/SeenCells.zig b/core/src/render/SeenCells.zig
+new file mode 100644
+index 0000000..6d0f4c1
+--- /dev/null
++++ b/core/src/render/SeenCells.zig
+@@ -0,0 +1,49 @@
++//! The cells of a frame already read, by libghostty-vt's value for them. Most of a screen is a few characters and blanks
++//! over and over, and reading a cell through the library costs several calls.
++const SeenCells = @This();
++
++const vt = @import("ghostty");
++const Cell = @import("Cell.zig").Cell;
++
++/// A power of two (slot). More than the characters most screens show, and small enough for the stack.
++const slots = 256;
++
++entries: [slots]Entry = @splat(.{}),
++
++const Entry = struct {
++    value: vt.GhosttyCell = 0,
++    /// Where the value stands for this cell; null while the entry is empty.
++    rows: ?Rows = null,
++    cell: Cell = undefined,
++};
++
++/// A value names its style by a number that another row can give another style, so a styled cell counts in its row only.
++const Rows = union(enum) { every, one: u16 };
++
++/// The cell read before for the value in the row, with the place it had then.
++pub fn get(seen: *const SeenCells, value: vt.GhosttyCell, row: u16) ?Cell {
++    const entry = &seen.entries[slot(value)];
++    if (entry.value != value) return null;
++    return switch (entry.rows orelse return null) {
++        .every => entry.cell,
++        .one => |only| if (only == row) entry.cell else null,
++    };
++}
++
++/// Keeps the cell read for the value in the row, unless the value does not hold all of its text: of a character with
++/// combining marks it has only the character.
++pub fn put(seen: *SeenCells, value: vt.GhosttyCell, row: u16, cell: Cell) void {
++    var content: vt.GhosttyCellContentTag = vt.GHOSTTY_CELL_CONTENT_CODEPOINT_GRAPHEME;
++    _ = vt.ghostty_cell_get(value, vt.GHOSTTY_CELL_DATA_CONTENT_TAG, &content);
++    if (content == vt.GHOSTTY_CELL_CONTENT_CODEPOINT_GRAPHEME) return;
++    var styled = true;
++    _ = vt.ghostty_cell_get(value, vt.GHOSTTY_CELL_DATA_HAS_STYLING, &styled);
++    seen.entries[slot(value)] = .{ .value = value, .rows = if (styled) .{ .one = row } else .every, .cell = cell };
++}
++
++/// Spreads the values over the slots: characters next to each other differ in a few low bits only, wherever the library
++/// keeps them in the value (Fibonacci hashing).
++fn slot(value: vt.GhosttyCell) usize {
++    const golden: u64 = 0x9E3779B97F4A7C15;
++    return (value *% golden) >> (@bitSizeOf(u64) - @ctz(@as(u64, slots)));
++}
+diff --git a/core/src/root.zig b/core/src/root.zig
+index 1a40ef4..f1e925e 100644
+--- a/core/src/root.zig
++++ b/core/src/root.zig
+@@ -11,6 +11,7 @@ pub const Session = @import("term/Session.zig");
+ pub const Config = @import("Config.zig");
+ pub const Cell = @import("render/Cell.zig").Cell;
+ pub const Frame = @import("render/Frame.zig");
++pub const SeenCells = @import("render/SeenCells.zig");
+ pub const Preedit = @import("render/Preedit.zig").Preedit;
+ pub const Face = @import("font/Face.zig");
+ pub const Check = @import("link/Check.zig");
+diff --git a/tests/zig/FrameTests.zig b/tests/zig/FrameTests.zig
+index e8e04fa..e14cf36 100644
+--- a/tests/zig/FrameTests.zig
++++ b/tests/zig/FrameTests.zig
+@@ -387,3 +387,27 @@ test "bold and italic glyphs, faint text, the lines, and text that blinks" {
+     _ = frame.build(state, face, &atlas, .{}, &.{}, null, true, &cells);
+     try std.testing.expect(!frame.blinking);
+ }
++
++test "a character that comes again looks as it does there, not as it did before" {
++    var screen = try Screen.init(8, 2);
++    defer screen.deinit();
++    const cells = &screen.cells;
++    // The same letter plain, in a color, on a color and with two other marks, then on the next row plain and underlined.
++    try screen.write("ee\x1b[31me\x1b[41me\x1b[0me\u{301}e\u{300}e\r\ne\x1b[4me\x1b[0m\x1b[?25l");
++    _ = screen.build(.{}, &.{}, true);
++
++    const plain = screen.atlas.get(screen.face, "e");
++    for ([_]usize{ 0, 1, 2, 3, 6, 8, 9 }) |at| try std.testing.expectEqual(plain, cells[at].glyph);
++    try std.testing.expectEqual(screen.atlas.get(screen.face, "e\u{301}"), cells[4].glyph);
++    try std.testing.expectEqual(screen.atlas.get(screen.face, "e\u{300}"), cells[5].glyph);
++    try std.testing.expect(!std.meta.eql(cells[4].glyph, cells[5].glyph));
++    for ([_]usize{ 1, 4, 5, 6, 8, 9 }) |at| try std.testing.expectEqual(cells[0].fg, cells[at].fg);
++    try std.testing.expect(!std.mem.eql(u8, &cells[0].fg, &cells[2].fg));
++    try std.testing.expectEqual(cells[2].fg, cells[3].fg);
++    try std.testing.expectEqual(cells[0].bg, cells[2].bg);
++    try std.testing.expectEqual(cells[3].fg, cells[3].bg);
++    try std.testing.expectEqual(@as(u32, 0), cells[8].flags);
++    try std.testing.expectEqual(Cell.Flags.underline, cells[9].flags);
++    // Each in its own place.
++    for (cells, 0..) |cell, at| try std.testing.expectEqual([2]usize{ at % 8, at / 8 }, [2]usize{ cell.col, cell.row });
++}
+diff --git a/tests/zig/SeenCellsTests.zig b/tests/zig/SeenCellsTests.zig
+new file mode 100644
+index 0000000..7c956f3
+--- /dev/null
++++ b/tests/zig/SeenCellsTests.zig
+@@ -0,0 +1,41 @@
++//! Which cells of a frame stand for others with the same value (SeenCells.zig).
++const std = @import("std");
++const core = @import("core");
++const vt = @import("ghostty");
++const Cell = core.Cell;
++const SeenCells = core.SeenCells;
++
++test "a plain cell counts in every row, a styled one in its own, and one with marks nowhere" {
++    var terminal: vt.GhosttyTerminal = null;
++    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_terminal_new(null, &terminal, 4, 1));
++    defer vt.ghostty_terminal_free(terminal);
++    const input = "a\x1b[1ma\x1b[0ma\u{301}";
++    vt.ghostty_terminal_vt_write(terminal, input.ptr, input.len);
++    var state: vt.GhosttyRenderState = null;
++    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_new(null, &state));
++    defer vt.ghostty_render_state_free(state);
++    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
++    var rows: vt.GhosttyRenderStateRowIterator = null;
++    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_row_iterator_new(null, &rows));
++    defer vt.ghostty_render_state_row_iterator_free(rows);
++    _ = vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, @ptrCast(&rows));
++    try std.testing.expect(vt.ghostty_render_state_row_iterator_next(rows));
++    var values: vt.GhosttyCellsView = undefined;
++    try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_row_get(rows, vt.GHOSTTY_RENDER_STATE_ROW_DATA_CELLS_RAW, @ptrCast(&values)));
++    try std.testing.expectEqual(@as(usize, 4), values.len);
++    const plain, const bold, const marked, const blank = values.ptr[0..4].*;
++
++    var seen: SeenCells = .{};
++    const row = 3;
++    for ([_]vt.GhosttyCell{ plain, bold, marked, blank }, 0..) |value, col| {
++        try std.testing.expectEqual(@as(?Cell, null), seen.get(value, row));
++        seen.put(value, row, .{ .col = @intCast(col), .row = row, .glyph = .{}, .fg = @splat(0), .bg = @splat(0) });
++    }
++    for ([_]u16{ row, row + 1 }) |at| {
++        try std.testing.expectEqual(@as(u16, 0), seen.get(plain, at).?.col);
++        try std.testing.expectEqual(@as(u16, 3), seen.get(blank, at).?.col);
++        try std.testing.expectEqual(@as(?Cell, null), seen.get(marked, at));
++    }
++    try std.testing.expectEqual(@as(u16, 1), seen.get(bold, row).?.col);
++    try std.testing.expectEqual(@as(?Cell, null), seen.get(bold, row + 1));
++}
+diff --git a/tests/zig/all.zig b/tests/zig/all.zig
+index 2fa868a..9f434c7 100644
+--- a/tests/zig/all.zig
++++ b/tests/zig/all.zig
+@@ -11,6 +11,7 @@ comptime {
+     _ = @import("OutboxTests.zig");
+     _ = @import("PreeditTests.zig");
+     _ = @import("PtyTests.zig");
++    _ = @import("SeenCellsTests.zig");
+     _ = @import("SessionCommandTests.zig");
+     _ = @import("SessionCompressionTests.zig");
+     _ = @import("SessionHoldTests.zig");

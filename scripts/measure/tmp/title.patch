@@ -1,0 +1,137 @@
+diff --git a/Sources/UpaaKit/App/Header.swift b/Sources/UpaaKit/App/Header.swift
+index d841ff2..d49f9fc 100644
+--- a/Sources/UpaaKit/App/Header.swift
++++ b/Sources/UpaaKit/App/Header.swift
+@@ -22,6 +22,18 @@ final class Header: NSView {
+         didSet { fit() }
+     }
+     private var natural: CGFloat = 0
++    /// What the line shows, to leave the parts that stay the same: measuring them takes most of what a new name costs, and
++    /// Claude Code changes its title as it works.
++    private struct Words: Equatable {
++        var name: String
++        let place: String
++        let branch: String?
++        let says: String?
++        let line: String
++    }
++    private var words: Words?
++    /// The narrowest the line gets with what stands beside the name.
++    private var kept = Header.leastPart
+     /// Before the first tab is shown too: AppKit logs a warning for an item it measures with no width (#516).
+     private var least = Header.leastPart
+     private var width: NSLayoutConstraint!
+@@ -102,26 +114,36 @@ final class Header: NSView {
+ 
+     /// waiting is what the capsule says while the tab's Claude Code waits (line "" without Claude Code's), nil otherwise.
+     func show(name: String, place: String, branch: String?, waiting: (words: String, line: String)?) {
++        let new = Words(name: name, place: place, branch: branch, says: waiting?.words, line: waiting?.line ?? "")
++        guard new != words else { return }
++        var renamed = words
++        renamed?.name = name
++        words = new
+         self.name.stringValue = name
+-        self.place.stringValue = place
+-        chevron.isHidden = place.isEmpty
+-        self.place.isHidden = place.isEmpty
+-        self.branch.stringValue = branch ?? ""
+-        capsule.isHidden = branch == nil
+-        self.waiting.isHidden = waiting == nil
+-        says.stringValue = waiting?.words ?? ""
+-        line.stringValue = waiting?.line ?? ""
+-        line.isHidden = line.stringValue.isEmpty
+-        for (part, width, most) in [(self.place, leastPlace, Self.leastPart), (self.name, leastName, Self.nameStart),
+-                                    (line, leastLine, Self.leastPart)] {
+-            width.constant = min(part.intrinsicContentSize.width, most)
+-        }
++        leastName.constant = min(self.name.intrinsicContentSize.width, Self.nameStart)
++        if renamed != new { show(beside: new) }
+         natural = stack.fittingSize.width
++        least = min(natural, kept)
++        fit()
++    }
++
++    private func show(beside words: Words) {
++        place.stringValue = words.place
++        chevron.isHidden = words.place.isEmpty
++        place.isHidden = words.place.isEmpty
++        branch.stringValue = words.branch ?? ""
++        capsule.isHidden = words.branch == nil
++        waiting.isHidden = words.says == nil
++        says.stringValue = words.says ?? ""
++        line.stringValue = words.line
++        line.isHidden = words.line.isEmpty
++        for (part, width) in [(place, leastPlace), (line, leastLine)] {
++            width.constant = min(part.intrinsicContentSize.width, Self.leastPart)
++        }
+         // The capsules always show whole, but for what of Claude Code's line can give way.
+-        let whole = [capsule, self.waiting].filter { !$0.isHidden }.map { $0.fittingSize.width + Self.spacing }
++        let whole = [capsule, waiting].filter { !$0.isHidden }.map { $0.fittingSize.width + Self.spacing }
+         let lineGives = line.isHidden ? 0 : max(0, line.fittingSize.width - Self.leastPart)
+-        least = min(natural, Self.leastPart + whole.reduce(0, +) - lineGives)
+-        fit()
++        kept = Self.leastPart + whole.reduce(0, +) - lineGives
+     }
+ 
+     private func fit() {
+diff --git a/Sources/UpaaKit/App/TabbedWindow.swift b/Sources/UpaaKit/App/TabbedWindow.swift
+index 66525ce..4beb546 100644
+--- a/Sources/UpaaKit/App/TabbedWindow.swift
++++ b/Sources/UpaaKit/App/TabbedWindow.swift
+@@ -501,7 +501,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
+ 
+     /// Brings the tab list, the panes and the window's title up to date. A new title from a program leaves the window's and
+     /// the tabs' projects (naming) to the next one, readInterval later at most: setting the window's took over a third of
+-    /// the CPU a title cost, and Claude Code changes its title several times a second as it works (#377).
++    /// the CPU a title cost, and Claude Code changes its title several times a second as it works (#377). What a title does
++    /// not change, the panes and the panels, is left to it too.
+     func refresh(naming: Bool = true) {
+         followWaits(now: Date())
+         if naming { group() }
+@@ -521,6 +522,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
+             (id: $0.id, title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.rings,
+              colors: $0.colors, progress: $0.progress, opening: $0.opening != nil, project: groups.isEmpty ? nil : $0.project)
+         }, selected: selected)
++        guard naming else { return }
+         sidePanel.changes.claude = tab.asked.flatMap(tab.status(of:))
+ 
+         // A split or a closed pane can change which panes are along the top.
+diff --git a/tests/swift/HeaderTests.swift b/tests/swift/HeaderTests.swift
+index f7a5e05..0bbb7a1 100644
+--- a/tests/swift/HeaderTests.swift
++++ b/tests/swift/HeaderTests.swift
+@@ -90,6 +90,34 @@ final class HeaderTests: XCTestCase {
+         XCTAssertEqual(try label(title, in: header).shown, 1)
+     }
+ 
++    func testWhatChangesOnTheWayLeavesTheLineAsOneShownAtOnce() throws {
++        typealias Shown = (name: String, place: String, branch: String?, waiting: (words: String, line: String)?)
++        // Another name, then each part beside it, there and gone.
++        let steps: [Shown] = [
++            (title, place, branch, nil), (longTitle, place, branch, nil), (title, place, branch, (words, line)),
++            (longTitle, place, branch, (words, line)), (longTitle, place, nil, (words, "")), (longTitle, "", nil, nil),
++            (title, "", nil, nil), (title, place, branch, nil),
++        ]
++        for room in [little, plenty] {
++            let used = Header()
++            used.room = room
++            for (at, step) in steps.enumerated() {
++                let new = Header()
++                new.room = room
++                for header in [used, new] {
++                    header.show(name: step.name, place: step.place, branch: step.branch, waiting: step.waiting)
++                    header.frame.size = header.fittingSize
++                    header.layoutSubtreeIfNeeded()
++                }
++                XCTAssertEqual(used.frame.size, new.frame.size, "step \(at) in \(room)")
++                let parts = [step.name, step.place, step.branch, step.waiting?.words, step.waiting?.line]
++                for part in parts.compactMap({ $0 }) where !part.isEmpty {
++                    XCTAssertEqual(try label(part, in: used).view.frame, try label(part, in: new).view.frame, "\(part), step \(at) in \(room)")
++                }
++            }
++        }
++    }
++
+     func testAPartShowsWholeUnderThePointerOnlyWhileItIsCutShort() throws {
+         let waiting = header(room: little), narrow = header(room: 0, waiting: false), whole = header(room: plenty)
+         for (header, part, cut) in [(waiting, title, false), (waiting, place, true), (waiting, line, true),

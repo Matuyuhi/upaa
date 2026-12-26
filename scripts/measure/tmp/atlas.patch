@@ -1,0 +1,227 @@
+diff --git a/Sources/CUpaaCore/include/upaa_core.h b/Sources/CUpaaCore/include/upaa_core.h
+index 247badd..2c89bc7 100644
+--- a/Sources/CUpaaCore/include/upaa_core.h
++++ b/Sources/CUpaaCore/include/upaa_core.h
+@@ -490,6 +490,13 @@ typedef struct {
+     uint64_t scroll_visible;
+ } UpaaFrame;
+ 
++typedef struct {
++    // Glyphs come from this row of the atlas image on; the rows before stay as they are until it starts over.
++    uint32_t open;
++    // Nothing is drawn from this row on.
++    uint32_t end;
++} UpaaAtlasRows;
++
+ // A font and its glyph atlas, shared by the renderers of every pane that draws with it.
+ // font_name is the font, then its fallbacks, one per line; fallbacks that are not installed are skipped.
+ // font_size_px is the pixel count after multiplying by the scale factor (2 on Retina). NULL if the font cannot be found.
+@@ -501,6 +508,7 @@ void upaa_font_free(UpaaFont *font);
+ UpaaMetrics upaa_font_metrics(UpaaFont *font);
+ // Atlas image. 1 byte per pixel; each side is upaa_font_atlas_size pixels.
+ const uint8_t *upaa_font_atlas_pixels(UpaaFont *font);
++UpaaAtlasRows upaa_font_atlas_rows(UpaaFont *font);
+ uint32_t upaa_font_atlas_size(void);
+ // How many times the atlas has started over (a new font, or no room left), which gives glyphs new places in it.
+ uint64_t upaa_font_atlas_clears(UpaaFont *font);
+diff --git a/Sources/UpaaKit/Render/RenderCache.swift b/Sources/UpaaKit/Render/RenderCache.swift
+index f3fd28e..5eac762 100644
+--- a/Sources/UpaaKit/Render/RenderCache.swift
++++ b/Sources/UpaaKit/Render/RenderCache.swift
+@@ -23,6 +23,8 @@ final class RenderCache {
+     /// built with (#622).
+     private(set) var atlasTexture: MTLTexture
+     private var atlasGeneration: UInt64 = 0, atlasClears: UInt64 = 0
++    /// The rows of the texture that are as they stay until the atlas starts over.
++    private var finishedRows = 0
+     /// Size of one cell (pixels).
+     private(set) var cellSize: (width: Int, height: Int)
+     /// Size of one cell in points, the same on every screen.
+@@ -97,21 +99,27 @@ final class RenderCache {
+         return true
+     }
+ 
+-    /// Copies the atlas into the texture if a frame added to it since the last copy.
++    /// Copies the rows of the atlas that a frame added to since the last copy into the texture. The whole of it is 4 MB, and
++    /// a new character adds to one row of glyphs.
+     func uploadAtlas(generation: UInt64) {
+         guard generation != atlasGeneration else { return }
+         atlasGeneration = generation
+         let clears = upaa_font_atlas_clears(handle)
+-        if clears != atlasClears, let texture = Self.atlasTexture(on: device) {
+-            atlasTexture = texture
+-            atlasClears = clears
++        if clears != atlasClears {
++            finishedRows = 0
++            if let texture = Self.atlasTexture(on: device) {
++                atlasTexture = texture
++                atlasClears = clears
++            }
+         }
+-        let size = atlasTexture.width
++        let size = atlasTexture.width, rows = upaa_font_atlas_rows(handle)
++        guard rows.end > finishedRows else { return }
+         atlasTexture.replace(
+-            region: MTLRegionMake2D(0, 0, size, size),
++            region: MTLRegionMake2D(0, finishedRows, size, Int(rows.end) - finishedRows),
+             mipmapLevel: 0,
+-            withBytes: upaa_font_atlas_pixels(handle),
++            withBytes: upaa_font_atlas_pixels(handle) + finishedRows * size,
+             bytesPerRow: size)
++        finishedRows = Int(rows.open)
+     }
+ 
+     private static func atlasTexture(on device: MTLDevice) -> MTLTexture? {
+diff --git a/core/src/font/Atlas.zig b/core/src/font/Atlas.zig
+index e3d2435..582ec33 100644
+--- a/core/src/font/Atlas.zig
++++ b/core/src/font/Atlas.zig
+@@ -9,7 +9,8 @@ const alloc = std.heap.c_allocator;
+ 
+ pub const size = 2048;
+ 
+-/// size x size. Rows run from top to bottom.
++/// size x size. Rows run from top to bottom. Those no glyph has reached yet (rows) have never been written, so macOS has
++/// given no memory for them.
+ pixels: []u8,
+ /// For each Face.Style, keyed by the cell's text (one grapheme cluster, UTF-8). The keys are owned by the atlas.
+ glyphs: [Face.styles]std.StringHashMapUnmanaged(Glyph) = @splat(.empty),
+@@ -36,15 +37,26 @@ pub const Glyph = extern struct {
+ };
+ 
+ pub fn init() error{OutOfMemory}!Atlas {
+-    const pixels = try alloc.alloc(u8, size * size);
+-    @memset(pixels, 0);
+-    return .{ .pixels = pixels };
++    const pixels: [*]u8 = @ptrCast(std.c.calloc(size, size) orelse return error.OutOfMemory);
++    return .{ .pixels = pixels[0 .. size * size] };
+ }
+ 
+ pub fn deinit(atlas: *Atlas) void {
+     atlas.clear();
+     for (&atlas.glyphs) |*glyphs| glyphs.deinit(alloc);
+-    alloc.free(atlas.pixels);
++    std.c.free(atlas.pixels.ptr);
++}
++
++/// Which rows have glyphs.
++pub const Rows = extern struct {
++    /// Glyphs come from here on; the rows before stay as they are until the next clear.
++    open: u32,
++    /// Nothing is drawn from here on.
++    end: u32,
++};
++
++pub fn rows(atlas: Atlas) Rows {
++    return .{ .open = atlas.cursor_y, .end = atlas.cursor_y + atlas.shelf_height };
+ }
+ 
+ /// Forgets every glyph, for a new font.
+@@ -54,7 +66,7 @@ pub fn clear(atlas: *Atlas) void {
+         while (keys.next()) |key| alloc.free(key.*);
+         glyphs.clearRetainingCapacity();
+     }
+-    @memset(atlas.pixels, 0);
++    @memset(atlas.pixels[0 .. atlas.rows().end * size], 0);
+     atlas.cursor_x = 1;
+     atlas.cursor_y = 1;
+     atlas.shelf_height = 0;
+diff --git a/core/src/root.zig b/core/src/root.zig
+index 1a40ef4..5feeda8 100644
+--- a/core/src/root.zig
++++ b/core/src/root.zig
+@@ -313,6 +313,11 @@ export fn upaa_font_atlas_pixels(font: *Renderer.Font) [*]const u8 {
+     return font.atlas.pixels.ptr;
+ }
+ 
++/// The rows of the image that have glyphs.
++export fn upaa_font_atlas_rows(font: *Renderer.Font) Atlas.Rows {
++    return font.atlas.rows();
++}
++
+ export fn upaa_font_atlas_size() u32 {
+     return Atlas.size;
+ }
+diff --git a/tests/swift/RendererTests.swift b/tests/swift/RendererTests.swift
+index 5f9d03e..2602983 100644
+--- a/tests/swift/RendererTests.swift
++++ b/tests/swift/RendererTests.swift
+@@ -23,6 +23,29 @@ final class RendererTests: XCTestCase {
+         XCTAssertEqual(colors.first, "255;0;0")
+     }
+ 
++    func testCharactersThatComeLaterAreDrawnAsAllAtOnce() throws {
++        let config = Config(text: ""), session = try newSession()
++        func renderer() throws -> (Renderer, MTLCommandQueue) {
++            let cache = try RenderCache(ofBuiltApp: config)
++            return try (XCTUnwrap(Renderer(cache: cache)), XCTUnwrap(cache.device.makeCommandQueue()))
++        }
++        let (used, usedQueue) = try renderer()
++        // Letters with accents, no two the same, which take more than one row of glyphs in the atlas.
++        let count = Self.grid.cols * (Self.grid.rows - 1), screens = 5, first: UInt32 = 0x100
++        for screen in 0..<screens {
++            let letters = (0..<count).compactMap { UnicodeScalar(first + UInt32(screen * count + $0)) }.map { String($0) }.joined()
++            session.write("\u{1B}[2J\u{1B}[H\(letters)done\(screen)")
++            XCTAssertTrue(session.waitForText("done\(screen)"))
++            let (new, newQueue) = try renderer()
++            let pictures = try [(used, usedQueue), (new, newQueue)].map { renderer, queue in
++                let frame = try draw(session, with: renderer, on: queue)
++                frame.commandBuffer.waitUntilCompleted()
++                return bytes(of: frame.picture)
++            }
++            XCTAssertEqual(pictures[0], pictures[1], "screen \(screen)")
++        }
++    }
++
+     func testTheCursorIsDrawnInItsShape() throws {
+         // What each shape covers of its cell: the left, the top, the right, the bottom and the middle. The program picks
+         // the shape (DECSCUSR), and a pane without the keyboard shows a hollow box.
+@@ -141,6 +164,15 @@ final class RendererTests: XCTestCase {
+         return try XCTUnwrap(device.makeTexture(descriptor: descriptor))
+     }
+ 
++    private func bytes(of picture: MTLTexture) -> Data {
++        let row = picture.width * 4
++        var bytes = Data(count: row * picture.height)
++        bytes.withUnsafeMutableBytes {
++            picture.getBytes($0.baseAddress!, bytesPerRow: row, from: MTLRegionMake2D(0, 0, picture.width, picture.height), mipmapLevel: 0)
++        }
++        return bytes
++    }
++
+     /// The color of one pixel, as an escape sequence takes it.
+     private func color(of picture: MTLTexture, x: Int, y: Int) -> String {
+         var pixel = [UInt8](repeating: 0, count: 4)
+diff --git a/tests/zig/AtlasTests.zig b/tests/zig/AtlasTests.zig
+index a95abe1..0f303ed 100644
+--- a/tests/zig/AtlasTests.zig
++++ b/tests/zig/AtlasTests.zig
+@@ -71,6 +71,28 @@ test "a glyph that does not fit marks the atlas full, and clear makes room again
+     try std.testing.expect(atlas.get(face, "\u{28FF}").width > 0);
+ }
+ 
++test "the rows with glyphs go down the image as it fills, and clear leaves nothing in them" {
++    const face = try Face.init("Menlo", 200);
++    defer face.deinit();
++    var atlas = try Atlas.init();
++    defer atlas.deinit();
++
++    var open: u32 = 0;
++    // Enough large letters for more than one row of them.
++    for ("ABCDEFGHIJKLMNOPQRSTUVWXYZ") |letter| {
++        const glyph = atlas.get(face, &.{letter});
++        const rows = atlas.rows();
++        // The letter is in the part that is open since the last one, and the image is blank below it.
++        try std.testing.expect(glyph.y >= open and glyph.y + glyph.height <= rows.end);
++        try std.testing.expect(std.mem.allEqual(u8, atlas.pixels[rows.end * size ..], 0));
++        open = rows.open;
++    }
++    try std.testing.expect(open > 1);
++    atlas.clear();
++    try std.testing.expect(std.mem.allEqual(u8, atlas.pixels, 0));
++    try std.testing.expect(atlas.rows().end <= open);
++}
++
+ test "bold and italic are drawn with the family's own fonts, or made from the plain one" {
+     var atlas = try Atlas.init();
+     defer atlas.deinit();

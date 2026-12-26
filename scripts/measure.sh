@@ -40,44 +40,44 @@ keep() {
   codesign --force --sign - "$app"
 }
 
-# Only for the app here, so nothing calls them worse: the commit's own build starts with what this one left in Zig's cache,
-# and one cold build took 99 to 212 seconds on the same day.
-start=$(now)
-zig build -Doptimize=ReleaseFast --summary all
-zig_done=$(now)
-CONFIG=release sh scripts/build-app.sh > /dev/null
-app_done=$(now)
-record build_zig_s "$(calc 1 "$zig_done - $start")"
-record build_swift_and_bundle_s "$(calc 1 "$app_done - $zig_done")"
-keep .
-
-apps=new
-# Goes on without the old app. A commit that does not build or run here (after a change of Xcode, say) would otherwise
-# stop every run from now on, since a run that fails does not move on to a newer commit.
-without_old() {
-  echo "$1, so only the app here is measured" >&2
-  apps=new
-  grep -v '^old' "$results" > "$out/new.tsv"
-  mv "$out/new.tsv" "$results"
-}
-if [ -n "${1:-}" ]; then
-  # In a subshell, since a missing file (one that has moved since, say) ends the script it is recorded in.
-  if sh scripts/measure/build-old.sh "$1" "$out/old" && (which=old; keep "$out/old"); then
-    apps="old new"
-  else
-    without_old "$1 does not build as this one does"
-  fi
-fi
+base=$(git merge-base HEAD origin/main)
+rm -rf "$out/old" "$out/fix" "$out/small" "$out/base"
+sh scripts/measure/tmp/variant.sh "$1" "$out/old" - & a=$!
+sh scripts/measure/tmp/variant.sh "$base" "$out/base" - & b=$!
+wait $a; wait $b
+sh scripts/measure/tmp/variant.sh "$base" "$out/fix" - frame atlas icon title & a=$!
+sh scripts/measure/tmp/variant.sh "$base" "$out/small" Osize frame atlas icon title & b=$!
+wait $a; wait $b
+for w in old:old base:new fix:fix small:small; do (which=${w#*:}; keep "$out/${w%:*}"); done
+# What the size is made of, and what other ways of linking would take off.
+(
+  cd "$out/base"
+  sdk="$(xcrun --sdk macosx --show-sdk-path)"
+  link() { rm -f "$(swift build -c release --arch arm64 --show-bin-path)/upaa"; swift build -c release --arch arm64 -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk" "$@" > /dev/null 2>&1; cp "$(swift build -c release --arch arm64 --show-bin-path)/upaa" "$out/linked"; }
+  sizes() { ls -l "$out/linked" | awk -v n="$1" '{ print "SIZE", n, $5 }'; strip -x "$out/linked" -o "$out/s1" 2> /dev/null; strip "$out/linked" -o "$out/s2" 2> /dev/null || true; ls -l "$out/s1" "$out/s2" | awk -v n="$1" '{ print "SIZE", n, "stripped", $5 }'; }
+  link -Xlinker -map -Xlinker "$out/map.txt" && sizes plain
+  size -m "$out/s1" | sed 's/^/SEG /'
+  python3 -I "$OLDPWD/scripts/measure/tmp/map.py" "$out/map.txt" || true
+  link -Xlinker -no_exported_symbols && sizes no_exports
+) || true
+# The icon is the same picture.
+for w in base fix; do sips -s format png "$out/$w/Resources/upaa.icns" --out "$out/icon-$w.png" > /dev/null; sips -s format bmp "$out/icon-$w.png" --out "$out/icon-$w.bmp" > /dev/null; iconutil -c iconset "$out/$w/Resources/upaa.icns" -o "$out/$w.iconset" || true; sips -g pixelWidth "$out/icon-$w.png"; done
+cmp "$out/icon-base.bmp" "$out/icon-fix.bmp" && echo "ICON same"; ls "$out/fix.iconset" | tr '\n' ' '
+for f in "$out/base.iconset"/*; do sips -s format bmp "$f" --out "$out/a.bmp" > /dev/null; sips -s format bmp "$out/fix.iconset/$(basename "$f")" --out "$out/b.bmp" > /dev/null; cmp -s "$out/a.bmp" "$out/b.bmp" && echo "ICON $(basename "$f") same" || echo "ICON $(basename "$f") DIFFERENT"; done
+mkdir -p "$out/repo"
+(cd "$out/repo"; git init -q; for i in $(seq 40); do seq 200 > "file$i.txt"; done; git add .; git -c user.name=t -c user.email=t@t commit -qm x; for i in $(seq 40); do sed -i '' 's/5/five/' "file$i.txt"; done)
+apps="old new fix small"
 # One turn of each app, with the script and what it takes after the results.
 take_turns() {
   script=$1
   shift
   for which in $apps; do
-    sh "scripts/measure/$script" "$which" "$out/$which.app" "$out" "$results" "$@" ||
-      { [ "$which" = old ] || exit 1; without_old "The old app failed in $script"; }
+    # Only how fast it is: its memory and its views are those of fix.
+    case "$which$script" in smalltmp/many.sh | smallretina.sh) continue ;; esac
+    sh "scripts/measure/$script" "$which" "$out/$which.app" "$out" "$results" "$@" || echo "FAILED $which $script"
   done
   # The one that went first goes last next, so that neither always runs on the warmer Mac.
-  case "$apps" in "old new") apps="new old" ;; "new old") apps="old new" ;; esac
+  apps="${apps#* } ${apps%% *}"
 }
 
 [ -f build/bench.txt ] || head -c 15000000 /dev/urandom | base64 -b 100 > build/bench.txt
@@ -97,7 +97,12 @@ launch_calculator() {
 for _ in $(seq "$turns"); do
   launch_calculator
   take_turns window.sh
+  take_turns tmp/many.sh
 done
+sh scripts/measure/tmp/many.sh new "$out/new.app" "$out" "$out/profile.tsv" profile || echo "FAILED profile"
+which=new
+for f in idle title both tab_list_toggle changes_toggle links_toggle settings closed_tabs new_tab; do echo "=== SAMPLE $f"; python3 -I scripts/measure/tmp/tree.py "$out/sample-$f.txt" || true; done
+echo "=== VMMAP"; cat "$out/vmmap.txt"; echo "=== HEAP"; cat "$out/heap.txt"
 
 # Only on CI, since the Retina screen takes the place of the Mac's own while it is there. Without it, the other numbers
 # still count.
@@ -107,7 +112,7 @@ if [ -n "${CI:-}" ]; then
   display=$!
   until grep -q ready "$out/display.txt" || ! kill -0 "$display" 2> /dev/null; do sleep 1; done
   if grep -q ready "$out/display.txt"; then
-    for _ in $(seq "$turns"); do take_turns retina.sh "$retina_width" "$retina_height"; done
+    for _ in 1 2; do take_turns retina.sh "$retina_width" "$retina_height"; done
     kill "$display"
   else
     echo "no Retina screen could be added, so its memory is not measured" >&2
@@ -118,6 +123,6 @@ jq -Rn '
   def middle: sort | .[length / 2 | floor];
   [inputs | split("\t") | {which: .[0], name: .[1], value: (.[2] | tonumber)}]
   | reduce .[] as $r ({}; .[$r.name][$r.which + "_all"] += [$r.value])
-  | map_values((if .new_all then .new = (.new_all | middle) else . end) | (if .old_all then .old = (.old_all | middle) else . end))
+  | map_values(reduce ("old", "new", "fix", "small") as $w (.; if .[$w + "_all"] then .[$w] = (.[$w + "_all"] | middle) else . end))
 ' "$results" > "$out/results.json"
 cat "$out/results.json"

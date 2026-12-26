@@ -31,7 +31,7 @@ jobs:
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -68,6 +68,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          BASE=$(git rev-parse 'v1.13.0^{commit}')
           [ -n "$BASE" ] || BASE="$(gh issue list --label measurements --state open --limit 1 --json body --jq '.[0].body // ""' \
             | sed -n 's/^Weekly measurements .*, at \([0-9a-f]\{40\}\) on .*/\1/p')"
           if [ -n "$BASE" ] && [ "$BASE" != "$(git rev-parse HEAD)" ] && git merge-base --is-ancestor "$BASE" HEAD; then
@@ -79,7 +80,7 @@ jobs:
         run: |
           command -v minisign > /dev/null || brew install minisign
           sh scripts/measure.sh "${BASE:-}"
-          jq -r 'to_entries[] | "| \(.key) | \(.value.old // "") | \(.value.new) | \(.value.old_all // [] | join(", ")) | \(.value.new_all | join(", ")) |"' \
+          jq -r 'to_entries[] | "NUM | \(.key) | \(.value.old) | \(.value.new) | \(.value.fix) | \(.value.small) | \(.value.old_all) | \(.value.new_all) | \(.value.fix_all) | \(.value.small_all) |"' \
             build/measure/results.json \
             | { printf '| Measure | %s | New | Each, before | Each, new |\n|---|---|---|---|---|\n' "${BASE:-Before}"; cat; } >> "$GITHUB_STEP_SUMMARY"
 
