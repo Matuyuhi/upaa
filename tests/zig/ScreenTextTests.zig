@@ -82,7 +82,7 @@ test "the cursor is where typing goes, also after spaces, below the text and hid
     try testing.expect(screen.info.has_cursor);
 
     _ = try screen.read("1\r\n2\r\n3");
-    vt.ghostty_terminal_scroll_viewport(screen.terminal, .{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_TOP, .value = .{ .delta = 0 } });
+    _ = vt.ghostty_terminal_scroll_viewport(screen.terminal, .{ .tag = vt.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_TOP, .value = .{ .delta = 0 } });
     try testing.expectEqualStrings("$ ls\n1\n2", try screen.read(""));
     try testing.expect(!screen.info.has_cursor);
 }
