@@ -26,14 +26,20 @@ const erase_final = 'J';
 /// scrolled away, so a long output is not slowed down, nor in a shell that does not report. The caller holds the lock.
 pub fn writeOutput(self: *Session, bytes: []const u8) void {
     var rest = bytes;
-    // Also at the prompt, where the shell has reported its jobs: a command's start may come with what the command prints.
-    while (self.output.has_prompt or self.job_count >= 0) {
+    while (self.output.has_prompt or atReportedPrompt(self)) {
         const end = (std.mem.indexOfScalar(u8, rest, erase_final) orelse break) + 1;
         vt.ghostty_terminal_vt_write(self.terminal, rest.ptr, end);
         rest = rest[end..];
         moveClearedStart(self);
     }
     vt.ghostty_terminal_vt_write(self.terminal, rest.ptr, rest.len);
+}
+
+/// Whether the shell is at its prompt, by its reports, so that a command's start may come together with what the command
+/// prints: it has reported its jobs, which it takes back right before a command, or how the last command ended, which fish
+/// does not before the first one.
+fn atReportedPrompt(self: *Session) bool {
+    return self.job_count >= 0 or (self.command.code != null and self.command.started_ms == null);
 }
 
 /// Moves the start's mark up when the command has just cleared the screen, as in "clear && ls", which erases the prompt and

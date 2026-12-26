@@ -165,16 +165,28 @@ test "what comes after the screen was cleared is given from its first line, what
     };
 }
 
-test "a cleared screen is found when all of it comes at once" {
-    const self = try create();
-    defer self.destroy();
+test "a cleared screen is found however what comes is split" {
+    const command = "\x1b]133;A\x07$ \x1b]133;B\x07x\r\n\x1b]7385;jobs={s};-1\x07\x1b]7385;run={s};x\x07\x1b]133;C\x07" ++
+        "gone\r\n\x1b[H\x1b[2J1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n";
     var buf: [512]u8 = undefined;
-    // At its first prompt, fish has reported only its jobs.
-    self.feed(std.fmt.bufPrint(&buf, "old\r\nold\r\nold\r\nold\r\nold\r\n\x1b]7385;jobs={s};\x07", .{&self.command.key}) catch unreachable);
-    self.feed(std.fmt.bufPrint(&buf, "\x1b]133;A\x07$ \x1b]133;B\x07x\r\n\x1b]7385;jobs={s};-1\x07\x1b]7385;run={s};x\x07\x1b]133;C\x07" ++
-        "gone\r\n\x1b[H\x1b[2J1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n", .{ &self.command.key, &self.command.key }) catch unreachable);
-    end(self, 0);
-    try expectText(self, "1\n2\n3\n4\n5\n6\n7");
+    var split: usize = 0;
+    while (true) : (split += 1) {
+        const self = try create();
+        defer self.destroy();
+        const bytes = std.fmt.bufPrint(&buf, command, .{ &self.command.key, &self.command.key }) catch unreachable;
+        if (split == bytes.len) break;
+        var jobs: [64]u8 = undefined;
+        self.feed("old\r\nold\r\nold\r\nold\r\nold\r\n");
+        self.feed(std.fmt.bufPrint(&jobs, "\x1b]7385;jobs={s};\x07", .{&self.command.key}) catch unreachable);
+        // Before its first command, zsh has reported how the one before ended too, and fish only its jobs. fish sends all of it
+        // up to the command at once.
+        if (split > 0) end(self, 0);
+        self.feed(bytes[0..split]);
+        self.feed(bytes[split..]);
+        end(self, 0);
+        errdefer std.debug.print("split after {d} bytes\n", .{split});
+        try expectText(self, "1\n2\n3\n4\n5\n6\n7");
+    }
 }
 
 test "a command that erases only its prompt does not give what is over it" {
