@@ -41,6 +41,18 @@ final class TabbedWindowProjectsTests: XCTestCase {
         window.list.onClick?()
     }
 
+    /// The middle of the row in the window.
+    private func middle(of row: Int, in window: WindowOfNumberedPanes) -> NSPoint {
+        let place = window.list.rect(ofRow: row), point = NSPoint(x: place.midX, y: place.midY)
+        XCTAssertEqual(window.list.row(at: point), row)
+        return window.list.convert(point, to: nil)
+    }
+
+    private func event(_ type: NSEvent.EventType, at point: NSPoint) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                         eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
     /// Where the tabs in the list say that they are: how the second line of each starts.
     private func places(in window: WindowOfNumberedPanes) -> [String?] {
         (0..<window.list.numberOfRows).compactMap { window.list.view(atColumn: 0, row: $0, makeIfNecessary: true) as? TabListRow }
@@ -139,20 +151,31 @@ final class TabbedWindowProjectsTests: XCTestCase {
         wait(for: "2 3* 1", in: window)
         window.window.layoutIfNeeded()
         let list = window.list, one = try heading("one", in: window), other = try heading("Other", in: window)
-        func event(_ type: NSEvent.EventType, on row: Int) throws -> NSEvent {
-            let place = list.rect(ofRow: row), point = NSPoint(x: place.midX, y: place.midY)
-            XCTAssertEqual(list.row(at: point), row)
-            return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: list.convert(point, to: nil), modifierFlags: [], timestamp: 0,
-                                                    windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        }
         // Other stays last, so a drag does not move it.
         for (end, rows) in [(one, 6), (other, 5)] {
-            list.mouseDown(with: try event(.leftMouseDown, on: other))
-            list.mouseDragged(with: try event(.leftMouseDragged, on: end))
-            list.mouseUp(with: try event(.leftMouseUp, on: end))
+            list.mouseDown(with: try event(.leftMouseDown, at: middle(of: other, in: window)))
+            list.mouseDragged(with: try event(.leftMouseDragged, at: middle(of: end, in: window)))
+            list.mouseUp(with: try event(.leftMouseUp, at: middle(of: end, in: window)))
             XCTAssertEqual(list.numberOfRows, rows)
         }
         XCTAssertEqual(list.delegate?.tableView?(list, shouldSelectRow: one), false)
+    }
+
+    /// The moves of the pointer while upaa was busy come as one.
+    func testAHeadingGoesWhereItIsDraggedInHoweverManyMovesThePointerComes() throws { // #717
+        let window = try makeWindow("one", "two")
+        wait(for: "2 3* 1", in: window)
+        window.window.layoutIfNeeded()
+        for (moves, name, order) in [(10, "two", "3* 2 1"), (1, "one", "2 3* 1")] {
+            let start = middle(of: try heading(name, in: window), in: window), end = middle(of: 0, in: window)
+            window.list.mouseDown(with: try event(.leftMouseDown, at: start))
+            for move in 1...moves {
+                let y = start.y + (end.y - start.y) * CGFloat(move) / CGFloat(moves)
+                window.list.mouseDragged(with: try event(.leftMouseDragged, at: NSPoint(x: start.x, y: y)))
+            }
+            window.list.mouseUp(with: try event(.leftMouseUp, at: end))
+            wait(for: order, in: window)
+        }
     }
 
     func testATabIsDraggedNoFurtherThanItsProjectGoes() throws {

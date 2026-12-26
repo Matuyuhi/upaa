@@ -48,7 +48,7 @@ final class TabListTable: NSTableView {
               places?(hold.row).isEmpty == false else { return }
         if lifted == nil {
             onLift?(hold.row)
-            lift(hold.row, at: event.locationInWindow)
+            lift(hold.row, from: hold.start)
         }
         follow(event.locationInWindow)
     }
@@ -88,8 +88,10 @@ final class TabListTable: NSTableView {
     }
 
     /// Lifts the row over the list: its picture on an opaque pill with a shadow, and the row itself hidden. The
-    /// picture goes in the view around the list, where the list's clipping does not cut its shadow.
-    private func lift(_ row: Int, at point: NSPoint) {
+    /// picture goes in the view around the list, where the list's clipping does not cut its shadow. The pointer holds it at
+    /// the height in the window where the row was pressed: by the first move it can be far from there, since AppKit gives
+    /// the moves that came while upaa was busy as one (#717).
+    private func lift(_ row: Int, from start: CGFloat) {
         guard let rowView = rowView(atRow: row, makeIfNecessary: false) as? TabListPillRow,
               let host = enclosingScrollView?.superview else { return }
         let shape = rowView.pill(in: rowView.bounds)
@@ -110,7 +112,7 @@ final class TabListTable: NSTableView {
         pill.addSubview(name)
         host.addSubview(pill)
         rowView.alphaValue = 0
-        lifted = (pill, rowView, host.convert(point, from: nil).y - pill.frame.minY)
+        lifted = (pill, rowView, host.convert(NSPoint(x: 0, y: start), from: nil).y - pill.frame.minY)
         // Two fingers scroll the list while the row is held too.
         if let clip = enclosingScrollView?.contentView {
             clip.postsBoundsChangedNotifications = true

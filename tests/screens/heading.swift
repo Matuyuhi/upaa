@@ -47,3 +47,5 @@ for step in 0..<steps {
     post(.leftMouseDragged, at: CGPoint(x: start.x, y: start.y + (end.y - start.y) * share))
 }
 post(.leftMouseUp, at: end)
+// A row that stays in the air after this was not let go of, by the Mac or by upaa (#717).
+if CGEventSource.buttonState(.combinedSessionState, button: .left) { print("the Mac still has the button down after the release") }
