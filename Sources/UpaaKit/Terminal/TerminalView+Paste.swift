@@ -53,14 +53,15 @@ extension TerminalView {
     private nonisolated static let shellSpecials = Set("\\ ()[]{}<>\"'`!#$&;|*?^~".unicodeScalars)
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        sender.draggingPasteboard.filePaths == nil ? [] : .copy
+        sender.draggingPasteboard.filePaths.isEmpty ? [] : .copy
     }
 
     /// Dropped files go in as their paths, pasted like text so that a program in bracketed paste mode (such as Claude Code)
     /// sees one paste.
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let paths = sender.draggingPasteboard.filePaths else { return false }
-        pasteText(paths)
+        let paths = sender.draggingPasteboard.filePaths
+        guard !paths.isEmpty else { return false }
+        pasteText(paths.joined(separator: " "))
         return true
     }
 

@@ -1,8 +1,8 @@
 import AppKit
 
-/// The lines of a text that would be typed into a pane, in a box under the question before that (#506): each with its
-/// number and a mark for its line break. A long line wraps, and a long text scrolls, with the keyboard too (#526).
-/// What the box leaves out is said below it.
+/// The lines of a text that would be typed into a pane, or read by a program (#690), in a box under the question before that
+/// (#506): each with its number and a mark for its line break. A long line wraps, and a long text scrolls, with the
+/// keyboard too (#526). What the box leaves out is said below it.
 final class TypedLinesView: NSView {
     /// The sizes of the picture the user chose (#506).
     private static let width: CGFloat = 332
@@ -82,7 +82,16 @@ final class TypedLinesView: NSView {
 
     private static func note(_ lines: TypedLines, scrolls: Bool) -> String? {
         guard lines.charactersLeft > 0 || lines.linesLeft > 0 else {
-            return scrolls ? String(localized: "Lines in all: \(lines.shown.count). Scroll to see the rest.") : nil
+            let count = lines.shown.count
+            if lines.areFiles {
+                if scrolls { return String(localized: "Files in all: \(count). Scroll to see the rest.") }
+                return count > 1 ? String(localized: "Files: \(count). Given as one line, with spaces between.") : nil
+            }
+            guard scrolls else { return nil }
+            if count == 1, let characters = lines.charactersShown {
+                return String(localized: "Characters in all: \(characters). Scroll to see the rest.")
+            }
+            return String(localized: "Lines in all: \(count). Scroll to see the rest.")
         }
         let left = lines.charactersLeft > 0 ? String(localized: "Characters not shown: \(lines.charactersLeft)")
             : String(localized: "Lines not shown: \(lines.linesLeft)")

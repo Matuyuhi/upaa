@@ -30,7 +30,9 @@ final class NSPasteboardPastedTextTests: XCTestCase {
     func testCopiedFilesArePastedAsTheirPathsAndNotTheirNames() {
         let file = { self.item([.fileURL: URL(fileURLWithPath: "/tmp/two words.png").absoluteString, .string: "two words.png"]) }
         XCTAssertEqual(pastedText(of: [file()]), "/tmp/two\\ words.png")
-        XCTAssertEqual(pastedText(of: [file(), URL(fileURLWithPath: "/tmp/日本語") as NSURL]), "/tmp/two\\ words.png /tmp/日本語")
+        let two: [NSPasteboardWriting] = [file(), URL(fileURLWithPath: "/tmp/日本語") as NSURL]
+        XCTAssertEqual(pastedText(of: two), "/tmp/two\\ words.png /tmp/日本語")
+        XCTAssertEqual(read(two) { $0.pasted?.files }, ["/tmp/two\\ words.png", "/tmp/日本語"])
         // AppleScript gives no text beside the file.
         XCTAssertEqual(pastedText(of: [item([.fileURL: URL(fileURLWithPath: "/tmp/two words.png").absoluteString])]), "/tmp/two\\ words.png")
     }
@@ -38,6 +40,7 @@ final class NSPasteboardPastedTextTests: XCTestCase {
     func testTextIsPastedAsItIsAlsoWithAnImageBesideIt() {
         for text in ["one\ntwo", "file:///tmp/plain", "https://example.com/a b"] {
             XCTAssertEqual(pastedText(of: [text as NSString]), text)
+            XCTAssertEqual(read([text as NSString]) { $0.pasted?.files }, [])
             XCTAssertEqual(pastedText(of: [text as NSString, image()]), text)
         }
         let link = item([.URL: "https://example.com/", .string: "Example"])
