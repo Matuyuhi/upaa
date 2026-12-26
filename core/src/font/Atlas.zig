@@ -7,6 +7,7 @@ const std = @import("std");
 const c = @import("apple");
 const Cluster = @import("../term/Cluster.zig");
 const Face = @import("Face.zig");
+const Image = @import("Image.zig");
 
 const alloc = std.heap.c_allocator;
 
@@ -39,9 +40,6 @@ pub const Glyph = extern struct {
     offset_x: i16 = 0,
     offset_y: i16 = 0,
 };
-
-/// A glyph, and whether it has its own colors (Cell.Flags.color).
-pub const Image = struct { glyph: Glyph = .{}, has_color: bool = false };
 
 /// How Ghostty draws an emoji: as large as fits into its cells, in their middle, with this much of their width free on
 /// each side.

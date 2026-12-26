@@ -5,6 +5,7 @@ const std = @import("std");
 const vt = @import("ghostty");
 const Atlas = @import("../font/Atlas.zig");
 const Face = @import("../font/Face.zig");
+const Image = @import("../font/Image.zig");
 const Cell = @import("Cell.zig").Cell;
 const Preedit = @import("Preedit.zig").Preedit;
 const SeenCells = @import("SeenCells.zig");
@@ -332,7 +333,7 @@ fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default
     var buf: vt.GhosttyBuffer = .{ .ptr = &text, .cap = text.len, .len = 0 };
     const read = vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8, &buf);
     var cell: Cell = .{ .col = 0, .row = 0, .glyph = .{}, .fg = fg, .bg = bg, .flags = flags };
-    const image: Atlas.Image = if (read == vt.GHOSTTY_SUCCESS and buf.len > 0) atlas.styled(face, look, text[0..buf.len]) else .{};
+    const image: Image = if (read == vt.GHOSTTY_SUCCESS and buf.len > 0) atlas.styled(face, look, text[0..buf.len]) else .{};
     // The background's color does not hide an image with its own.
     if (!(is_hidden and image.has_color)) cell.show(image);
     return cell;
