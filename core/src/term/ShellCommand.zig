@@ -19,7 +19,7 @@ pub const Key = [key_bytes * 2]u8;
 /// How many random bytes a key is made from; it is written in hex.
 const key_bytes = 16;
 /// The most of what was typed that is kept: the program's name is at its start.
-const typed_max = 256;
+pub const typed_max = 256;
 
 const run_prefix = "7385;run=";
 const end_prefix = "7385;end=";
@@ -70,11 +70,6 @@ pub fn take(self: *ShellCommand, sequence: []const u8, now_ms: u64) ?Report {
     }
     if (before == null or before == code or code == interrupted) return null;
     return .{ .ended = .{ .typed = "", .code = code, .ran_ms = 0 } };
-}
-
-/// Whether typed may be only the start of what was typed.
-pub fn typedIsCut(self: *const ShellCommand) bool {
-    return self.typed_len == typed_max;
 }
 
 /// What follows the prefix, the key and a semicolon. null without the prefix or with another key.

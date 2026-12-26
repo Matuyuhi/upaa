@@ -4,6 +4,7 @@ const std = @import("std");
 const vt = @import("ghostty");
 const Session = @import("../Session.zig");
 const Output = @import("../Output.zig").Output;
+const ShellCommand = @import("../ShellCommand.zig");
 const text = @import("text.zig");
 
 /// A command starts at the cursor. The caller holds the lock, as for outputEnded.
@@ -11,6 +12,8 @@ pub fn outputStarted(self: *Session) void {
     const output = &self.output;
     const at = cursor(self);
     output.ended = false;
+    output.typed_len = self.command.typed_len;
+    @memcpy(output.typed[0..output.typed_len], self.command.typed[0..output.typed_len]);
     output.started = mark(self, &output.start, text.activePoint(at.x, at.y));
     output.has_prompt = false;
     if (at.y == 0) return;
@@ -100,7 +103,7 @@ pub fn lastOutput(self: *Session) ?Output {
         .rows = rows,
         .code = self.output.code,
         .cut = range.cut or rows > text.history_rows,
-        .typed_cut = self.command.typedIsCut(),
+        .typed_cut = self.output.typed_len == ShellCommand.typed_max,
     };
 }
 
@@ -126,7 +129,7 @@ pub fn outputCommand(self: *Session, id: u64, out: []u8) usize {
     self.lock();
     defer self.unlock();
     if (self.output.id != id or !self.output.ended) return 0;
-    const typed = self.command.typed[0..self.command.typed_len];
+    const typed = self.output.typed[0..self.output.typed_len];
     const n = @min(typed.len, out.len);
     @memcpy(out[0..n], typed[0..n]);
     return typed.len;

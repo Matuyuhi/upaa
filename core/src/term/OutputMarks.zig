@@ -3,6 +3,7 @@
 const OutputMarks = @This();
 
 const vt = @import("ghostty");
+const ShellCommand = @import("ShellCommand.zig");
 
 /// Where the cursor was when the command started, or where its output starts since it cleared the screen. Has no value once
 /// the row is dropped from the scrollback.
@@ -20,6 +21,10 @@ started: bool = false,
 /// And ended, and end is where.
 ended: bool = false,
 code: i32 = 0,
+/// What was typed for the command, as much as ShellCommand keeps: typed[0..typed_len]. There, a line that fish cannot read
+/// takes its place.
+typed: [ShellCommand.typed_max]u8 = undefined,
+typed_len: usize = 0,
 /// How many commands ended, which tells their outputs apart.
 id: u64 = 0,
 

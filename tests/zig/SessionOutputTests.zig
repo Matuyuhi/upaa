@@ -81,19 +81,28 @@ test "there is no output before the first command, while one runs, and after one
 test "an empty line, or one that the shell could not read, leaves the output before it" {
     const self = try create();
     defer self.destroy();
-    run(self, "one\r\n");
-    self.feed("\r\n");
+    start(self, "zig build");
+    self.feed("one\r\n");
     end(self, 0);
+    self.feed("$ \r\n");
+    end(self, 0);
+    try expectBuild(self);
     self.feed("$ )\r\nzsh: parse error\r\n");
     end(self, 1);
-    self.feed("$ ");
-    try expectText(self, "one");
+    try expectBuild(self);
     // fish reports such a line as a command without a text.
     start(self, "");
     self.feed("fish: Unexpected ')'\r\n");
     end(self, 127);
-    self.feed("$ ");
+    try expectBuild(self);
+}
+
+fn expectBuild(self: *Session) !void {
     try expectText(self, "one");
+    var out: [64]u8 = undefined;
+    const output = self.lastOutput().?;
+    try testing.expectEqual(0, output.code);
+    try testing.expectEqualStrings("zig build", out[0..self.outputCommand(output.id, &out)]);
 }
 
 test "a command that was stopped is no output, nor is what is printed after it" {
