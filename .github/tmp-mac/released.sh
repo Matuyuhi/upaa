@@ -12,6 +12,7 @@ trap 'pkill -f "Applications/upaa.app/Contents/MacOS/upaa" || true' EXIT
 signature() { codesign -dv "$1" 2>&1 | grep -E 'flags|Runtime' | sed "s/^/REL $2: /"; }
 
 csrutil status | sed 's/^/REL /'
+mkdir -p "$HOME/.config/upaa"; echo 'remote-control = true' > "$HOME/.config/upaa/config"  # for upaa list
 UPAA_VERSION=$old sh install.sh | tail -2
 echo "REL installed $("$executable" --version)"; signature "$app" 1.21.0
 start -ApplePersistenceIgnoreState YES -updateCheck.latestTag $new
