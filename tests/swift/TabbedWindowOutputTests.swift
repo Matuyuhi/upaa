@@ -13,8 +13,9 @@ final class TabbedWindowOutputTests: XCTestCase {
 
     /// Panes side by side, each after a command that printed something; those with these numbers run a Claude Code that is
     /// idle. The first has the keyboard.
-    private func open(panes: Int, claudes: ClosedRange<Int>? = 2...2, printing command: String = "echo one", config: String = "") throws {
-        window = try WindowOfNumberedPanes(config: config, script: ReportedCommand.script(printing: command))
+    private func open(panes: Int, claudes: ClosedRange<Int>? = 2...2, printing command: String = "echo one", config: String = "",
+                      marksPastes: Bool = true) throws {
+        window = try WindowOfNumberedPanes(config: config, script: ReportedCommand.script(printing: command, marksPastes: marksPastes))
         for _ in 1..<panes { window.tabs.splitRight(nil) }
         if let claudes { for number in claudes { try say("idle", number) } }
         window.window.contentView?.layoutSubtreeIfNeeded()
@@ -39,6 +40,14 @@ final class TabbedWindowOutputTests: XCTestCase {
         XCTAssertEqual(window.order, "1+2*")
         XCTAssertTrue(window[2].session.waitForText("^[[200~`zig build` (exit 1): ^[[201~^[[200~one\n^[[201~"), screen(2))
         XCTAssertFalse(screen(1).contains("(exit 1)"))
+    }
+
+    /// Each line break would be a Return there.
+    func testNoLinesGoIntoAProgramThatDoesNotMarkPastes() throws {
+        try open(panes: 2, marksPastes: false)
+        window.tabs.askClaudeAboutOutput(nil)
+        XCTAssertTrue(window[2].session.waitForText("(exit 1)"))
+        XCTAssertNil(window[1].output.mark.superview, "marked as if it went")
     }
 
     func testTheSelectedTextGoesInPlaceOfTheOutput() throws {

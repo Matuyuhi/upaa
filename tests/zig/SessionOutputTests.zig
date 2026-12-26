@@ -12,10 +12,11 @@ fn create() !*Session {
     return Session.create(.{ .size = .{ .cols = cols, .rows = rows }, .command = "read _" });
 }
 
+/// A marked prompt, and a command that starts at it, as zsh sends them.
 fn start(self: *Session, typed: []const u8) void {
     var buf: [1024]u8 = undefined;
-    self.feed("$ x\r\n");
-    self.feed(std.fmt.bufPrint(&buf, "\x1b]7385;run={s};{s}\x07", .{ &self.command.key, typed }) catch unreachable);
+    self.feed("\x1b]133;A\x07$ \x1b]133;B\x07x\r\n");
+    self.feed(std.fmt.bufPrint(&buf, "\x1b]7385;run={s};{s}\x07\x1b]133;C\x07", .{ &self.command.key, typed }) catch unreachable);
 }
 
 fn end(self: *Session, code: i32) void {
@@ -162,6 +163,33 @@ test "clearing the screen takes the output away, but not what was printed after 
     // Cmd-K.
     try testing.expect(self.clear(true));
     try testing.expect(self.lastOutput() == null);
+}
+
+test "what comes after the screen was cleared is given from its first line, however long it is" {
+    // As "clear; seq 1 5", by xterm's clear, by one that erases from the top on, and by one that erases before it goes there.
+    for ([_][]const u8{ "\x1b[H\x1b[2J", "\x1b[H\x1b[J", "\x1b[2J\x1b[H" }) |clear| {
+        for ([_]usize{ 1, 3, 5, 12 }) |lines| {
+            // With the prompt in the first row, and with an output and its prompt above it.
+            for ([_][]const u8{ "", "old\r\nold\r\n" }) |before| {
+                const self = try create();
+                defer self.destroy();
+                self.feed(before);
+                start(self, "x");
+                self.feed(clear);
+                var expected: [64]u8 = undefined;
+                var len: usize = 0;
+                for (1..lines + 1) |number| {
+                    const line = std.fmt.bufPrint(expected[len..], "{d}\n", .{number}) catch unreachable;
+                    self.feed(line[0 .. line.len - 1]);
+                    self.feed("\r\n");
+                    len += line.len;
+                }
+                end(self, 0);
+                errdefer std.debug.print("{d} lines after {d} bytes\n", .{ lines, before.len });
+                try expectText(self, expected[0 .. len - 1]);
+            }
+        }
+    }
 }
 
 test "the output's rows are counted from the view's top, wherever it is scrolled to" {

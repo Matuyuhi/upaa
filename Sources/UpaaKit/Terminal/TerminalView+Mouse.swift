@@ -161,13 +161,14 @@ extension TerminalView {
             overLink = link != nil
         }
         let wasOver = overPane
-        overPane = key && location.map { isOver(convert($0, to: nil)) } == true
+        let hit = key ? location.flatMap { window?.contentView?.hitTest(convert($0, to: nil)) } : nil
+        overPane = hit === self
         if overPane {
             (overLink ? NSCursor.pointingHand : reportsMouse() ? NSCursor.arrow : NSCursor.iBeam).set()
         } else if wasOver {
             NSCursor.arrow.set()
         }
-        output.follow(key ? location : nil)
+        output.follow(location, on: hit)
     }
 
     /// The folders that a relative path in the pane may start from. Claude Code writes them from where it works, or from

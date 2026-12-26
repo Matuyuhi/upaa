@@ -60,14 +60,16 @@ final class PaneOutput {
         return NSPoint(x: button.frame.maxX - size.width, y: button.frame.minY)
     }
 
-    /// The pointer is at a place in the pane, or nowhere over it; or the rows moved under it. This comes with everything that
-    /// is printed, so it only asks for the output while something of it could show.
-    func follow(_ pointer: NSPoint?) {
+    /// The pointer is at a place in the pane, on this view, or nowhere over it; or the rows moved under it. On what floats over
+    /// the pane (the find bar) it is not on the output. This comes with everything that is printed, so it only asks for the
+    /// output while something of it could show.
+    func follow(_ place: NSPoint?, on view: NSView?) {
+        let pointer = view === pane || view?.isDescendant(of: button) == true ? place : nil
         if let box, box.id.map({ $0 != pane.session.output?.id }) == true || !fits(box) { closeBox() }
         let shows = hasButton && claude != nil && (pointer != nil || given != nil || box != nil)
         let last = shows ? self.last : nil
         if given != last?.output.id { given = nil }
-        guard let last, let rows = place(of: last.output) else {
+        guard let last, let rows = self.place(of: last.output) else {
             for view in [button, mark] as [NSView] where view.superview != nil { view.isHidden = true }
             return
         }
@@ -109,9 +111,12 @@ final class PaneOutput {
     /// The pane's height below what floats over its top.
     private var height: CGFloat { pane.bounds.height - pane.topInset }
 
-    /// The mark goes under the button, the scroll bar and the boxes.
+    /// The button goes over the mark, and both under what floats over the pane: the find bar, the scroll bar and the boxes.
     private func put(_ view: NSView, shows: Bool) {
-        if shows, view.superview == nil { pane.addSubview(view, positioned: view === mark ? .below : .above, relativeTo: nil) }
+        if shows, view.superview == nil {
+            let isOverMark = view === button && mark.superview != nil
+            pane.addSubview(view, positioned: isOverMark ? .above : .below, relativeTo: isOverMark ? mark : nil)
+        }
         view.isHidden = !shows
     }
 

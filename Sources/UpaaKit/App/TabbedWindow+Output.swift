@@ -78,7 +78,8 @@ extension TabbedWindow {
             return refresh()
         }
         focus(claude)
-        for part in text.pastes { _ = claude.session.paste(part, allowUnsafe: false) }
+        // Refused by one that does not mark pastes, where each line break would be a Return.
+        guard text.pastes.allSatisfy({ claude.session.paste($0, allowUnsafe: false) == .pasted }) else { return NSSound.beep() }
         if let id { pane.output.give(id) }
     }
 }

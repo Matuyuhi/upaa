@@ -8,8 +8,10 @@ const text = @import("text.zig");
 
 /// A command starts at the cursor. The caller holds the lock, as for outputEnded.
 pub fn outputStarted(self: *Session) void {
+    const at = cursor(self);
     self.output.ended = false;
-    self.output.started = mark(self, &self.output.start, text.activePoint(cursor(self).x, cursor(self).y));
+    self.output.started = mark(self, &self.output.start, text.activePoint(at.x, at.y));
+    self.output.rows_above = if (at.y > 0 and isTyped(self, text.activePoint(0, at.y - 1))) at.y else 0;
 }
 
 /// It ended at the cursor. A program that was killed on the alternate screen leaves it there, with nothing to mark.
@@ -81,13 +83,15 @@ fn outputRange(self: *Session) ?Range {
     const end = place(output.end) orelse return null;
     const start = place(output.start);
     var first: vt.GhosttyPointCoordinate = start orelse .{ .x = 0, .y = 0 };
-    // The command went back over what was above it, as in "clear && ls": what it left starts at the top of the screen.
-    if (isAfter(first, end)) {
-        const rows = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_ROWS);
-        const total = self.get(usize, vt.GHOSTTY_TERMINAL_DATA_TOTAL_ROWS);
-        first = .{ .x = 0, .y = std.math.lossyCast(u32, total -| rows) };
-        if (isAfter(first, end)) return null;
+    // The prompt is over the output, unless the command cleared the screen, as in "clear && ls", which leaves the mark where it
+    // was. Then the output starts at what was the top of the screen, or under an older prompt that is still there.
+    var above = output.rows_above;
+    while (start != null and above > 0 and first.y > 0) : (above -= 1) {
+        const over: vt.GhosttyPointCoordinate = .{ .x = 0, .y = first.y - 1 };
+        if (isTyped(self, screenPoint(over))) break;
+        first = over;
     }
+    if (isAfter(first, end)) return null;
     if (output.end_inside_row) return .{ .first = first, .last = end, .cut = start == null };
     if (end.y == first.y) return null;
     const last_column = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_COLS) - 1;
@@ -96,6 +100,17 @@ fn outputRange(self: *Session) ?Range {
 
 fn isAfter(one: vt.GhosttyPointCoordinate, other: vt.GhosttyPointCoordinate) bool {
     return one.y > other.y or (one.y == other.y and one.x > other.x);
+}
+
+/// Whether the cell is a prompt's or of the line typed after it, by the shell's marks (OSC 133), and not a command's output.
+fn isTyped(self: *Session, point: vt.GhosttyPoint) bool {
+    var ref = std.mem.zeroes(vt.GhosttyGridRef);
+    if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return false;
+    var cell: vt.GhosttyCell = undefined;
+    if (vt.ghostty_grid_ref_cell(&ref, &cell) != vt.GHOSTTY_SUCCESS) return false;
+    var content: vt.GhosttyCellSemanticContent = vt.GHOSTTY_CELL_SEMANTIC_OUTPUT;
+    _ = vt.ghostty_cell_get(cell, vt.GHOSTTY_CELL_DATA_SEMANTIC_CONTENT, &content);
+    return content != vt.GHOSTTY_CELL_SEMANTIC_OUTPUT;
 }
 
 /// Puts the mark on the cell. false on the alternate screen, which has no output to go back to, or on failure.

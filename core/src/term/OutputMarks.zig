@@ -6,6 +6,8 @@ const vt = @import("ghostty");
 
 /// Where the cursor was when the command started. Has no value once the row is dropped from the scrollback.
 start: vt.GhosttyTrackedGridRef = null,
+/// How many rows of the screen were over that one, the last of them the prompt's; 0 when that is not marked as a prompt.
+rows_above: u16 = 0,
 /// The last cell printed when the output ends inside a row, or else the first of the row after it. A cell in the blank
 /// end of the last row would not do: a narrower terminal moves it into the text.
 end: vt.GhosttyTrackedGridRef = null,

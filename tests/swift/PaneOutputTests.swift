@@ -28,23 +28,36 @@ final class PaneOutputTests: XCTestCase {
     func testTheButtonShowsWhileThePointerIsOnTheOutputAndTheMarkWhileItIsOnTheButton() throws {
         pane.output.claude = .working
         for (row, shows) in [(0, true), (1, true), (2, false), (-1, false)] {
-            pane.output.follow(try place(row))
+            pane.output.follow(try place(row), on: pane)
             XCTAssertEqual(showsButton, shows, "row \(row)")
             XCTAssertFalse(showsMark)
         }
-        pane.output.follow(try place(0))
-        pane.output.follow(buttonPlace)
+        pane.output.follow(try place(0), on: pane)
+        pane.output.follow(buttonPlace, on: pane.output.button)
         XCTAssertTrue(showsButton && showsMark)
         XCTAssertEqual(pane.output.mark.frame.height, 2 * pane.frame(ofRows: 0, count: 1).height, accuracy: 0.5)
-        pane.output.follow(nil)
+        pane.output.follow(nil, on: nil)
         XCTAssertFalse(showsButton || showsMark)
+    }
+
+    /// The find bar can be over the output's rows, and in a narrow pane over the button.
+    func testTheButtonStaysAwayFromAndUnderTheFindBar() throws {
+        pane.output.claude = .idle
+        pane.showFindBar(nil)
+        let bar = try XCTUnwrap(pane.findBar)
+        pane.output.follow(try place(0), on: bar.field)
+        XCTAssertFalse(showsButton)
+        pane.output.follow(try place(0), on: pane)
+        XCTAssertTrue(showsButton)
+        let order = pane.subviews
+        XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: pane.output.button)), try XCTUnwrap(order.firstIndex(of: bar)))
     }
 
     func testThereIsAButtonOnlyWithAClaudeCodeAndItIsOffWhileThatWaits() throws {
         let states: [(claude: ClaudeStatus?, isOn: Bool?)] = [(nil, nil), (.working, true), (.asking, false), (.idle, true)]
         for (claude, isOn) in states {
             pane.output.claude = claude
-            pane.output.follow(try place(0))
+            pane.output.follow(try place(0), on: pane)
             XCTAssertEqual(showsButton ? button(in: pane.output.button)?.isEnabled : nil, isOn, "\(String(describing: claude))")
         }
     }
@@ -54,7 +67,7 @@ final class PaneOutputTests: XCTestCase {
     func testWithTheSettingOffNothingShows() throws {
         pane.output.claude = .idle
         pane.output.hasButton = false
-        pane.output.follow(try place(0))
+        pane.output.follow(try place(0), on: pane)
         XCTAssertFalse(showsButton)
         pane.output.give(try XCTUnwrap(pane.output.last).output.id)
         XCTAssertFalse(showsMark)
