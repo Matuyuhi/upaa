@@ -32,8 +32,8 @@ pub fn onUnknownSequence(_: vt.GhosttyTerminal, userdata: ?*anyopaque, sequence:
     }
     const report = self.command.take(content, clock.nowMs()) orelse return;
     switch (report) {
-        .started => outputStarted(self),
-        // Without a text, nothing ran: a line that zsh could not read.
+        // Without a text, nothing ran: a line that the shell could not read. The output before it stays.
+        .started => if (self.command.typed_len > 0) outputStarted(self),
         .ended => |end| if (end.typed.len > 0) outputEnded(self, end.code),
     }
     const tell = self.callbacks.on_command orelse return;

@@ -88,6 +88,12 @@ test "an empty line, or one that the shell could not read, leaves the output bef
     end(self, 1);
     self.feed("$ ");
     try expectText(self, "one");
+    // fish reports such a line as a command without a text.
+    start(self, "");
+    self.feed("fish: Unexpected ')'\r\n");
+    end(self, 127);
+    self.feed("$ ");
+    try expectText(self, "one");
 }
 
 test "a command that was stopped is no output, nor is what is printed after it" {
