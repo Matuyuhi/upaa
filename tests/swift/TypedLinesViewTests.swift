@@ -11,7 +11,11 @@ final class TypedLinesViewTests: XCTestCase {
 
     /// The box's text, and the note below it, which has to fit in its one line.
     private func parts(_ text: String, keepsNewlines: Bool = false) throws -> (text: NSTextView, scrolls: Bool, note: String?) {
-        let views = descendants(TypedLinesView(TypedLines(text, keepsNewlines: keepsNewlines)))
+        try parts(TypedLines(text, keepsNewlines: keepsNewlines))
+    }
+
+    private func parts(_ lines: TypedLines) throws -> (text: NSTextView, scrolls: Bool, note: String?) {
+        let views = descendants(TypedLinesView(lines))
         let view = try XCTUnwrap(views.compactMap { $0 as? NSTextView }.first)
         let scroll = try XCTUnwrap(view.enclosingScrollView)
         let note = views.compactMap { $0 as? NSTextField }.first
@@ -45,6 +49,18 @@ final class TypedLinesViewTests: XCTestCase {
         let long = try parts(String(repeating: "a", count: 1000))
         XCTAssertTrue(long.scrolls)
         XCTAssertEqual(long.note, String(localized: "Lines in all: \(1). Scroll to see the rest."))
+    }
+
+    /// In the question before a program reads the clipboard (#690).
+    func testTheNoteSaysHowManyFilesOrCharactersAProgramGets() throws {
+        func files(_ count: Int) throws -> String? { try parts(TypedLines(files: Array(repeating: "/tmp/a", count: count))).note }
+        XCTAssertNil(try files(1))
+        XCTAssertEqual(try files(3), String(localized: "Files: \(3). Given as one line, with spaces between."))
+        XCTAssertEqual(try files(11), String(localized: "Files in all: \(11). Scroll to see the rest."))
+        func text(_ text: String) throws -> String? { try parts(TypedLines(text, marksNewlines: false)).note }
+        XCTAssertNil(try text("short"))
+        XCTAssertEqual(try text(String(repeating: "a", count: 1000)), String(localized: "Characters in all: \(1000). Scroll to see the rest."))
+        XCTAssertEqual(try text(String(repeating: "ls\n", count: 11)), String(localized: "Lines in all: \(11). Scroll to see the rest."))
     }
 
     func testTheNoteSaysWhatIsLeftOut() throws {

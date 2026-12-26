@@ -33,6 +33,28 @@ final class TypedLinesTests: XCTestCase {
         XCTAssertEqual(shown("one\r\ntwo\r", keepsNewlines: true), ["one^M^J", "two↵"])
     }
 
+    /// A program that reads the clipboard only gets the text, so ↵, which means that Return is pressed, would be wrong.
+    func testATextForAProgramHasNoMarksForItsNewlines() {
+        func lines(_ text: String) -> TypedLines { TypedLines(text, marksNewlines: false) }
+        for (text, shown) in [("one\ntwo\n", ["one", "two"]), ("one\r\ntwo\r", ["one^M", "two^M"])] {
+            XCTAssertEqual(lines(text).shown.map { $0.text + ($0.end ?? "") }, shown, text.debugDescription)
+        }
+        // The last line shown ends there, though without a mark, so what is left out is lines and not the rest of it.
+        let many = lines(String(repeating: "ls\n", count: 201))
+        XCTAssertEqual(many.linesLeft, 1)
+        XCTAssertEqual(many.charactersLeft, 0)
+    }
+
+    func testEachFileIsALineAlsoWithALineBreakInItsName() {
+        let few = TypedLines(files: ["/tmp/two\\ words", "/tmp/a\nb"])
+        XCTAssertEqual(few.shown.map(\.text), ["/tmp/two\\ words", "/tmp/a^Jb"])
+        XCTAssertEqual(few.shown.map(\.end), [nil, nil])
+        XCTAssertEqual(few.linesLeft, 0)
+        let many = TypedLines(files: Array(repeating: "/tmp/a", count: 201))
+        XCTAssertEqual(many.shown.count, 200)
+        XCTAssertEqual(many.linesLeft, 1)
+    }
+
     func testWhatWouldNotBeSeenIsMarkedInItsPlace() throws {
         // After an emoji, which counts as two in an NSRange.
         let line = try XCTUnwrap(TypedLines("👍 git\u{200b} \u{1b}[31m\n").shown.first)

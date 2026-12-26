@@ -1,8 +1,8 @@
 import Foundation
 
-/// A text that would be typed into a pane, by its lines, for the question before that (TypedLinesView). A newline and a
-/// carriage return each end a line. The two together are one line's end, as in a file from Windows, with the carriage
-/// return shown as ^M.
+/// A text that would be typed into a pane, or given to a program that reads the clipboard, by its lines, for the question
+/// before that (TypedLinesView). A newline and a carriage return each end a line. The two together are one line's end, as
+/// in a file from Windows, with the carriage return shown as ^M.
 struct TypedLines {
     /// How many lines of a long text are shown.
     private static let mostLines = 200
@@ -17,25 +17,48 @@ struct TypedLines {
     /// Whether what comes after the ones shown ends with a Return, as in a long text of upaa send --enter. Not said of a
     /// paste, where every line break is one.
     let endsWithReturn: Bool
+    /// How many characters the lines shown have, without their line breaks. Only said of a text for a program.
+    let charactersShown: Int?
+    /// Whether each line is a copied file, though the program gets them all in one.
+    let areFiles: Bool
+
+    /// Copied files, by their escaped paths. A line break in a file's name does not end its line.
+    init(files: [String]) {
+        shown = files.prefix(Self.mostLines).map {
+            let (text, unseen) = TypedText.written($0)
+            return TypedLine(text: text, unseen: unseen, end: nil)
+        }
+        linesLeft = files.count - shown.count
+        charactersLeft = 0
+        endsWithReturn = false
+        charactersShown = nil
+        areFiles = true
+    }
 
     /// A paste sends a newline as a Return. upaa send keeps it: a shell runs the line at either, but Claude Code only starts
-    /// a new line at a newline.
-    init(_ text: String, keepsNewlines: Bool = false) {
+    /// a new line at a newline. A program that reads the clipboard only gets the text, so there a newline has no mark.
+    init(_ text: String, keepsNewlines: Bool = false, marksNewlines: Bool = true) {
         var text = text
         // The pasteboard's text may be stored as an NSString, which is slow to go through.
         text.makeContiguousUTF8()
         var rest = text.unicodeScalars[...]
         var shown: [TypedLine] = []
-        var room = Self.mostScalars
+        var room = Self.mostScalars, endsInsideLine = false
         while shown.count < Self.mostLines, room > 0, let line = Self.takeLine(from: &rest, most: room) {
             let (text, unseen) = TypedText.written(String(line.scalars))
-            let end = line.end.map { keepsNewlines && $0 == "\n" ? TypedText.visible("\n") : "↵" }
+            let end: String? = line.end.flatMap {
+                guard marksNewlines else { return $0 == "\n" ? nil : TypedText.visible(String($0)) }
+                return keepsNewlines && $0 == "\n" ? TypedText.visible("\n") : "↵"
+            }
+            endsInsideLine = line.end == nil
             shown.append(TypedLine(text: text, unseen: unseen, end: end))
             room -= line.scalars.count
         }
         self.shown = shown
         endsWithReturn = keepsNewlines && rest.last == "\r"
-        if let last = shown.last, last.end == nil {
+        charactersShown = marksNewlines ? nil : Self.mostScalars - room
+        areFiles = false
+        if endsInsideLine {
             linesLeft = 0
             charactersLeft = rest.count
         } else {

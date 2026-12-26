@@ -97,11 +97,11 @@ extension TabbedWindow {
     /// down (see allow). While the question shows, the tab has the bell's mark and counts in the Dock, whose icon bounces
     /// with upaa behind other apps.
     private func askClipboardRead(_ terminal: TerminalView) {
-        guard let text = NSPasteboard.general.pastedText, !text.isEmpty, let tab = tab(of: terminal),
+        guard let (text, files) = NSPasteboard.general.pasted, !text.isEmpty, let tab = tab(of: terminal),
               window.attachedSheet == nil else {
             return terminal.session.answerClipboardRead(nil)
         }
-        let question = ClipboardQuestion(tab: name(of: tab), text: text)
+        let question = ClipboardQuestion(tab: name(of: tab), text: text, files: files)
         tab.asksClipboard = true
         refresh()
         onBells?(.bell)

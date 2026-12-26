@@ -129,6 +129,9 @@
 "Lines not shown: %lld" = "表示していない行: %lld";
 "%@. Then presses Return." = "%@。最後に Return を押します。";
 "Lines in all: %lld. Scroll to see the rest." = "全部で %lld 行。スクロールで続きを見られます。";
+"Characters in all: %lld. Scroll to see the rest." = "全部で %lld 文字。スクロールで続きを見られます。";
+"Files: %lld. Given as one line, with spaces between." = "ファイル %lld 個。空白でつないで1行で渡します。";
+"Files in all: %lld. Scroll to see the rest." = "ファイル %lld 個。スクロールで続きを見られます。";
 "Let the program read the clipboard?" = "クリップボードを読ませますか？";
 "The program in “%@” asks for what the clipboard holds now." = "「%@」のプログラムが、いまの中身を求めています。";
 "A program asks to read the clipboard" = "プログラムがクリップボードを読もうとしています";

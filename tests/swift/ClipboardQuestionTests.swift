@@ -51,9 +51,15 @@ final class ClipboardQuestionTests: XCTestCase {
         XCTAssertNil(try answer { [window] in window!.endSheet($0.window, returnCode: .cancel) })
     }
 
-    func testALongTextIsCut() {
-        XCTAssertTrue(ClipboardQuestion(tab: "shell", text: "short").alert.informativeText.hasSuffix("short"))
-        let long = ClipboardQuestion(tab: "shell", text: String(repeating: "a", count: 81)).alert.informativeText
-        XCTAssertTrue(long.hasSuffix("\n" + String(repeating: "a", count: 80) + "…"))
+    /// What the box shows of a text and of files is in TypedLinesTests and TypedLinesViewTests.
+    func testTheBoxShowsAllOfTheTextOrEachFile() throws {
+        func shown(_ question: ClipboardQuestion) throws -> String {
+            var views = [try XCTUnwrap(question.alert.accessoryView)]
+            while !(views.last is NSTextView), let view = views.popLast() { views += view.subviews }
+            return try XCTUnwrap(views.last as? NSTextView).string
+        }
+        let long = String(repeating: "a", count: 81)
+        XCTAssertEqual(try shown(ClipboardQuestion(tab: "shell", text: long)), "\t1\t" + long)
+        XCTAssertEqual(try shown(ClipboardQuestion(tab: "shell", text: "/a /b", files: ["/a", "/b"])), "\t1\t/a\n\t2\t/b")
     }
 }
