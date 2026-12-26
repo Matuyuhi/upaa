@@ -21,20 +21,16 @@ extension TerminalView {
         return renderer.cell(x: place.x * scale, y: (bounds.height - place.y) * scale)
     }
 
-    /// VoiceOver goes on with the text it has until it hears that the text is another, so it is told after a frame. Nothing is
-    /// read or kept for it while it is off.
+    /// VoiceOver goes on with the text it has until it hears of another, so it is told after a frame: of the cursor or the
+    /// selection first, then of the text, as Terminal.app does. Nothing is read or kept for it while it is off.
     func tellVoiceOver() {
         guard NSWorkspace.shared.isVoiceOverEnabled else {
             told = nil
             return
         }
         let now = paneText.screen, last = told
-        // TEMPORARY
-        let trial = ProcessInfo.processInfo.environment["UPAA_AX_TELL"] ?? "ranges"
         told = now
-        let text = now.text != last?.text, selection = now.selection != last?.selection
-        guard text || selection else { return }
-        if selection || trial.contains("both") { NSAccessibility.post(element: paneText, notification: .selectedTextChanged) }
-        if text || trial.contains("both") { NSAccessibility.post(element: paneText, notification: .valueChanged) }
+        if now.selection != last?.selection { NSAccessibility.post(element: paneText, notification: .selectedTextChanged) }
+        if now.text != last?.text { NSAccessibility.post(element: paneText, notification: .valueChanged) }
     }
 }

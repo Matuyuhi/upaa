@@ -301,6 +301,8 @@ enum { UPAA_POINTER_PRESS = 0, UPAA_POINTER_DRAG = 1, UPAA_POINTER_RELEASE = 2, 
 // Feeds a mouse event to text selection and makes the result the terminal's selection.
 // Returns the autoscroll direction a drag asks for (0 none, 1 up, 2 down); send UPAA_POINTER_AUTOSCROLL from a timer while it is not 0.
 uint8_t upaa_session_select(UpaaSession *session, const UpaaPointer *pointer);
+// Selects from one cell in view to another, with both.
+void upaa_session_select_cells(UpaaSession *session, uint16_t first_col, uint32_t first_row, uint16_t last_col, uint32_t last_row);
 void upaa_session_select_all(UpaaSession *session);
 void upaa_session_select_none(UpaaSession *session);
 // Starts the find bar's search through the screen and the scrollback for needle (UTF-8; ASCII letters match either

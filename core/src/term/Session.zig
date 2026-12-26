@@ -110,6 +110,7 @@ pub const newText = @import("session/text.zig").newText;
 pub const history = @import("session/text.zig").history;
 pub const format = @import("session/text.zig").format;
 pub const selectionText = @import("session/selection.zig").selectionText;
+pub const selectCells = @import("session/selection.zig").selectCells;
 pub const selectAll = @import("session/selection.zig").selectAll;
 pub const selectNone = @import("session/selection.zig").selectNone;
 pub const hasSelection = @import("session/selection.zig").hasSelection;

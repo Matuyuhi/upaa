@@ -54,21 +54,16 @@ final class PaneText: NSAccessibilityElement {
 
     override func accessibilitySelectedTextRange() -> NSRange { screen.selection }
 
-    // TEMPORARY
-    private let trial = ProcessInfo.processInfo.environment["UPAA_AX_TELL"] ?? "ranges"
-
-    override func accessibilitySelectedTextRanges() -> [NSValue]? { [NSValue(range: screen.selection)] }
-
-    override func setAccessibilitySelectedTextRange(_ range: NSRange) { print("asked to select \(range)") }
-
-    override func setAccessibilitySelectedTextRanges(_ ranges: [NSValue]?) { print("asked to select \(ranges ?? [])") }
-
-    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
-        switch selector {
-        case #selector(setAccessibilitySelectedTextRange(_:)), #selector(setAccessibilitySelectedTextRanges(_:)): trial.contains("set")
-        case #selector(accessibilitySelectedTextRanges): trial.contains("ranges")
-        default: super.isAccessibilitySelectorAllowed(selector)
+    /// Selects text for VoiceOver, which also reads the character that the cursor moves over only where it can do so. The
+    /// cursor stays, since only the program can move it: a place with no length takes the selection away, as a click does.
+    override func setAccessibilitySelectedTextRange(_ range: NSRange) {
+        guard let pane else { return }
+        if range.length > 0, let cells = screen.ends(of: range) {
+            pane.session.select(from: cells.first, to: cells.last)
+        } else {
+            pane.session.selectNone()
         }
+        pane.redraw()
     }
 
     override func accessibilityInsertionPointLineNumber() -> Int {

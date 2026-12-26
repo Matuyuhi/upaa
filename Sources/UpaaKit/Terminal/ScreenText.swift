@@ -47,11 +47,17 @@ struct ScreenText {
     /// The cells a range takes, as the first and last column and row: the whole width when it goes over more than one row.
     /// With a length of 0, the cell it is before. nil with nothing on the screen.
     func cells(of range: NSRange) -> (cols: ClosedRange<Int>, rows: ClosedRange<Int>)? {
+        guard let (first, last) = ends(of: range) else { return nil }
+        let taken = first.row...last.row
+        return (taken.count > 1 ? 0...cols - 1 : first.col...last.col, taken)
+    }
+
+    /// The cells a range begins and ends in.
+    func ends(of range: NSRange) -> (first: (col: Int, row: Int), last: (col: Int, row: Int))? {
         let range = clipped(range), shown = starts.prefix(rows * cols)
         guard let at = shown.last(where: { $0 <= range.location }), let first = shown.firstIndex(of: at) else { return nil }
         let last = max(first, shown.lastIndex { $0 < NSMaxRange(range) } ?? first)
-        let taken = first / cols...last / cols
-        return (taken.count > 1 ? 0...cols - 1 : first % cols...last % cols, taken)
+        return ((first % cols, first / cols), (last % cols, last / cols))
     }
 
     /// The part of a range that is in the text. Another app can ask for any, such as one of a screen from before.

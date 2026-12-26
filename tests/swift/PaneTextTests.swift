@@ -36,6 +36,21 @@ final class PaneTextTests: XCTestCase {
         XCTAssertEqual(text.accessibilityString(for: text.accessibilitySelectedTextRange()), "one\nready")
     }
 
+    /// The cursor is the program's, so asking for a place only takes the selection away.
+    func testAnotherAppSelectsText() throws {
+        let (pane, window) = try laidOutPane(running: "printf 'one\\nあready'; read _")
+        defer { withExtendedLifetime(window) {} }
+        let text = pane.paneText
+        for (range, selected) in [(1, 2, "ne"), (2, 4, "e\nあr"), (4, 1, "あ")].map({ (NSRange(location: $0, length: $1), $2) }) {
+            text.setAccessibilitySelectedTextRange(range)
+            XCTAssertEqual(text.accessibilitySelectedText(), selected)
+            XCTAssertEqual(text.accessibilitySelectedTextRange(), range)
+        }
+        text.setAccessibilitySelectedTextRange(NSRange(location: 1, length: 0))
+        XCTAssertEqual(text.accessibilitySelectedText(), "")
+        XCTAssertEqual(text.accessibilitySelectedTextRange(), NSRange(location: 10, length: 0))
+    }
+
     /// VoiceOver draws its cursor around the place of a character, and asks for the character under the pointer.
     func testACharacterIsFoundWhereItIsOnTheScreen() throws {
         let (pane, window) = try laidOutPane(running: "printf 'aあ\\nready'; read _")

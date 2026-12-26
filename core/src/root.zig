@@ -126,6 +126,10 @@ export fn upaa_session_select(session: *Session, pointer: *const Session.Pointer
     return session.select(pointer.*);
 }
 
+export fn upaa_session_select_cells(session: *Session, first_col: u16, first_row: u32, last_col: u16, last_row: u32) void {
+    session.selectCells(.{ .x = first_col, .y = first_row }, .{ .x = last_col, .y = last_row });
+}
+
 export fn upaa_session_select_all(session: *Session) void {
     session.selectAll();
 }

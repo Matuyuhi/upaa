@@ -299,6 +299,11 @@ final class TerminalSession {
         return upaa_session_select(handle, &pointer) != 0
     }
 
+    /// Selects from one cell in view to another, with both.
+    func select(from first: (col: Int, row: Int), to last: (col: Int, row: Int)) {
+        upaa_session_select_cells(handle, UInt16(first.col), UInt32(first.row), UInt16(last.col), UInt32(last.row))
+    }
+
     func selectAll() {
         upaa_session_select_all(handle)
     }
