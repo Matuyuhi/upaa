@@ -14,8 +14,12 @@ fn create() !*Session {
 
 /// A marked prompt, and a command that starts at it, as zsh sends them.
 fn start(self: *Session, typed: []const u8) void {
+    startAt(self, "$ ", typed);
+}
+
+fn startAt(self: *Session, prompt: []const u8, typed: []const u8) void {
     var buf: [1024]u8 = undefined;
-    self.feed("\x1b]133;A\x07$ \x1b]133;B\x07x\r\n");
+    self.feed(std.fmt.bufPrint(&buf, "\x1b]133;A\x07{s}\x1b]133;B\x07x\r\n", .{prompt}) catch unreachable);
     self.feed(std.fmt.bufPrint(&buf, "\x1b]7385;run={s};{s}\x07\x1b]133;C\x07", .{ &self.command.key, typed }) catch unreachable);
 }
 
@@ -189,6 +193,33 @@ test "what comes after the screen was cleared is given from its first line, howe
                 try expectText(self, expected[0 .. len - 1]);
             }
         }
+    }
+}
+
+test "after a cleared screen, the output keeps its first line at any width" {
+    const printed = "aaaaaaaaaaaaaaa\r\nbbbbbbbbbbbbbbb\r\nccccccccccccccc\r\nddddddddddddddd\r\n";
+    const self = try create();
+    defer self.destroy();
+    self.feed("old\r\nold\r\n");
+    run(self, "\x1b[H\x1b[2J" ++ printed);
+    for ([_]u16{ cols, 4, 2 * cols }) |width| {
+        self.resize(.{ .cols = width, .rows = rows }, 8, 16);
+        errdefer std.debug.print("{d} columns\n", .{width});
+        try expectText(self, "aaaaaaaaaaaaaaa\nbbbbbbbbbbbbbbb\nccccccccccccccc\nddddddddddddddd");
+    }
+}
+
+test "a prompt's text at the right is not in the output, also when a narrower terminal wraps it" {
+    const self = try create();
+    defer self.destroy();
+    // Drawn past an empty stretch, then back to where the user types, as zsh's RPROMPT.
+    startAt(self, "$ \x1b[12Cmain\r\x1b[2C", "x");
+    self.feed("one\r\n");
+    end(self, 0);
+    for ([_]u16{ cols, 10, 5, cols }) |width| {
+        self.resize(.{ .cols = width, .rows = rows }, 8, 16);
+        errdefer std.debug.print("{d} columns\n", .{width});
+        try expectText(self, "one");
     }
 }
 

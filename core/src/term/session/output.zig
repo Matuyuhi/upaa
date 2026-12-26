@@ -18,6 +18,7 @@ pub fn outputStarted(self: *Session) void {
 pub fn outputEnded(self: *Session, code: i32) void {
     const output = &self.output;
     if (!output.started) return;
+    findClearedStart(self);
     const at = cursor(self);
     // At the row's end, the cursor stays on the last character until the next one.
     const on_last = self.get(bool, vt.GHOSTTY_TERMINAL_DATA_CURSOR_PENDING_WRAP);
@@ -26,6 +27,17 @@ pub fn outputEnded(self: *Session, code: i32) void {
     output.started = false;
     output.code = code;
     output.id += 1;
+}
+
+/// Moves the start's mark up when the command cleared the screen, as in "clear && ls", which leaves the mark where it was: the
+/// prompt is not over it any more. Then the output starts at what was the top of the screen, or under an older prompt that is
+/// still there. Not later than at the end: from then on the marks follow a new width, which the count of rows does not.
+fn findClearedStart(self: *Session) void {
+    const start = place(self.output.start) orelse return;
+    var first = start.y;
+    var above = self.output.rows_above;
+    while (above > 0 and first > 0 and !isTyped(self, screenPoint(.{ .x = 0, .y = first - 1 }))) : (above -= 1) first -= 1;
+    if (first != start.y) _ = mark(self, &self.output.start, screenPoint(.{ .x = 0, .y = first }));
 }
 
 /// The last command's output, null while one runs, after one that printed nothing, and once the screen was cleared.
@@ -82,15 +94,7 @@ fn outputRange(self: *Session) ?Range {
     if (!output.ended or !onPrimaryScreen(self)) return null;
     const end = place(output.end) orelse return null;
     const start = place(output.start);
-    var first: vt.GhosttyPointCoordinate = start orelse .{ .x = 0, .y = 0 };
-    // The prompt is over the output, unless the command cleared the screen, as in "clear && ls", which leaves the mark where it
-    // was. Then the output starts at what was the top of the screen, or under an older prompt that is still there.
-    var above = output.rows_above;
-    while (start != null and above > 0 and first.y > 0) : (above -= 1) {
-        const over: vt.GhosttyPointCoordinate = .{ .x = 0, .y = first.y - 1 };
-        if (isTyped(self, screenPoint(over))) break;
-        first = over;
-    }
+    const first: vt.GhosttyPointCoordinate = start orelse .{ .x = 0, .y = 0 };
     if (isAfter(first, end)) return null;
     if (output.end_inside_row) return .{ .first = first, .last = end, .cut = start == null };
     if (end.y == first.y) return null;
