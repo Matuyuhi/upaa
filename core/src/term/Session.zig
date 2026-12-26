@@ -123,7 +123,7 @@ pub const select = @import("session/selection.zig").select;
 pub const lastOutput = @import("session/output.zig").lastOutput;
 pub const outputText = @import("session/output.zig").outputText;
 pub const outputCommand = @import("session/output.zig").outputCommand;
-const outputResizing = @import("session/output.zig").outputResizing;
+const writeOutput = @import("session/output.zig").writeOutput;
 const outputResized = @import("session/output.zig").outputResized;
 pub const linkAt = @import("session/links.zig").linkAt;
 pub const underlineLink = @import("session/links.zig").underlineLink;
@@ -410,7 +410,6 @@ pub fn key(self: *Session, event: KeyEvent) void {
 pub fn resize(self: *Session, size: Pty.Size, cell_width_px: u32, cell_height_px: u32) void {
     self.lock();
     defer self.unlock();
-    self.outputResizing();
     _ = vt.ghostty_terminal_resize(self.terminal, size.cols, size.rows, cell_width_px, cell_height_px);
     self.outputResized();
     self.pty.resize(size);
@@ -598,7 +597,7 @@ pub fn unlock(self: *Session) void {
 /// Writes directly to the terminal and signals that the screen changed.
 pub fn feed(self: *Session, bytes: []const u8) void {
     self.lock();
-    vt.ghostty_terminal_vt_write(self.terminal, bytes.ptr, bytes.len);
+    self.writeOutput(bytes);
     self.unlock();
     self.changed();
 }

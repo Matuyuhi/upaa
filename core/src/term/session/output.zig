@@ -12,53 +12,59 @@ pub fn outputStarted(self: *Session) void {
     const at = cursor(self);
     output.ended = false;
     output.started = mark(self, &output.start, text.activePoint(at.x, at.y));
-    output.rows_above = at.y;
     output.has_prompt = false;
     if (at.y == 0) return;
     const over = text.activePoint(0, at.y - 1);
     output.has_prompt = isTyped(self, over) and mark(self, &output.prompt, over);
 }
 
-/// The terminal is about to get another size, and then has it. The marks move with their rows, but how many rows are over the
-/// output changes. The caller holds the lock.
-pub fn outputResizing(self: *Session) void {
-    if (self.output.started and onPrimaryScreen(self)) findClearedStart(self);
+/// Every sequence that erases a part of the screen (ED) ends with this.
+const erase_final = 'J';
+
+/// Writes what the shell and its commands print to the terminal. While the prompt is over the output, it stops after each
+/// sequence that may have cleared the screen, to move the start's mark there. Nothing is looked for once the prompt has
+/// scrolled away, so a long output is not slowed down, nor in a shell that does not report. The caller holds the lock.
+pub fn writeOutput(self: *Session, bytes: []const u8) void {
+    var rest = bytes;
+    // The report of a command's start may come with what the command prints.
+    while (self.output.has_prompt or (self.command.code != null and self.command.started_ms == null)) {
+        const end = (std.mem.indexOfScalar(u8, rest, erase_final) orelse break) + 1;
+        vt.ghostty_terminal_vt_write(self.terminal, rest.ptr, end);
+        rest = rest[end..];
+        moveClearedStart(self);
+    }
+    vt.ghostty_terminal_vt_write(self.terminal, rest.ptr, rest.len);
 }
 
+/// Moves the start's mark to the top of the screen when the command has just cleared that, as in "clear && ls". It erases the
+/// prompt, and leaves the mark where it was.
+fn moveClearedStart(self: *Session) void {
+    const output = &self.output;
+    if (!output.has_prompt or !onPrimaryScreen(self)) return;
+    const at = placeOnScreen(output.prompt);
+    output.has_prompt = if (at) |prompt| isTyped(self, prompt) else false;
+    if (at != null and !output.has_prompt) _ = mark(self, &output.start, text.activePoint(0, 0));
+}
+
+/// The terminal has another size, and may have taken the prompt back from the scrollback. The caller holds the lock.
 pub fn outputResized(self: *Session) void {
     if (!self.output.started or !onPrimaryScreen(self)) return;
-    const start = placeFrom(vt.GHOSTTY_POINT_TAG_ACTIVE, self.output.start);
-    self.output.rows_above = if (start) |at| @intCast(at.y) else 0;
+    self.output.has_prompt = if (placeOnScreen(self.output.prompt)) |prompt| isTyped(self, prompt) else false;
 }
 
 /// It ended at the cursor. A program that was killed on the alternate screen leaves it there, with nothing to mark.
 pub fn outputEnded(self: *Session, code: i32) void {
     const output = &self.output;
     if (!output.started) return;
-    findClearedStart(self);
     const at = cursor(self);
     // At the row's end, the cursor stays on the last character until the next one.
     const on_last = self.get(bool, vt.GHOSTTY_TERMINAL_DATA_CURSOR_PENDING_WRAP);
     output.end_inside_row = at.x > 0;
     output.ended = mark(self, &output.end, text.activePoint(if (on_last) at.x else at.x -| 1, at.y));
     output.started = false;
+    output.has_prompt = false;
     output.code = code;
     output.id += 1;
-}
-
-/// Moves the start's mark up when the command cleared the screen, as in "clear && ls", which leaves the mark where it was but
-/// erases the prompt over it. Then the output starts at what was the top of the screen, or under an older prompt that is
-/// still there. Not later than at the end or before a new size: the count of rows is right only until then.
-fn findClearedStart(self: *Session) void {
-    const output = &self.output;
-    if (!output.has_prompt) return;
-    const prompt = place(output.prompt) orelse return;
-    if (isTyped(self, screenPoint(prompt))) return;
-    var first = (place(output.start) orelse return).y;
-    var above = output.rows_above;
-    while (above > 0 and first > 0 and !isTyped(self, screenPoint(.{ .x = 0, .y = first - 1 }))) : (above -= 1) first -= 1;
-    _ = mark(self, &output.start, screenPoint(.{ .x = 0, .y = first }));
-    output.has_prompt = false;
 }
 
 /// The last command's output, null while one runs, after one that printed nothing, and once the screen was cleared.
@@ -150,13 +156,15 @@ fn mark(self: *Session, ref: *vt.GhosttyTrackedGridRef, point: vt.GhosttyPoint) 
 
 /// Where the mark is, counted from the top of the scrollback; null once its row is gone.
 fn place(ref: vt.GhosttyTrackedGridRef) ?vt.GhosttyPointCoordinate {
-    return placeFrom(vt.GHOSTTY_POINT_TAG_SCREEN, ref);
+    var point: vt.GhosttyPointCoordinate = undefined;
+    return if (vt.ghostty_tracked_grid_ref_point(ref, vt.GHOSTTY_POINT_TAG_SCREEN, &point) == vt.GHOSTTY_SUCCESS) point else null;
 }
 
-/// The same, counted from what the tag names; null too when the mark is above that.
-fn placeFrom(tag: vt.GhosttyPointTag, ref: vt.GhosttyTrackedGridRef) ?vt.GhosttyPointCoordinate {
+/// Where the mark is on the screen; null too when it is in the scrollback.
+fn placeOnScreen(ref: vt.GhosttyTrackedGridRef) ?vt.GhosttyPoint {
     var point: vt.GhosttyPointCoordinate = undefined;
-    return if (vt.ghostty_tracked_grid_ref_point(ref, tag, &point) == vt.GHOSTTY_SUCCESS) point else null;
+    if (vt.ghostty_tracked_grid_ref_point(ref, vt.GHOSTTY_POINT_TAG_ACTIVE, &point) != vt.GHOSTTY_SUCCESS) return null;
+    return .{ .tag = vt.GHOSTTY_POINT_TAG_ACTIVE, .value = .{ .coordinate = point } };
 }
 
 fn onPrimaryScreen(self: *Session) bool {

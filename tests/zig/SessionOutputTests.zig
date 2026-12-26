@@ -139,31 +139,60 @@ test "clearing the screen takes the output away, but not what was printed after 
     try testing.expect(self.lastOutput() == null);
 }
 
-test "what comes after the screen was cleared is given from its first line, however long it is" {
-    // As "clear; seq 1 5", by xterm's clear, by one that erases from the top on, and by one that erases before it goes there.
-    for ([_][]const u8{ "\x1b[H\x1b[2J", "\x1b[H\x1b[J", "\x1b[2J\x1b[H" }) |clear| {
-        for ([_]usize{ 1, 3, 5, 12 }) |lines| {
-            // With the prompt in the first row, and with an output and its prompt above it.
-            for ([_][]const u8{ "", "old\r\nold\r\n" }) |before| {
-                const self = try create();
-                defer self.destroy();
-                self.feed(before);
-                start(self, "x");
-                self.feed(clear);
-                var expected: [64]u8 = undefined;
-                var len: usize = 0;
-                for (1..lines + 1) |number| {
-                    const line = std.fmt.bufPrint(expected[len..], "{d}\n", .{number}) catch unreachable;
-                    self.feed(line[0 .. line.len - 1]);
-                    self.feed("\r\n");
-                    len += line.len;
-                }
-                end(self, 0);
-                errdefer std.debug.print("{d} lines after {d} bytes\n", .{ lines, before.len });
-                try expectText(self, expected[0 .. len - 1]);
-            }
-        }
-    }
+test "what comes after the screen was cleared is given from its first line, whatever was there before" {
+    // As by xterm's clear, by one that erases from the top on, and by one that erases before it goes there.
+    const clears = [_][]const u8{ "\x1b[H\x1b[2J", "\x1b[H\x1b[J", "\x1b[2J\x1b[H" };
+    // With the prompt in the first row, and at the bottom under other output.
+    const olds = [_][]const u8{ "", "old\r\nold\r\nold\r\nold\r\nold\r\nold\r\n" };
+    // What the command printed before that. At the bottom it scrolls, the third until the prompt is in the first row.
+    const gones = [_][]const u8{ "", "gone\r\n", "Jim\r\ngone\r\ngone\r\ngone\r\n", "\x1b[H\x1b[2Jgone\r\n" };
+    const kept = [_]struct { printed: []const u8, text: []const u8 }{
+        .{ .printed = "1\r\n", .text = "1" },
+        .{ .printed = "1\r\n2\r\n3\r\n4\r\n5\r\n", .text = "1\n2\n3\n4\n5" },
+        .{ .printed = "1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n", .text = "1\n2\n3\n4\n5\n6\n7\n8" },
+    };
+    for (clears) |clear| for (olds) |old| for (gones) |gone| for (kept) |after| {
+        const self = try create();
+        defer self.destroy();
+        self.feed(old);
+        start(self, "x");
+        self.feed(gone);
+        self.feed(clear);
+        self.feed(after.printed);
+        end(self, 0);
+        errdefer std.debug.print("{x} after {d} and {d} bytes\n", .{ clear, old.len, gone.len });
+        try expectText(self, after.text);
+    };
+}
+
+test "a cleared screen is found when all of it comes at once" {
+    const self = try create();
+    defer self.destroy();
+    // The shell has reported before.
+    run(self, "");
+    self.feed("\r\nold\r\nold\r\nold\r\nold\r\n");
+    var buf: [256]u8 = undefined;
+    self.feed(std.fmt.bufPrint(&buf, "\x1b]133;A\x07$ \x1b]133;B\x07x\r\n\x1b]7385;run={s};x\x07\x1b]133;C\x07" ++
+        "gone\r\n\x1b[H\x1b[2J1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n", .{&self.command.key}) catch unreachable);
+    end(self, 0);
+    try expectText(self, "1\n2\n3\n4\n5\n6\n7");
+}
+
+test "what is in the scrollback from before the screen was cleared is given too" {
+    const self = try create();
+    defer self.destroy();
+    self.feed("old\r\nold\r\nold\r\nold\r\nold\r\nold\r\n");
+    // The first two of these leave the screen, and the prompt before them.
+    run(self, "a\r\nb\r\nc\r\nd\r\ne\r\nf\r\ng\r\n\x1b[H\x1b[2Jone\r\n");
+    try expectText(self, "a\nb\none");
+}
+
+test "the shell's own erasing at its prompt does not move the output" {
+    const self = try create();
+    defer self.destroy();
+    run(self, "one\r\ntwo\r\n");
+    self.feed("\r\x1b[J$ \x1b[K");
+    try expectText(self, "one\ntwo");
 }
 
 test "after a cleared screen, the output keeps its first line at any width" {

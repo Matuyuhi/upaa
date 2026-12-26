@@ -7,13 +7,10 @@ const vt = @import("ghostty");
 /// Where the cursor was when the command started, or where its output starts since it cleared the screen. Has no value once
 /// the row is dropped from the scrollback.
 start: vt.GhosttyTrackedGridRef = null,
-/// The first cell of the row over start, where the prompt or what was typed after it is. It is erased when the command clears
-/// the screen. Of use until the command ends, like the two after it.
+/// The first cell of the row over that one, where the prompt or what was typed after it is.
 prompt: vt.GhosttyTrackedGridRef = null,
-/// Whether there is such a row, by the shell's marks, and start has not moved up yet for a cleared screen.
+/// Whether the prompt is still on the screen while the command runs. When it goes, the command cleared the screen.
 has_prompt: bool = false,
-/// How many rows of the screen are over start.
-rows_above: u16 = 0,
 /// The last cell printed when the output ends inside a row, or else the first of the row after it. A cell in the blank
 /// end of the last row would not do: a narrower terminal moves it into the text.
 end: vt.GhosttyTrackedGridRef = null,

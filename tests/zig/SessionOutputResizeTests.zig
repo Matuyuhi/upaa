@@ -52,6 +52,19 @@ test "after a cleared screen, the output keeps its first line when the size chan
     try expectAcross(old, "$ ", "gone\r\n", clear ++ long, long_text);
 }
 
+test "after a cleared screen, the output keeps its first line when a higher terminal took the prompt back before (#710)" {
+    const self = try shell.create();
+    defer self.destroy();
+    self.feed("old\r\nold\r\nold\r\nold\r\nold\r\nold\r\nold\r\nold\r\nold\r\n");
+    shell.start(self, "x");
+    // J, so that the terminal looks for the prompt, which has left the screen.
+    self.feed("J\r\ngone\r\ngone\r\ngone\r\ngone\r\ngone\r\ngone\r\nJ\r\n");
+    self.resize(.{ .cols = cols, .rows = 2 * rows }, 8, 16);
+    self.feed(clear ++ long);
+    shell.end(self, 0);
+    try shell.expectText(self, long_text);
+}
+
 test "output whose start was erased from the scrollback is what is left of it, and says so (#710)" {
     const self = try shell.create();
     defer self.destroy();
