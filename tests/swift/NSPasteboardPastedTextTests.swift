@@ -30,9 +30,9 @@ final class NSPasteboardPastedTextTests: XCTestCase {
     func testCopiedFilesArePastedAsTheirPathsAndNotTheirNames() {
         let file = { self.item([.fileURL: URL(fileURLWithPath: "/tmp/two words.png").absoluteString, .string: "two words.png"]) }
         XCTAssertEqual(pastedText(of: [file()]), "/tmp/two\\ words.png")
-        let two: [NSPasteboardWriting] = [file(), URL(fileURLWithPath: "/tmp/日本語") as NSURL]
-        XCTAssertEqual(pastedText(of: two), "/tmp/two\\ words.png /tmp/日本語")
-        XCTAssertEqual(read(two) { $0.pasted?.files }, ["/tmp/two\\ words.png", "/tmp/日本語"])
+        let two = { [file(), URL(fileURLWithPath: "/tmp/日本語") as NSURL] as [NSPasteboardWriting] }
+        XCTAssertEqual(pastedText(of: two()), "/tmp/two\\ words.png /tmp/日本語")
+        XCTAssertEqual(read(two()) { $0.pasted?.files }, ["/tmp/two\\ words.png", "/tmp/日本語"])
         // AppleScript gives no text beside the file.
         XCTAssertEqual(pastedText(of: [item([.fileURL: URL(fileURLWithPath: "/tmp/two words.png").absoluteString])]), "/tmp/two\\ words.png")
     }
