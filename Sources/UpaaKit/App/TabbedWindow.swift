@@ -563,8 +563,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
     /// The title the focused pane's program set, or else the name of the program, as in the tab list's second line; the
     /// folder's name while the tab waits to open a session from last time.
     func name(of tab: Tab) -> String {
-        tab.opening.map { ($0 as NSString).lastPathComponent }
-            ?? tab.focus.session.title ?? tab.focus.session.running.flatMap { $0.isEmpty ? nil : $0 } ?? "upaa"
+        tab.opening.map { ($0 as NSString).lastPathComponent } ?? tab.focus.session.name
     }
 
     /// The tab list's second line: the focused pane's directory and the program running in it, or its shell while that waits

@@ -54,7 +54,8 @@ extension TerminalView: NSTextInputClient {
     /// The cursor's cell as of the last frame, also while the program hides the cursor.
     var cursorFrame: NSRect? { renderer.cursorCell.map(frame(of:)) }
 
-    private func frame(of place: (col: Int, row: Int)) -> NSRect {
+    /// A cell's place in the view.
+    func frame(of place: (col: Int, row: Int)) -> NSRect {
         // Renderer works in drawable pixels from the top-left; the view is in points from the bottom-left.
         let cell = renderer.cellSize
         let x = CGFloat(renderer.padding.horizontal + place.col * cell.width) / scale

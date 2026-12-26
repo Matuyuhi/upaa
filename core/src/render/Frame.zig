@@ -94,9 +94,7 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
     const default_bg = rgba(colors.background);
     info.background = default_bg;
 
-    var cursor: vt.GhosttyRenderStateCursor = std.mem.zeroes(vt.GhosttyRenderStateCursor);
-    cursor.size = @sizeOf(vt.GhosttyRenderStateCursor);
-    _ = vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_CURSOR, &cursor);
+    const cursor = readCursor(state);
     const cursor_shown = cursor.visible and cursor.viewport_has_value;
     const look: Cursor = .{
         .color = if (colors.cursor_has_value) rgba(colors.cursor) else default_fg,
@@ -104,11 +102,10 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
         .shape = Cursor.shapeOf(cursor.visual_style, focused),
     };
     info.cursor_color = look.color;
-    if (cursor.viewport_has_value) {
+    if (cursorCell(cursor)) |cell| {
         info.cursor_in_view = true;
-        // On the right half of a wide character, the cursor covers the whole character, from its left half.
-        info.cursor_col = if (cursor.wide_tail and cursor.viewport_x > 0) cursor.viewport_x - 1 else cursor.viewport_x;
-        info.cursor_row = cursor.viewport_y;
+        info.cursor_col = cell.x;
+        info.cursor_row = @intCast(cell.y);
     }
 
     if (vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, @ptrCast(&frame.row_iter)) != vt.GHOSTTY_SUCCESS)
@@ -303,35 +300,68 @@ fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default
 
     var flags: u32 = 0;
     var look: Face.Style = .{};
-    var has_styling = false;
-    _ = vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_HAS_STYLING, &has_styling);
-    if (has_styling) {
-        var style: vt.GhosttyStyle = undefined;
-        if (vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE, &style) == vt.GHOSTTY_SUCCESS) {
-            if (style.flags & vt.GHOSTTY_STYLE_FLAG_INVERSE != 0) std.mem.swap([4]u8, &fg, &bg);
-            if (style.flags & vt.GHOSTTY_STYLE_FLAG_INVISIBLE != 0) fg = bg;
-            look = .{ .bold = style.flags & vt.GHOSTTY_STYLE_FLAG_BOLD != 0, .italic = style.flags & vt.GHOSTTY_STYLE_FLAG_ITALIC != 0 };
-            flags |= underlines[(style.flags >> vt.GHOSTTY_STYLE_UNDERLINE_SHIFT) & (underlines.len - 1)];
-            for (marks) |mark| {
-                if (style.flags & mark[0] != 0) flags |= mark[1];
-            }
-            if (flags & Cell.Flags.blink != 0) frame.blinking = true;
+    if (frame.cellStyle()) |style| {
+        if (style.flags & vt.GHOSTTY_STYLE_FLAG_INVERSE != 0) std.mem.swap([4]u8, &fg, &bg);
+        if (style.flags & vt.GHOSTTY_STYLE_FLAG_INVISIBLE != 0) fg = bg;
+        look = .{ .bold = style.flags & vt.GHOSTTY_STYLE_FLAG_BOLD != 0, .italic = style.flags & vt.GHOSTTY_STYLE_FLAG_ITALIC != 0 };
+        flags |= underlines[(style.flags >> vt.GHOSTTY_STYLE_UNDERLINE_SHIFT) & (underlines.len - 1)];
+        for (marks) |mark| {
+            if (style.flags & mark[0] != 0) flags |= mark[1];
         }
+        if (flags & Cell.Flags.blink != 0) frame.blinking = true;
     }
+    if (frame.cellWidth() == vt.GHOSTTY_CELL_WIDE_SPACER_TAIL) flags |= Cell.Flags.wide_tail;
 
-    var raw: vt.GhosttyCell = undefined;
-    var wide: vt.GhosttyCellWide = vt.GHOSTTY_CELL_WIDE_NARROW;
-    if (vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_RAW, &raw) == vt.GHOSTTY_SUCCESS)
-        _ = vt.ghostty_cell_get(raw, vt.GHOSTTY_CELL_DATA_WIDE, &wide);
-    if (wide == vt.GHOSTTY_CELL_WIDE_SPACER_TAIL) flags |= Cell.Flags.wide_tail;
-
-    // The whole grapheme cluster, so combining marks are drawn with their base. A cluster longer than the buffer is not drawn.
-    var text: [64]u8 = undefined;
-    var buf: vt.GhosttyBuffer = .{ .ptr = &text, .cap = text.len, .len = 0 };
-    const read = vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8, &buf);
-    const glyph: Atlas.Glyph = if (read == vt.GHOSTTY_SUCCESS and buf.len > 0) atlas.styled(face, look, text[0..buf.len]) else .{};
+    var buf: [max_cluster]u8 = undefined;
+    const text = frame.cellText(&buf);
+    const glyph: Atlas.Glyph = if (text.len > 0) atlas.styled(face, look, text) else .{};
 
     return .{ .col = 0, .row = 0, .glyph = glyph, .fg = fg, .bg = bg, .flags = flags };
+}
+
+/// The style of the cell that row_cells is at, null for one with none.
+pub inline fn cellStyle(frame: *const Frame) ?vt.GhosttyStyle {
+    var has_styling = false;
+    _ = vt.ghostty_render_state_row_cells_get(frame.row_cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_HAS_STYLING, &has_styling);
+    if (!has_styling) return null;
+    var style: vt.GhosttyStyle = undefined;
+    const read = vt.ghostty_render_state_row_cells_get(frame.row_cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE, &style);
+    return if (read == vt.GHOSTTY_SUCCESS) style else null;
+}
+
+/// Whether the cell that row_cells is at has a wide character, or belongs to one.
+pub inline fn cellWidth(frame: *const Frame) vt.GhosttyCellWide {
+    var raw: vt.GhosttyCell = undefined;
+    var wide: vt.GhosttyCellWide = vt.GHOSTTY_CELL_WIDE_NARROW;
+    if (vt.ghostty_render_state_row_cells_get(frame.row_cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_RAW, &raw) == vt.GHOSTTY_SUCCESS)
+        _ = vt.ghostty_cell_get(raw, vt.GHOSTTY_CELL_DATA_WIDE, &wide);
+    return wide;
+}
+
+/// The longest grapheme cluster that is drawn, in bytes.
+pub const max_cluster = 64;
+
+/// The whole grapheme cluster in the cell that row_cells is at, so combining marks come with their base. Empty for one
+/// longer than buf.
+pub inline fn cellText(frame: *const Frame, buf: *[max_cluster]u8) []const u8 {
+    var text: vt.GhosttyBuffer = .{ .ptr = buf, .cap = buf.len, .len = 0 };
+    const read = vt.ghostty_render_state_row_cells_get(frame.row_cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8, &text);
+    return if (read == vt.GHOSTTY_SUCCESS) buf[0..text.len] else "";
+}
+
+pub fn readCursor(state: vt.GhosttyRenderState) vt.GhosttyRenderStateCursor {
+    var cursor = std.mem.zeroes(vt.GhosttyRenderStateCursor);
+    cursor.size = @sizeOf(vt.GhosttyRenderStateCursor);
+    _ = vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_CURSOR, &cursor);
+    return cursor;
+}
+
+/// The cursor's cell, null when it is not in view. On the right half of a wide character, the cursor covers the whole
+/// character, from its left half.
+pub fn cursorCell(cursor: vt.GhosttyRenderStateCursor) ?vt.GhosttyPointCoordinate {
+    if (!cursor.viewport_has_value) return null;
+    const x = if (cursor.wide_tail and cursor.viewport_x > 0) cursor.viewport_x - 1 else cursor.viewport_x;
+    return .{ .x = x, .y = cursor.viewport_y };
 }
 
 fn rgba(color: vt.GhosttyColorRgb) [4]u8 {

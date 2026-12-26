@@ -302,6 +302,8 @@ enum { UPAA_POINTER_PRESS = 0, UPAA_POINTER_DRAG = 1, UPAA_POINTER_RELEASE = 2, 
 // Returns the autoscroll direction a drag asks for (0 none, 1 up, 2 down); send UPAA_POINTER_AUTOSCROLL from a timer while it is not 0.
 // UPAA_POINTER_EXTEND, in place of a press, moves the end of the selection nearer to the pointer there, and drags go on from it.
 uint8_t upaa_session_select(UpaaSession *session, const UpaaPointer *pointer);
+// Selects from one cell in view to another, with both.
+void upaa_session_select_cells(UpaaSession *session, uint16_t first_col, uint32_t first_row, uint16_t last_col, uint32_t last_row);
 void upaa_session_select_all(UpaaSession *session);
 void upaa_session_select_none(UpaaSession *session);
 // Starts the find bar's search through the screen and the scrollback for needle (UTF-8; ASCII letters match either
@@ -545,6 +547,25 @@ typedef struct {
 // Writes the session's current screen into cells. cells may point directly at the contents of the Metal buffer.
 // preedit is overlaid from the cursor's cell on, and on into the next rows, which moves the screen up where there are none.
 UpaaFrame upaa_renderer_frame(UpaaRenderer *renderer, UpaaSession *session, const UpaaPreedit *preedit, UpaaCell *cells, size_t cap);
+// Where the parts of a screen's text are: in UTF-16 units from its start.
+typedef struct {
+    uint32_t len;
+    uint16_t cols;
+    // The rows up to the last with text, the cursor or a selected cell. Those below it are not in the text.
+    uint16_t rows;
+    // Where the cursor's cell is, also while the program hides the cursor. Meaningless when has_cursor is false.
+    uint32_t cursor;
+    // The selected cells in view, with their ends the same when none are.
+    uint32_t selected_start;
+    uint32_t selected_end;
+    // The cursor is in view.
+    bool has_cursor;
+} UpaaScreenText;
+// Writes the text of the session's rows in view to out in UTF-16, at most cap units: a wrapped line as one, without the
+// spaces that end a line but for those before the cursor, and hidden text (SGR 8) as spaces. starts has room for cells
+// cells, and gets where the character of each begins, row by row, both halves of a wide one the same. A character that
+// does not fit in out is left out, and so is a row that does not fit in starts.
+UpaaScreenText upaa_renderer_screen_text(UpaaRenderer *renderer, UpaaSession *session, uint16_t *out, size_t cap, uint32_t *starts, size_t cells);
 // The cell of the character at the byte at of preedit's text, or the one after its last, composed over the last frame's
 // screen. Returns false while the cursor is not in view.
 bool upaa_renderer_preedit_cell(const UpaaRenderer *renderer, const UpaaPreedit *preedit, size_t at, uint16_t *col, uint16_t *row);
