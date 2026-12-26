@@ -11,6 +11,7 @@ pub const Session = @import("term/Session.zig");
 pub const Config = @import("Config.zig");
 pub const Cell = @import("render/Cell.zig").Cell;
 pub const Frame = @import("render/Frame.zig");
+pub const SeenCells = @import("render/SeenCells.zig");
 pub const Preedit = @import("render/Preedit.zig").Preedit;
 pub const Face = @import("font/Face.zig");
 pub const Check = @import("link/Check.zig");
@@ -328,6 +329,11 @@ export fn upaa_font_metrics(font: *Renderer.Font) Face.Metrics {
 /// Atlas image (1 byte per pixel, side upaa_font_atlas_size pixels).
 export fn upaa_font_atlas_pixels(font: *Renderer.Font) [*]const u8 {
     return font.atlas.pixels.ptr;
+}
+
+/// The rows of the image that have glyphs.
+export fn upaa_font_atlas_rows(font: *Renderer.Font) Atlas.Rows {
+    return font.atlas.rows();
 }
 
 export fn upaa_font_atlas_size() u32 {

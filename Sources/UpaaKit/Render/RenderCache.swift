@@ -23,6 +23,8 @@ final class RenderCache {
     /// built with (#622).
     private(set) var atlasTexture: MTLTexture
     private var atlasGeneration: UInt64 = 0, atlasClears: UInt64 = 0
+    /// The rows of the texture that are as they stay until the atlas starts over.
+    private var finishedRows = 0
     /// Size of one cell (pixels).
     private(set) var cellSize: (width: Int, height: Int)
     /// Size of one cell in points, the same on every screen.
@@ -97,21 +99,27 @@ final class RenderCache {
         return true
     }
 
-    /// Copies the atlas into the texture if a frame added to it since the last copy.
+    /// Copies the rows of the atlas that a frame added to since the last copy into the texture. The whole of it is 4 MB, and
+    /// a new character adds to one row of glyphs.
     func uploadAtlas(generation: UInt64) {
         guard generation != atlasGeneration else { return }
         atlasGeneration = generation
         let clears = upaa_font_atlas_clears(handle)
-        if clears != atlasClears, let texture = Self.atlasTexture(on: device) {
-            atlasTexture = texture
-            atlasClears = clears
+        if clears != atlasClears {
+            finishedRows = 0
+            if let texture = Self.atlasTexture(on: device) {
+                atlasTexture = texture
+                atlasClears = clears
+            }
         }
-        let size = atlasTexture.width
+        let size = atlasTexture.width, rows = upaa_font_atlas_rows(handle)
+        guard rows.end > finishedRows else { return }
         atlasTexture.replace(
-            region: MTLRegionMake2D(0, 0, size, size),
+            region: MTLRegionMake2D(0, finishedRows, size, Int(rows.end) - finishedRows),
             mipmapLevel: 0,
-            withBytes: upaa_font_atlas_pixels(handle),
+            withBytes: upaa_font_atlas_pixels(handle) + finishedRows * size,
             bytesPerRow: size)
+        finishedRows = Int(rows.open)
     }
 
     private static func atlasTexture(on device: MTLDevice) -> MTLTexture? {

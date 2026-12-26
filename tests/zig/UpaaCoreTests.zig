@@ -18,6 +18,7 @@ const structs = .{
     .{ header.UpaaOutput, core.Session.Output },
     .{ header.UpaaMetrics, core.Face.Metrics },
     .{ header.UpaaFrame, core.Frame.Info },
+    .{ header.UpaaAtlasRows, core.Atlas.Rows },
     .{ header.UpaaPreedit, core.Preedit },
 };
 

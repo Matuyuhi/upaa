@@ -505,7 +505,7 @@ jobs:
           top-many|Twelve tabs along the top (Cmd-B), more than fit: they scroll, the selected one in view
           top-panel|The same with the right panel shown (Cmd-J)
           tabs|A second tab running less, the first with new output
-          colors|Tabs colored with upaa color: a blue background, a red name, both green, none, orange
+          colors|Tabs colored with upaa color: a blue background, a red name, both green, none, orange. Emoji in the pane, each with its text right after it
           colors-top|The same along the top (Cmd-B)
           split|A second tab split right (Cmd-D), the mascot in its right pane only
           reopen|A closed tab opened again in /usr below its screen (Cmd-Shift-T)|0.2

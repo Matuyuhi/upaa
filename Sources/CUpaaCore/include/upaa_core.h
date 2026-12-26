@@ -517,6 +517,13 @@ typedef struct {
     uint64_t scroll_visible;
 } UpaaFrame;
 
+typedef struct {
+    // Glyphs come from this row of the atlas image on; the rows before stay as they are until it starts over.
+    uint32_t open;
+    // Nothing is drawn from this row on.
+    uint32_t end;
+} UpaaAtlasRows;
+
 // A font and its glyph atlas, shared by the renderers of every pane that draws with it.
 // font_name is the font, then its fallbacks, one per line; fallbacks that are not installed are skipped.
 // font_size_px is the pixel count after multiplying by the scale factor (2 on Retina). NULL if the font cannot be found.
@@ -528,6 +535,7 @@ void upaa_font_free(UpaaFont *font);
 UpaaMetrics upaa_font_metrics(UpaaFont *font);
 // Atlas image. 1 byte per pixel; each side is upaa_font_atlas_size pixels.
 const uint8_t *upaa_font_atlas_pixels(UpaaFont *font);
+UpaaAtlasRows upaa_font_atlas_rows(UpaaFont *font);
 uint32_t upaa_font_atlas_size(void);
 // How many times the atlas has started over (a new font, or no room left), which gives glyphs new places in it.
 uint64_t upaa_font_atlas_clears(UpaaFont *font);

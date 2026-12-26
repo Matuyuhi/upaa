@@ -182,6 +182,10 @@ pub fn create(opts: Options) !*Session {
     // text, and no image it sends is kept unseen (#351).
     var kitty_image_storage: u64 = kitty_images_off;
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &kitty_image_storage);
+    // An emoji of several characters is one of two cells, as Claude Code counts it and Ghostty shows it, also after a reset
+    // (#698). Otherwise a family takes six cells.
+    const clusters: vt.GhosttyTerminalModeConfig = .{ .mode = vt.GHOSTTY_MODE_GRAPHEME_CLUSTER, .value = true };
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_MODE_DEFAULT, &clusters);
     // Before the shell starts, so that its first prompt comes below.
     vt.ghostty_terminal_vt_write(terminal, opts.screen.ptr, opts.screen.len);
 
