@@ -54,3 +54,5 @@ for step in 0..<steps {
 }
 post(.leftMouseUp, at: end)
 if held > 0 { kill(pid, SIGCONT) }
+let pressed = CGEventSource.buttonState(.combinedSessionState, button: .left)
+print("the Mac has the button \(pressed ? "down" : "up"), the pointer at \(CGEvent(source: nil)?.location ?? .zero), wanted \(end)")

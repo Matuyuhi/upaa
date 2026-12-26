@@ -42,33 +42,40 @@ first='app* tree site plain' second='site app* tree plain'
 reached tabs_are "$first" || stop "the tabs are $(tabs)"
 "$work/heading" "$pid" site
 sleep 1
-# $1 is what this is, $2 how many times, $3 for how many moves upaa stands still.
+# Whether a row has settled in the app's log since line $1.
+settled() { for _ in $(seq 40); do tail -n +$(($1 + 1)) "$log" | grep -q '#717 settled' && return; sleep 0.05; done; return 1; }
+# $1 is what this is, $2 how many times at most, $3 for how many moves upaa stands still, $4 how many seconds at most.
 again() {
-  local up=0 down=0 lost=0 lines=0 i
-  : > "$work/lifts"
+  local went=0 lost=0 same=0 i lines began=$SECONDS
   for i in $(seq "$2"); do
+    [ $((SECONDS - began)) -lt "$4" ] || break
     lines=$(wc -l < "$log")
-    HELD=$3 "$work/heading" "$pid" site app
-    if soon "$second"; then
-      up=$((up + 1))
-      tail -n +$((lines + 1)) "$log" | grep '#717 lift' | sed 's/.*#717 lift/ok/' >> "$work/lifts" || true
-      "$work/heading" "$pid" site Other
-      soon "$first" || { down=$((down + 1)); "$work/heading" "$pid" site Other; soon "$first" || stop "stuck: $(tabs)"; }
-    else
+    HELD=$3 "$work/heading" "$pid" site app > "$work/tool"
+    if ! settled "$lines"; then
       lost=$((lost + 1))
       echo "$1 $i lost: $(tabs)"
+      cat "$work/tool"
+      sleep 3
       tail -n +$((lines + 1)) "$log" | grep '#717' | sed 's/.*#717/    /' || true
+      echo "    3 seconds later: $(tabs)"
+      HELD=0 "$work/heading" "$pid" site app
+      sleep 1
+      echo "    after another: $(tabs)"
+    elif tail -n +$((lines + 1)) "$log" | grep -q '#717 settled by 0'; then
+      same=$((same + 1))
+    else
+      went=$((went + 1))
     fi
+    HELD=0 "$work/heading" "$pid" site Other > /dev/null
+    settled "$(wc -l < "$log")" || true
+    soon "$first" || { HELD=0 "$work/heading" "$pid" site Other; soon "$first" || stop "stuck: $(tabs)"; }
   done
-  echo "== $1: $2 times, $up went, $lost did not; back again $down did not. How far the pointer was at the lift, the farthest ones:"
-  sort -k2 -n -r "$work/lifts" | head -5 || true
+  echo "== $1: $went went, $same settled where they were, $lost did not settle"
 }
 date
-again 'as in the test' 150 0
+for held in 8 20; do again "standing still for $held moves" 4 "$held" 60; done
 date
-for _ in $(seq $((2 * $(sysctl -n hw.ncpu)))); do yes > /dev/null & load+=($!); done
-again 'on a busy Mac' 120 0
-kill "${load[@]}"; wait "${load[@]}" 2>/dev/null || true; load=()
+again 'as in the test' 900 0 1200
 date
-for held in 2 5 8 12 20; do again "standing still for $held moves" 6 "$held"; done
-date
+# The rest of this job is for later.
+exit 1

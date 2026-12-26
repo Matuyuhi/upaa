@@ -41,17 +41,33 @@ final class TabListTable: NSTableView {
         let row = row(at: convert(event.locationInWindow, from: nil))
         guard row >= 0 else { return super.mouseDown(with: event) }
         held = (row, 0, event.locationInWindow.y)
-        fputs("#717 press on row \(row), \(ProcessInfo.processInfo.systemUptime - event.timestamp) s late" + "\n", stderr)
+        watch(event)
         onPress?(row)
     }
 
+    private var watching = false
+    private weak var pressedOn: NSView?
+    private func watch(_ event: NSEvent) {
+        pressedOn = window?.contentView?.superview?.hitTest(event.locationInWindow)
+        fputs("#717 press at \(event.locationInWindow.y) on \(pressedOn.map { "\($0)" } ?? "nothing")\n", stderr)
+        guard !watching else { return }
+        watching = true
+        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+            let late = String(format: "%.3f", ProcessInfo.processInfo.systemUptime - event.timestamp)
+            let view = self?.pressedOn
+            fputs("#717 app got \(event.type.rawValue) at \(event.locationInWindow.y), \(late) s late, window \(event.windowNumber) of \(self?.window?.windowNumber ?? 0), active \(NSApp.isActive), pressed view there \(view != nil) in window \(view?.window != nil)\n", stderr)
+            return event
+        }
+    }
+
     override func mouseDragged(with event: NSEvent) {
+        fputs("#717 table got a move at \(event.locationInWindow.y)\n", stderr)
         guard let hold = held, lifted != nil || abs(event.locationInWindow.y - hold.start) > Chrome.dragDistance,
               places?(hold.row).isEmpty == false else { return }
         if lifted == nil {
             fputs("#717 lift \(abs(event.locationInWindow.y - hold.start)) points away, \(ProcessInfo.processInfo.systemUptime - event.timestamp) s late" + "\n", stderr)
             onLift?(hold.row)
-            lift(hold.row, at: event.locationInWindow)
+            lift(hold.row, from: hold.start)
         }
         follow(event.locationInWindow)
     }
@@ -91,8 +107,10 @@ final class TabListTable: NSTableView {
     }
 
     /// Lifts the row over the list: its picture on an opaque pill with a shadow, and the row itself hidden. The
-    /// picture goes in the view around the list, where the list's clipping does not cut its shadow.
-    private func lift(_ row: Int, at point: NSPoint) {
+    /// picture goes in the view around the list, where the list's clipping does not cut its shadow. The pointer holds it at
+    /// the height in the window where the row was pressed: by the first move it can be far from there, since AppKit gives
+    /// the moves that came while upaa was busy as one (#717).
+    private func lift(_ row: Int, from start: CGFloat) {
         guard let rowView = rowView(atRow: row, makeIfNecessary: false) as? TabListPillRow,
               let host = enclosingScrollView?.superview else { return }
         let shape = rowView.pill(in: rowView.bounds)
@@ -113,7 +131,7 @@ final class TabListTable: NSTableView {
         pill.addSubview(name)
         host.addSubview(pill)
         rowView.alphaValue = 0
-        lifted = (pill, rowView, host.convert(point, from: nil).y - pill.frame.minY)
+        lifted = (pill, rowView, host.convert(NSPoint(x: 0, y: start), from: nil).y - pill.frame.minY)
         // Two fingers scroll the list while the row is held too.
         if let clip = enclosingScrollView?.contentView {
             clip.postsBoundsChangedNotifications = true
@@ -141,6 +159,7 @@ final class TabListTable: NSTableView {
             lifted.view.removeFromSuperview()
             lifted.row.alphaValue = 1
             self?.lifted = nil
+            fputs("#717 settled by \(hold.moved)\n", stderr)
             self?.onMoved?(hold.row, hold.moved)
         }
     }
