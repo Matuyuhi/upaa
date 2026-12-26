@@ -43,7 +43,7 @@ if ! grep -q '^font-size = 20' "$dir"/config/upaa/config.*.bak; then echo "Resto
 # The Colors page, the third row of the sidebar, with the background's two sliders: at full opacity, so the
 # gradient's slider is turned off.
 echo 'background-opacity = 1' >> "$dir/config/upaa/config"
-osascript -e "tell application \"System Events\" to tell $process" -e 'set found to {}' \
+reached osascript -e "tell application \"System Events\" to tell $process" -e 'set found to {}' \
   -e 'repeat with candidate in (get entire contents of window "Settings")' \
   -e 'if role of candidate is "AXRow" then set end of found to contents of candidate' \
   -e 'end repeat' -e 'set selected of item 3 of found to true' -e 'end tell'

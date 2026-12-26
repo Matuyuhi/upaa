@@ -344,7 +344,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
     }
     says() { case "$shown" in *"$1"*) ;; *) return 1 ;; esac; }
     looked_at() { shown="$(texts)" && ! says 'gradle 成功 · ' && ! says 'zig 失敗 (1) · '; }
-    shown="$(texts)"
+    shown="$(reached texts)"
     says 'gradle 成功 · ' && says 'zig 失敗 (1) · ' || { printf 'a tab does not say how its command ended:\n%s\n' "$shown"; exit 1; }
     press 'keystroke "1" using command down'
     press 'keystroke "2" using command down'
