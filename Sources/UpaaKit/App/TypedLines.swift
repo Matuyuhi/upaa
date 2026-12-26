@@ -17,8 +17,8 @@ struct TypedLines {
     /// Whether what comes after the ones shown ends with a Return, as in a long text of upaa send --enter. Not said of a
     /// paste, where every line break is one.
     let endsWithReturn: Bool
-    /// How many characters the lines shown have, without their line breaks. Only said of a text for a program.
-    let charactersShown: Int?
+    /// How many characters the lines shown have, without their line breaks.
+    let charactersShown: Int
     /// Whether each line is a copied file, though the program gets them all in one.
     let areFiles: Bool
 
@@ -31,7 +31,7 @@ struct TypedLines {
         linesLeft = files.count - shown.count
         charactersLeft = 0
         endsWithReturn = false
-        charactersShown = nil
+        charactersShown = shown.reduce(0) { $0 + $1.text.unicodeScalars.count }
         areFiles = true
     }
 
@@ -56,7 +56,7 @@ struct TypedLines {
         }
         self.shown = shown
         endsWithReturn = keepsNewlines && rest.last == "\r"
-        charactersShown = marksNewlines ? nil : Self.mostScalars - room
+        charactersShown = Self.mostScalars - room
         areFiles = false
         if endsInsideLine {
             linesLeft = 0
