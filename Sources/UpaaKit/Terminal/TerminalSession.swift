@@ -103,6 +103,9 @@ final class TerminalSession {
     /// and in a shell that does not report them.
     var lastCommand: CommandEnd? { events.lastCommand }
 
+    /// The columns and rows of the program's screen.
+    private(set) var size: (cols: Int, rows: Int)
+
     /// If command is nil, starts the login shell; otherwise starts /bin/sh -c command. cwd nil starts in the home directory
     /// (or the current one for a command). screen is shown before the shell's output: history() of a closed tab opened again.
     /// The colors are libghostty-vt's until setColors; config gives the ones it names.
@@ -170,6 +173,7 @@ final class TerminalSession {
         self.events = events
         self.config = config
         isBlank = cwd == nil && screen.isEmpty
+        size = (Int(cols), Int(rows))
     }
 
     /// Sets the default colors for light or dark mode: the config's, and design A3's where it names none.
@@ -398,6 +402,7 @@ final class TerminalSession {
     var canClear: Bool { upaa_session_clear(handle, false) }
 
     func resize(cols: UInt16, rows: UInt16, cellWidth: Int, cellHeight: Int) {
+        size = (Int(cols), Int(rows))
         upaa_session_resize(handle, cols, rows, UInt32(cellWidth), UInt32(cellHeight))
     }
 

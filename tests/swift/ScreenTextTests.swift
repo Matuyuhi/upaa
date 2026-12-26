@@ -53,4 +53,16 @@ final class ScreenTextTests: XCTestCase {
         XCTAssertEqual(ranges.map { screen.string(in: $0) }, ["ef", "", "", "l", screen.text])
         XCTAssertEqual(screen.cells(of: NSRange(location: NSNotFound, length: Int.max))?.rows, 4...4)
     }
+
+    func testVoiceOverIsToldOfTheCursorThenTheTextAndOnlyOfWhatChanged() {
+        func showing(_ text: String, cursor: Int) -> ScreenText {
+            ScreenText(text: text, starts: [], cols: 0, rows: 0, selection: NSRange(location: cursor, length: 0))
+        }
+        let before = showing("% l", cursor: 3)
+        XCTAssertEqual(showing("% ls", cursor: 4).changes(since: before), [.selectedTextChanged, .valueChanged])
+        XCTAssertEqual(showing("% l", cursor: 2).changes(since: before), [.selectedTextChanged])
+        XCTAssertEqual(showing("$ l", cursor: 3).changes(since: before), [.valueChanged])
+        XCTAssertEqual(before.changes(since: before), [])
+        XCTAssertEqual(before.changes(since: nil), [.selectedTextChanged, .valueChanged])
+    }
 }

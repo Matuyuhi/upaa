@@ -155,10 +155,9 @@ final class Renderer {
         return (Int(col), Int(row))
     }
 
-    /// What the session's screen of this many cells says now, whether or not it is drawn, for VoiceOver (#700). Made each
-    /// time it is asked for.
-    func screenText(of session: TerminalSession, cols: Int, rows: Int) -> ScreenText {
-        let cells = cols * rows
+    /// What the session's screen says now, whether or not it is drawn, for VoiceOver (#700). Made each time it is asked for.
+    func screenText(of session: TerminalSession) -> ScreenText {
+        let cells = session.size.cols * session.size.rows
         var starts = [UInt32](repeating: 0, count: cells), info = UpaaScreenText()
         let units = cells == 0 ? [] : [UInt16](unsafeUninitializedCapacity: cells * Self.unitsPerCell) { room, count in
             info = upaa_renderer_screen_text(handle, session.handle, room.baseAddress, room.count, &starts, cells)

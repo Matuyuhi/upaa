@@ -14,7 +14,7 @@ final class PaneText: NSAccessibilityElement {
     }
 
     var screen: ScreenText {
-        pane.map { $0.renderer.screenText(of: $0.session, cols: $0.gridSize.cols, rows: $0.gridSize.rows) } ?? .empty
+        pane.map { $0.renderer.screenText(of: $0.session) } ?? .empty
     }
 
     override func isAccessibilityElement() -> Bool { pane != nil }
@@ -49,7 +49,7 @@ final class PaneText: NSAccessibilityElement {
 
     override func accessibilityVisibleCharacterRange() -> NSRange { NSRange(location: 0, length: screen.length) }
 
-    /// All of it, also what is out of view, as Copy takes it.
+    /// All of it, also what is out of view or hidden (SGR 8), as Copy takes it.
     override func accessibilitySelectedText() -> String? { pane?.session.selectionText() ?? "" }
 
     override func accessibilitySelectedTextRange() -> NSRange { screen.selection }

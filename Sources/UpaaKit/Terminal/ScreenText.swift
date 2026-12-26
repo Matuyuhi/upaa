@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// What a pane shows as text, for VoiceOver and other apps that read the screen (#700): the rows in view, a line that the
 /// screen wrapped as one. Places in it count UTF-16, as macOS does, and its lines are the screen's rows.
@@ -58,6 +58,15 @@ struct ScreenText {
         guard let at = shown.last(where: { $0 <= range.location }), let first = shown.firstIndex(of: at) else { return nil }
         let last = max(first, shown.lastIndex { $0 < NSMaxRange(range) } ?? first)
         return ((first % cols, first / cols), (last % cols, last / cols))
+    }
+
+    /// What VoiceOver is told of when this is what a pane shows after last: of the cursor or the selection first, then of the
+    /// text, as Terminal.app does.
+    func changes(since last: ScreenText?) -> [NSAccessibility.Notification] {
+        var changes: [NSAccessibility.Notification] = []
+        if selection != last?.selection { changes.append(.selectedTextChanged) }
+        if text != last?.text { changes.append(.valueChanged) }
+        return changes
     }
 
     /// The part of a range that is in the text. Another app can ask for any, such as one of a screen from before.

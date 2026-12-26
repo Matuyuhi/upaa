@@ -67,6 +67,23 @@ final class PaneTextTests: XCTestCase {
         XCTAssertEqual(wide.minX, narrow.maxX, accuracy: 0.01)
     }
 
+    /// The view has no grid from a new font (Cmd-=) until the pane fits it, a little later.
+    func testTheTextIsReadWhileTheFontChanges() throws {
+        let (pane, window) = try laidOutPane(running: "printf ready; read _")
+        defer { withExtendedLifetime(window) {} }
+        pane.fontChanged()
+        XCTAssertEqual(pane.paneText.accessibilityValue() as? String, "ready")
+    }
+
+    func testNothingIsKeptForVoiceOverWhileItIsOff() throws {
+        try XCTSkipIf(NSWorkspace.shared.isVoiceOverEnabled)
+        let (pane, window) = try laidOutPane(running: "printf ready; read _")
+        defer { withExtendedLifetime(window) {} }
+        pane.told = pane.paneText.screen
+        pane.tellVoiceOver()
+        XCTAssertNil(pane.told)
+    }
+
     func testAPasswordIsNotRead() throws {
         let (pane, window) = try laidOutPane(running: "stty -echo; printf 'ready, password: '; read _; printf thanks; read _")
         defer { withExtendedLifetime(window) {} }
