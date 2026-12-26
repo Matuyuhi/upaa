@@ -47,6 +47,7 @@ extension TerminalView {
             return
         }
         if reportButton(UPAA_POINTER_PRESS, event, Button.left) { return }
+        output.unmark()
         let press = pointer(UPAA_POINTER_PRESS, event)
         renderer.pokeMascot(x: press.x, y: press.y)
         if extendsSelection(event) {
@@ -112,6 +113,13 @@ extension TerminalView {
         let menu = NSMenu()
         menu.addItem(withTitle: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "")
         menu.addItem(withTitle: String(localized: "Paste"), action: #selector(paste(_:)), keyEquivalent: "")
+        if session.config?.claude != false {
+            let ask = menu.addItem(withTitle: String(localized: "Ask Claude About Last Output"),
+                                   action: #selector(TabbedWindow.askClaudeAboutOutput(_:)), keyEquivalent: "")
+            if let item = UpaaApp.commands[UpaaApp.askAboutOutput] {
+                (ask.keyEquivalent, ask.keyEquivalentModifierMask) = (item.keyEquivalent, item.keyEquivalentModifierMask)
+            }
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Split Right"), action: #selector(TabbedWindow.splitRight(_:)), keyEquivalent: "")
         menu.addItem(withTitle: String(localized: "Split Down"), action: #selector(TabbedWindow.splitDown(_:)), keyEquivalent: "")
@@ -170,12 +178,14 @@ extension TerminalView {
             overLink = link != nil
         }
         let wasOver = overPane
-        overPane = key && location.map { isOver(convert($0, to: nil)) } == true
+        let hit = key ? location.flatMap { window?.contentView?.hitTest(convert($0, to: nil)) } : nil
+        overPane = hit === self
         if overPane {
             (overLink ? NSCursor.pointingHand : reportsMouse() ? NSCursor.arrow : NSCursor.iBeam).set()
         } else if wasOver {
             NSCursor.arrow.set()
         }
+        output.follow(location, on: hit)
     }
 
     /// The folders that a relative path in the pane may start from. Claude Code writes them from where it works, or from

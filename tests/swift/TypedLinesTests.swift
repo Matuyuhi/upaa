@@ -107,4 +107,28 @@ final class TypedLinesTests: XCTestCase {
         let returns = shown(text).joined().replacingOccurrences(of: "^M", with: "R").replacingOccurrences(of: "↵", with: "R")
         XCTAssertTrue(session.waitForText("ready" + returns), session.plainText())
     }
+
+    func testOfALongOutputTheLastLinesAreShown() {
+        for (count, before) in [(1, 0), (199, 0), (200, 0), (201, 1), (1840, 1640)] {
+            let lines = TypedLines(endOf: (1...count).map { "line \($0)" }.joined(separator: "\n") + "\n\n  \n")
+            XCTAssertEqual(lines.shown.last?.text, "line \(count)", "without the blank lines at the end")
+            XCTAssertEqual(lines.shown.first?.text, "line \(before + 1)")
+            XCTAssertEqual(lines.linesBefore, before)
+            XCTAssertEqual(lines.charactersBefore, 0)
+        }
+        for blank in ["", "\n", "  \n\n"] { XCTAssertEqual(TypedLines(endOf: blank).shown, [], blank.debugDescription) }
+    }
+
+    func testOfAnOutputWithLongLinesTheLastOnesThatFitAreShown() {
+        let half = String(repeating: "あ", count: 10_000), most = String(repeating: "a", count: 20_000)
+        // Two lines of half the most, but not three, and of one endless line its end.
+        let lines = TypedLines(endOf: [half, half, half].joined(separator: "\n"))
+        XCTAssertEqual(lines.shown.map(\.text), [half, half])
+        XCTAssertEqual(lines.linesBefore, 1)
+        for (text, shown, before) in [(most, most, 0), ("b" + most, most, 1), ("one\n" + "b" + most, most, 1)] {
+            let lines = TypedLines(endOf: text)
+            XCTAssertEqual(lines.shown.map(\.text), [shown])
+            XCTAssertEqual(lines.charactersBefore, before)
+        }
+    }
 }

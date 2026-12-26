@@ -530,6 +530,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
             // One that asks is not faded, or its question would look as if it could not be answered.
             let stands = panes.count == 1 || pane === tab.focus || pane.questions.current != nil
             pane.alphaValue = stands ? 1 : Chrome.inactivePaneAlpha
+            pane.output.hasButton = config().claudeOutputButton
+            pane.output.claude = claudeState(beside: pane)
         }
         // One mascot in the window, whatever its tabs and splits (#144): in each tab's last pane, or its zoomed one, at
         // the window's bottom-right corner, where a single pane has it. The hidden tabs keep theirs, so a switch does

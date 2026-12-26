@@ -5,6 +5,8 @@ const vt = @import("ghostty");
 const Session = @import("../Session.zig");
 const ShellCommand = @import("../ShellCommand.zig");
 const clock = @import("../../clock.zig");
+const outputStarted = @import("output.zig").outputStarted;
+const outputEnded = @import("output.zig").outputEnded;
 
 /// The most processes of the shell's jobs that upaa follows. A shell with more counts as one that does not report.
 pub const max_job_pids = 32;
@@ -29,6 +31,11 @@ pub fn onUnknownSequence(_: vt.GhosttyTerminal, userdata: ?*anyopaque, sequence:
         return;
     }
     const report = self.command.take(content, clock.nowMs()) orelse return;
+    switch (report) {
+        // Without a text, nothing ran: a line that the shell could not read. The output before it stays.
+        .started => if (self.command.typed_len > 0) outputStarted(self),
+        .ended => |end| if (end.typed.len > 0) outputEnded(self, end.code),
+    }
     const tell = self.callbacks.on_command orelse return;
     switch (report) {
         .started => tell(self.callbacks.userdata, null, 0, 0, 0),

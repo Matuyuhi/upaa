@@ -27,6 +27,7 @@ pub const Keybind = extern struct {
         "cmd+c=copy_to_clipboard",
         "cmd+v=paste_from_clipboard",
         "cmd+shift+v=paste_from_selection",
+        "cmd+shift+e=ask_claude_about_output",
         "cmd+a=select_all",
         "cmd+k=clear_screen",
         "cmd+f=start_search",

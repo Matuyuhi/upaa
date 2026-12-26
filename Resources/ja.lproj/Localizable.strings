@@ -129,6 +129,8 @@
 "Lines not shown: %lld" = "表示していない行: %lld";
 "%@. Then presses Return." = "%@。最後に Return を押します。";
 "Lines in all: %lld. Scroll to see the rest." = "全部で %lld 行。スクロールで続きを見られます。";
+"Long, so only the last lines go: %lld" = "長いので、最後の %lld 行だけを渡します。";
+"Long, so only the last characters go: %lld" = "長いので、最後の %lld 文字だけを渡します。";
 "Characters in all: %lld. Scroll to see the rest." = "全部で %lld 文字。スクロールで続きを見られます。";
 "Files: %lld. Given as one line, with spaces between." = "ファイル %lld 個。空白でつないで1行で渡します。";
 "Files in all: %lld. Scroll to see the rest." = "ファイル %lld 個。スクロールで続きを見られます。";
@@ -253,6 +255,8 @@
 "Work with Claude Code" = "Claude Code と連携する";
 "Keep the Mac awake while Claude Code works" = "Claude Code の作業中は Mac をスリープさせない";
 "The display still turns off. Closing the lid still puts the Mac to sleep." = "画面はいつもどおり消えます。ふたを閉じたときはスリープします。";
+"Show a button on the last command's output" = "直前のコマンドの出力にボタンを出す";
+"It puts the output into the input of a Claude Code beside the pane. Edit > Ask Claude About Last Output works without it too. In zsh and fish, not over ssh." = "押すと、横のペインの Claude Code の入力欄に出力を入れます。ボタンがなくても、「編集」>「直前の出力を Claude に渡す」で渡せます。zsh と fish だけで、ssh 先では使えません。";
 "With “Work with Claude Code” off, the tabs do not show what Claude Code does or follow its folder, a closed tab does not resume its session, the menus have no Claude items, Claude Code started in a pane does not get the skill for the upaa command, and the Mac is not kept awake." = "「Claude Code と連携する」をオフにすると、タブに Claude Code の状態を出さず、作業フォルダーにも合わせません。閉じたタブを開き直してもセッションを再開せず、メニューから Claude の項目がなくなり、ペインで起動した Claude Code に upaa コマンドの skill を渡しません。Mac のスリープも止めません。";
 "Updates" = "アップデート";
 "Check for a new version every hour" = "新しい版を1時間ごとに確かめる";
@@ -439,3 +443,18 @@
 "Connect" = "接続する";
 "Hide" = "隠す";
 "That was not accepted. Try again." = "違っていたようです。もう一度入力してください。";
+
+/* What the last command printed, to Claude Code (PaneOutput, OutputBox, #702) */
+"Ask Claude About Last Output" = "直前の出力を Claude に渡す";
+"Ask Claude About Selection" = "選んだ文字を Claude に渡す";
+"Lines: %lld" = "%lld 行";
+"Lines: %lld or more" = "%lld 行以上";
+"Left: %@" = "左: %@";
+"Right: %@" = "右: %@";
+"Above: %@" = "上: %@";
+"Below: %@" = "下: %@";
+"Give this output to Claude?" = "この出力を Claude に渡しますか？";
+"succeeded" = "成功";
+"failed (%lld)" = "失敗 (%lld)";
+"Give" = "渡す";
+"Don't Give" = "やめる";

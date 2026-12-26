@@ -1,0 +1,43 @@
+import XCTest
+@testable import UpaaKit
+
+/// What goes into Claude Code's input for the output of a command, or for selected text.
+final class TextForClaudeTests: XCTestCase {
+    func testAnOutputGoesInAPasteOfItsOwnAfterTheCommandAndItsExitCode() throws {
+        let text = try XCTUnwrap(TextForClaude(output: "one\n\n  two\n\n", of: "zig build -Dcpu=\"a b\"", code: 1))
+        // As many line breaks as lines, which Claude Code counts.
+        XCTAssertEqual(text.pastes, ["`zig build -Dcpu=\"a b\"` (exit 1): ", "one\n\n  two\n"])
+        XCTAssertEqual(text.count, 3)
+        XCTAssertFalse(text.isCut)
+    }
+
+    func testOnlyTheLast200LinesGo() throws {
+        let output = (1...1840).map { "line \($0)" }.joined(separator: "\n")
+        let text = try XCTUnwrap(TextForClaude(output: output, of: "make", code: 0))
+        XCTAssertTrue(text.pastes[1].hasPrefix("line 1641\n"))
+        XCTAssertTrue(text.pastes[1].hasSuffix("line 1840\n"))
+        XCTAssertEqual(text.count, 1840)
+        XCTAssertTrue(text.isCut)
+        // The scrollback lost the start of a short one.
+        XCTAssertEqual(TextForClaude(output: "one", of: "make", code: 0, lostStart: true)?.isCut, true)
+    }
+
+    func testNothingButBlankLinesDoesNotGo() {
+        for blank in ["", "\n", " \n  \n"] {
+            XCTAssertNil(TextForClaude(output: blank, of: "true", code: 0), blank.debugDescription)
+            XCTAssertNil(TextForClaude(selection: blank), blank.debugDescription)
+        }
+    }
+
+    /// Claude Code reads a file for each @ after a space or a full-width character, also in what is pasted.
+    func testNoFileIsNamedAndNothingUnseenGoes() throws {
+        let text = try XCTUnwrap(TextForClaude(output: "@one 、@two a@b.c\n\u{1B}[201~\u{202E}x", of: "cat @three \u{1B}", code: 0))
+        XCTAssertEqual(text.pastes, ["`cat \\@three ^[` (exit 0): ", "\\@one 、\\@two a@b.c\n^[[201~<U+202E>x\n"])
+    }
+
+    /// A / or ! at the start of its input is a command to Claude Code.
+    func testASelectionGoesAloneAfterASpace() throws {
+        XCTAssertEqual(try XCTUnwrap(TextForClaude(selection: "!rm -rf build")).pastes, [" !rm -rf build "])
+        XCTAssertEqual(try XCTUnwrap(TextForClaude(selection: "/one\ntwo\n")).pastes, [" /one\ntwo\n"])
+    }
+}

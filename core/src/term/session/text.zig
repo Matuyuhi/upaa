@@ -47,9 +47,9 @@ pub fn newText(self: *Session, out: []u8) usize {
     return @min(n, out.len);
 }
 
-/// The rows that history and newText read at most, from the bottom; with the 10 MiB scrollback that create sets, the
+/// The rows that history, newText and outputText read at most, from the bottom; with the 10 MiB scrollback that create sets, the
 /// start of a long scrollback is left out without formatting it.
-const history_rows = 5000;
+pub const history_rows = 5000;
 
 /// The screen and the scrollback above it (the alternate screen alone while a full-screen program shows it), as VT
 /// sequences with their styles and hyperlinks and wrapped lines joined, for a closed tab opened again (Options.screen).
@@ -114,6 +114,6 @@ fn toScreenEnd(self: *Session, top: vt.GhosttyPoint) ?vt.GhosttySelection {
     return range;
 }
 
-fn activePoint(x: u16, y: u16) vt.GhosttyPoint {
+pub fn activePoint(x: u16, y: u16) vt.GhosttyPoint {
     return .{ .tag = vt.GHOSTTY_POINT_TAG_ACTIVE, .value = .{ .coordinate = .{ .x = x, .y = y } } };
 }

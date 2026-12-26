@@ -289,6 +289,23 @@ export fn upaa_session_history(session: *Session, out: [*]u8, cap: usize) usize 
     return session.history(out[0..cap]);
 }
 
+/// What the shell's last command printed, into out. false without one (Session.lastOutput).
+export fn upaa_session_output(session: *Session, out: *Session.Output) bool {
+    out.* = session.lastOutput() orelse return false;
+    return true;
+}
+
+/// The text of the output with this id. Returns the full length (0 when it is no longer the last one); anything beyond cap
+/// is truncated.
+export fn upaa_session_output_text(session: *Session, id: u64, out: [*]u8, cap: usize) usize {
+    return session.outputText(id, out[0..cap]);
+}
+
+/// What was typed for the command that printed it, or its start. Returns the full length as upaa_session_output_text.
+export fn upaa_session_output_command(session: *Session, id: u64, out: [*]u8, cap: usize) usize {
+    return session.outputCommand(id, out[0..cap]);
+}
+
 // Rendering
 
 /// A font and its glyph atlas, for every renderer that draws with it. null if the font cannot be found.

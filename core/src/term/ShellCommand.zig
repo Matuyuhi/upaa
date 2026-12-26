@@ -19,7 +19,7 @@ pub const Key = [key_bytes * 2]u8;
 /// How many random bytes a key is made from; it is written in hex.
 const key_bytes = 16;
 /// The most of what was typed that is kept: the program's name is at its start.
-const typed_max = 256;
+pub const typed_max = 256;
 
 const run_prefix = "7385;run=";
 const end_prefix = "7385;end=";
