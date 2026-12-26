@@ -1,0 +1,16 @@
+# TEMPORARY: the released 1.22.0 on a CI Mac. Taken out again.
+name: tmp-mac-122
+on:
+  push:
+    branches: [claude/project-thread-c26urk]
+permissions:
+  contents: read
+jobs:
+  released:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    env:
+      WINDOW_PLACE: 60, 60
+    steps:
+      - run: git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+      - run: bash .github/tmp-mac/released.sh
