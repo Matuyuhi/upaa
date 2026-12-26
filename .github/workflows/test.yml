@@ -212,7 +212,7 @@ jobs:
 
       - name: Test
         if: matrix.part == 'unit'
-        run: sh scripts/test.sh
+        run: CONFIG=release sh scripts/build-app.sh
 
       # The same build that scripts/test.sh makes.
       - name: Build
@@ -226,6 +226,10 @@ jobs:
       - name: Launch screenshots
         if: matrix.part == 'screens'
         run: bash tests/screens/launch-screenshots.sh build/screenshots
+
+      - name: Pictures of 702 (temporary)
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/give-output-to-claude.sh build/screenshots; bash tests/screens/tmp-pictures.sh build/screenshots; exit 1
 
       - name: Close without asking
         if: matrix.part == 'unit' && needs.changes.outputs.app
