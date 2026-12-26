@@ -23,6 +23,10 @@ extension TerminalView {
 
     /// Tells VoiceOver, which reads what is selected then, or the character that the cursor is at.
     func tellSelectionChanged() {
+        // TEMPORARY
+        let trial = ProcessInfo.processInfo.environment["UPAA_AX_POST"]
+        if trial == "none" { return }
+        if trial == "value" { NSAccessibility.post(element: paneText, notification: .valueChanged) }
         NSAccessibility.post(element: paneText, notification: .selectedTextChanged)
     }
 }
