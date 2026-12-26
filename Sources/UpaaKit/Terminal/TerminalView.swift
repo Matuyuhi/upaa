@@ -436,6 +436,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     override func keyDown(with event: NSEvent) {
         onKey?()
+        Trial.keyed = true
         // Typing hides the pointer until it moves, so it does not cover the text (#316). Shortcuts with Cmd do not.
         if !event.modifierFlags.contains(.command) { NSCursor.setHiddenUntilMouseMoves(true) }
         if !hasMarkedText(), let binding = Self.binding(for: event) {

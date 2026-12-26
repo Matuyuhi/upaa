@@ -29,8 +29,35 @@ extension TerminalView {
             return
         }
         let now = paneText.screen, last = told
+        // TEMPORARY
+        let trial = ProcessInfo.processInfo.environment["UPAA_AX_TELL"] ?? "all"
+        if trial != "all" {
+            let text = now.text != last?.text, selection = now.selection != last?.selection
+            guard text || selection else { return }
+            if trial == "late", !Trial.keyed, text {
+                Trial.late?.invalidate()
+                Trial.late = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
+                    guard let self else { return }
+                    self.told = self.paneText.screen
+                    NSAccessibility.post(element: self.paneText, notification: .valueChanged)
+                }
+                return
+            }
+            told = now
+            if text { NSAccessibility.post(element: paneText, notification: .valueChanged) }
+            if selection, Trial.keyed || now.selection.length > 0 {
+                Trial.keyed = false
+                NSAccessibility.post(element: paneText, notification: .selectedTextChanged)
+            }
+            return
+        }
         told = now
         if now.text != last?.text { NSAccessibility.post(element: paneText, notification: .valueChanged) }
         if now.selection != last?.selection { NSAccessibility.post(element: paneText, notification: .selectedTextChanged) }
     }
+}
+
+enum Trial {
+    static var keyed = false
+    static var late: Timer?
 }
