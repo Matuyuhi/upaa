@@ -249,11 +249,6 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/clipboard-read.sh
 
-      # Temporary, for #690.
-      - name: Pictures of the clipboard question
-        if: "!cancelled() && matrix.part == 'unit' && needs.changes.outputs.app"
-        run: bash tests/screens/tmp-clipboard-pictures.sh
-
       - name: Open a folder
         if: matrix.part == 'screens'
         run: bash tests/screens/open-folder.sh build/screenshots
