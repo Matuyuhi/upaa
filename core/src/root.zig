@@ -318,6 +318,11 @@ export fn upaa_font_atlas_pixels(font: *Renderer.Font) [*]const u8 {
     return font.atlas.pixels.ptr;
 }
 
+/// The rows of the image that have glyphs.
+export fn upaa_font_atlas_rows(font: *Renderer.Font) Atlas.Rows {
+    return font.atlas.rows();
+}
+
 export fn upaa_font_atlas_size() u32 {
     return Atlas.size;
 }
