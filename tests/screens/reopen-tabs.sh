@@ -91,7 +91,7 @@ for way in $ways; do
   closed="$HOME/Library/Caches/$domain/closed-tabs"
   ditto build/upaa.app "$app"
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $domain" "$app/Contents/Info.plist"
-  codesign --force --sign - "$app"
+  sign_again "$app"
   defaults write "$domain" NSQuitAlwaysKeepsWindows -bool "$([ "$way" = quit ] && echo true || echo false)"
   start
   type_line ". $work/open"
