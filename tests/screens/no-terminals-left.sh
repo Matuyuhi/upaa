@@ -64,7 +64,7 @@ take_all_but 0
 reason="This Mac has no terminals left: $(sysctl -n kern.tty.ptmx_max) can be open at once, and upaa has 1 of them."
 if said="$(upaa new-tab --pane "$pane" 2>&1)"; then stop 'upaa new-tab opened a tab'; fi
 [[ "$said" = "upaa: Could not open a new tab. $reason"* ]] || stop "upaa new-tab said: $said"
-has_sheet && stop 'upaa new-tab showed a sheet'
+reached absent has_sheet || stop 'upaa new-tab showed a sheet'
 press 'keystroke "t" using command down'
 reached has_sheet || stop 'Cmd-T showed no sheet'
 [[ "$(sheet_says)" = *"Could not open a new tab"* && "$(sheet_says)" = *"$reason"* ]] || stop "the sheet says: $(sheet_says)"

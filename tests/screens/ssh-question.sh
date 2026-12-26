@@ -68,7 +68,7 @@ cp /bin/bash "$work/bin/ssh"
 codesign --force --sign - "$work/bin/ssh" 2>/dev/null
 
 box() { place AXStaticText value "$1" > /dev/null; }
-no_box() { ! place AXButton name Cancel > /dev/null; }
+no_box() { absent place AXButton name Cancel > /dev/null; }
 field() { at="$(place AXTextField description "Key passphrase: $work/id_test")"; }
 button() { at="$(place AXButton name "$1")"; }
 click() { swift "$here/pointer.swift" $at click; }
@@ -135,7 +135,7 @@ run "echo \"Enter passphrase for key 'a': \" > /dev/tty; \"\$SSH_ASKPASS\" \"Ent
 reached ssh_ended badly || stop 'upaa-askpass did not refuse a shell'
 run "ssh -c '\"\$SSH_ASKPASS\" \"Enter passphrase for key: \"; exit \$?'"
 reached ssh_ended badly || stop 'upaa-askpass did not refuse a program named ssh'
-no_box || stop 'a box for a question that no ssh asks'
+reached no_box || stop 'a box for a question that no ssh asks'
 [ -z "$(cat "$work/out-3" "$work/out-4")" ] || stop 'an answer to a question that no ssh asks'
 
 # In no file that upaa, the stand-in or ssh wrote, no process's words or environment, and none of upaa's settings.

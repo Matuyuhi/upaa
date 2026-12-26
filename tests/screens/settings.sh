@@ -35,7 +35,7 @@ osascript -e "tell application \"System Events\" to tell $process" \
 reached has_sheet
 bash tests/screens/shoot.sh "$dir/settings-restore.png" 0 -x -R "$(swift tests/screens/window-frame.swift "$id")"
 events "click button \"Restore All\" of sheet 1 of window \"Settings\" of $process"
-restored() { ! grep -q '^font-size' "$dir/config/upaa/config" && ! has_sheet; }
+restored() { ! grep -q '^font-size' "$dir/config/upaa/config" && absent has_sheet; }
 failed=
 reached restored || { echo "Restore All left font-size in the file, or its sheet"; failed=1; }
 cat "$dir/config/upaa/config"

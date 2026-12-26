@@ -13,7 +13,9 @@ pid=$!
 process="(first process whose unix id is $pid)"
 swift tests/screens/window.swift "$pid" wait > /dev/null
 menu="menu bar item 2 of menu bar 1 of $process"
-reached press "set position of window 1 of $process to {$WINDOW_PLACE}"
+reached events "set position of window 1 of $process to {$WINDOW_PLACE}"
+events "set frontmost of $process to true"
+reached in_front
 # A click that opens a menu returns only once the menu closes, so it runs in the background while the menu is
 # photographed, and Escape closes the menu. System Events does not say when the menu is open.
 events "click $menu" &
