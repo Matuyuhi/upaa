@@ -296,10 +296,11 @@ typedef struct {
     uint32_t screen_height;
 } UpaaPointer;
 
-enum { UPAA_POINTER_PRESS = 0, UPAA_POINTER_DRAG = 1, UPAA_POINTER_RELEASE = 2, UPAA_POINTER_AUTOSCROLL = 3 };
+enum { UPAA_POINTER_PRESS = 0, UPAA_POINTER_DRAG = 1, UPAA_POINTER_RELEASE = 2, UPAA_POINTER_AUTOSCROLL = 3, UPAA_POINTER_EXTEND = 4 };
 
 // Feeds a mouse event to text selection and makes the result the terminal's selection.
 // Returns the autoscroll direction a drag asks for (0 none, 1 up, 2 down); send UPAA_POINTER_AUTOSCROLL from a timer while it is not 0.
+// UPAA_POINTER_EXTEND, in place of a press, moves the end of the selection nearer to the pointer there, and drags go on from it.
 uint8_t upaa_session_select(UpaaSession *session, const UpaaPointer *pointer);
 // Selects from one cell in view to another, with both.
 void upaa_session_select_cells(UpaaSession *session, uint16_t first_col, uint32_t first_row, uint16_t last_col, uint32_t last_row);

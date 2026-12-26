@@ -49,15 +49,32 @@ extension TerminalView {
         if reportButton(UPAA_POINTER_PRESS, event, Button.left) { return }
         let press = pointer(UPAA_POINTER_PRESS, event)
         renderer.pokeMascot(x: press.x, y: press.y)
+        if extendsSelection(event) {
+            drag(UPAA_POINTER_EXTEND, event)
+            return
+        }
+        selectionPress = event.timestamp
         _ = session.select(press)
         redraw()
+    }
+
+    /// Whether a press is a Shift-click that moves the nearer end of the selection to the pointer (#699). Not while the
+    /// program has the mouse, where Shift starts a selection, nor for the next click of a double or triple click.
+    private func extendsSelection(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.contains(.shift), !session.wantsMouse, session.hasSelection else { return false }
+        return event.clickCount == 1 || event.timestamp - selectionPress > NSEvent.doubleClickInterval
     }
 
     override func mouseDragged(with event: NSEvent) {
         if openedLink { return }
         if reportButton(UPAA_POINTER_DRAG, event, Button.left) { return }
+        drag(UPAA_POINTER_DRAG, event)
+    }
+
+    /// Selects to the pointer, and scrolls while it is past the top or bottom edge.
+    private func drag(_ kind: Int, _ event: NSEvent) {
         lastDrag = event
-        let wantsAutoscroll = session.select(pointer(UPAA_POINTER_DRAG, event))
+        let wantsAutoscroll = session.select(pointer(kind, event))
         redraw()
         if wantsAutoscroll, autoscrollTimer == nil {
             autoscrollTimer = Timer.scheduledTimer(withTimeInterval: Self.autoscrollInterval, repeats: true) { [weak self] _ in

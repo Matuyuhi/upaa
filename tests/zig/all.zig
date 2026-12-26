@@ -14,6 +14,7 @@ comptime {
     _ = @import("ScreenTextTests.zig");
     _ = @import("SessionCommandTests.zig");
     _ = @import("SessionCompressionTests.zig");
+    _ = @import("SessionExtendSelectionTests.zig");
     _ = @import("SessionHoldTests.zig");
     _ = @import("SessionInputTests.zig");
     _ = @import("SessionPointerTests.zig");
