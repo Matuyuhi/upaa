@@ -5,30 +5,6 @@ import XCTest
 /// What a program that asks for the mouse gets when the pointer moves over its pane, and from the buttons besides the left.
 @MainActor
 final class TerminalViewPointerTests: XCTestCase {
-    /// A movement or a button at a place in the window, as AppKit gives it to a view.
-    private final class PointerEvent: NSEvent {
-        private let place: NSPoint
-        private let button: Int
-        private let modifiers: ModifierFlags
-
-        /// button is AppKit's number: 0 left, 1 right, 2 middle, 3 back, 4 forward.
-        init(at place: NSPoint, button: Int = 0, modifiers: ModifierFlags = []) {
-            self.place = place
-            self.button = button
-            self.modifiers = modifiers
-            super.init()
-        }
-
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) is not used")
-        }
-
-        override var locationInWindow: NSPoint { place }
-        override var buttonNumber: Int { button }
-        override var modifierFlags: ModifierFlags { modifiers }
-        override var timestamp: TimeInterval { 0 }
-    }
-
     /// A window whose pane runs a program that asks for every movement in the SGR encoding. The terminal echoes what the
     /// program gets, an escape as ^[.
     private func windowOfMouseProgram() throws -> WindowOfNumberedPanes {
@@ -105,17 +81,10 @@ final class TerminalViewPointerTests: XCTestCase {
     func testASelectionBegunWithShiftGoesOnWithoutIt() throws {
         let window = try windowOfMouseProgram()
         let pane = window[1]
-        // Along the first line, which says ready, by cells.
-        func place(_ column: CGFloat) -> NSPoint {
-            let cell = pane.renderer.cellSize, padding = pane.renderer.padding
-            let x = CGFloat(padding.horizontal) + column * CGFloat(cell.width)
-            let y = CGFloat(padding.top) + CGFloat(cell.height) / 2
-            return pane.convert(NSPoint(x: x / pane.scale, y: pane.bounds.height - y / pane.scale), to: nil)
-        }
-        pane.mouseDown(with: PointerEvent(at: place(0.1), modifiers: .shift))
-        pane.mouseDragged(with: PointerEvent(at: place(2.9)))
-        pane.mouseDragged(with: PointerEvent(at: place(4.9)))
-        pane.mouseUp(with: PointerEvent(at: place(4.9)))
+        pane.mouseDown(with: PointerEvent(at: pane.place(column: 0.1), modifiers: .shift))
+        pane.mouseDragged(with: PointerEvent(at: pane.place(column: 2.9)))
+        pane.mouseDragged(with: PointerEvent(at: pane.place(column: 4.9)))
+        pane.mouseUp(with: PointerEvent(at: pane.place(column: 4.9)))
         XCTAssertEqual(pane.session.selectionText(), "ready")
     }
 }
