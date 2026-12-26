@@ -56,7 +56,7 @@ tabs() {
 tabs_are() { [ "$(tabs)" = "$1" ]; }
 panes_in() { [ "$(upaa list | cut -f 5 | grep -cxF "$1")" = "$2" ]; }
 # Where a window is, from the front, and its size.
-frame_of() { reached events "get {position, size} of window $1 of $process"; }
+frame_of() { events "get {position, size} of window $1 of $process"; }
 # Gives the keyboard to the last of the panes in the folder.
 focus_in() { upaa focus --pane "$(upaa list | awk -F '\t' -v folder="$1" '$5 == folder { pane = $1 } END { print pane }')"; }
 # Whether the window with the panes in the folder is there.
@@ -97,7 +97,7 @@ for way in $ways; do
   type_line ". $work/open"
   expected="1 $work idle; 1 /usr/share -; 2 /usr/lib -; 2 /usr/lib -; 3 /usr/bin -; "
   reached tabs_are "$expected" || { tabs; stop 'the tabs did not open'; }
-  first_frame="$(frame_of 1)"
+  first_frame="$(reached frame_of 1)"
   press 'keystroke "n" using command down'
   # One prompt in each of the five panes, and one here.
   reached has_tab_in "$HOME" && reached prompted 6 || stop 'no second window'
@@ -126,12 +126,12 @@ for way in $ways; do
     # where a launch or Cmd-N puts one.
     focus_in /usr/lib
     reached has_keyboard /usr/lib 2 || stop 'could not go to another tab'
-    IFS=', ' read -r x y width height <<< "$(frame_of 1)"
+    IFS=', ' read -r x y width height <<< "$(reached frame_of 1)"
     reached events "set position of window 1 of $process to {$((x - 40)), $((y - 30))}" > /dev/null
     reached events "set position of window 2 of $process to {$((x + 40)), $((y + 30))}" > /dev/null
     reached events "set size of window 2 of $process to {$((width - 40)), $((height - 20))}" > /dev/null
-    first_frame="$(frame_of 1)"
-    second_frame="$(frame_of 2)"
+    first_frame="$(reached frame_of 1)"
+    second_frame="$(reached frame_of 2)"
   fi
 
   case "$way" in
@@ -200,7 +200,7 @@ for way in $ways; do
     reached has_sheet || stop 'the list of closed tabs did not show'
     events 'key code 125 using shift down'
     events 'key code 125 using shift down'
-    IFS=', ' read -r x y width height <<< "$(frame_of 1)"
+    IFS=', ' read -r x y width height <<< "$(reached frame_of 1)"
     screencapture -x -R "$x,$y,$width,$height" "$pictures/recent-tabs.png"
     # Words typed without a click leave the two tabs whose folder has them.
     events 'keystroke "lib"'
@@ -217,7 +217,7 @@ for way in $ways; do
   if [ "$way" = kill ]; then
     has_keyboard /usr/lib 2 || wrong "another pane has the keyboard: $(upaa list | cut -f 2-5 | grep -F '*')"
     # The front window with the edges of the one behind it.
-    IFS=', ' read -r x y width height <<< "$(frame_of 1)"
+    IFS=', ' read -r x y width height <<< "$(reached frame_of 1)"
     screencapture -x -R "$x,$y,$((width + 40)),$((height + 40))" "$pictures/last-tabs-windows.png"
   fi
   # Each window with its own tabs, brought back by the system or not.

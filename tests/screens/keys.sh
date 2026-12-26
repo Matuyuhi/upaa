@@ -37,6 +37,9 @@ start() {
 ended() { ! kill -0 "$pid" 2>/dev/null; }
 has_window() { [ "$(events "exists window 1 of $process" 2>/dev/null)" = true ]; }
 has_sheet() { [ "$(events "exists sheet 1 of window 1 of $process" 2>/dev/null)" = true ]; }
+# Whether what the command looks for is not there. An upaa that does not answer in time seems to have nothing either (#695),
+# so a no counts only when it answers right after, and it is still no. Wait for it with reached, as for a yes.
+absent() { ! "$@" && has_window && ! "$@"; }
 # Now and then System Events says no for an app that has been in front all along (#662), so one no means nothing: wait for a
 # yes, with reached.
 in_front() { [ "$(events "frontmost of $process" 2>/dev/null)" = true ]; }

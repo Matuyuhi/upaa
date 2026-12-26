@@ -343,12 +343,12 @@ for name in default config plain clear panels top top-many tabs colors split reo
         -e 'end repeat' -e 'return found' -e 'end tell'
     }
     says() { case "$shown" in *"$1"*) ;; *) return 1 ;; esac; }
-    looked_at() { shown="$(texts)" && ! says 'gradle 成功 · ' && ! says 'zig 失敗 (1) · '; }
+    says_how() { shown="$(texts)"; says 'gradle 成功 · ' || says 'zig 失敗 (1) · '; }
     shown="$(reached texts)"
     says 'gradle 成功 · ' && says 'zig 失敗 (1) · ' || { printf 'a tab does not say how its command ended:\n%s\n' "$shown"; exit 1; }
     press 'keystroke "1" using command down'
     press 'keystroke "2" using command down'
-    reached looked_at || { printf 'a tab looked at still says how its command ended:\n%s\n' "$shown"; exit 1; }
+    reached absent says_how || { printf 'a tab looked at still says how its command ended:\n%s\n' "$shown"; exit 1; }
     # And so does upaa wait, whether they were looked at or not.
     results="$(for pane in $(upaa list | cut -f 1 | head -2); do upaa wait --pane "$pane" --result --timeout 10; done)"
     [ "$results" = "$(printf 'succeeded\nfailed 1')" ] || { printf 'upaa wait --result says:\n%s\n' "$results"; exit 1; }

@@ -28,7 +28,7 @@ has() {
     -e 'end repeat' -e 'end repeat' -e 'return false' -e 'end tell' 2>/dev/null
 }
 row_says() { [ "$(has AXStaticText value "$1")" = true ]; }
-dot() { [ "$(has AXImage description 'Claude finished')" = "$1" ]; }
+has_dot() { [ "$(has AXImage description 'Claude finished')" = true ]; }
 has_two_windows() { [ "$(events "count windows of $process")" = 2 ]; }
 stop() {
   echo "wrong: $1. The windows:"
@@ -49,12 +49,12 @@ app="$PWD/build/upaa.app"
 start -ApplePersistenceIgnoreState YES
 type_line "sh $work/stand-in"
 turn
-reached dot false || stop 'the tab looked at has the dot'
+reached absent has_dot || stop 'the tab looked at has the dot'
 
 press 'keystroke "n" using command down'
 reached has_two_windows || stop 'no second window'
 turn
-reached dot true || stop 'the tab in the window behind has no dot'
+reached has_dot || stop 'the tab in the window behind has no dot'
 press 'keystroke "a" using {command down, shift down}'
-reached dot false || stop 'the dot stays after Show Next Waiting Tab'
+reached absent has_dot || stop 'the dot stays after Show Next Waiting Tab'
 echo 'ok: only a tab that was not looked at has the dot'

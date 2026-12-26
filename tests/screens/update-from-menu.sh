@@ -44,7 +44,6 @@ shows() { [ "$(events "exists $1 of $process" 2>/dev/null)" = true ]; }
 # Whether the sheet has come down: it stays where it is.
 settled() { local at; at="$(sheet_place)" && sleep 0.2 && [ "$at" = "$(sheet_place)" ]; }
 sheet_place() { events "get position of sheet 1 of window 1 of $process" 2>/dev/null; }
-has_no_sheet() { ! shows 'sheet 1 of window 1'; }
 ended() { ! kill -0 "$pid" 2>/dev/null; }
 # The upaa that opened by itself: none of those in $started.
 again() { pgrep -f "$executable" | grep -vxF "$(printf '%s\n' $started)"; }
@@ -73,7 +72,7 @@ open_notice() {
 }
 later() {
   reached button 'sheet 1 of window 1' 'Later' 'click candidate' 2> /dev/null || stop 'the notice has no Later'
-  reached has_no_sheet || stop 'Later did not close the notice'
+  reached absent has_sheet || stop 'Later did not close the notice'
 }
 # Chooses the app menu's $1, and says yes with the button $2.
 update() {
@@ -102,12 +101,11 @@ says() {
     -e 'if (value of candidate as text) contains "'"$1"'" then return true' \
     -e 'end try' -e 'end repeat' -e 'error "no such text"' -e 'end tell' > /dev/null 2>&1
 }
-says_no() { ! says "$1"; }
 about_says() {
   click_menu 'About upaa' 2 > /dev/null
   reached says "$1" || stop "About upaa does not say $1"
   events "click (first button of window 1 of $process whose subrole is \"AXCloseButton\")" > /dev/null
-  reached says_no "$1" || stop 'About upaa did not close'
+  reached absent says "$1" || stop 'About upaa did not close'
 }
 # Only the restart is left: the toolbar, the notice and the menu say so, and nothing is installed again.
 restart_only() {
@@ -115,7 +113,7 @@ restart_only() {
   reached button 'sheet 1 of window 1' 'Restart' 'role of candidate' 2> /dev/null || wrong 'the notice has no Restart'
   [ -z "${1:-}" ] || photograph "$1"
   events 'key code 53'
-  reached has_no_sheet || stop 'Escape did not close the notice'
+  reached absent has_sheet || stop 'Escape did not close the notice'
   [ "$(cat "$work/asked")" = "$expected" ] || wrong "the installer was asked for '$(cat "$work/asked")'"
   rm "$work/asked"
   expected=
@@ -165,7 +163,7 @@ for round in 'with the notice open' 'with another sheet open' 'with no sheet ope
   open_notice 'Update Available'
   if [ "$round" != 'with the notice open' ]; then
     events 'key code 53'
-    reached has_no_sheet || stop 'Escape did not close the notice'
+    reached absent has_sheet || stop 'Escape did not close the notice'
   fi
   if [ "$round" = 'with another sheet open' ]; then
     # Fails if Escape took the button away.
