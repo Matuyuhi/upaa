@@ -26,8 +26,8 @@ const erase_final = 'J';
 /// scrolled away, so a long output is not slowed down, nor in a shell that does not report. The caller holds the lock.
 pub fn writeOutput(self: *Session, bytes: []const u8) void {
     var rest = bytes;
-    // The report of a command's start may come with what the command prints.
-    while (self.output.has_prompt or (self.command.code != null and self.command.started_ms == null)) {
+    // Also at the prompt, where the shell has reported its jobs: a command's start may come with what the command prints.
+    while (self.output.has_prompt or self.job_count >= 0) {
         const end = (std.mem.indexOfScalar(u8, rest, erase_final) orelse break) + 1;
         vt.ghostty_terminal_vt_write(self.terminal, rest.ptr, end);
         rest = rest[end..];
@@ -36,14 +36,28 @@ pub fn writeOutput(self: *Session, bytes: []const u8) void {
     vt.ghostty_terminal_vt_write(self.terminal, rest.ptr, rest.len);
 }
 
-/// Moves the start's mark to the top of the screen when the command has just cleared that, as in "clear && ls". It erases the
-/// prompt, and leaves the mark where it was.
+/// Moves the start's mark up when the command has just cleared the screen, as in "clear && ls", which erases the prompt and
+/// leaves the mark where it was: to the top, or under what is still there when only the screen's end was erased.
 fn moveClearedStart(self: *Session) void {
     const output = &self.output;
     if (!output.has_prompt or !onPrimaryScreen(self)) return;
     const at = placeOnScreen(output.prompt);
     output.has_prompt = if (at) |prompt| isTyped(self, prompt) else false;
-    if (at != null and !output.has_prompt) _ = mark(self, &output.start, text.activePoint(0, 0));
+    if (at == null or output.has_prompt) return;
+    var first = at.?.value.coordinate.y;
+    while (first > 0 and isBlank(self, @intCast(first - 1))) first -= 1;
+    _ = mark(self, &output.start, text.activePoint(0, @intCast(first)));
+}
+
+/// Whether a row of the screen has no text.
+fn isBlank(self: *Session, y: u16) bool {
+    for (0..self.get(u16, vt.GHOSTTY_TERMINAL_DATA_COLS)) |x| {
+        const raw = cell(self, text.activePoint(@intCast(x), y)) orelse continue;
+        var has_text = false;
+        _ = vt.ghostty_cell_get(raw, vt.GHOSTTY_CELL_DATA_HAS_TEXT, &has_text);
+        if (has_text) return false;
+    }
+    return true;
 }
 
 /// The terminal has another size, and may have taken the prompt back from the scrollback. The caller holds the lock.
@@ -135,13 +149,16 @@ fn isAfter(one: vt.GhosttyPointCoordinate, other: vt.GhosttyPointCoordinate) boo
 
 /// Whether the cell is a prompt's or of the line typed after it, by the shell's marks (OSC 133), and not a command's output.
 fn isTyped(self: *Session, point: vt.GhosttyPoint) bool {
-    var ref = std.mem.zeroes(vt.GhosttyGridRef);
-    if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return false;
-    var cell: vt.GhosttyCell = undefined;
-    if (vt.ghostty_grid_ref_cell(&ref, &cell) != vt.GHOSTTY_SUCCESS) return false;
     var content: vt.GhosttyCellSemanticContent = vt.GHOSTTY_CELL_SEMANTIC_OUTPUT;
-    _ = vt.ghostty_cell_get(cell, vt.GHOSTTY_CELL_DATA_SEMANTIC_CONTENT, &content);
+    _ = vt.ghostty_cell_get(cell(self, point) orelse return false, vt.GHOSTTY_CELL_DATA_SEMANTIC_CONTENT, &content);
     return content != vt.GHOSTTY_CELL_SEMANTIC_OUTPUT;
+}
+
+fn cell(self: *Session, point: vt.GhosttyPoint) ?vt.GhosttyCell {
+    var ref = std.mem.zeroes(vt.GhosttyGridRef);
+    if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return null;
+    var raw: vt.GhosttyCell = undefined;
+    return if (vt.ghostty_grid_ref_cell(&ref, &raw) == vt.GHOSTTY_SUCCESS) raw else null;
 }
 
 /// Puts the mark on the cell. false on the alternate screen, which has no output to go back to, or on failure.

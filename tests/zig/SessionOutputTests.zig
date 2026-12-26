@@ -168,14 +168,22 @@ test "what comes after the screen was cleared is given from its first line, what
 test "a cleared screen is found when all of it comes at once" {
     const self = try create();
     defer self.destroy();
-    // The shell has reported before.
-    run(self, "");
-    self.feed("\r\nold\r\nold\r\nold\r\nold\r\n");
-    var buf: [256]u8 = undefined;
-    self.feed(std.fmt.bufPrint(&buf, "\x1b]133;A\x07$ \x1b]133;B\x07x\r\n\x1b]7385;run={s};x\x07\x1b]133;C\x07" ++
-        "gone\r\n\x1b[H\x1b[2J1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n", .{&self.command.key}) catch unreachable);
+    var buf: [512]u8 = undefined;
+    // At its first prompt, fish has reported only its jobs.
+    self.feed(std.fmt.bufPrint(&buf, "old\r\nold\r\nold\r\nold\r\nold\r\n\x1b]7385;jobs={s};\x07", .{&self.command.key}) catch unreachable);
+    self.feed(std.fmt.bufPrint(&buf, "\x1b]133;A\x07$ \x1b]133;B\x07x\r\n\x1b]7385;jobs={s};-1\x07\x1b]7385;run={s};x\x07\x1b]133;C\x07" ++
+        "gone\r\n\x1b[H\x1b[2J1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n", .{ &self.command.key, &self.command.key }) catch unreachable);
     end(self, 0);
     try expectText(self, "1\n2\n3\n4\n5\n6\n7");
+}
+
+test "a command that erases only its prompt does not give what is over it" {
+    const self = try create();
+    defer self.destroy();
+    self.feed("old\r\n  old\r\n");
+    // Goes up to the line that was typed, and erases from there on.
+    run(self, "\x1b[1A\x1b[Jone\r\ntwo\r\n");
+    try expectText(self, "one\ntwo");
 }
 
 test "what is in the scrollback from before the screen was cleared is given too" {
