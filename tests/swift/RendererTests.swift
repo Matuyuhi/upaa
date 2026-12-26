@@ -80,6 +80,29 @@ final class RendererTests: XCTestCase {
         }
     }
 
+    func testAnEmojiKeepsItsColorsWhateverTheTexts() throws { // #697
+        let config = Config(text: ""), cache = try RenderCache(ofBuiltApp: config)
+        let renderer = try XCTUnwrap(Renderer(cache: cache)), session = try newSession()
+        let queue = try XCTUnwrap(cache.device.makeCommandQueue())
+        // Red squares as blue text on black: plain, inverse, faint, and hidden.
+        let styles = ["0", "7", "2", "8"]
+        session.write("\u{1B}[2J\u{1B}[H" + styles.map { "\u{1B}[0;\($0);38;2;0;0;255;48;2;0;0;0m🟥" }.joined() + "\u{1B}[0mend")
+        XCTAssertTrue(session.waitForText("end"))
+        let frame = try draw(session, with: renderer, on: queue)
+        frame.commandBuffer.waitUntilCompleted()
+        // Red, green and blue in the middle of each, between its two cells.
+        let cell = renderer.cellSize
+        let colors = styles.indices.map {
+            color(of: frame.picture, x: renderer.padding.horizontal + (2 * $0 + 1) * cell.width, y: renderer.padding.top + cell.height / 2)
+                .split(separator: ";").compactMap { Int($0) }
+        }
+        XCTAssertGreaterThan(colors[0][0], colors[0][2])
+        XCTAssertEqual(colors[1], colors[0])
+        XCTAssertGreaterThan(colors[2][0], colors[2][2])
+        XCTAssertGreaterThan(colors[0][0], colors[2][0])
+        XCTAssertEqual(colors[3], [0, 0, 0])
+    }
+
     func testTheClauseBeingConvertedHasAThickLineAndTheRestHasDots() throws { // #626
         let config = Config(text: ""), cache = try RenderCache(ofBuiltApp: config)
         let renderer = try XCTUnwrap(Renderer(cache: cache)), session = try newSession()
