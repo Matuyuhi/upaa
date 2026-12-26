@@ -30,4 +30,4 @@ jobs:
           echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
       - if: matrix.part == 'panes'
         run: CONFIG=release sh scripts/build-app.sh
-      - run: bash .github/tmp-mac/vo7.sh
+      - run: bash .github/tmp-mac/vo8.sh
