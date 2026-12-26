@@ -37,6 +37,7 @@ pub const Preedit = extern struct {
         return text.cell;
     }
 
+    /// One, or several that make one, as an emoji with a skin tone.
     pub const Character = struct {
         utf8: []const u8,
         /// Where it starts in the text, in bytes.
@@ -62,9 +63,17 @@ pub const Preedit = extern struct {
         pub fn next(self: *Characters) ?Character {
             while (true) {
                 const start = self.text.i;
-                const utf8 = self.text.nextCodepointSlice() orelse return null;
-                const width: usize = vt.ghostty_unicode_codepoint_width(std.unicode.utf8Decode(utf8) catch continue);
-                // Zero-width combining characters cannot be drawn yet, nor a wide one in a single column.
+                // As many cells as the terminal gives it once it is entered (#698).
+                var codepoints: [32]u32 = undefined;
+                var count: usize = 0;
+                var ahead = self.text;
+                while (count < codepoints.len) : (count += 1) codepoints[count] = ahead.nextCodepoint() orelse break;
+                var width: u8 = 0;
+                const taken = vt.ghostty_unicode_grapheme_width(&codepoints, count, &width);
+                if (taken == 0) return null;
+                for (0..taken) |_| _ = self.text.nextCodepointSlice();
+                const utf8 = self.text.bytes[start..self.text.i];
+                // A mark alone is not drawn, nor a wide character in a single column.
                 if (width == 0 or width > self.cols) continue;
                 // A wide one does not go over two rows.
                 const col = self.cell % self.cols;

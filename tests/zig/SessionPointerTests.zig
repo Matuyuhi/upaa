@@ -262,6 +262,14 @@ test "underlineLink marks an address next to where a wide character did not fit 
     }
 }
 
+test "underlineLink marks both cells of an emoji that an address ends with (#698)" {
+    const self = try Session.create(.{ .size = .{ .cols = 20, .rows = 6 }, .command = "read _" });
+    defer self.destroy();
+    self.feed("x/❤️ y");
+    try std.testing.expect(self.underlineLink(pointerAt(.press, 0, 0, 0), "x/❤️"));
+    try std.testing.expectEqual(@as(?Match, .{ .start = .{ .x = 0, .y = 0 }, .end = .{ .x = 3, .y = 0 } }), self.underlined_link);
+}
+
 test "underlineLink marks the part in view of a long address that runs on above or below the view" {
     // 5020 bytes on 80 columns: rows 0 to 62 of the screen, the last up to column 59, then "ready" and the cursor's
     // row. The view of 6 rows shows rows 59 to 64, so the address starts in the scrollback.
