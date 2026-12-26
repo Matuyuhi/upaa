@@ -12,6 +12,7 @@ pub const Config = @import("Config.zig");
 pub const Cell = @import("render/Cell.zig").Cell;
 pub const Frame = @import("render/Frame.zig");
 pub const Preedit = @import("render/Preedit.zig").Preedit;
+pub const ScreenText = @import("render/ScreenText.zig").ScreenText;
 pub const Face = @import("font/Face.zig");
 pub const Check = @import("link/Check.zig");
 pub const Outbox = @import("term/Outbox.zig");
@@ -367,6 +368,12 @@ export fn upaa_renderer_poke_mascot(renderer: *Renderer, col: i32, row: i32) boo
 /// preedit is the text being composed with an input method.
 export fn upaa_renderer_frame(renderer: *Renderer, session: *Session, preedit: *const Preedit, cells: [*]Cell, cap: usize) Frame.Info {
     return renderer.buildFrame(session, preedit.*, cells[0..cap]);
+}
+
+/// Writes the session's current screen to out as text in UTF-16, at most cap units, and where each cell's character
+/// begins in it to starts, which has room for cells of them (ScreenText.read).
+export fn upaa_renderer_screen_text(renderer: *Renderer, session: *Session, out: [*]u16, cap: usize, starts: [*]u32, cells: usize) ScreenText {
+    return renderer.screenText(session, out[0..cap], starts[0..cells]);
 }
 
 /// The cell of the character at the byte at of preedit (Renderer.preeditCell). Returns false while the cursor is not in

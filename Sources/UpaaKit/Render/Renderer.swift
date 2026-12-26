@@ -22,6 +22,9 @@ final class Renderer {
     /// Margin around the grid (points). The left, right, and bottom margins keep the text from being clipped by the window's rounded corners.
     /// The top margin is smaller because the title bar keeps the text away from the rounded corners.
     static let paddingPoints = (top: 2.0, bottom: 16.0, horizontal: 8.0)
+    /// The room screenText has for each cell, in UTF-16. A character with many parts, such as an emoji of a family, takes more,
+    /// but the cells around it leave theirs.
+    private static let unitsPerCell = 4
     /// Each cell is drawn as one rectangle: a triangle strip of its four corners.
     private static let cellCorners = 4
 
@@ -152,6 +155,21 @@ final class Renderer {
         return (Int(col), Int(row))
     }
 
+    /// What the session's screen of this many cells says now, whether or not it is drawn, for VoiceOver (#700). Made each
+    /// time it is asked for.
+    func screenText(of session: TerminalSession, cols: Int, rows: Int) -> ScreenText {
+        let cells = cols * rows
+        var starts = [UInt32](repeating: 0, count: cells), info = UpaaScreenText()
+        let units = cells == 0 ? [] : [UInt16](unsafeUninitializedCapacity: cells * Self.unitsPerCell) { room, count in
+            info = upaa_renderer_screen_text(handle, session.handle, room.baseAddress, room.count, &starts, cells)
+            count = Int(info.len)
+        }
+        let selected = NSRange(Int(info.selected_start)..<Int(info.selected_end))
+        return ScreenText(
+            text: String(decoding: units, as: UTF16.self), starts: starts, cols: Int(info.cols), rows: Int(info.rows),
+            selection: selected.length > 0 ? selected : NSRange(location: Int(info.has_cursor ? info.cursor : info.len), length: 0))
+    }
+
     /// A buffer of at least length bytes for the frame that commandBuffer draws. The GPU has finished with it, since writing
     /// to one that it still reads would change the frame before (#620).
     private func cellBuffer(length: Int, for commandBuffer: MTLCommandBuffer) -> MTLBuffer? {
@@ -170,12 +188,17 @@ final class Renderer {
         upaa_renderer_wake_mascot(handle)
     }
 
+    /// The cell at a point (drawable pixels from the top-left), counted on past the grid's edges.
+    func cell(x: Double, y: Double) -> (col: Int, row: Int) {
+        (Int(((x - Double(padding.horizontal)) / Double(cellSize.width)).rounded(.down)),
+         Int(((y - Double(padding.top)) / Double(cellSize.height)).rounded(.down)))
+    }
+
     /// Plays the mascot's greeting again if the point (drawable pixels from the top-left) is on it. Returns whether it was.
     @discardableResult
     func pokeMascot(x: Double, y: Double) -> Bool {
-        let col = ((x - Double(padding.horizontal)) / Double(cellSize.width)).rounded(.down)
-        let row = ((y - Double(padding.top)) / Double(cellSize.height)).rounded(.down)
-        return upaa_renderer_poke_mascot(handle, Int32(col), Int32(row))
+        let place = cell(x: x, y: y)
+        return upaa_renderer_poke_mascot(handle, Int32(place.col), Int32(place.row))
     }
 
     /// Same layout as Uniforms in Shaders/terminal.metal.

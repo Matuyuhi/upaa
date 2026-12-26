@@ -44,6 +44,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     private var redrawQueued = false
     /// Something other than redrawTimer asked for the next frame, so the mascot goes on moving rather than resting.
     private var wakesMascot = false
+    /// The cursor's cell when a key was last sent, until VoiceOver hears that the cursor left it (#700).
+    private var cursorAtKey: (col: Int, row: Int)?
     /// A grid resize is waiting to follow the drawable's size.
     private var resizeQueued = false
     /// The view's place in the scrollback, along the right edge (#315).
@@ -294,6 +296,11 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         firstFrames.follow(commandBuffer)
         commandBuffer.commit()
         questions.place()
+        // Only after a key: what the program prints by itself moves the cursor too, and would have VoiceOver talk all the time.
+        if let key = cursorAtKey, let now = renderer.cursorCell, now != key {
+            cursorAtKey = nil
+            tellSelectionChanged()
+        }
         if finding { findBar?.show(count: session.findCount) }
         scroller.show(
             total: renderer.scroll.total, top: renderer.scroll.top, visible: renderer.scroll.visible,
@@ -336,6 +343,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     override func selectAll(_ sender: Any?) {
         session.selectAll()
+        tellSelectionChanged()
         redraw()
     }
 
@@ -431,6 +439,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
 
     override func keyDown(with event: NSEvent) {
         onKey?()
+        cursorAtKey = renderer.cursorCell
         // Typing hides the pointer until it moves, so it does not cover the text (#316). Shortcuts with Cmd do not.
         if !event.modifierFlags.contains(.command) { NSCursor.setHiddenUntilMouseMoves(true) }
         if !hasMarkedText(), let binding = Self.binding(for: event) {

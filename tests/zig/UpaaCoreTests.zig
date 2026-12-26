@@ -18,6 +18,7 @@ const structs = .{
     .{ header.UpaaMetrics, core.Face.Metrics },
     .{ header.UpaaFrame, core.Frame.Info },
     .{ header.UpaaPreedit, core.Preedit },
+    .{ header.UpaaScreenText, core.ScreenText },
 };
 
 /// Each group of the header's values: what their names begin with, and the core's enum, or struct of constants, with

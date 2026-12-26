@@ -244,6 +244,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/edit-keys.sh
 
+      # What VoiceOver and other apps that read the screen get of a pane (#700).
+      - name: Read a pane
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/read-a-pane.sh
+
       # A file copied in Finder goes to a program that asks for the clipboard as its path (#684).
       - name: Read the clipboard
         if: matrix.part == 'unit' && needs.changes.outputs.app

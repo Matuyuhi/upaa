@@ -79,6 +79,7 @@ extension TerminalView {
         if reportButton(UPAA_POINTER_RELEASE, event, Button.left) { return }
         _ = session.select(pointer(UPAA_POINTER_RELEASE, event))
         if let text = session.selectionText() { Self.lastSelection = text }
+        tellSelectionChanged()
         redraw()
     }
 

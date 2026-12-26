@@ -463,6 +463,9 @@ final class TerminalSession {
         return title.isEmpty ? nil : title
     }
 
+    /// What the pane is called: its title, or else the program it runs.
+    var name: String { title ?? running.flatMap { $0.isEmpty ? nil : $0 } ?? "upaa" }
+
     /// Plain text of the screen, with wrapped lines joined.
     func plainText() -> String {
         var out = [UInt8](repeating: 0, count: Room.screen)
