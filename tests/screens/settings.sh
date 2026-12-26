@@ -43,7 +43,7 @@ if ! grep -q '^font-size = 20' "$dir"/config/upaa/config.*.bak; then echo "Resto
 # The Colors page, the third row of the sidebar, with the background's two sliders: at full opacity, so the
 # gradient's slider is turned off.
 echo 'background-opacity = 1' >> "$dir/config/upaa/config"
-osascript -e "tell application \"System Events\" to tell $process" -e 'set found to {}' \
+reached osascript -e "tell application \"System Events\" to tell $process" -e 'set found to {}' \
   -e 'repeat with candidate in (get entire contents of window "Settings")' \
   -e 'if role of candidate is "AXRow" then set end of found to contents of candidate' \
   -e 'end repeat' -e 'set selected of item 3 of found to true' -e 'end tell'
@@ -56,10 +56,10 @@ resize() {
 size() { events "get size of window \"Settings\" of $process"; }
 # Waited for too: a window whose name is there can still be missing when its size is asked for right after.
 has_size() { [ "$(size 2>/dev/null)" = "$1" ]; }
-resize 900 640
+reached resize 900 640
 reached has_size '900, 640' || { echo "Settings did not take the size 900, 640 ($(size))"; failed=1; }
 picture settings-large 0
-resize 1 1
+reached resize 1 1
 picture settings-small 0
 echo "the smallest Settings: $(size)"
 # Cmd-W closes Settings, and not the tab behind it. Then the same for About upaa, a panel and not a main window,

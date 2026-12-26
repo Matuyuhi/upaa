@@ -23,7 +23,6 @@ for keep in false true; do
   swift tests/screens/window.swift "$pid" wait > /dev/null
   press 'keystroke "n" using command down'
   reached two_windows
-  # Once in some 700 runs System Events did not find the new window for a moment, so it is asked again.
   reached events "set position of window 1 of $process to {120, 90}"
   reached events "set size of window 1 of $process to {900, 560}"
   reached steady

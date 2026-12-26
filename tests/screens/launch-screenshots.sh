@@ -209,7 +209,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
       press 'keystroke "t" using {command down, shift down}'
       reached prompted 4 ;;
     recent)
-      events "set position of window 1 of $process to {$WINDOW_PLACE}"
+      reached events "set position of window 1 of $process to {$WINDOW_PLACE}"
       press 'keystroke "t" using command down'
       reached prompted 2
       type_line 'cd /usr'
@@ -344,7 +344,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
     }
     says() { case "$shown" in *"$1"*) ;; *) return 1 ;; esac; }
     looked_at() { shown="$(texts)" && ! says 'gradle 成功 · ' && ! says 'zig 失敗 (1) · '; }
-    shown="$(texts)"
+    shown="$(reached texts)"
     says 'gradle 成功 · ' && says 'zig 失敗 (1) · ' || { printf 'a tab does not say how its command ended:\n%s\n' "$shown"; exit 1; }
     press 'keystroke "1" using command down'
     press 'keystroke "2" using command down'

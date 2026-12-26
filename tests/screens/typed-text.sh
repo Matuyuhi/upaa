@@ -45,7 +45,7 @@ events "set frontmost of $process to true"
 reached in_front || { echo 'upaa did not come to the front'; exit 1; }
 events 'keystroke "v" using command down'
 reached asks || { echo 'upaa did not ask before the paste'; exit 1; }
-frame="$(events "get {position, size} of $question")"
+frame="$(reached events "get {position, size} of $question")"
 bash tests/screens/shoot.sh "$pictures/paste.png" 2 -x -R "${frame// /}"
 [ ! -e "$ran" ] || { echo 'the text ran before the answer'; exit 1; }
 reached in_front || { echo 'upaa is no longer in front'; exit 1; }
@@ -61,7 +61,7 @@ text="$(printf 'cd /tmp\ntouch %s' "$ran"; printf '\necho %s' $(seq 3 234))"
 upaa send --pane "$(upaa list | cut -f 1)" --enter "$text" 2> "$work/answer" &
 sending=$!
 reached has_sheet || { echo 'upaa send did not ask'; exit 1; }
-texts="$(events "get value of static texts of sheet 1 of window 1 of $process")"
+texts="$(reached events "get value of static texts of sheet 1 of window 1 of $process")"
 [[ "$texts" = *$'\t1\tcd /tmp'*'^J'*$'\t2\ttouch '"$ran"*'^J'* && "$texts" = *'Lines not shown: 34. Then presses Return.'* ]] ||
   { echo "the question of upaa send does not show the lines: $texts"; exit 1; }
 bash tests/screens/shoot.sh "$pictures/send.png" 2 -x -o -l "$(swift tests/screens/window.swift "$pid")"

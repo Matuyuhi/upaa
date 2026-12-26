@@ -20,7 +20,7 @@ mkdir -p "$work/upaa"
 printf '%s\n' 'remote-control = true' 'mascot = false' 'notifications = false' > "$work/upaa/config"
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
 tabs_are() { [ "$(upaa list | wc -l | tr -d ' ')" = "$1" ]; }
-sheet_says() { events "get value of static texts of sheet 1 of window 1 of $process"; }
+sheet_says() { reached events "get value of static texts of sheet 1 of window 1 of $process"; }
 quit() {
   press 'keystroke "q" using command down'
   reached ended || stop 'upaa did not quit'
@@ -68,7 +68,7 @@ has_sheet && stop 'upaa new-tab showed a sheet'
 press 'keystroke "t" using command down'
 reached has_sheet || stop 'Cmd-T showed no sheet'
 [[ "$(sheet_says)" = *"Could not open a new tab"* && "$(sheet_says)" = *"$reason"* ]] || stop "the sheet says: $(sheet_says)"
-buttons="$(events "get name of buttons of sheet 1 of window 1 of $process")"
+buttons="$(reached events "get name of buttons of sheet 1 of window 1 of $process")"
 [ "$buttons" = OK ] || stop "the sheet's buttons: $buttons"
 bash tests/screens/shoot.sh "$pictures/no-terminals-left.png" 2 -x -o -l "$(swift tests/screens/window.swift "$pid" wait)"
 give_back
