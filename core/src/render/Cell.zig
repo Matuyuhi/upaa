@@ -1,5 +1,6 @@
 //! One cell's data passed to Metal. Same layout as Cell in Shaders/terminal.metal (28 bytes).
 const Atlas = @import("../font/Atlas.zig");
+const Image = @import("../font/Image.zig");
 
 pub const Cell = extern struct {
     col: u16,
@@ -37,9 +38,17 @@ pub const Cell = extern struct {
         /// Text an input method converts (#626): the underline is thick under the clause being converted, and a dotted
         /// one, under the rest of the text, has larger dots.
         pub const converting: u32 = 1 << 14;
+        /// The glyph has its own colors (Image.has_color), as an emoji does, instead of the foreground color (#697).
+        pub const color: u32 = 1 << 15;
         /// Every line drawn with the text.
         pub const lines = underline | underline_double | underline_curly | underline_dotted | underline_dashed | strikethrough | overline;
     };
+
+    /// Makes the image the cell's glyph.
+    pub fn show(cell: *Cell, image: Image) void {
+        cell.glyph = image.glyph;
+        if (image.has_color) cell.flags |= Flags.color;
+    }
 
     comptime {
         if (@sizeOf(Cell) != 28) @compileError("Cell must be 28 bytes. Keep in sync with Shaders/terminal.metal");
