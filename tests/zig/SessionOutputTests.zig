@@ -1,47 +1,17 @@
-//! What the shell's last command printed (#702), from the reports that upaa's startup files send around it. The session's
-//! program prints nothing: the tests feed the terminal what a shell and its commands would.
+//! What the shell's last command printed (#702), from the reports that upaa's startup files send around it.
 const std = @import("std");
 const vt = @import("ghostty");
 const Session = @import("core").Session;
 const testing = std.testing;
 
-const cols = 20;
-const rows = 6;
-
-fn create() !*Session {
-    return Session.create(.{ .size = .{ .cols = cols, .rows = rows }, .command = "read _" });
-}
-
-/// A marked prompt, and a command that starts at it, as zsh sends them.
-fn start(self: *Session, typed: []const u8) void {
-    startAt(self, "$ ", typed);
-}
-
-fn startAt(self: *Session, prompt: []const u8, typed: []const u8) void {
-    var buf: [1024]u8 = undefined;
-    self.feed(std.fmt.bufPrint(&buf, "\x1b]133;A\x07{s}\x1b]133;B\x07x\r\n", .{prompt}) catch unreachable);
-    self.feed(std.fmt.bufPrint(&buf, "\x1b]7385;run={s};{s}\x07\x1b]133;C\x07", .{ &self.command.key, typed }) catch unreachable);
-}
-
-fn end(self: *Session, code: i32) void {
-    var buf: [128]u8 = undefined;
-    self.feed(std.fmt.bufPrint(&buf, "\x1b]7385;end={s};{d}\x07", .{ &self.command.key, code }) catch unreachable);
-}
-
-/// A command that prints printed, and the next prompt.
-fn run(self: *Session, printed: []const u8) void {
-    start(self, "x");
-    self.feed(printed);
-    end(self, 0);
-    self.feed("$ ");
-}
-
-fn expectText(self: *Session, expected: []const u8) !void {
-    const output = self.lastOutput() orelse return error.NoOutput;
-    var out: [1024]u8 = undefined;
-    const n = self.outputText(output.id, &out);
-    try testing.expectEqualStrings(expected, std.mem.trim(u8, out[0..@min(n, out.len)], "\n"));
-}
+const shell = @import("ReportedShell.zig");
+const cols = shell.cols;
+const rows = shell.rows;
+const create = shell.create;
+const start = shell.start;
+const end = shell.end;
+const run = shell.run;
+const expectText = shell.expectText;
 
 test "the output is between its command and the next prompt, with the command's line and exit code" {
     const self = try create();
@@ -213,7 +183,7 @@ test "a prompt's text at the right is not in the output, also when a narrower te
     const self = try create();
     defer self.destroy();
     // Drawn past an empty stretch, then back to where the user types, as zsh's RPROMPT.
-    startAt(self, "$ \x1b[12Cmain\r\x1b[2C", "x");
+    shell.startAt(self, "$ \x1b[12Cmain\r\x1b[2C", "x");
     self.feed("one\r\n");
     end(self, 0);
     for ([_]u16{ cols, 10, 5, cols }) |width| {
