@@ -12,7 +12,6 @@ extension TerminalView {
         guard writeSelection(to: pasteboard, types: [.string]), let item = sender as? NSMenuItem, !item.keyEquivalent.isEmpty,
               !item.keyEquivalentModifierMask.contains(.command) else { return }
         session.selectNone()
-        tellSelectionChanged()
         redraw()
     }
 

@@ -310,7 +310,7 @@ fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default
 }
 
 /// The style of the cell that row_cells is at, null for one with none.
-pub fn cellStyle(frame: *const Frame) ?vt.GhosttyStyle {
+pub inline fn cellStyle(frame: *const Frame) ?vt.GhosttyStyle {
     var has_styling = false;
     _ = vt.ghostty_render_state_row_cells_get(frame.row_cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_HAS_STYLING, &has_styling);
     if (!has_styling) return null;
@@ -320,7 +320,7 @@ pub fn cellStyle(frame: *const Frame) ?vt.GhosttyStyle {
 }
 
 /// Whether the cell that row_cells is at has a wide character, or belongs to one.
-pub fn cellWidth(frame: *const Frame) vt.GhosttyCellWide {
+pub inline fn cellWidth(frame: *const Frame) vt.GhosttyCellWide {
     var raw: vt.GhosttyCell = undefined;
     var wide: vt.GhosttyCellWide = vt.GHOSTTY_CELL_WIDE_NARROW;
     if (vt.ghostty_render_state_row_cells_get(frame.row_cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_RAW, &raw) == vt.GHOSTTY_SUCCESS)
@@ -333,7 +333,7 @@ pub const max_cluster = 64;
 
 /// The whole grapheme cluster in the cell that row_cells is at, so combining marks come with their base. Empty for one
 /// longer than buf.
-pub fn cellText(frame: *const Frame, buf: *[max_cluster]u8) []const u8 {
+pub inline fn cellText(frame: *const Frame, buf: *[max_cluster]u8) []const u8 {
     var text: vt.GhosttyBuffer = .{ .ptr = buf, .cap = buf.len, .len = 0 };
     const read = vt.ghostty_render_state_row_cells_get(frame.row_cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8, &text);
     return if (read == vt.GHOSTTY_SUCCESS) buf[0..text.len] else "";

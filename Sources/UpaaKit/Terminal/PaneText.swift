@@ -13,7 +13,7 @@ final class PaneText: NSAccessibilityElement {
         self.pane = pane
     }
 
-    private var screen: ScreenText {
+    var screen: ScreenText {
         pane.map { $0.renderer.screenText(of: $0.session, cols: $0.gridSize.cols, rows: $0.gridSize.rows) } ?? .empty
     }
 

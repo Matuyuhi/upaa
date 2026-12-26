@@ -9,9 +9,9 @@ extension TerminalView {
     /// The text, where none of those views is.
     override func accessibilityHitTest(_ point: NSPoint) -> Any? {
         guard let window, let superview,
-              hitTest(superview.convert(window.convertPoint(fromScreen: point), from: nil)) === self
-        else { return super.accessibilityHitTest(point) }
-        return paneText
+              let view = hitTest(superview.convert(window.convertPoint(fromScreen: point), from: nil)), view !== self
+        else { return paneText }
+        return view.accessibilityHitTest(point)
     }
 
     /// The cell at a place on the Mac's screen, nil out of a window.
@@ -21,12 +21,16 @@ extension TerminalView {
         return renderer.cell(x: place.x * scale, y: (bounds.height - place.y) * scale)
     }
 
-    /// Tells VoiceOver, which reads what is selected then, or the character that the cursor is at.
-    func tellSelectionChanged() {
-        // TEMPORARY
-        let trial = ProcessInfo.processInfo.environment["UPAA_AX_POST"]
-        if trial == "none" { return }
-        if trial == "value" { NSAccessibility.post(element: paneText, notification: .valueChanged) }
-        NSAccessibility.post(element: paneText, notification: .selectedTextChanged)
+    /// VoiceOver goes on with the text it has until it hears that the text is another, so it is told after a frame. Nothing is
+    /// read or kept for it while it is off.
+    func tellVoiceOver() {
+        guard NSWorkspace.shared.isVoiceOverEnabled else {
+            told = nil
+            return
+        }
+        let now = paneText.screen, last = told
+        told = now
+        if now.text != last?.text { NSAccessibility.post(element: paneText, notification: .valueChanged) }
+        if now.selection != last?.selection { NSAccessibility.post(element: paneText, notification: .selectedTextChanged) }
     }
 }
