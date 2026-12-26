@@ -126,7 +126,7 @@ final class Renderer {
         var uniforms = Uniforms(
             viewport: SIMD2(Float(viewport.width), Float(viewport.height)),
             cell: SIMD2(Float(cellSize.width), Float(cellSize.height)),
-            atlas: SIMD2(repeating: Float(cache.atlasTexture.width)),
+            atlas: SIMD2(Float(cache.atlasTexture.width), Float(cache.atlasTexture.height)),
             origin: SIMD2(Float(padding.horizontal), Float(padding.top)),
             lines: cache.lines,
             background: SIMD4(Float(bg.0) / 255, Float(bg.1) / 255, Float(bg.2) / 255, Float(alpha)),
