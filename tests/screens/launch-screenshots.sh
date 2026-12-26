@@ -209,7 +209,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
       press 'keystroke "t" using {command down, shift down}'
       reached prompted 4 ;;
     recent)
-      events "set position of window 1 of $process to {$WINDOW_PLACE}"
+      reached events "set position of window 1 of $process to {$WINDOW_PLACE}"
       press 'keystroke "t" using command down'
       reached prompted 2
       type_line 'cd /usr'

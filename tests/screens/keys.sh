@@ -9,6 +9,8 @@
 
 # Waits up to 15 seconds for the command to succeed, and says so when it does not. The caller may go on or wait again.
 reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; echo "not so after 15 seconds: $*" >&2; return 1; }
+# System Events gives an app about 1.5 seconds to answer. After that it says that the app has no windows, though they are
+# there (#693), so what is asked of a window, and moving it, goes through reached. A click does not: it could click twice.
 events() { osascript -e "tell application \"System Events\" to $1"; }
 # Follows the shells of the upaa launched next, through files in a new folder. Each prompt adds a line to one: bash runs
 # PROMPT_COMMAND by itself, and zsh with a startup file that does (prepare.sh). $shells is the folder, for them too.

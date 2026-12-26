@@ -38,7 +38,7 @@ got_path() { [ "$(answer)" = "$path" ]; }
 start -ApplePersistenceIgnoreState YES
 type_line "sh $work/asker"
 reached has_sheet || stop 'upaa did not ask'
-question="$(events "get value of static texts of sheet 1 of window 1 of $process")"
+question="$(reached events "get value of static texts of sheet 1 of window 1 of $process")"
 [[ "$question" = *"$path"* ]] || stop "the question does not show the path: $question"
 events "click button \"Let It Read\" of sheet 1 of window 1 of $process" > /dev/null
 reached got_path || stop "the program got '$(answer)'"

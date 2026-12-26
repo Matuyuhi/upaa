@@ -56,7 +56,7 @@ tabs() {
 tabs_are() { [ "$(tabs)" = "$1" ]; }
 panes_in() { [ "$(upaa list | cut -f 5 | grep -cxF "$1")" = "$2" ]; }
 # Where a window is, from the front, and its size.
-frame_of() { events "get {position, size} of window $1 of $process"; }
+frame_of() { reached events "get {position, size} of window $1 of $process"; }
 # Gives the keyboard to the last of the panes in the folder.
 focus_in() { upaa focus --pane "$(upaa list | awk -F '\t' -v folder="$1" '$5 == folder { pane = $1 } END { print pane }')"; }
 # Whether the window with the panes in the folder is there.
@@ -127,9 +127,9 @@ for way in $ways; do
     focus_in /usr/lib
     reached has_keyboard /usr/lib 2 || stop 'could not go to another tab'
     IFS=', ' read -r x y width height <<< "$(frame_of 1)"
-    events "set position of window 1 of $process to {$((x - 40)), $((y - 30))}" > /dev/null
-    events "set position of window 2 of $process to {$((x + 40)), $((y + 30))}" > /dev/null
-    events "set size of window 2 of $process to {$((width - 40)), $((height - 20))}" > /dev/null
+    reached events "set position of window 1 of $process to {$((x - 40)), $((y - 30))}" > /dev/null
+    reached events "set position of window 2 of $process to {$((x + 40)), $((y + 30))}" > /dev/null
+    reached events "set size of window 2 of $process to {$((width - 40)), $((height - 20))}" > /dev/null
     first_frame="$(frame_of 1)"
     second_frame="$(frame_of 2)"
   fi
@@ -162,7 +162,7 @@ for way in $ways; do
     id="$(swift tests/screens/window.swift "$pid" wait)"
     screencapture -x -o -l "$id" "$pictures/last-tabs.png"
     # Not where it was, as after a crash, since only a close or a quit keeps where a launch opens its window.
-    events "set position of window 1 of $process to {60, 60}" > /dev/null
+    reached events "set position of window 1 of $process to {60, 60}" > /dev/null
   elif [ "$way" = quit ]; then
     reached tabs_are "$(printf '1 %s -; \n' "$HOME" "$HOME")" || { tabs; wrong 'the system did not bring both windows back'; }
   fi

@@ -56,10 +56,10 @@ resize() {
 size() { events "get size of window \"Settings\" of $process"; }
 # Waited for too: a window whose name is there can still be missing when its size is asked for right after.
 has_size() { [ "$(size 2>/dev/null)" = "$1" ]; }
-resize 900 640
+reached resize 900 640
 reached has_size '900, 640' || { echo "Settings did not take the size 900, 640 ($(size))"; failed=1; }
 picture settings-large 0
-resize 1 1
+reached resize 1 1
 picture settings-small 0
 echo "the smallest Settings: $(size)"
 # Cmd-W closes Settings, and not the tab behind it. Then the same for About upaa, a panel and not a main window,
