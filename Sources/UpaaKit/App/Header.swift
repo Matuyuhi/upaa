@@ -22,6 +22,18 @@ final class Header: NSView {
         didSet { fit() }
     }
     private var natural: CGFloat = 0
+    /// What the line shows, to leave the parts that stay the same: measuring them takes most of what a new name costs, and
+    /// Claude Code changes its title as it works.
+    private struct Words: Equatable {
+        var name: String
+        let place: String
+        let branch: String?
+        let says: String?
+        let line: String
+    }
+    private var words: Words?
+    /// The narrowest the line gets with what stands beside the name.
+    private var kept = Header.leastPart
     /// Before the first tab is shown too: AppKit logs a warning for an item it measures with no width (#516).
     private var least = Header.leastPart
     private var width: NSLayoutConstraint!
@@ -102,26 +114,36 @@ final class Header: NSView {
 
     /// waiting is what the capsule says while the tab's Claude Code waits (line "" without Claude Code's), nil otherwise.
     func show(name: String, place: String, branch: String?, waiting: (words: String, line: String)?) {
+        let new = Words(name: name, place: place, branch: branch, says: waiting?.words, line: waiting?.line ?? "")
+        guard new != words else { return }
+        var renamed = words
+        renamed?.name = name
+        words = new
         self.name.stringValue = name
-        self.place.stringValue = place
-        chevron.isHidden = place.isEmpty
-        self.place.isHidden = place.isEmpty
-        self.branch.stringValue = branch ?? ""
-        capsule.isHidden = branch == nil
-        self.waiting.isHidden = waiting == nil
-        says.stringValue = waiting?.words ?? ""
-        line.stringValue = waiting?.line ?? ""
-        line.isHidden = line.stringValue.isEmpty
-        for (part, width, most) in [(self.place, leastPlace, Self.leastPart), (self.name, leastName, Self.nameStart),
-                                    (line, leastLine, Self.leastPart)] {
-            width.constant = min(part.intrinsicContentSize.width, most)
-        }
+        leastName.constant = min(self.name.intrinsicContentSize.width, Self.nameStart)
+        if renamed != new { show(beside: new) }
         natural = stack.fittingSize.width
-        // The capsules always show whole, but for what of Claude Code's line can give way.
-        let whole = [capsule, self.waiting].filter { !$0.isHidden }.map { $0.fittingSize.width + Self.spacing }
-        let lineGives = line.isHidden ? 0 : max(0, line.fittingSize.width - Self.leastPart)
-        least = min(natural, Self.leastPart + whole.reduce(0, +) - lineGives)
+        least = min(natural, kept)
         fit()
+    }
+
+    private func show(beside words: Words) {
+        place.stringValue = words.place
+        chevron.isHidden = words.place.isEmpty
+        place.isHidden = words.place.isEmpty
+        branch.stringValue = words.branch ?? ""
+        capsule.isHidden = words.branch == nil
+        waiting.isHidden = words.says == nil
+        says.stringValue = words.says ?? ""
+        line.stringValue = words.line
+        line.isHidden = words.line.isEmpty
+        for (part, width) in [(place, leastPlace), (line, leastLine)] {
+            width.constant = min(part.intrinsicContentSize.width, Self.leastPart)
+        }
+        // The capsules always show whole, but for what of Claude Code's line can give way.
+        let whole = [capsule, waiting].filter { !$0.isHidden }.map { $0.fittingSize.width + Self.spacing }
+        let lineGives = line.isHidden ? 0 : max(0, line.fittingSize.width - Self.leastPart)
+        kept = Self.leastPart + whole.reduce(0, +) - lineGives
     }
 
     private func fit() {
