@@ -26,18 +26,15 @@ trial() {
 typed() { say "$1"; one 'output "mark"' > /dev/null; press "$2"; heard 6 | grep -v "said: mark"; under; }
 end() { kill "$pid"; wait "$pid" 2>/dev/null; sleep 1; }
 fresh() { ditto "$built" "$W/copy-$1.app"; printf '%s' "$1" > "$W/copy-$1.app/Contents/Resources/copy"; codesign -f -s - "$W/copy-$1.app" 2>&1 | tail -1; }
-for n in 1 2 3; do fresh $n; done
-export ZDOTDIR="$W/zsh"
-trial "before VoiceOver" "$built"; end
-. "$T/setup-vo.sh"
-trial "ran before, the first app since VoiceOver began" "$built"; typed "type ec" 'keystroke "e"'; typed "type c" 'keystroke "c"'; end
-for n in 1 2 3; do
-  trial "never ran, $n" "$W/copy-$n.app"; typed "type e" 'keystroke "e"'; typed "type c" 'keystroke "c"'
-  osascript -e 'tell application "Finder" to activate'; sleep 1; osascript -e "tell application \"System Events\" to set frontmost of $process to true"; sleep 1
-  typed "after another app was in front, type x" 'keystroke "x"'; typed "type y" 'keystroke "y"'; end
-  trial "ran once, $n" "$W/copy-$n.app"; typed "type e" 'keystroke "e"'; typed "type c" 'keystroke "c"'; end
-done
-trial "text selected by VoiceOver" "$built"; type_line "clear; echo alpha beta"; sleep 1
-for _ in 1 2 3; do vo "tell vo cursor to move left" > /dev/null; done; under
-vo "tell vo cursor to select" ; xcrun swift "$T/read.swift" "$pid" | grep "Selected"; end
+. "$T/setup-vo.sh"; export ZDOTDIR="$W/zsh"
+refocus() { osascript -e 'tell application "Finder" to activate'; sleep 1; osascript -e "tell application \"System Events\" to set frontmost of $process to true"; sleep 1; }
+trial "never ran, the first app since VoiceOver began" "$built"; typed "type e" 'keystroke "e"'; typed "type c" 'keystroke "c"'
+refocus; typed "after another app was in front, type x" 'keystroke "x"'; typed "type y" 'keystroke "y"'; end
+trial "the second" "$built"; typed "type e" 'keystroke "e"'; press 'keystroke "u" using control down'
+say "a list, over 3 seconds"; type_line "sh $W/list"; heard 14; under
+say "a line drawn again and again"; type_line "sh $W/spin"; heard 26; under; sleep 2
+say "a password"; type_line "read -rs p"; typed "a key of it" 'keystroke "k"'; events 'key code 36' > /dev/null
+typed "Command-F" 'keystroke "f" using command down'; typed Escape 'key code 53'
+say "another pane beside it prints"; type_line "clear; sleep 3; sh $W/list"; press 'keystroke "d" using command down'; sleep 1; heard 14; under
+typed "type e there" 'keystroke "e"'; end
 exit 0
