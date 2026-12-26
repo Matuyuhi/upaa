@@ -3,6 +3,7 @@
 comptime {
     _ = @import("AtlasTests.zig");
     _ = @import("CheckTests.zig");
+    _ = @import("ClusterFactsTests.zig");
     _ = @import("ConfigTests.zig");
     _ = @import("FaceTests.zig");
     _ = @import("FrameTests.zig");
