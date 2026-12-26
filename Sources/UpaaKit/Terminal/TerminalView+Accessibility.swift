@@ -30,11 +30,11 @@ extension TerminalView {
         }
         let now = paneText.screen, last = told
         // TEMPORARY
-        let trial = ProcessInfo.processInfo.environment["UPAA_AX_TELL"] ?? "both"
+        let trial = ProcessInfo.processInfo.environment["UPAA_AX_TELL"] ?? "ranges"
         told = now
         let text = now.text != last?.text, selection = now.selection != last?.selection
         guard text || selection else { return }
-        if selection || trial == "both" { NSAccessibility.post(element: paneText, notification: .selectedTextChanged) }
-        if text || trial == "both" { NSAccessibility.post(element: paneText, notification: .valueChanged) }
+        if selection || trial.contains("both") { NSAccessibility.post(element: paneText, notification: .selectedTextChanged) }
+        if text || trial.contains("both") { NSAccessibility.post(element: paneText, notification: .valueChanged) }
     }
 }

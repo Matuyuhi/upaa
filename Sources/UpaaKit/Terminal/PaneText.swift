@@ -54,6 +54,23 @@ final class PaneText: NSAccessibilityElement {
 
     override func accessibilitySelectedTextRange() -> NSRange { screen.selection }
 
+    // TEMPORARY
+    private let trial = ProcessInfo.processInfo.environment["UPAA_AX_TELL"] ?? "ranges"
+
+    override func accessibilitySelectedTextRanges() -> [NSValue]? { [NSValue(range: screen.selection)] }
+
+    override func setAccessibilitySelectedTextRange(_ range: NSRange) { print("asked to select \(range)") }
+
+    override func setAccessibilitySelectedTextRanges(_ ranges: [NSValue]?) { print("asked to select \(ranges ?? [])") }
+
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        switch selector {
+        case #selector(setAccessibilitySelectedTextRange(_:)), #selector(setAccessibilitySelectedTextRanges(_:)): trial.contains("set")
+        case #selector(accessibilitySelectedTextRanges): trial.contains("ranges")
+        default: super.isAccessibilitySelectorAllowed(selector)
+        }
+    }
+
     override func accessibilityInsertionPointLineNumber() -> Int {
         let now = screen
         return now.row(at: now.selection.location)

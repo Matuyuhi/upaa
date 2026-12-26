@@ -31,21 +31,17 @@ moves() {
   key Delete 'key code 51'; key "Command-A" 'keystroke "a" using command down' 8
   kill "$told"; wait "$told" 2>/dev/null
 }
-prints() {
+unused() {
   press 'keystroke "u" using control down'
   say "a list, over 3 seconds"; type_line "sh $W/list"; heard 14; under
   say "a line drawn again and again"; type_line "sh $W/spin"; heard 26; under; sleep 2
 }
 touch "$W/tells"
-say "######## Terminal.app"; open -a Terminal; sleep 5; process='process "Terminal"'; prints; pkill -x Terminal; sleep 1
 export ZDOTDIR="$W/zsh"
-for trial in both order; do
+for trial in ranges ranges-set set ranges-set-both; do
   export UPAA_AX_TELL=$trial; app="$built"; say "######## upaa, $trial"; defaults delete com.matuyuhi.upaa 2>/dev/null; start -ApplePersistenceIgnoreState YES; sleep 2
-  moves "$pid"; prints
-  say "a password"; type_line "read -rs p"; key "a key of it" 'keystroke "k"'; events 'key code 36' > /dev/null
-  key "Command-F" 'keystroke "f" using command down'; key Escape 'key code 53'
-  say "another pane beside it prints"; type_line "clear; sleep 3; sh $W/list"; press 'keystroke "d" using command down'; sleep 1; heard 14; under
-  key "type e there" 'keystroke "e"'
+  xcrun swift "$T/read.swift" "$pid" | grep "Selected"
+  moves "$pid"
   kill "$pid"; wait "$pid" 2>/dev/null
 done
 exit 0
