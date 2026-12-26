@@ -9,7 +9,8 @@ const alloc = std.heap.c_allocator;
 
 pub const size = 2048;
 
-/// size x size. Rows run from top to bottom.
+/// size x size. Rows run from top to bottom. Those no glyph has reached yet (rows) have never been written, so macOS has
+/// given no memory for them.
 pixels: []u8,
 /// For each Face.Style, keyed by the cell's text (one grapheme cluster, UTF-8). The keys are owned by the atlas.
 glyphs: [Face.styles]std.StringHashMapUnmanaged(Glyph) = @splat(.empty),
@@ -36,15 +37,26 @@ pub const Glyph = extern struct {
 };
 
 pub fn init() error{OutOfMemory}!Atlas {
-    const pixels = try alloc.alloc(u8, size * size);
-    @memset(pixels, 0);
-    return .{ .pixels = pixels };
+    const pixels: [*]u8 = @ptrCast(std.c.calloc(size, size) orelse return error.OutOfMemory);
+    return .{ .pixels = pixels[0 .. size * size] };
 }
 
 pub fn deinit(atlas: *Atlas) void {
     atlas.clear();
     for (&atlas.glyphs) |*glyphs| glyphs.deinit(alloc);
-    alloc.free(atlas.pixels);
+    std.c.free(atlas.pixels.ptr);
+}
+
+/// Which rows have glyphs.
+pub const Rows = extern struct {
+    /// Glyphs come from here on; the rows before stay as they are until the next clear.
+    open: u32,
+    /// Nothing is drawn from here on.
+    end: u32,
+};
+
+pub fn rows(atlas: Atlas) Rows {
+    return .{ .open = atlas.cursor_y, .end = atlas.cursor_y + atlas.shelf_height };
 }
 
 /// Forgets every glyph, for a new font.
@@ -54,7 +66,7 @@ pub fn clear(atlas: *Atlas) void {
         while (keys.next()) |key| alloc.free(key.*);
         glyphs.clearRetainingCapacity();
     }
-    @memset(atlas.pixels, 0);
+    @memset(atlas.pixels[0 .. atlas.rows().end * size], 0);
     atlas.cursor_x = 1;
     atlas.cursor_y = 1;
     atlas.shelf_height = 0;

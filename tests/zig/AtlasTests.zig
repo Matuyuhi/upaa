@@ -71,6 +71,28 @@ test "a glyph that does not fit marks the atlas full, and clear makes room again
     try std.testing.expect(atlas.get(face, "\u{28FF}").width > 0);
 }
 
+test "the rows with glyphs go down the image as it fills, and clear leaves nothing in them" {
+    const face = try Face.init("Menlo", 200);
+    defer face.deinit();
+    var atlas = try Atlas.init();
+    defer atlas.deinit();
+
+    var open: u32 = 0;
+    // Enough large letters for more than one row of them.
+    for ("ABCDEFGHIJKLMNOPQRSTUVWXYZ") |letter| {
+        const glyph = atlas.get(face, &.{letter});
+        const rows = atlas.rows();
+        // The letter is in the part that is open since the last one, and the image is blank below it.
+        try std.testing.expect(glyph.y >= open and glyph.y + glyph.height <= rows.end);
+        try std.testing.expect(std.mem.allEqual(u8, atlas.pixels[rows.end * size ..], 0));
+        open = rows.open;
+    }
+    try std.testing.expect(open > 1);
+    atlas.clear();
+    try std.testing.expect(std.mem.allEqual(u8, atlas.pixels, 0));
+    try std.testing.expect(atlas.rows().end <= open);
+}
+
 test "bold and italic are drawn with the family's own fonts, or made from the plain one" {
     var atlas = try Atlas.init();
     defer atlas.deinit();

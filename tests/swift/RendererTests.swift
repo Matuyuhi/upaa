@@ -23,6 +23,29 @@ final class RendererTests: XCTestCase {
         XCTAssertEqual(colors.first, "255;0;0")
     }
 
+    func testCharactersThatComeLaterAreDrawnAsAllAtOnce() throws {
+        let config = Config(text: ""), session = try newSession()
+        func renderer() throws -> (Renderer, MTLCommandQueue) {
+            let cache = try RenderCache(ofBuiltApp: config)
+            return try (XCTUnwrap(Renderer(cache: cache)), XCTUnwrap(cache.device.makeCommandQueue()))
+        }
+        let (used, usedQueue) = try renderer()
+        // Letters with accents, no two the same, which take more than one row of glyphs in the atlas.
+        let count = Self.grid.cols * (Self.grid.rows - 1), screens = 5, first: UInt32 = 0x100
+        for screen in 0..<screens {
+            let letters = (0..<count).compactMap { UnicodeScalar(first + UInt32(screen * count + $0)) }.map { String($0) }.joined()
+            session.write("\u{1B}[2J\u{1B}[H\(letters)done\(screen)")
+            XCTAssertTrue(session.waitForText("done\(screen)"))
+            let (new, newQueue) = try renderer()
+            let pictures = try [(used, usedQueue), (new, newQueue)].map { renderer, queue in
+                let frame = try draw(session, with: renderer, on: queue)
+                frame.commandBuffer.waitUntilCompleted()
+                return bytes(of: frame.picture)
+            }
+            XCTAssertEqual(pictures[0], pictures[1], "screen \(screen)")
+        }
+    }
+
     func testTheCursorIsDrawnInItsShape() throws {
         // What each shape covers of its cell: the left, the top, the right, the bottom and the middle. The program picks
         // the shape (DECSCUSR), and a pane without the keyboard shows a hollow box.
@@ -139,6 +162,15 @@ final class RendererTests: XCTestCase {
         descriptor.usage = .renderTarget
         descriptor.storageMode = .shared
         return try XCTUnwrap(device.makeTexture(descriptor: descriptor))
+    }
+
+    private func bytes(of picture: MTLTexture) -> Data {
+        let row = picture.width * 4
+        var bytes = Data(count: row * picture.height)
+        bytes.withUnsafeMutableBytes {
+            picture.getBytes($0.baseAddress!, bytesPerRow: row, from: MTLRegionMake2D(0, 0, picture.width, picture.height), mipmapLevel: 0)
+        }
+        return bytes
     }
 
     /// The color of one pixel, as an escape sequence takes it.
