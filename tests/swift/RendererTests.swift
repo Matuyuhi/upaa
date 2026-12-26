@@ -1,3 +1,4 @@
+import CUpaaCore
 import Metal
 import XCTest
 @testable import UpaaKit
@@ -23,16 +24,22 @@ final class RendererTests: XCTestCase {
         XCTAssertEqual(colors.first, "255;0;0")
     }
 
-    func testCharactersThatComeLaterAreDrawnAsAllAtOnce() throws {
+    func testCharactersThatComeLaterAreDrawnAsAllAtOnceAlsoAfterTheAtlasStartsOver() throws {
         let config = Config(text: ""), session = try newSession()
         func renderer() throws -> (Renderer, MTLCommandQueue) {
             let cache = try RenderCache(ofBuiltApp: config)
             return try (XCTUnwrap(Renderer(cache: cache)), XCTUnwrap(cache.device.makeCommandQueue()))
         }
         let (used, usedQueue) = try renderer()
-        // Letters with accents, no two the same, which take more than one row of glyphs in the atlas.
-        let count = Self.grid.cols * (Self.grid.rows - 1), screens = 5, first: UInt32 = 0x100
+        // Letters with accents, no two the same, which take more than one row of glyphs in the atlas. For
+        // the last screen it starts over, as with another font size.
+        let count = Self.grid.cols * (Self.grid.rows - 1), screens = 6, first: UInt32 = 0x100
+        let firstRow = upaa_font_atlas_rows(used.cache.handle).open
         for screen in 0..<screens {
+            if screen == screens - 1 {
+                XCTAssertGreaterThan(upaa_font_atlas_rows(used.cache.handle).open, firstRow)
+                XCTAssertTrue(used.cache.setFont(name: config.fontFamily, size: config.fontSize))
+            }
             let letters = (0..<count).compactMap { UnicodeScalar(first + UInt32(screen * count + $0)) }.map { String($0) }.joined()
             session.write("\u{1B}[2J\u{1B}[H\(letters)done\(screen)")
             XCTAssertTrue(session.waitForText("done\(screen)"))
