@@ -6,7 +6,18 @@ import AppKit
 extension TerminalView {
     private var screenText: ScreenText { renderer.screenText(of: session, cols: gridSize.cols, rows: gridSize.rows) }
 
-    override func isAccessibilityElement() -> Bool { true }
+    override func isAccessibilityElement() -> Bool { !Trial.hoisted }
+
+    override func accessibilityChildren() -> [Any]? {
+        Trial.hoisted ? [trialText as Any] + (super.accessibilityChildren() ?? []) : super.accessibilityChildren()
+    }
+
+    override var accessibilityFocusedUIElement: Any? { Trial.hoisted ? trialText : super.accessibilityFocusedUIElement }
+
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        let hit = super.accessibilityHitTest(point)
+        return Trial.hoisted && (hit as? NSView).map { !$0.isDescendant(of: self) || $0 === self } ?? true ? trialText : hit
+    }
 
     override func accessibilityRole() -> NSAccessibility.Role? { .textArea }
 
@@ -58,6 +69,6 @@ extension TerminalView {
 
     /// Tells VoiceOver, which reads what is selected then, or the character that the cursor is at.
     func tellSelectionChanged() {
-        NSAccessibility.post(element: self, notification: .selectedTextChanged)
+        if !Trial.quiet { NSAccessibility.post(element: Trial.hoisted ? trialText : self, notification: .selectedTextChanged) }
     }
 }

@@ -7,6 +7,7 @@ import MetalKit
 final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     let session: TerminalSession
     let renderer: Renderer
+    lazy var trialText = PaneText(self)
     private let commandQueue: MTLCommandQueue
     private(set) var gridSize: (cols: Int, rows: Int) = (0, 0)
     var wheelSteps = WheelSteps()
