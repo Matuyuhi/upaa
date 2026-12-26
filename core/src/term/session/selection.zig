@@ -3,6 +3,7 @@ const std = @import("std");
 const vt = @import("ghostty");
 const Session = @import("../Session.zig");
 const Pointer = @import("../Pointer.zig").Pointer;
+const alloc = std.heap.c_allocator;
 
 /// The selected text, written to out: a line that the screen wrapped as one line, as the program printed it, but a
 /// rectangle row by row (#625). Returns the full length; 0 if nothing is selected.
@@ -125,7 +126,13 @@ fn holdFartherEnd(self: *Session, p: Pointer) void {
     const at = @as(usize, under.y) * cols + p.edge();
     const start = @as(usize, first.y) * cols + first.x;
     const end = @as(usize, last.y) * cols + last.x + 1;
-    const from_start = 2 * at >= start + end;
+    const from_start = at > start and (at >= end or inside: {
+        // By characters, not cells, as the rest of a short line is nothing to a text view.
+        const next: vt.GhosttyPoint = .{ .tag = screen, .value = .{ .coordinate = .{ .x = @intCast(at % cols), .y = @intCast(at / cols) } } };
+        var after: vt.GhosttyGridRef = undefined;
+        if (vt.ghostty_terminal_grid_ref(self.terminal, next, &after) != vt.GHOSTTY_SUCCESS) return;
+        break :inside characters(self, ordered.start, ordered.end) > 2 * characters(self, after, ordered.end);
+    });
 
     var clicks: u8 = 0;
     _ = vt.ghostty_selection_gesture_get(self.gesture, self.terminal, vt.GHOSTTY_SELECTION_GESTURE_DATA_CLICK_COUNT, &clicks);
@@ -136,6 +143,18 @@ fn holdFartherEnd(self: *Session, p: Pointer) void {
     // On the outer edge of the cell, so that the cell itself is in the selection.
     press.x = @floatFromInt(p.padding_left + p.cell_width * held.x + if (from_start) 0 else p.cell_width - 1);
     for (0..@max(clicks, 1)) |_| _ = gesture(self, press, .{ .tag = screen, .value = .{ .coordinate = held } });
+}
+
+/// How many characters there are from a cell to another. The caller holds the lock.
+fn characters(self: *Session, start: vt.GhosttyGridRef, end: vt.GhosttyGridRef) usize {
+    var range = std.mem.zeroes(vt.GhosttySelection);
+    range.start = start;
+    range.end = end;
+    const bytes = self.format(&range, &.{}, .joined) orelse return 0;
+    const text = alloc.alloc(u8, bytes) catch return bytes;
+    defer alloc.free(text);
+    _ = self.format(&range, text, .joined);
+    return std.unicode.utf8CountCodepoints(text) catch bytes;
 }
 
 /// Feeds the gesture the event at a cell, which the pointer is over but for a press of holdFartherEnd, and makes its result

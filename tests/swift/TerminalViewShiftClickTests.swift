@@ -10,8 +10,8 @@ final class TerminalViewShiftClickTests: XCTestCase {
     private var time: TimeInterval = 0
 
     /// A window whose pane shows the text.
-    private func windowOfText(printing before: String = "") throws -> WindowOfNumberedPanes {
-        let window = try WindowOfNumberedPanes(script: "printf '\(before)\(Self.text)\\nready'; read _")
+    private func windowOfText(_ text: String = text, printing before: String = "") throws -> WindowOfNumberedPanes {
+        let window = try WindowOfNumberedPanes(script: "printf '\(before)\(text)\\nready'; read _")
         window.window.contentView?.layoutSubtreeIfNeeded()
         return window
     }
@@ -21,7 +21,7 @@ final class TerminalViewShiftClickTests: XCTestCase {
     private func click(_ pane: TerminalView, _ click: MouseClick) {
         for number in 1...click.times {
             func event(at column: CGFloat) -> PointerEvent {
-                PointerEvent(at: pane.place(column: column), modifiers: click.modifiers, clicks: number, time: time)
+                PointerEvent(at: pane.place(column: column, row: click.row), modifiers: click.modifiers, clicks: number, time: time)
             }
             pane.mouseDown(with: event(at: click.from))
             if let to = click.to { pane.mouseDragged(with: event(at: to)) }
@@ -44,6 +44,8 @@ final class TerminalViewShiftClickTests: XCTestCase {
             [twoBackward, shift(12.9)], [twoBackward, shift(1.1)],
             // Inside.
             [twoAndThree, shift(6.1)], [twoAndThree, shift(10.9)],
+            // As far from both ends.
+            [MouseClick(from: 4.1, to: 5.9), shift(5.1)],
             // Dragging on, also past the end that stays.
             [two, shift(12.9, to: 17.9)], [two, shift(1.1, to: 12.9)],
             // By words.
@@ -69,6 +71,23 @@ final class TerminalViewShiftClickTests: XCTestCase {
         view.selectAll()
         try view.click(shift(5.1), at: time)
         XCTAssertEqual(pane.session.selectionText()?.components(separatedBy: "\n").first, view.selectedText)
+    }
+
+    /// Near by characters, though not by cells, as the lines are short.
+    func testTheNearerEndOverSeveralLinesIsThatOfATextView() throws {
+        let text = "one two three four\nab\n日本 cd"
+        let window = try windowOfText(text)
+        let pane = window[1]
+        let view = ClickedTextView(text)
+        for (number, click) in [
+            MouseClick(from: 8.1, to: 12.9), MouseClick(from: 20.9, row: 2, modifiers: .shift),
+            MouseClick(from: 1.1, row: 1, modifiers: .shift), MouseClick(from: 17.1, modifiers: .shift),
+        ].enumerated() {
+            pass()
+            self.click(pane, click)
+            try view.click(click, at: time)
+            XCTAssertEqual(pane.session.selectionText(), view.selectedText, "after click \(number + 1)")
+        }
     }
 
     /// Without a selection, Shift changes nothing: a click selects nothing, and two and three a word and a line.

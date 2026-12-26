@@ -5,6 +5,7 @@ import AppKit
 struct MouseClick {
     let from: CGFloat
     var to: CGFloat?
+    var row = 0
     var modifiers: NSEvent.ModifierFlags = []
     /// 2 for a double click.
     var times = 1

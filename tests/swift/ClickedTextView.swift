@@ -1,7 +1,7 @@
 import AppKit
 import XCTest
 
-/// macOS's own text view with one line of text, to compare with what upaa does for the same clicks.
+/// macOS's own text view with a text, to compare with what upaa does for the same clicks.
 @MainActor
 final class ClickedTextView {
     private static let font = NSFont.monospacedSystemFont(ofSize: 20, weight: .regular)
@@ -38,7 +38,8 @@ final class ClickedTextView {
     }
 
     private func event(_ type: NSEvent.EventType, at column: CGFloat, of click: MouseClick, number: Int, time: TimeInterval) throws -> NSEvent {
-        let first = view.firstRect(forCharacterRange: NSRange(location: 0, length: 1), actualRange: nil)
+        let above = view.string.components(separatedBy: "\n")[..<click.row].reduce(0) { $0 + ($1 as NSString).length + 1 }
+        let first = view.firstRect(forCharacterRange: NSRange(location: above, length: 1), actualRange: nil)
         let place = window.convertPoint(fromScreen: NSPoint(x: first.minX + column * first.width, y: first.midY))
         return try XCTUnwrap(NSEvent.mouseEvent(
             with: type, location: place, modifierFlags: click.modifiers, timestamp: time, windowNumber: window.windowNumber,
