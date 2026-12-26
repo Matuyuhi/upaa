@@ -90,6 +90,34 @@ final class HeaderTests: XCTestCase {
         XCTAssertEqual(try label(title, in: header).shown, 1)
     }
 
+    func testWhatChangesOnTheWayLeavesTheLineAsOneShownAtOnce() throws {
+        typealias Shown = (name: String, place: String, branch: String?, waiting: (words: String, line: String)?)
+        // Another name, then each part beside it, there and gone.
+        let steps: [Shown] = [
+            (title, place, branch, nil), (longTitle, place, branch, nil), (title, place, branch, (words, line)),
+            (longTitle, place, branch, (words, line)), (longTitle, place, nil, (words, "")), (longTitle, "", nil, nil),
+            (title, "", nil, nil), (title, place, branch, nil),
+        ]
+        for room in [little, plenty] {
+            let used = Header()
+            used.room = room
+            for (at, step) in steps.enumerated() {
+                let new = Header()
+                new.room = room
+                for header in [used, new] {
+                    header.show(name: step.name, place: step.place, branch: step.branch, waiting: step.waiting)
+                    header.frame.size = header.fittingSize
+                    header.layoutSubtreeIfNeeded()
+                }
+                XCTAssertEqual(used.frame.size, new.frame.size, "step \(at) in \(room)")
+                let parts = [step.name, step.place, step.branch, step.waiting?.words, step.waiting?.line]
+                for part in parts.compactMap({ $0 }) where !part.isEmpty {
+                    XCTAssertEqual(try label(part, in: used).view.frame, try label(part, in: new).view.frame, "\(part), step \(at) in \(room)")
+                }
+            }
+        }
+    }
+
     func testAPartShowsWholeUnderThePointerOnlyWhileItIsCutShort() throws {
         let waiting = header(room: little), narrow = header(room: 0, waiting: false), whole = header(room: plenty)
         for (header, part, cut) in [(waiting, title, false), (waiting, place, true), (waiting, line, true),

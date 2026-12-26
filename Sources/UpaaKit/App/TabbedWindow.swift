@@ -501,7 +501,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
 
     /// Brings the tab list, the panes and the window's title up to date. A new title from a program leaves the window's and
     /// the tabs' projects (naming) to the next one, readInterval later at most: setting the window's took over a third of
-    /// the CPU a title cost, and Claude Code changes its title several times a second as it works (#377).
+    /// the CPU a title cost, and Claude Code changes its title several times a second as it works (#377). What a title does
+    /// not change, the panes and the panels, is left to it too.
     func refresh(naming: Bool = true) {
         followWaits(now: Date())
         if naming { group() }
@@ -521,6 +522,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
             (id: $0.id, title: $1, dot: dot(of: $0), waiting: $0.claude == .asking, bell: $0.rings,
              colors: $0.colors, progress: $0.progress, opening: $0.opening != nil, project: groups.isEmpty ? nil : $0.project)
         }, selected: selected)
+        guard naming else { return }
         sidePanel.changes.claude = tab.asked.flatMap(tab.status(of:))
 
         // A split or a closed pane can change which panes are along the top.
