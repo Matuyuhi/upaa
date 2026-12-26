@@ -229,7 +229,7 @@ jobs:
 
       - name: Pictures of 702 (temporary)
         if: matrix.part == 'unit' && needs.changes.outputs.app
-        run: bash tests/screens/tmp-pictures.sh build/screenshots; exit 1
+        run: bash tests/screens/give-output-to-claude.sh build/screenshots; bash tests/screens/tmp-pictures.sh build/screenshots; exit 1
 
       - name: Close without asking
         if: matrix.part == 'unit' && needs.changes.outputs.app
