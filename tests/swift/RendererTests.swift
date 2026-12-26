@@ -80,6 +80,59 @@ final class RendererTests: XCTestCase {
         }
     }
 
+    func testAnEmojiKeepsItsColorsWhateverTheTexts() throws { // #697
+        let config = Config(text: ""), cache = try RenderCache(ofBuiltApp: config)
+        let renderer = try XCTUnwrap(Renderer(cache: cache)), session = try newSession()
+        let queue = try XCTUnwrap(cache.device.makeCommandQueue())
+        // Red squares as blue text on black: plain, inverse, faint, and hidden.
+        let styles = ["0", "7", "2", "8"]
+        session.write("\u{1B}[2J\u{1B}[H" + styles.map { "\u{1B}[0;\($0);38;2;0;0;255;48;2;0;0;0m🟥" }.joined() + "\u{1B}[0mend")
+        XCTAssertTrue(session.waitForText("end"))
+        let frame = try draw(session, with: renderer, on: queue)
+        frame.commandBuffer.waitUntilCompleted()
+        // Red, green and blue in the middle of each, between its two cells.
+        let cell = renderer.cellSize
+        let colors = styles.indices.map {
+            color(of: frame.picture, x: renderer.padding.horizontal + (2 * $0 + 1) * cell.width, y: renderer.padding.top + cell.height / 2)
+                .split(separator: ";").compactMap { Int($0) }
+        }
+        XCTAssertGreaterThan(colors[0][0], colors[0][2])
+        XCTAssertEqual(colors[1], colors[0])
+        XCTAssertGreaterThan(colors[2][0], colors[2][2])
+        XCTAssertGreaterThan(colors[0][0], colors[2][0])
+        XCTAssertEqual(colors[3], [0, 0, 0])
+    }
+
+    func testAnEmojiFillsItsTwoCellsTheRightWayUp() throws { // #697
+        let config = Config(text: ""), cache = try RenderCache(ofBuiltApp: config)
+        let renderer = try XCTUnwrap(Renderer(cache: cache)), session = try newSession()
+        let queue = try XCTUnwrap(cache.device.makeCommandQueue())
+        // A red square, a flag that is red above white, and one that is blue, white and red from the left. Blanks between them.
+        session.write("\u{1B}[2J\u{1B}[H\u{1B}[48;2;0;0;0m🟥 🇮🇩 🇫🇷 \u{1B}[0mend")
+        XCTAssertTrue(session.waitForText("end"))
+        let frame = try draw(session, with: renderer, on: queue)
+        frame.commandBuffer.waitUntilCompleted()
+        // The color at a place in the two cells from a column on, from 0 to 1 in each direction.
+        let cell = renderer.cellSize
+        func color(_ col: Int, _ x: Double, _ y: Double) -> (red: Int, green: Int, blue: Int) {
+            let place = (x: renderer.padding.horizontal + col * cell.width + Int(x * Double(2 * cell.width)),
+                         y: renderer.padding.top + Int(y * Double(cell.height)))
+            let parts = self.color(of: frame.picture, x: place.x, y: place.y).split(separator: ";").compactMap { Int($0) }
+            return (parts[0], parts[1], parts[2])
+        }
+        // Near each edge it is as red as in the middle, so it is neither smaller nor off to a side.
+        let near = 0.2, middle = 0.5, far = 0.8
+        for (x, y) in [(near, middle), (far, middle), (middle, near), (middle, far)] {
+            let edge = color(0, x, y)
+            XCTAssertGreaterThan(edge.red, 2 * edge.green, "at \(x), \(y)")
+            XCTAssertGreaterThan(edge.red, color(0, middle, middle).red / 2, "at \(x), \(y)")
+        }
+        for col in [2, 5, 8] { XCTAssertEqual(color(col, 0.25, middle).red, 0, "the blank after it") }
+        XCTAssertGreaterThan(color(3, middle, 0.65).green, 2 * color(3, middle, 0.35).green)
+        XCTAssertGreaterThan(color(6, near, middle).blue, color(6, near, middle).red)
+        XCTAssertGreaterThan(color(6, far, middle).red, color(6, far, middle).blue)
+    }
+
     func testTheClauseBeingConvertedHasAThickLineAndTheRestHasDots() throws { // #626
         let config = Config(text: ""), cache = try RenderCache(ofBuiltApp: config)
         let renderer = try XCTUnwrap(Renderer(cache: cache)), session = try newSession()

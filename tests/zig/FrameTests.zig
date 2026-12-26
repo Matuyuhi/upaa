@@ -362,9 +362,9 @@ test "bold and italic glyphs, faint text, the lines, and text that blinks" {
     const flags = Cell.Flags;
 
     _ = frame.build(state, face, &atlas, .{}, &.{}, null, true, &cells);
-    try std.testing.expectEqual(atlas.styled(face, .{ .bold = true }, "B"), cells[0].glyph);
+    try std.testing.expectEqual(atlas.styled(face, .{ .bold = true }, "B").glyph, cells[0].glyph);
     try std.testing.expect(!std.meta.eql(atlas.get(face, "B"), cells[0].glyph));
-    try std.testing.expectEqual(atlas.styled(face, .{ .italic = true }, "I"), cells[1].glyph);
+    try std.testing.expectEqual(atlas.styled(face, .{ .italic = true }, "I").glyph, cells[1].glyph);
     try std.testing.expectEqual(atlas.get(face, "F"), cells[2].glyph);
     const expected = [_]u32{ 0, 0, flags.faint, flags.strikethrough, flags.overline, flags.underline_double, flags.underline_curly, flags.underline_dotted, flags.underline_dashed, flags.underline | flags.blink, 0 };
     for (expected, cells[0..expected.len]) |flag, cell| try std.testing.expectEqual(flag, cell.flags);
@@ -386,6 +386,23 @@ test "bold and italic glyphs, faint text, the lines, and text that blinks" {
     try std.testing.expectEqual(vt.GHOSTTY_SUCCESS, vt.ghostty_render_state_update(state, terminal));
     _ = frame.build(state, face, &atlas, .{}, &.{}, null, true, &cells);
     try std.testing.expect(!frame.blinking);
+}
+
+test "an emoji's cell says that it has its own colors, and one hidden by SGR 8 has no glyph (#697)" {
+    var screen = try Screen.init(8, 1);
+    defer screen.deinit();
+    try screen.write("a✅\x1b[8m✅\x1b[0m✔✅");
+    _ = screen.build(.{}, &.{}, true);
+    const color = Cell.Flags.color;
+    const tail = Cell.Flags.wide_tail;
+    for ([_]u32{ 0, color, tail, 0, tail, 0, color, tail }, screen.cells[0..8]) |flags, cell| try std.testing.expectEqual(flags, cell.flags);
+    try std.testing.expect(screen.cells[1].glyph.width > 0);
+    try std.testing.expectEqual(@as(u16, 0), screen.cells[3].glyph.width);
+
+    // Also while an input method composes it.
+    try screen.write("\x1b[2J\x1b[H");
+    _ = screen.build(typed("✅"), &.{}, true);
+    try std.testing.expectEqual(color | Cell.Flags.underline, screen.cells[0].flags);
 }
 
 test "a character that comes again looks as it does there, not as it did before" {
