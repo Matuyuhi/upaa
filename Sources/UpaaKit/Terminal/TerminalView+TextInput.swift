@@ -59,7 +59,8 @@ extension TerminalView: NSTextInputClient {
         frame(of: (0, first)).union(frame(of: (gridSize.cols - 1, first + count - 1)))
     }
 
-    private func frame(of place: (col: Int, row: Int)) -> NSRect {
+    /// A cell's place in the view.
+    func frame(of place: (col: Int, row: Int)) -> NSRect {
         // Renderer works in drawable pixels from the top-left; the view is in points from the bottom-left.
         let cell = renderer.cellSize
         let x = CGFloat(renderer.padding.horizontal + place.col * cell.width) / scale

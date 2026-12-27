@@ -59,6 +59,10 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     private(set) lazy var questions = PaneQuestions(in: self)
     /// What the last command printed, on its way to a Claude Code beside the pane (#702).
     private(set) lazy var output = PaneOutput(in: self)
+    /// What VoiceOver gets of the pane (#700).
+    private(set) lazy var paneText = PaneText(of: self)
+    /// The text that VoiceOver was last told of, nil while it is off.
+    var told: ScreenText?
     /// Where the pane's own part starts, below the chrome that floats over its top (topInset).
     var contentTop: NSLayoutYAxisAnchor { scroller.topAnchor }
     /// The shared font at a screen scale (RenderCache), for when the view moves to a screen of another scale.
@@ -298,6 +302,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         firstFrames.follow(commandBuffer)
         commandBuffer.commit()
         questions.place()
+        tellVoiceOver()
         if finding { findBar?.show(count: session.findCount) }
         scroller.show(
             total: renderer.scroll.total, top: renderer.scroll.top, visible: renderer.scroll.visible,
