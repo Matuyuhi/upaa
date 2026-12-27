@@ -59,12 +59,21 @@ struct Session { let title, folder, used: String; let said: [String] }
         for r in 0 ..< s.table.numberOfRows { print("row", r, "cell 0 at", s.table.frameOfCell(atColumn: 0, row: r), "views", s.table.rowView(atRow: r, makeIfNecessary: false)?.subviews.map { "\(Swift.type(of: $0)) \($0.frame)" } ?? []) }
     }
     var worst = 0.0, last = 0.0
+    func startTimer() {
+        Timer.scheduledTimer(withTimeInterval: 0.001, repeats: true) { _ in MainActor.assumeIsolated { let now = CACurrentMediaTime(); if self.last > 0 { self.worst = max(self.worst, now - self.last) }; self.last = now } }
+    }
     func measure() async {
         let count = Int(args[3])!, urls = (0 ... count).map { URL(fileURLWithPath: args[2] + "/\($0).jsonl") }
         let bytes = urls.map { (try? FileManager.default.attributesOfItem(atPath: $0.path)[.size] as? Int) ?? 0 }.reduce(0, +)
+        startTimer()
+        do {
+            let plain = ListSheet(on: window, columns: ["a", "b", "c"], placeholder: "", onClose: {})
+            plain.fill((0 ... count).map { n in ListSheet.Row(text: "セッション \(n)") { _ in Chrome.label("セッション \(n)", size: 12) } }) { _ in }
+            for words in ["セ", "セッ", "1", "12"] { worst = 0; type(words, plain); try? await Task.sleep(for: .milliseconds(400)); print(String(format: "without conversations, '%@': the main thread's longest wait %.1f ms", words, worst * 1000)) }
+            window.endSheet(window.attachedSheet!); try? await Task.sleep(for: .seconds(1))
+        }
         let l = show((0 ... count).map { Session(title: "セッション \($0)", folder: "~/upaa", used: "昨日", said: []) }, urls)
         print(String(format: "%d transcripts, %.0f MB, footprint %.1f MB", urls.count, Double(bytes) / 1e6, footprint()))
-        Timer.scheduledTimer(withTimeInterval: 0.001, repeats: true) { _ in MainActor.assumeIsolated { let now = CACurrentMediaTime(); if self.last > 0 { self.worst = max(self.worst, now - self.last) }; self.last = now } }
         try? await Task.sleep(for: .seconds(1))
         for words in ["カーソル", "カーソル", "range resized", "設定", "e", "見つからない言葉"] {
             let before = footprint(), c = cpu(), start = CACurrentMediaTime(); var most = before; worst = 0

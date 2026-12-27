@@ -77,7 +77,6 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
 
         let several = openTitle != nil
         table.rowHeight = Self.rowHeight
-        table.usesAlternatingRowBackgroundColors = !several
         table.allowsMultipleSelection = several
         // A click on a row leaves the keyboard in the search field too.
         table.refusesFirstResponder = true
@@ -88,18 +87,10 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         table.delegate = self
         table.target = self
         table.doubleAction = #selector(openClicked)
-        table.floatsGroupRows = false
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
-        nothing.isHidden = true
-        nothing.translatesAutoresizingMaskIntoConstraints = false
-        scroll.addSubview(nothing)
-        NSLayoutConstraint.activate([
-            nothing.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
-            nothing.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
-        ])
 
         let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(close))
         cancel.keyEquivalent = NSButton.escapeKey
@@ -120,6 +111,14 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         for view in [search, scroll, buttons] {
             view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -2 * Self.margin).isActive = true
         }
+        // Over the list, not in it: a scroll view lays out only its own parts.
+        nothing.isHidden = true
+        nothing.translatesAutoresizingMaskIntoConstraints = false
+        stack.addSubview(nothing)
+        NSLayoutConstraint.activate([
+            nothing.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
+            nothing.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+        ])
         sheet.contentView = stack
         sheet.setContentSize(Self.size)
         sheet.initialFirstResponder = search
@@ -173,6 +172,8 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
             showChosen()
         }
         nothing.isHidden = !none
+        // Rows chosen next to each other show as one, and words are read better on one color.
+        table.usesAlternatingRowBackgroundColors = openTitle == nil && !none
     }
 
     private func chooseFirst() {
@@ -243,7 +244,6 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        if case .heading(let heading) = lines[row] { return heading }
         // Its name, not its place, which dragging its heading changes.
         guard let column = tableColumn.flatMap({ Int($0.identifier.rawValue) }), let index = lines[row].row else { return nil }
         let cell = NSTableCellView(), view = rows[index].view(column)
@@ -260,8 +260,14 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        if case .found(_, let place) = lines[row] { return FoundRow(place, inset: table.frameOfCell(atColumn: 0, row: row).minX) }
-        return BlueRow()
+        let inset = table.frameOfCell(atColumn: 0, row: row).minX
+        switch lines[row] {
+        case .row: return BlueRow()
+        case .found(_, let place): return FoundRow(place, inset: inset)
+        case .heading(let heading):
+            heading.inset = inset
+            return heading
+        }
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
@@ -270,10 +276,6 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         case .found: FoundRow.height
         case .heading: ListHeading.height
         }
-    }
-
-    func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
-        if case .heading = lines[row] { true } else { false }
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {

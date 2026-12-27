@@ -42,11 +42,10 @@ final class ListSheetConversationsTests: XCTestCase {
     private func lines(of list: ListSheet) throws -> [[String]] {
         list.table.layoutSubtreeIfNeeded()
         return try (0 ..< list.table.numberOfRows).map { row in
-            if list.tableView(list.table, isGroupRow: row) {
-                return try XCTUnwrap(list.tableView(list.table, viewFor: nil, row: row)).words.prefix(2).map { $0 }
-            }
+            let line = try XCTUnwrap(list.table.rowView(atRow: row, makeIfNecessary: true))
+            if line is ListHeading { return Array(line.words.prefix(2)) }
             let title = try XCTUnwrap(list.tableView(list.table, viewFor: list.table.tableColumns[0], row: row)).words
-            return title + (try XCTUnwrap(list.tableView(list.table, rowViewForRow: row)).words.filter { !$0.isEmpty })
+            return title + ((line as? FoundRow)?.subviews.first { $0 is FoundLine }?.words.filter { !$0.isEmpty } ?? [])
         }
     }
 
