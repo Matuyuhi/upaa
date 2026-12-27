@@ -57,6 +57,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     var finding = false
     /// What an ssh that runs in the pane asks (#540).
     private(set) lazy var questions = PaneQuestions(in: self)
+    /// What the last command printed, on its way to a Claude Code beside the pane (#702).
+    private(set) lazy var output = PaneOutput(in: self)
     /// What VoiceOver gets of the pane (#700).
     private(set) lazy var paneText = PaneText(of: self)
     /// The text that VoiceOver was last told of, nil while it is off.

@@ -57,9 +57,11 @@ final class LineMentionTests: XCTestCase {
         XCTAssertEqual(text("-" + most + "い"), " @src/a.swift#L12 `- \(most)…` ")
     }
 
-    /// Claude Code reads a file for each @ after a space, wherever in the message it is, but not inside quotes.
+    /// Claude Code reads a file for each @ after a space or a full-width character, wherever in the message it is, but not
+    /// inside quotes.
     func testNoOtherFileIsNamed() {
         XCTAssertEqual(text("-@Makefile @~/notes a@b.c (@d)"), #" @src/a.swift#L12 `- \@Makefile \@~/notes a@b.c (@d)` "#)
+        XCTAssertEqual(text("-、@Makefile"), " @src/a.swift#L12 `- 、\\@Makefile` ")
         XCTAssertEqual(text("+", file: "icon @2x.png"), #" @"icon @2x.png#L12" "#)
         // A quote in the name.
         XCTAssertEqual(text("+", file: "q\" @~/notes b"), " \\@\"q\" \\@~/notes b#L12\" ")

@@ -19,12 +19,15 @@ final class RenderCache {
     let handle: OpaquePointer
     let backgroundPipeline: MTLRenderPipelineState
     let glyphPipeline: MTLRenderPipelineState
-    /// A new one each time the atlas starts over, so that the frames the GPU has not finished keep the glyphs they were
+    /// The atlas as far down as its glyphs reach, which are a few rows of it with most text (#721). A new one when they reach
+    /// further, and each time the atlas starts over, so that the frames the GPU has not finished keep the glyphs they were
     /// built with (#622).
     private(set) var atlasTexture: MTLTexture
     private var atlasGeneration: UInt64 = 0, atlasClears: UInt64 = 0
     /// The rows of the texture that are as they stay until the atlas starts over.
     private var finishedRows = 0
+    /// How many rows the texture has at first. It doubles from there.
+    static let firstAtlasRows = 256
     /// Size of one cell (pixels).
     private(set) var cellSize: (width: Int, height: Int)
     /// Size of one cell in points, the same on every screen.
@@ -99,32 +102,36 @@ final class RenderCache {
         return true
     }
 
-    /// Copies the rows of the atlas that a frame added to since the last copy into the texture. The whole of it is 4 MB, and
-    /// a new character adds to one row of glyphs.
+    /// Copies the rows of the atlas that a frame added to since the last copy into the texture: a new character adds to one
+    /// row of glyphs.
     func uploadAtlas(generation: UInt64) {
         guard generation != atlasGeneration else { return }
         atlasGeneration = generation
-        let clears = upaa_font_atlas_clears(handle)
-        if clears != atlasClears {
+        let clears = upaa_font_atlas_clears(handle), rows = upaa_font_atlas_rows(handle)
+        if clears != atlasClears || rows.end > atlasTexture.height {
             finishedRows = 0
-            if let texture = Self.atlasTexture(on: device) {
+            if let texture = Self.atlasTexture(on: device, rows: Int(rows.end)) {
                 atlasTexture = texture
                 atlasClears = clears
             }
         }
-        let size = atlasTexture.width, rows = upaa_font_atlas_rows(handle)
-        guard rows.end > finishedRows else { return }
+        let size = atlasTexture.width, end = min(Int(rows.end), atlasTexture.height)
+        guard end > finishedRows else { return }
         atlasTexture.replace(
-            region: MTLRegionMake2D(0, finishedRows, size, Int(rows.end) - finishedRows),
+            region: MTLRegionMake2D(0, finishedRows, size, end - finishedRows),
             mipmapLevel: 0,
             withBytes: upaa_font_atlas_pixels(handle) + finishedRows * size,
             bytesPerRow: size)
         finishedRows = Int(rows.open)
     }
 
-    private static func atlasTexture(on device: MTLDevice) -> MTLTexture? {
+    /// A texture as wide as the atlas, with room for its first so many rows.
+    private static func atlasTexture(on device: MTLDevice, rows: Int = firstAtlasRows) -> MTLTexture? {
         let size = Int(upaa_font_atlas_size())
-        return device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .r8Unorm, width: size, height: size, mipmapped: false))
+        var height = firstAtlasRows
+        while height < rows { height *= 2 }
+        return device.makeTexture(descriptor: .texture2DDescriptor(
+            pixelFormat: .r8Unorm, width: size, height: min(height, size), mipmapped: false))
     }
 
     private static func metrics(_ handle: OpaquePointer) -> (cell: (width: Int, height: Int), lines: SIMD3<Float>, baseline: Int) {

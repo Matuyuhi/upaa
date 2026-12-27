@@ -66,9 +66,11 @@ test "a glyph that does not fit marks the atlas full, and clear makes room again
     var bits: u8 = 1;
     while (!atlas.full) : (bits += 1) _ = atlas.get(face, &.{ 0xE2, 0xA0 | (bits >> 6), 0x80 | (bits & 0x3F) });
     try std.testing.expectEqual(@as(u16, 0), atlas.get(face, "\u{28FF}").width);
+    try std.testing.expectEqual(@as(u16, 0), atlas.styled(face, .{ .bold = true }, "✅").glyph.width);
     atlas.clear();
     try std.testing.expect(!atlas.full);
     try std.testing.expect(atlas.get(face, "\u{28FF}").width > 0);
+    try std.testing.expect(atlas.styled(face, .{ .bold = true }, "✅").glyph.width > 0);
 }
 
 test "the rows with glyphs go down the image as it fills, and clear leaves nothing in them" {
@@ -103,11 +105,11 @@ test "bold and italic are drawn with the family's own fonts, or made from the pl
         const face = try Face.init(name, 26);
         defer face.deinit();
         const plain = atlas.get(face, "H");
-        const bold = atlas.styled(face, .{ .bold = true }, "H");
-        const italic = atlas.styled(face, .{ .italic = true }, "H");
-        const both = atlas.styled(face, .{ .bold = true, .italic = true }, "H");
-        try std.testing.expectEqual(plain, atlas.styled(face, .{}, "H"));
-        try std.testing.expectEqual(bold, atlas.styled(face, .{ .bold = true }, "H"));
+        const bold = atlas.styled(face, .{ .bold = true }, "H").glyph;
+        const italic = atlas.styled(face, .{ .italic = true }, "H").glyph;
+        const both = atlas.styled(face, .{ .bold = true, .italic = true }, "H").glyph;
+        try std.testing.expectEqual(plain, atlas.styled(face, .{}, "H").glyph);
+        try std.testing.expectEqual(bold, atlas.styled(face, .{ .bold = true }, "H").glyph);
         // Bold has more ink, and italic leans, so it is wider.
         try std.testing.expect(inkSum(atlas, bold) > inkSum(atlas, plain));
         try std.testing.expect(inkSum(atlas, both) > inkSum(atlas, italic));
@@ -122,5 +124,52 @@ test "bold and italic are drawn with the family's own fonts, or made from the pl
             for (0..glyph.height) |dy| edge += @as(u64, atlas.pixels[(y + dy) * size + x]) + atlas.pixels[(y + dy) * size + x + glyph.width - 1];
             try std.testing.expectEqual(@as(u64, 0), edge);
         }
+    }
+}
+
+test "an emoji keeps its own colors, over two cells, the same in every style (#697)" {
+    var atlas = try Atlas.init();
+    defer atlas.deinit();
+
+    // Menlo has bold and italic; for Monaco they are made from the plain one.
+    for ([_][*:0]const u8{ "Menlo", "Monaco" }) |name| {
+        atlas.clear();
+        const face = try Face.init(name, 26);
+        defer face.deinit();
+        // The channel each has the most of: red, green or blue.
+        for ([_][]const u8{ "🟥", "🟩", "🟦" }, 0..) |square, most| {
+            errdefer std.debug.print("{s} in {s}\n", .{ square, name });
+            const image = atlas.styled(face, .{}, square);
+            try std.testing.expect(image.has_color);
+            try std.testing.expectEqual(2 * face.metrics.cell_width, image.glyph.width);
+            try std.testing.expectEqual(face.metrics.cell_height, image.glyph.height);
+            var sums: [3]u64 = undefined;
+            for (&sums, 0..) |*sum, channel| {
+                var part = image.glyph;
+                part.x += @intCast(channel * part.width);
+                sum.* = inkSum(atlas, part);
+            }
+            for (sums, 0..) |sum, channel| if (channel != most) try std.testing.expect(sums[most] > sum);
+            try std.testing.expectEqual(image, atlas.styled(face, .{ .bold = true, .italic = true }, square));
+        }
+    }
+}
+
+test "a character is an emoji only where the terminal gives it two cells (#697)" {
+    // An emoji font as the fallback, which has them as emoji alone.
+    const face = try Face.init("Menlo\nApple Color Emoji", 26);
+    defer face.deinit();
+    var atlas = try Atlas.init();
+    defer atlas.deinit();
+
+    // The first two are what Claude Code prints as a bullet and while it works. U+FE0E asks for text, U+FE0F for an emoji.
+    for ([_][]const u8{ "⏺", "✳", "⚠", "❤", "✔", "✅\u{FE0E}" }) |text| {
+        errdefer std.debug.print("{s}\n", .{text});
+        try std.testing.expect(!atlas.styled(face, .{}, text).has_color);
+        try std.testing.expect(atlas.get(face, text).width > 0);
+    }
+    for ([_][]const u8{ "⏺\u{FE0F}", "⚠\u{FE0F}", "✅", "👍🏽", "🇯🇵", "👨‍👩‍👧", "1\u{FE0F}\u{20E3}" }) |text| {
+        errdefer std.debug.print("{s}\n", .{text});
+        try std.testing.expect(atlas.styled(face, .{}, text).has_color);
     }
 }

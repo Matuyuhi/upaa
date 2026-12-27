@@ -36,9 +36,9 @@ struct LineMention {
     }
 
     /// The text with a backslash before each @ that Claude Code would take for a file to read, which the user did not ask
-    /// for.
-    private static func namingNoFile(_ text: String) -> String {
-        text.replacingOccurrences(of: #"(?<!\S)@"#, with: #"\\@"#, options: .regularExpression)
+    /// for: one at the start, after a space, or after a character that is not ASCII, as 、 (tried with Claude Code 2.1.358).
+    static func namingNoFile(_ text: String) -> String {
+        text.replacingOccurrences(of: #"(?<![!-~])@"#, with: #"\\@"#, options: .regularExpression)
     }
 
     /// The file's path from folder, with .. for each folder to go up.

@@ -84,9 +84,15 @@ extension TabbedWindow: NSMenuItemValidation {
     /// View > Changes Panel and Links Panel have a checkmark while their view shows, and Usage while it shows under the
     /// tabs, and Zoom Pane while a pane is zoomed; the three are off while the config turns their view off. Reopen Closed
     /// Tab is off with none, the items that show another pane with none there (#274), and those that size or zoom panes
-    /// without a divider to move. Close Tab is off with a panel in front.
+    /// without a divider to move. Close Tab is off with a panel in front, and Ask Claude About Last Output (or Selection) with
+    /// nothing to give or no Claude Code to take it.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(closeTab(_:)) { return panelInFront == nil }
+        if item.action == #selector(askClaudeAboutOutput(_:)) {
+            let ask = askItem
+            item.title = ask.title
+            return ask.isOn
+        }
         if item.action == #selector(reopenClosedTab(_:)) { return !closed.tabs.isEmpty }
         if item.action == #selector(showNextPane(_:)) || item.action == #selector(showPreviousPane(_:)) {
             return tabs[selected].panes.count > 1

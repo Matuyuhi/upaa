@@ -22,9 +22,6 @@ final class PaneQuestions {
     /// The question that shows.
     var current: SSHQuestion? { asked.first?.question }
 
-    /// The box's distance from the pane's edges, and the widest it gets.
-    private static let inset: CGFloat = 10
-    private static let maxWidth: CGFloat = 460
     /// How many rows around the cursor's stay free too: Claude Code's input has a line above and below it.
     private static let freeRows: CGFloat = 2
 
@@ -70,32 +67,15 @@ final class PaneQuestions {
         let box = QuestionBox(first.question, by: first.asker, in: folder, again: again) { [weak self] in self?.end(first.id, with: $0) }
         // The pane is then the one that Cmd-W closes and the header names.
         box.onFocus = { [weak pane = self.pane] in pane?.onFocus?() }
-        box.translatesAutoresizingMaskIntoConstraints = false
-        pane.addSubview(box)
-        let width = box.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -2 * Self.inset)
-        width.priority = .defaultHigh
-        let places = (top: box.topAnchor.constraint(equalTo: pane.contentTop, constant: Self.inset),
-                      bottom: box.bottomAnchor.constraint(equalTo: pane.bottomAnchor, constant: -Self.inset))
-        NSLayoutConstraint.activate([
-            width,
-            box.widthAnchor.constraint(lessThanOrEqualToConstant: Self.maxWidth),
-            box.centerXAnchor.constraint(equalTo: pane.centerXAnchor),
-            places.top,
-        ])
+        box.add(over: pane)
+        let places = (top: box.topAnchor.constraint(equalTo: pane.contentTop, constant: PaneBox.margin),
+                      bottom: box.bottomAnchor.constraint(equalTo: pane.bottomAnchor, constant: -PaneBox.margin))
+        places.top.isActive = true
         self.box = box
         self.places = places
         pane.layoutSubtreeIfNeeded()
         place(animated: false)
-        box.alphaValue = 0
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = Chrome.animation
-            box.animator().alphaValue = 1
-        }
-        if let window = pane.window {
-            NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [
-                .announcement: first.question.title, .priority: NSAccessibilityPriorityLevel.high.rawValue,
-            ])
-        }
+        box.come()
     }
 
     /// Moves the box off the rows around the cursor, where Claude Code's input is: at the top of a pane it has just started in.
@@ -121,8 +101,8 @@ final class PaneQuestions {
         if finding { return true }
         guard let cursor else { return now }
         let taken = cursor.insetBy(dx: 0, dy: -cursor.height * freeRows)
-        let coversAtTop = taken.maxY > top - inset - height
-        let coversAtBottom = taken.minY < inset + height
+        let coversAtTop = taken.maxY > top - PaneBox.margin - height
+        let coversAtBottom = taken.minY < PaneBox.margin + height
         return coversAtTop == coversAtBottom ? now : coversAtBottom
     }
 }

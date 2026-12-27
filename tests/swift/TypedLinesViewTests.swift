@@ -53,6 +53,18 @@ final class TypedLinesViewTests: XCTestCase {
         XCTAssertEqual(try parts(String(repeating: "a", count: 1000) + "\n").note, long.note)
     }
 
+    /// #702.
+    func testTheEndOfALongOutputShowsFirstWithTheNumbersItsLinesHave() throws {
+        let long = try parts(TypedLines(endOf: (1...1840).map { "line \($0)" }.joined(separator: "\n")))
+        XCTAssertTrue(long.text.string.hasPrefix("\t1641\tline 1641\n"))
+        XCTAssertTrue(long.text.string.hasSuffix("\t1840\tline 1840"))
+        XCTAssertEqual(try XCTUnwrap(long.text.enclosingScrollView).contentView.bounds.maxY, long.text.frame.height, accuracy: 1)
+        XCTAssertEqual(long.note, String(localized: "Long, so only the last lines go: \(200)"))
+        XCTAssertNil(try parts(TypedLines(endOf: "one\ntwo")).note)
+        XCTAssertEqual(try parts(TypedLines(endOf: String(repeating: "a", count: 20_001))).note,
+                       String(localized: "Long, so only the last characters go: \(20_000)"))
+    }
+
     /// In the question before a program reads the clipboard (#690).
     func testTheNoteSaysHowManyFilesAProgramGets() throws {
         func files(_ count: Int) throws -> String? { try parts(TypedLines(files: Array(repeating: "/tmp/a", count: count))).note }
