@@ -131,7 +131,7 @@ jobs:
       # Where a shot that captures a part of the screen first puts its window, from the screen's top left: a launch
       # centers the window, a pixel higher on one run than on another.
       WINDOW_PLACE: "60, 60"
-    timeout-minutes: 50
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -340,12 +340,6 @@ jobs:
         timeout-minutes: 5
         continue-on-error: true
         run: bash tests/screens/motion-clips.sh build/screenshots
-
-      # Temporary (#730).
-      - name: Try what makes osascript hang
-        if: matrix.part == 'unit' && needs.changes.outputs.app
-        timeout-minutes: 25
-        run: bash tests/screens/try-hangs.sh
 
       - name: Keep the launch screenshots or the clips
         if: always() && needs.changes.outputs.app
