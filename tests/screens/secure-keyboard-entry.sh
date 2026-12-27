@@ -96,6 +96,10 @@ expect "" "off from the menu"
 # Typed before Japanese input is on, which would compose it.
 events "keystroke \"$(gate composed); su root -c true; read word; echo \$word > $PWD/$dir/word.txt\""
 events 'key code 36'
+# Each change goes into the log with its time. Once, letters stayed after the question, and nothing told whether they had come
+# back before it, or Japanese input never did after it (#723).
+"$dir/input" changes &
+changes=$!
 # Put among the ones to choose from, and chosen with the key a Japanese keyboard has for it: chosen from outside, macOS can say
 # that it is on without the pane having it, and then か is not composed (#678).
 "$dir/input" com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
@@ -118,6 +122,7 @@ expect Japanese "Japanese input again after the password"
 for key in 40 0 36 36; do events "key code $key"; done
 looks=word
 expect か "Japanese typed after the password"
+kill "$changes"
 "$dir/input" com.apple.keylayout.US
 looks=holder
 ask
