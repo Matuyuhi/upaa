@@ -106,6 +106,8 @@ typedef struct {
     bool notify_command_finish;
     // Whether the tabs are grouped by the git repository they are in (tabs-by-project = true).
     bool tabs_by_project;
+    // Whether the last command's output has a button that puts it into a Claude Code beside it (claude-output-button = true).
+    bool claude_output_button;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.
@@ -296,10 +298,11 @@ typedef struct {
     uint32_t screen_height;
 } UpaaPointer;
 
-enum { UPAA_POINTER_PRESS = 0, UPAA_POINTER_DRAG = 1, UPAA_POINTER_RELEASE = 2, UPAA_POINTER_AUTOSCROLL = 3 };
+enum { UPAA_POINTER_PRESS = 0, UPAA_POINTER_DRAG = 1, UPAA_POINTER_RELEASE = 2, UPAA_POINTER_AUTOSCROLL = 3, UPAA_POINTER_EXTEND = 4 };
 
 // Feeds a mouse event to text selection and makes the result the terminal's selection.
 // Returns the autoscroll direction a drag asks for (0 none, 1 up, 2 down); send UPAA_POINTER_AUTOSCROLL from a timer while it is not 0.
+// UPAA_POINTER_EXTEND, in place of a press, moves the end of the selection nearer to the pointer there, and drags go on from it.
 uint8_t upaa_session_select(UpaaSession *session, const UpaaPointer *pointer);
 void upaa_session_select_all(UpaaSession *session);
 void upaa_session_select_none(UpaaSession *session);
@@ -405,6 +408,30 @@ size_t upaa_session_new_text(UpaaSession *session, uint8_t *out, size_t cap);
 // bottom, and of those the whole lines from the end that fit in cap. Returns how many bytes it wrote.
 size_t upaa_session_history(UpaaSession *session, uint8_t *out, size_t cap);
 
+// What the shell's last command printed, in zsh and fish.
+typedef struct {
+    // Another number for each command.
+    uint64_t id;
+    // Its first row, counted from the view's top; negative above it.
+    int64_t top;
+    uint32_t rows;
+    // The command's exit code.
+    int32_t code;
+    // Its start is left out of upaa_session_output_text: the scrollback no longer has it, or it is too long.
+    bool cut;
+    // What was typed is longer than what upaa_session_output_command gives.
+    bool typed_cut;
+} UpaaOutput;
+
+// Whether there is one, and which: none while a command runs, after one that printed nothing, and once the screen was
+// cleared.
+bool upaa_session_output(UpaaSession *session, UpaaOutput *out);
+// The text of the output with this id, with wrapped lines joined. Returns the full length, 0 when the last output is
+// another by now; anything beyond cap is truncated.
+size_t upaa_session_output_text(UpaaSession *session, uint64_t id, uint8_t *out, size_t cap);
+// What was typed for the command that printed it, or its start (UTF-8). Returns the full length as above.
+size_t upaa_session_output_command(UpaaSession *session, uint64_t id, uint8_t *out, size_t cap);
+
 // Drawing (font, glyph atlas, cell data assembly)
 
 typedef struct UpaaFont UpaaFont;
@@ -446,6 +473,8 @@ typedef struct {
 // foreground color too. UPAA_CELL_FAINT draws the glyph and the lines at half strength.
 // UPAA_CELL_BLINK marks text that blinks (not used for drawing: the core hides it while it is off).
 // UPAA_CELL_CONVERTING marks text an input method converts, whose underlines are thicker.
+// UPAA_CELL_COLOR marks a glyph with its own colors, such as an emoji: its red, green, blue and alpha are side by side in
+// the atlas, each glyph_width wide.
 enum {
     UPAA_CELL_UNDERLINE = 1 << 0,
     UPAA_CELL_WIDE_TAIL = 1 << 1,
@@ -462,6 +491,7 @@ enum {
     UPAA_CELL_FAINT = 1 << 12,
     UPAA_CELL_BLINK = 1 << 13,
     UPAA_CELL_CONVERTING = 1 << 14,
+    UPAA_CELL_COLOR = 1 << 15,
 };
 
 typedef struct {
@@ -490,6 +520,13 @@ typedef struct {
     uint64_t scroll_visible;
 } UpaaFrame;
 
+typedef struct {
+    // Glyphs come from this row of the atlas image on; the rows before stay as they are until it starts over.
+    uint32_t open;
+    // Nothing is drawn from this row on.
+    uint32_t end;
+} UpaaAtlasRows;
+
 // A font and its glyph atlas, shared by the renderers of every pane that draws with it.
 // font_name is the font, then its fallbacks, one per line; fallbacks that are not installed are skipped.
 // font_size_px is the pixel count after multiplying by the scale factor (2 on Retina). NULL if the font cannot be found.
@@ -501,6 +538,7 @@ void upaa_font_free(UpaaFont *font);
 UpaaMetrics upaa_font_metrics(UpaaFont *font);
 // Atlas image. 1 byte per pixel; each side is upaa_font_atlas_size pixels.
 const uint8_t *upaa_font_atlas_pixels(UpaaFont *font);
+UpaaAtlasRows upaa_font_atlas_rows(UpaaFont *font);
 uint32_t upaa_font_atlas_size(void);
 // How many times the atlas has started over (a new font, or no room left), which gives glyphs new places in it.
 uint64_t upaa_font_atlas_clears(UpaaFont *font);

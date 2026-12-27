@@ -11,6 +11,7 @@ const Pty = @import("Pty.zig");
 const Outbox = @import("Outbox.zig");
 const TypedEcho = @import("TypedEcho.zig");
 const ShellCommand = @import("ShellCommand.zig");
+const OutputMarks = @import("OutputMarks.zig");
 const keymap = @import("keymap.zig");
 const Config = @import("../Config.zig");
 const clock = @import("../clock.zig");
@@ -18,6 +19,7 @@ pub const Callbacks = @import("Callbacks.zig").Callbacks;
 pub const KeyEvent = @import("KeyEvent.zig").KeyEvent;
 pub const Match = @import("Match.zig").Match;
 pub const Need = @import("Need.zig").Need;
+pub const Output = @import("Output.zig").Output;
 pub const StartFailure = @import("StartFailure.zig").StartFailure;
 pub const PasteResult = @import("PasteResult.zig").PasteResult;
 pub const Pointer = @import("Pointer.zig").Pointer;
@@ -85,6 +87,8 @@ pasted: ?[]u8 = null,
 reported: bool = false,
 /// The command the shell runs, with zsh and fish. Read and written with the mutex held.
 command: ShellCommand,
+/// What the last such command printed (#702). Read and written with the mutex held.
+output: OutputMarks = .{},
 
 pub const Options = struct {
     size: Pty.Size,
@@ -116,6 +120,11 @@ pub const hasSelection = @import("session/selection.zig").hasSelection;
 pub const lookUpAt = @import("session/selection.zig").lookUpAt;
 pub const wordAt = @import("session/selection.zig").wordAt;
 pub const select = @import("session/selection.zig").select;
+pub const lastOutput = @import("session/output.zig").lastOutput;
+pub const outputText = @import("session/output.zig").outputText;
+pub const outputCommand = @import("session/output.zig").outputCommand;
+const writeOutput = @import("session/output.zig").writeOutput;
+const outputResized = @import("session/output.zig").outputResized;
 pub const linkAt = @import("session/links.zig").linkAt;
 pub const underlineLink = @import("session/links.zig").underlineLink;
 pub const paste = @import("session/clipboard.zig").paste;
@@ -175,6 +184,10 @@ pub fn create(opts: Options) !*Session {
     // text, and no image it sends is kept unseen (#351).
     var kitty_image_storage: u64 = kitty_images_off;
     _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &kitty_image_storage);
+    // An emoji of several characters is one of two cells, as Claude Code counts it and Ghostty shows it, also after a reset
+    // (#698). Otherwise a family takes six cells.
+    const clusters: vt.GhosttyTerminalModeConfig = .{ .mode = vt.GHOSTTY_MODE_GRAPHEME_CLUSTER, .value = true };
+    _ = vt.ghostty_terminal_set(terminal, vt.GHOSTTY_TERMINAL_OPT_MODE_DEFAULT, &clusters);
     // Before the shell starts, so that its first prompt comes below.
     vt.ghostty_terminal_vt_write(terminal, opts.screen.ptr, opts.screen.len);
 
@@ -235,6 +248,7 @@ pub fn destroy(self: *Session) void {
     for (self.wake_pipe) |fd| _ = c.close(fd);
     vt.ghostty_search_free(self.search);
     vt.ghostty_tracked_grid_ref_free(self.link_mark);
+    self.output.deinit();
     vt.ghostty_mouse_event_free(self.mouse_event);
     vt.ghostty_mouse_encoder_free(self.mouse_encoder);
     vt.ghostty_selection_gesture_free(self.gesture, self.terminal);
@@ -397,6 +411,7 @@ pub fn resize(self: *Session, size: Pty.Size, cell_width_px: u32, cell_height_px
     self.lock();
     defer self.unlock();
     _ = vt.ghostty_terminal_resize(self.terminal, size.cols, size.rows, cell_width_px, cell_height_px);
+    self.outputResized();
     self.pty.resize(size);
 }
 
@@ -531,7 +546,7 @@ pub fn reportMouse(self: *Session, p: Pointer) void {
         _ = vt.ghostty_mouse_event_set_action(ev, switch (p.kind) {
             .press => vt.GHOSTTY_MOUSE_ACTION_PRESS,
             .release => vt.GHOSTTY_MOUSE_ACTION_RELEASE,
-            .drag, .autoscroll => vt.GHOSTTY_MOUSE_ACTION_MOTION,
+            .drag, .autoscroll, .extend => vt.GHOSTTY_MOUSE_ACTION_MOTION,
         });
         if (p.button == 0) _ = vt.ghostty_mouse_event_clear_button(ev) else _ = vt.ghostty_mouse_event_set_button(ev, p.button);
         _ = vt.ghostty_mouse_event_set_mods(ev, p.mods);
@@ -582,7 +597,7 @@ pub fn unlock(self: *Session) void {
 /// Writes directly to the terminal and signals that the screen changed.
 pub fn feed(self: *Session, bytes: []const u8) void {
     self.lock();
-    vt.ghostty_terminal_vt_write(self.terminal, bytes.ptr, bytes.len);
+    self.writeOutput(bytes);
     self.unlock();
     self.changed();
 }

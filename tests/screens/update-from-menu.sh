@@ -35,7 +35,7 @@ echo "\$@" > "$work/asked"
 until [ -e "$work/go" ] || [ ! -d "$work" ]; do sleep 0.1; done
 [ ! -d "$work/new" ] || { rm -rf "$app"; mv "$work/new/upaa.app" "$app"; }
 SH
-codesign --force --sign - "$app"
+sign_again "$app"
 ditto "$app" "$work/old/upaa.app"
 mkdir -p "$work/config/upaa"
 echo 'mascot = false' > "$work/config/upaa/config"
@@ -92,7 +92,7 @@ photograph() {
 newer_app() {
   ditto "$app" "$work/new/upaa.app"
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${newer#v}" "$work/new/upaa.app/Contents/Info.plist"
-  codesign --force --sign - "$work/new/upaa.app"
+  sign_again "$work/new/upaa.app"
 }
 # Whether the front window has a text with $1 in it.
 says() {

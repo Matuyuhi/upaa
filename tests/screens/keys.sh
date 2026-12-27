@@ -1,5 +1,6 @@
-# What the scripts here share: waiting for something, launching the app $app, finding things and pressing keys in the one
-# launched as $process (a System Events reference to it), and the upaa command of the app $app, which runs with the ID $pid.
+# What the scripts here share: waiting for something, signing a changed copy of the app, launching the app $app, finding
+# things and pressing keys in the one launched as $process (a System Events reference to it), and the upaa command of the
+# app $app, which runs with the ID $pid.
 # Read with ".", before anything else: away from CI, it stops the script that reads it.
 
 [ -n "${GITHUB_ACTIONS:-}" ] || {
@@ -24,6 +25,12 @@ prompted() { [ "$(wc -l < "$shells/prompts")" -ge "$1" ]; }
 # In a line typed into a shell, "$(gate name)" waits until this script has come to "go name".
 gate() { echo "until test -e $shells/$1; do sleep 0.1; done"; }
 go() { touch "$shells/$1"; }
+# Signs a copy of the app again after a change to what is in it, with the hardened runtime and the entitlements that its old
+# signature has (scripts/build-app.sh), so that the tests run the app as users get it.
+sign_again() {
+  codesign --force --preserve-metadata=entitlements,flags --sign - "$1"
+  grep -q 'flags=[^ ]*runtime' <<< "$(codesign -dv "$1" 2>&1)" || { echo "$1 has no hardened runtime any more" >&2; return 1; }
+}
 # Launches the app in English, with its first window, a shell that takes what is typed and what else it is given. A script
 # with this has a function stop, which ends it with a reason.
 start() {

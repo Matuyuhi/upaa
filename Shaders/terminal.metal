@@ -29,6 +29,7 @@ constant uint cell_strikethrough = 1 << 10;
 constant uint cell_overline = 1 << 11;
 constant uint cell_faint = 1 << 12;
 constant uint cell_converting = 1 << 14;
+constant uint cell_color = 1 << 15;
 
 // How much of faint text (SGR 2) and its lines is drawn.
 constant float faint_strength = 0.5;
@@ -64,9 +65,12 @@ struct Varyings {
     float4 position [[position]];
     float4 color;
     float2 uv;
-    // Used only when drawing the background. Position within the cell, the cell's flags, and the color of its lines.
-    float2 cell_xy;
     uint flags [[flat]];
+    // Used only when drawing a glyph with its own colors (cell_color): from its red to its green in the atlas, from that to
+    // its blue, and from that to its alpha.
+    float2 next_channel [[flat]];
+    // Used only when drawing the background. Position within the cell, and the color of the cell's lines.
+    float2 cell_xy;
     float4 line_color [[flat]];
     // Where the cursor's edges end on the left and at the top, and begin on the right and at the bottom (x, y, z, w);
     // the cell's own edge where the cursor has none there. And the cursor's color.
@@ -98,8 +102,9 @@ vertex Varyings background_vertex(uint vertex_id [[vertex_id]],
     float alpha = all(abs(bg.rgb - u.background.rgb) < 0.5 / 255.0) ? u.background.a : bg.a;
     out.color = float4(bg.rgb * alpha, alpha);
     out.uv = float2(0.0);
-    out.cell_xy = corner(vertex_id) * u.cell_px;
     out.flags = cell.flags;
+    out.next_channel = float2(0.0);
+    out.cell_xy = corner(vertex_id) * u.cell_px;
     out.line_color = float4(cell.fg) / 255.0;
     float edge = u.lines_px.y;
     out.cursor_edges = float4((cell.flags & cell_cursor_left) != 0 ? edge : 0.0,
@@ -163,8 +168,9 @@ vertex Varyings glyph_vertex(uint vertex_id [[vertex_id]],
     out.color = float4(cell.fg) / 255.0;
     if ((cell.flags & cell_faint) != 0) out.color.a *= faint_strength;
     out.uv = (float2(cell.glyph_pos) + corner(vertex_id) * size) / u.atlas_px;
+    out.flags = cell.flags;
+    out.next_channel = float2(size.x / u.atlas_px.x, 0.0);
     out.cell_xy = float2(0.0);
-    out.flags = 0;
     out.line_color = float4(0.0);
     out.cursor_edges = float4(0.0);
     out.cursor_color = float4(0.0);
@@ -174,6 +180,10 @@ vertex Varyings glyph_vertex(uint vertex_id [[vertex_id]],
 fragment float4 glyph_fragment(Varyings in [[stage_in]],
                                texture2d<float> atlas [[texture(0)]]) {
     constexpr sampler nearest(coord::normalized, filter::nearest);
-    float coverage = atlas.sample(nearest, in.uv).r;
-    return float4(in.color.rgb, in.color.a * coverage);
+    float first = atlas.sample(nearest, in.uv).r;
+    if ((in.flags & cell_color) == 0) return float4(in.color.rgb, in.color.a * first);
+    float3 color = float3(first, atlas.sample(nearest, in.uv + in.next_channel).r, atlas.sample(nearest, in.uv + 2.0 * in.next_channel).r);
+    float alpha = atlas.sample(nearest, in.uv + 3.0 * in.next_channel).r;
+    // Premultiplied by alpha in the atlas, and the blending multiplies by it.
+    return alpha > 0.0 ? float4(color / alpha, in.color.a * alpha) : float4(0.0);
 }

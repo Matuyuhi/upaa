@@ -5,8 +5,10 @@ const std = @import("std");
 const vt = @import("ghostty");
 const Atlas = @import("../font/Atlas.zig");
 const Face = @import("../font/Face.zig");
+const Image = @import("../font/Image.zig");
 const Cell = @import("Cell.zig").Cell;
 const Preedit = @import("Preedit.zig").Preedit;
+const SeenCells = @import("SeenCells.zig");
 const Session = @import("../term/Session.zig");
 
 row_iter: vt.GhosttyRenderStateRowIterator,
@@ -113,6 +115,7 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
     if (vt.ghostty_render_state_get(state, vt.GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, @ptrCast(&frame.row_iter)) != vt.GHOSTTY_SUCCESS)
         return info;
 
+    var seen: SeenCells = .{};
     var n: usize = 0;
     var row: u16 = 0;
     while (vt.ghostty_render_state_row_iterator_next(frame.row_iter)) : (row += 1) {
@@ -123,10 +126,18 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
         selected.size = @sizeOf(vt.GhosttyRenderStateRowSelection);
         const has_selection = vt.ghostty_render_state_row_get(frame.row_iter, vt.GHOSTTY_RENDER_STATE_ROW_DATA_SELECTION, &selected) == vt.GHOSTTY_SUCCESS;
 
-        var col: u16 = 0;
-        while (vt.ghostty_render_state_row_cells_next(frame.row_cells)) : (col += 1) {
+        var raw = std.mem.zeroes(vt.GhosttyCellsView);
+        if (vt.ghostty_render_state_row_get(frame.row_iter, vt.GHOSTTY_RENDER_STATE_ROW_DATA_CELLS_RAW, @ptrCast(&raw)) != vt.GHOSTTY_SUCCESS)
+            continue;
+        for (raw.ptr[0..raw.len], 0..) |value, i| {
             if (n == out.len) break;
-            var cell = frame.readCell(face, atlas, default_fg, default_bg);
+            const col: u16 = @intCast(i);
+            var cell = seen.get(value, row) orelse read: {
+                if (vt.ghostty_render_state_row_cells_select(frame.row_cells, col) != vt.GHOSTTY_SUCCESS) break;
+                const cell = frame.readCell(face, atlas, default_fg, default_bg);
+                seen.put(value, row, cell);
+                break :read cell;
+            };
             cell.col = col;
             cell.row = row;
             // Selected cells are drawn with foreground and background swapped.
@@ -201,8 +212,8 @@ fn overlayPreedit(cells: []Cell, cols: usize, start: usize, preedit: Preedit, fa
             if (preedit.selects(character)) Cell.Flags.underline else Cell.Flags.underline_dotted;
         const taken = cells[character.cell..end];
         clear(taken, fg, bg);
-        taken[0].glyph = atlas.get(face, character.utf8);
         for (taken, 0..) |*cell, half| cell.flags = if (half == 0) line else line | Cell.Flags.wide_tail;
+        taken[0].show(atlas.styled(face, .{}, character.utf8));
     }
     // The right half of a wide character whose left half the text covers.
     if (end < cells.len and cells[end].flags & Cell.Flags.wide_tail != 0) clear(cells[end..][0..1], fg, bg);
@@ -293,13 +304,15 @@ fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default
 
     var flags: u32 = 0;
     var look: Face.Style = .{};
+    var is_hidden = false;
     var has_styling = false;
     _ = vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_HAS_STYLING, &has_styling);
     if (has_styling) {
         var style: vt.GhosttyStyle = undefined;
         if (vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE, &style) == vt.GHOSTTY_SUCCESS) {
             if (style.flags & vt.GHOSTTY_STYLE_FLAG_INVERSE != 0) std.mem.swap([4]u8, &fg, &bg);
-            if (style.flags & vt.GHOSTTY_STYLE_FLAG_INVISIBLE != 0) fg = bg;
+            is_hidden = style.flags & vt.GHOSTTY_STYLE_FLAG_INVISIBLE != 0;
+            if (is_hidden) fg = bg;
             look = .{ .bold = style.flags & vt.GHOSTTY_STYLE_FLAG_BOLD != 0, .italic = style.flags & vt.GHOSTTY_STYLE_FLAG_ITALIC != 0 };
             flags |= underlines[(style.flags >> vt.GHOSTTY_STYLE_UNDERLINE_SHIFT) & (underlines.len - 1)];
             for (marks) |mark| {
@@ -319,9 +332,11 @@ fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default
     var text: [64]u8 = undefined;
     var buf: vt.GhosttyBuffer = .{ .ptr = &text, .cap = text.len, .len = 0 };
     const read = vt.ghostty_render_state_row_cells_get(cells, vt.GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8, &buf);
-    const glyph: Atlas.Glyph = if (read == vt.GHOSTTY_SUCCESS and buf.len > 0) atlas.styled(face, look, text[0..buf.len]) else .{};
-
-    return .{ .col = 0, .row = 0, .glyph = glyph, .fg = fg, .bg = bg, .flags = flags };
+    var cell: Cell = .{ .col = 0, .row = 0, .glyph = .{}, .fg = fg, .bg = bg, .flags = flags };
+    const image: Image = if (read == vt.GHOSTTY_SUCCESS and buf.len > 0) atlas.styled(face, look, text[0..buf.len]) else .{};
+    // The background's color does not hide an image with its own.
+    if (!(is_hidden and image.has_color)) cell.show(image);
+    return cell;
 }
 
 fn rgba(color: vt.GhosttyColorRgb) [4]u8 {

@@ -72,6 +72,9 @@ extension SettingsWindow {
                 Self.row(String(localized: "Keep the Mac awake while Claude Code works"),
                          detail: String(localized: "The display still turns off. Closing the lid still puts the Mac to sleep."),
                          [featureSwitch("claude-keep-awake")]),
+                Self.row(String(localized: "Show a button on the last command's output"),
+                         detail: String(localized: "It puts the output into the input of a Claude Code beside the pane. Edit > Ask Claude About Last Output works without it too. In zsh and fish, not over ssh."),
+                         [featureSwitch("claude-output-button")]),
             ], note: String(localized: """
                 With “Work with Claude Code” off, the tabs do not show what Claude Code does or follow its folder, a closed \
                 tab does not resume its session, the menus have no Claude items, Claude Code started in a pane does not \
@@ -119,7 +122,7 @@ extension SettingsWindow {
         updateSwitch.state = config.autoUpdate ? .on : .off
         commandFinishSwitch.state = config.notifyCommandFinish ? .on : .off
         for (_, setting, control) in featureSwitches { control.state = config[keyPath: setting] ? .on : .off }
-        featureSwitch("claude-keep-awake").isEnabled = config.claude
+        for key in ["claude-keep-awake", "claude-output-button"] { featureSwitch(key).isEnabled = config.claude }
         retentionButton.removeAllItems()
         for days in Set(Self.retentionChoices + [config.closedTabDays]).sorted() {
             retentionButton.addItem(withTitle: days == 0

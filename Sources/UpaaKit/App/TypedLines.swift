@@ -22,6 +22,12 @@ struct TypedLines {
     let charactersShown: Int?
     /// Whether each line is a copied file, though the program gets them all in one.
     let areFiles: Bool
+    /// How many lines come before the ones shown, and how many characters of the first one shown are left out there: of a
+    /// long text that is shown from its end (init(endOf:)).
+    private(set) var linesBefore = 0
+    private(set) var charactersBefore = 0
+    /// Whether what counts is at the end.
+    private(set) var startsAtEnd = false
 
     /// Copied files, by their escaped paths. A line break in a file's name does not end its line.
     init(files: [String]) {
@@ -66,6 +72,39 @@ struct TypedLines {
             linesLeft = Self.countLines(rest)
             charactersLeft = 0
         }
+    }
+
+    /// What a command printed, of which a program is given only what is shown here: the last lines, as they say how it ended.
+    /// Blank lines after the last one are left out.
+    init(endOf text: String) {
+        var lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
+        while lines.last?.allSatisfy(\.properties.isWhitespace) == true { lines.removeLast() }
+        var kept: [Substring.UnicodeScalarView] = []
+        var room = Self.mostScalars
+        for line in lines.reversed().prefix(Self.mostLines) {
+            guard line.count <= room else {
+                // One endless line.
+                if kept.isEmpty {
+                    kept = [line.suffix(room)]
+                    charactersBefore = line.count - room
+                    room = 0
+                }
+                break
+            }
+            kept.append(line)
+            room -= line.count
+        }
+        shown = kept.reversed().map {
+            let (text, unseen) = TypedText.written(String($0))
+            return TypedLine(text: text, unseen: unseen, end: nil)
+        }
+        linesBefore = lines.count - kept.count
+        startsAtEnd = true
+        linesLeft = 0
+        charactersLeft = 0
+        endsWithReturn = false
+        charactersShown = Self.mostScalars - room
+        areFiles = false
     }
 
     /// Takes the next line, or the given number of characters of it, and the line break after it off the text. Returns

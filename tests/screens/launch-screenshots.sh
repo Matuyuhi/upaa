@@ -70,10 +70,12 @@ echo '{"status":"waiting","waitingFor":"permission prompt"}' > "$claude/sessions
 exec sleep 600
 SH
 # For the colors shots: this tab with a blue background, then four more after it: one with a red name, one green
-# in both, one with no color and one orange, and this tab shown again.
+# in both, one with no color and one orange, and this tab shown again. Its pane has emoji of several characters, each with
+# the next text right after it (#698).
 cat > "$dir/colors.sh" <<SH
 u="$PWD/build/upaa.app/Contents/Resources/bin/upaa"
 clear
+echo '👨‍👩‍👧 family, 👍🏽 thumb, 🇯🇵 flag, ⚠️ sign, ❤️ heart, ✅ ❌ 🟢 🔴'
 "\$u" color --background blue
 a=\$("\$u" new-tab) && "\$u" color --pane "\$a" --text red
 b=\$("\$u" new-tab --pane "\$a") && "\$u" color --pane "\$b" --text green --background green

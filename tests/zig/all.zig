@@ -3,6 +3,7 @@
 comptime {
     _ = @import("AtlasTests.zig");
     _ = @import("CheckTests.zig");
+    _ = @import("ClusterTests.zig");
     _ = @import("ConfigTests.zig");
     _ = @import("FaceTests.zig");
     _ = @import("FrameTests.zig");
@@ -11,10 +12,14 @@ comptime {
     _ = @import("OutboxTests.zig");
     _ = @import("PreeditTests.zig");
     _ = @import("PtyTests.zig");
+    _ = @import("SeenCellsTests.zig");
     _ = @import("SessionCommandTests.zig");
     _ = @import("SessionCompressionTests.zig");
+    _ = @import("SessionExtendSelectionTests.zig");
     _ = @import("SessionHoldTests.zig");
     _ = @import("SessionInputTests.zig");
+    _ = @import("SessionOutputResizeTests.zig");
+    _ = @import("SessionOutputTests.zig");
     _ = @import("SessionPointerTests.zig");
     _ = @import("SessionProcessTests.zig");
     _ = @import("SessionReportsTests.zig");

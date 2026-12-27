@@ -47,17 +47,35 @@ extension TerminalView {
             return
         }
         if reportButton(UPAA_POINTER_PRESS, event, Button.left) { return }
+        output.unmark()
         let press = pointer(UPAA_POINTER_PRESS, event)
         renderer.pokeMascot(x: press.x, y: press.y)
+        if extendsSelection(event) {
+            drag(UPAA_POINTER_EXTEND, event)
+            return
+        }
+        selectionPress = event.timestamp
         _ = session.select(press)
         redraw()
+    }
+
+    /// Whether a press is a Shift-click that moves the nearer end of the selection to the pointer (#699). Not while the
+    /// program has the mouse, where Shift starts a selection, nor for the next click of a double or triple click.
+    private func extendsSelection(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.contains(.shift), !session.wantsMouse, session.hasSelection else { return false }
+        return event.clickCount == 1 || event.timestamp - selectionPress > NSEvent.doubleClickInterval
     }
 
     override func mouseDragged(with event: NSEvent) {
         if openedLink { return }
         if reportButton(UPAA_POINTER_DRAG, event, Button.left) { return }
+        drag(UPAA_POINTER_DRAG, event)
+    }
+
+    /// Selects to the pointer, and scrolls while it is past the top or bottom edge.
+    private func drag(_ kind: Int, _ event: NSEvent) {
         lastDrag = event
-        let wantsAutoscroll = session.select(pointer(UPAA_POINTER_DRAG, event))
+        let wantsAutoscroll = session.select(pointer(kind, event))
         redraw()
         if wantsAutoscroll, autoscrollTimer == nil {
             autoscrollTimer = Timer.scheduledTimer(withTimeInterval: Self.autoscrollInterval, repeats: true) { [weak self] _ in
@@ -95,6 +113,13 @@ extension TerminalView {
         let menu = NSMenu()
         menu.addItem(withTitle: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "")
         menu.addItem(withTitle: String(localized: "Paste"), action: #selector(paste(_:)), keyEquivalent: "")
+        if session.config?.claude != false {
+            let ask = menu.addItem(withTitle: String(localized: "Ask Claude About Last Output"),
+                                   action: #selector(TabbedWindow.askClaudeAboutOutput(_:)), keyEquivalent: "")
+            if let item = UpaaApp.commands[UpaaApp.askAboutOutput] {
+                (ask.keyEquivalent, ask.keyEquivalentModifierMask) = (item.keyEquivalent, item.keyEquivalentModifierMask)
+            }
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Split Right"), action: #selector(TabbedWindow.splitRight(_:)), keyEquivalent: "")
         menu.addItem(withTitle: String(localized: "Split Down"), action: #selector(TabbedWindow.splitDown(_:)), keyEquivalent: "")
@@ -153,12 +178,14 @@ extension TerminalView {
             overLink = link != nil
         }
         let wasOver = overPane
-        overPane = key && location.map { isOver(convert($0, to: nil)) } == true
+        let hit = key ? location.flatMap { window?.contentView?.hitTest(convert($0, to: nil)) } : nil
+        overPane = hit === self
         if overPane {
             (overLink ? NSCursor.pointingHand : reportsMouse() ? NSCursor.arrow : NSCursor.iBeam).set()
         } else if wasOver {
             NSCursor.arrow.set()
         }
+        output.follow(location, on: hit)
     }
 
     /// The folders that a relative path in the pane may start from. Claude Code writes them from where it works, or from

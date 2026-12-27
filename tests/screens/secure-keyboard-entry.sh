@@ -42,10 +42,10 @@ no_su() { ! pgrep -x su > /dev/null; }
 su_asks() { stty -a -f "/dev/$(ps -o tty= -p "$(pgrep -x su)" | tr -d ' ')" 2> /dev/null | grep -q -- '-echo '; }
 front
 # Settings shows every General switch as the defaults have it, from the top: the mascot, its chime, notifications,
-# how a long command ended (off), passwords, the three panels, Claude Code, keeping the Mac awake (off) and the
-# check for a new version.
+# how a long command ended (off), passwords, the three panels, Claude Code, keeping the Mac awake (off), the button on a
+# command's output and the check for a new version.
 events 'keystroke "," using command down'
-default='1 1 1 0 1 1 1 1 1 0 1 '
+default='1 1 1 0 1 1 1 1 1 0 1 1 '
 as_default() {
   switches="$(osascript -e "tell application \"System Events\" to tell $process" -e 'set found to ""' \
     -e 'repeat with candidate in (get entire contents of window "Settings")' \

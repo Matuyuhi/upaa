@@ -29,11 +29,16 @@ pub const Pointer = extern struct {
     screen_width: u32 = 0,
     screen_height: u32,
 
-    pub const Kind = enum(u8) { press = 0, drag = 1, release = 2, autoscroll = 3 };
+    pub const Kind = enum(u8) { press = 0, drag = 1, release = 2, autoscroll = 3, extend = 4 };
 
     /// The cell under the pointer, clamped to the grid.
     pub fn cell(p: Pointer) vt.GhosttyPointCoordinate {
         return .{ .x = @intCast(cellIndex(p.x, p.padding_left, p.cell_width, p.cols)), .y = cellIndex(p.y, p.padding_top, p.cell_height, p.rows) };
+    }
+
+    /// The edge between columns nearest to the pointer, 0 for the left one of the first.
+    pub fn edge(p: Pointer) u32 {
+        return cellIndex(p.x + @as(f64, @floatFromInt(p.cell_width)) / 2, p.padding_left, p.cell_width, p.cols + 1);
     }
 
     fn cellIndex(px: f64, padding: u32, size: u32, count: u32) u32 {

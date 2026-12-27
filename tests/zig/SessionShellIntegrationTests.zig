@@ -419,3 +419,29 @@ test "zsh and fish leave the lines, the cursor and the selection as a command th
     try skipUnless("command -v fish >/dev/null");
     try expectNothingMovedByCommands(fish, "⏎");
 }
+
+/// mark is what the shell shows after output that does not end its line.
+fn expectOutputFound(command: [*:0]const u8, comptime mark: []const u8) !void {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command });
+    defer self.destroy();
+    var out: [8192]u8 = undefined;
+    try waitForPrompt(self, 80, &out);
+    for ([_]struct { typed: []const u8, shown: []const u8, printed: []const u8 }{
+        .{ .typed = "printf 'one-%s\\ntwo' 1", .shown = "\none-1\ntwo" ++ mark ++ "\nleft--", .printed = "one-1\ntwo" },
+        .{ .typed = "seq 1 40", .shown = "\n40\nleft--", .printed = "1\n2\n3\n" },
+    }) |case| {
+        self.write(case.typed);
+        self.write("\n");
+        try waitForText(self, case.shown, &out);
+        const output = self.lastOutput() orelse return error.NoOutput;
+        try std.testing.expectEqualStrings(case.typed, out[0..self.outputCommand(output.id, &out)]);
+        try std.testing.expectStringStartsWith(out[0..self.outputText(output.id, &out)], case.printed);
+    }
+    try std.testing.expectEqual(40, (self.lastOutput() orelse return error.NoOutput).rows);
+}
+
+test "what the last command printed in zsh and fish is found, without the prompt around it (#702)" {
+    try expectOutputFound(zsh, "%");
+    try skipUnless("command -v fish >/dev/null");
+    try expectOutputFound(fish, "⏎");
+}

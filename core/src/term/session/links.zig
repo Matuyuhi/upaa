@@ -106,7 +106,7 @@ fn linkSpan(self: *Session, p: Pointer, address: []const u8) ?Match {
     const start = cellInWord(self, text[0..n], &selection, offset, cols) orelse return null;
     const end = cellInWord(self, text[0..n], &selection, tail, cols) orelse return null;
     const first = @max(start, top);
-    const last = @min(end + (widthAt(text, tail) -| 1), top + @as(usize, cols) * rows - 1);
+    const last = @min(end + @intFromBool(wideAt(self, end, cols) == vt.GHOSTTY_CELL_WIDE_WIDE), top + @as(usize, cols) * rows - 1);
     return if (first <= last) cellSpan(first - top, last - top, cols) else null;
 }
 
@@ -128,13 +128,27 @@ fn cellInWord(self: *Session, text: []const u8, word: *const vt.GhosttySelection
     var high = @as(usize, end.y) * cols + end.x;
     while (low < high) {
         const middle = low + (high - low) / 2;
-        const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_SCREEN, .value = .{ .coordinate = .{ .x = @intCast(middle % cols), .y = @intCast(middle / cols) } } };
-        var ref: vt.GhosttyGridRef = undefined;
-        if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) != vt.GHOSTTY_SUCCESS) return null;
-        if (byteInWord(self, text, word, ref) < byte) low = middle + 1 else high = middle;
+        if (byteInWord(self, text, word, refAt(self, middle, cols) orelse return null) < byte) low = middle + 1 else high = middle;
     }
     // Not the empty cell that a wide character leaves at a row's end: byteInWord counts it as that character's.
-    return if (widthAt(text, byte) > 1 and low % cols == cols - 1) low + 1 else low;
+    return if (wideAt(self, low, cols) == vt.GHOSTTY_CELL_WIDE_SPACER_HEAD) low + 1 else low;
+}
+
+/// The cell, counted across the rows of the whole screen. The caller holds the lock.
+fn refAt(self: *Session, cell: usize, cols: u16) ?vt.GhosttyGridRef {
+    const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_SCREEN, .value = .{ .coordinate = .{ .x = @intCast(cell % cols), .y = @intCast(cell / cols) } } };
+    var ref: vt.GhosttyGridRef = undefined;
+    return if (vt.ghostty_terminal_grid_ref(self.terminal, point, &ref) == vt.GHOSTTY_SUCCESS) ref else null;
+}
+
+/// Whether the cell, counted as in refAt, is a half of a wide character, or the empty one before it. The caller holds the
+/// lock.
+fn wideAt(self: *Session, cell: usize, cols: u16) vt.GhosttyCellWide {
+    var wide: vt.GhosttyCellWide = vt.GHOSTTY_CELL_WIDE_NARROW;
+    const ref = refAt(self, cell, cols) orelse return wide;
+    var raw: vt.GhosttyCell = undefined;
+    if (vt.ghostty_grid_ref_cell(&ref, &raw) == vt.GHOSTTY_SUCCESS) _ = vt.ghostty_cell_get(raw, vt.GHOSTTY_CELL_DATA_WIDE, &wide);
+    return wide;
 }
 
 /// The byte where the last character of text starts.
@@ -173,12 +187,6 @@ fn cellSpan(first: usize, last: usize, cols: u16) Match {
         .start = .{ .x = @intCast(first % cols), .y = @intCast(first / cols) },
         .end = .{ .x = @intCast(last % cols), .y = @intCast(last / cols) },
     };
-}
-
-/// How many cells the character at a byte of text takes on screen.
-fn widthAt(text: []const u8, byte: usize) usize {
-    var it = std.unicode.Utf8View.initUnchecked(text[byte..]).iterator();
-    return vt.ghostty_unicode_codepoint_width(it.nextCodepoint() orelse return 0);
 }
 
 /// The word at ref that may hold a web address, written as linkAt writes it, and where it is.

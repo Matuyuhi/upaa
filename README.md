@@ -28,11 +28,12 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Tabs in two git repositories or more are grouped by repository, worktrees with it: a heading for each in the left panel, which a click folds and a drag moves with its tabs, and the branch under each tab's name; at the top, a line between them. Cmd-1 to Cmd-9 count the tabs that are not folded
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
 - A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J); a button on a line of a diff puts the line into the input of the tab's Claude Code, for you to say what to do with it
+- What a command printed, for a Claude Code in another pane of the tab: a button at the top right of the last command's output, while the pointer is over it, puts the output into Claude Code's input under the command's line and exit code, for you to say what to do with it and send. The rows that go are marked while the pointer is on the button. Shift-Cmd-E and the right-click menu do the same, or give the selected text when there is one. Output that is not all in view shows in a box first, and of a long one only the last 200 lines go (at most 20,000 characters). In zsh and fish: in bash and over ssh, upaa cannot tell where a command's output starts, so there only selected text can go
 - A links panel with the web addresses the current tab printed, under a heading for each host, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal. Cmd-click on a file link (`file://`, as `ls --hyperlink` prints) opens a folder in Finder and a file in the editor chosen in Settings, and Cmd-click on a path with a line number, as in a compiler's error (`src/main.swift:12:5`), opens the file at that line. The first link to a domain asks whether to trust it, and an address that may not go where it seems to (text before `@`, an international domain name, a name like a trusted domain's) is marked and warned about
 - In the links panel, a pull request on github.com shows its title, its CI, its reviews and whether it is merged, read with the login of the [GitHub CLI](https://cli.github.com) (`gh`) while the panel is open. While its CI fails, a click opens the failed check's page
 - Control of other tabs and panes from a pane with the `upaa` command (see Usage)
 - 16-color, 256-color and 24-bit color, full-width characters, and input methods
-- Selecting text with the mouse (double-click for a word, triple-click for a line, Option-drag for a rectangle), Cmd-C, Cmd-A, and Cmd-V that asks first when the text could run a command; files dropped from Finder, or copied there and pasted with Cmd-V, go in as their escaped paths, and Cmd-V with an image alone, such as a screenshot, has Claude Code take it from the clipboard (not over ssh, where Claude Code cannot reach the Mac's)
+- Selecting text with the mouse (double-click for a word, triple-click for a line, Option-drag for a rectangle, Shift-click to extend the selection, which moves its nearer end as in macOS's text fields, where Ghostty keeps the place you first pressed), Cmd-C, Cmd-A, and Cmd-V that asks first when the text could run a command; files dropped from Finder, or copied there and pasted with Cmd-V, go in as their escaped paths, and Cmd-V with an image alone, such as a screenshot, has Claude Code take it from the clipboard (not over ssh, where Claude Code cannot reach the Mac's)
 - Copies and pastes from programs that cannot reach the Mac's clipboard, such as tmux and Neovim on the far side of ssh (OSC 52): a copy goes onto the clipboard without asking, and the axolotl says "Copied." in a bubble. When such a program asks to read the clipboard, upaa asks each time, showing the text in a box that scrolls when it is long (each copied file's escaped path on a line of its own, though the program gets them in one line with spaces between, as with Cmd-V): only Let It Read gives it the text, while Return and Escape give it an empty clipboard. The question closes by itself after 8 seconds with an empty clipboard for an answer, since a program stops waiting and a later answer would be typed into whatever runs in the pane by then; while it shows, its tab has the bell's mark and counts in the Dock. Neovim 0.10 or later copies this way with `"+y` by itself when the host has no clipboard tool and `clipboard` is not set (`:help clipboard-osc52`), and `"*y` reaches the same clipboard; when it pastes this way (`"+p`), it stops waiting for the answer after about 10 seconds
 - Notifications from programs (OSC 9 and OSC 777): the axolotl says one that comes from the tab you are looking at, another tab shows it with the bell's mark until you look at it, and while upaa is behind other apps it is also one of macOS's notifications, which opens its tab. A program's progress (OSC 9;4) is a line along the bottom of its tab
 - How a long command ended, once you turn it on in Settings: when a command that ran for more than 10 seconds ends in a tab you are not looking at, the tab list says whether it succeeded, with its exit code when not, and how long it took, until you look at it (`zig failed (1) · 48s`); a tab along the top has only its dot. While upaa is behind other apps it is also one of macOS's notifications. In zsh and fish, not in bash or over ssh, and not in a tab with Claude Code, which shows its own state
@@ -161,11 +162,15 @@ tabs-by-project = false
 # whether upaa checks for a newer release: check or off (default check)
 auto-update = off
 # whether upaa works with Claude Code (default true): its state in the tab list and the header, tabs that follow its
-# folder and resume its session, the menus' Claude items, the button on a line of the changes, and the skill below
+# folder and resume its session, the menus' Claude items, the buttons on a line of the changes and on a
+# command's output, and the skill below
 claude = false
 # whether the Mac is kept from sleeping by itself while Claude Code works in a pane (default false); the display still
 # turns off, and once Claude Code waits for you or is done, the Mac sleeps as usual
 claude-keep-awake = true
+# whether the last command's output has the button that puts it into a Claude Code beside the pane, and marks the rows that
+# go (default true); without it, Shift-Cmd-E and the menus still do
+claude-output-button = false
 # whether Claude Code started in a pane gets upaa's skill for the upaa command and scrolls without acceleration (default
 # true); for panes opened after the change
 claude-plugin = false
@@ -211,6 +216,7 @@ The commands `keybind` takes, by Ghostty's names where Ghostty has the same comm
 - `copy_to_clipboard`
 - `paste_from_clipboard`
 - `paste_from_selection`
+- `ask_claude_about_output`
 - `select_all`
 - `clear_screen`
 - `start_search`
