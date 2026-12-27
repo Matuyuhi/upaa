@@ -23,10 +23,11 @@ enum ConversationLine {
     static func texts(in line: UnsafeRawBufferPointer) -> [String] {
         // Only Claude's lines are always in parts, most of them without a text.
         guard wanted.contains(where: line.has), !line.has(toolResult), line.has(text) || !line.has(claude),
-              let entry = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
+              // Not made into a Swift dictionary, which takes about as long as reading it.
+              let entry = try? JSONSerialization.jsonObject(with: Data(line)) as? NSDictionary,
               // Said to or by a subagent, which older versions wrote into the same file.
               !entry.is("isSidechain") else { return [] }
-        let message = entry["message"] as? [String: Any]
+        let message = entry["message"] as? NSDictionary
         switch entry["type"] as? String {
         case "assistant":
             return entry.is("isApiErrorMessage") ? [] : texts(of: message?["content"])
@@ -37,7 +38,7 @@ enum ConversationLine {
             return texts(of: message?["content"]).compactMap(own)
         case "attachment":
             // Sent while Claude was at work.
-            guard let queued = entry["attachment"] as? [String: Any], queued["type"] as? String == "queued_command",
+            guard let queued = entry["attachment"] as? NSDictionary, queued["type"] as? String == "queued_command",
                   queued["commandMode"] as? String ?? "prompt" == "prompt", isUsers(queued) else { return [] }
             return texts(of: queued["prompt"]).compactMap(own)
         default:
@@ -46,14 +47,14 @@ enum ConversationLine {
     }
 
     /// Whether the user sent it, and not another program. Older versions did not write who did.
-    private static func isUsers(_ entry: [String: Any]) -> Bool {
-        (entry["origin"] as? [String: Any])?["kind"] as? String ?? "human" == "human"
+    private static func isUsers(_ entry: NSDictionary) -> Bool {
+        (entry["origin"] as? NSDictionary)?["kind"] as? String ?? "human" == "human"
     }
 
     /// A message's content is a text, or a list of parts, of which those of the type text have one.
     private static func texts(of content: Any?) -> [String] {
         if let text = content as? String { return [text] }
-        return (content as? [[String: Any]] ?? []).compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
+        return (content as? [NSDictionary] ?? []).compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
     }
 
     /// The user's own words in a text; nil without any.
@@ -78,6 +79,6 @@ enum ConversationLine {
     }
 }
 
-private extension [String: Any] {
+private extension NSDictionary {
     func `is`(_ field: String) -> Bool { self[field] as? Bool == true }
 }
