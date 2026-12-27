@@ -13,7 +13,8 @@ extension NSTableView {
         // With none chosen, the first.
         let rows = selectedRow < 0 || step > 0 ? Array(selectedRow + 1 ..< max(numberOfRows, selectedRow + 1))
             : (0 ..< selectedRow).reversed()
-        guard let row = rows.first(where: { delegate?.tableView?(self, shouldSelectRow: $0) != false }) else { return true }
+        let row = rows.first { delegate?.tableView?(self, shouldSelectRow: $0) != false } ?? selectedRow
+        guard row >= 0 else { return true }
         selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         scrollRowToVisible(row)
         return true

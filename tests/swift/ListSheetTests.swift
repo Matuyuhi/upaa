@@ -100,6 +100,17 @@ final class ListSheetTests: XCTestCase {
         }
     }
 
+    /// By Control-N, which moves nothing at the last row.
+    func testTheRowChosenComesIntoViewAtTheEndToo() throws {
+        let list = makeList((0 ..< 100).map(String.init), several: false)
+        try XCTUnwrap(window.attachedSheet).layoutIfNeeded()
+        list.table.selectRowIndexes([99], byExtendingSelection: false)
+        XCTAssertFalse(list.table.rows(in: list.table.visibleRect).contains(99))
+        XCTAssertTrue(list.table.moveSelection(for: #selector(NSResponder.moveDown(_:))))
+        XCTAssertEqual(list.table.selectedRow, 99)
+        wait(for: "the last row", limit: 5) { list.table.rows(in: list.table.visibleRect).contains(99) }
+    }
+
     func testTheRowsChosenOpenTogether() {
         let list = makeList(["a", "b", "c", "d", "e"], several: true)
         XCTAssertEqual(list.openButton.title, "Open 1", "the first is chosen, for Return and as a range's start")

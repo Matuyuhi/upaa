@@ -41,6 +41,18 @@ final class FoundPlaceTests: XCTestCase {
         XCTAssertFalse(try line("word", in: far + key + key).contains("sk-ant"))
     }
 
+    /// Its lines have slashes, so a piece of one does not look like a key.
+    func testNoPieceOfAPrivateKeyShows() throws {
+        let key = [String](repeating: "Ab3dEf/6hIj9kLm2nOp+5qRs8tUv/1wXy4zAb3dEf6hIj9kLm/2nOp5qRs8tUv1w", count: 9)
+        let hidden = String(repeating: "•", count: 12)
+        let lines = key.joined(separator: "\n")
+        XCTAssertEqual(try line("deploy", in: "my deploy key:\n-----BEGIN PRIVATE KEY-----\n\(lines)\nAb3dEf/6h=\n-----END PRIVATE KEY-----"),
+                       "my [deploy] key: -----BEGIN PRIVATE KEY----- \(hidden)")
+        // Without its first line, and with the message going on past what is looked at, after the word and before it.
+        XCTAssertEqual(try line("deploy", in: "the deploy\n\(lines)"), "the [deploy] " + [String](repeating: hidden, count: 6).joined(separator: " "))
+        XCTAssertEqual(try line("deploy", in: "\(lines)\n" + String(repeating: " ", count: 390) + "deploy"), "…[deploy]")
+    }
+
     func testAMessageWithoutTheWordsHasNoPlace() {
         XCTAssertNil(FoundPlace(of: SearchWords("a"), in: "", others: 0))
         XCTAssertNil(FoundPlace(of: SearchWords("a"), in: "b", others: 0))

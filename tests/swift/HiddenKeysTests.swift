@@ -21,6 +21,8 @@ final class HiddenKeysTests: XCTestCase {
             ("postgres://app:hunter22@db/app", "postgres://app:•@db/app"),
             ("Authorization: Bearer abcdefgh", "Authorization: Bearer •"),
             ("a \(letters) b \(letters)", "a • b •"),
+            ("-----BEGIN OPENSSH PRIVATE KEY----- b3Bl bnNz -----END OPENSSH PRIVATE KEY-----",
+             "-----BEGIN OPENSSH PRIVATE KEY----- • -----END OPENSSH PRIVATE KEY-----"),
         ] {
             XCTAssertEqual(shown(text), rest, text)
         }

@@ -13,8 +13,8 @@ struct FoundPlace {
     /// none for more than this many.
     private static let lead = 14
     private static let most = 200
-    /// How much of the message on each side is looked at for keys: more than what shows, so that one cut off there is still
-    /// long enough to be told.
+    /// How much of the message on each side is looked at for keys: more than what shows, so that one that goes on past it is
+    /// still long enough to be told.
     private static let around = 400
     private static let hidden = String(repeating: "•", count: 12)
 
@@ -23,7 +23,13 @@ struct FoundPlace {
         guard let first = words.places(in: message).first else { return nil }
         let from = message.index(first.lowerBound, offsetBy: -Self.around, limitedBy: message.startIndex) ?? message.startIndex
         let to = message.index(first.lowerBound, offsetBy: Self.around, limitedBy: message.endIndex) ?? message.endIndex
-        let near = message[from ..< max(to, first.upperBound)].split(whereSeparator: \.isWhitespace).joined(separator: " ").plainLine
+        // A key that starts or ends just inside there would be too short to be told, and hidden keys take less room, so its
+        // piece could show. It goes with what is joined to it.
+        var before = message[from ..< first.lowerBound], after = message[first.upperBound ..< max(to, first.upperBound)]
+        let ends = { (character: Character) in !character.isASCII || character.isWhitespace }
+        if from > message.startIndex, let end = before.firstIndex(where: ends) { before = before[end...] }
+        if to < message.endIndex, let end = after.lastIndex(where: ends) { after = after[...end] }
+        let near = message[before.startIndex ..< after.endIndex].split(whereSeparator: \.isWhitespace).joined(separator: " ").plainLine
         guard let place = words.places(in: near).first else { return nil }
 
         let keys = HiddenKeys.ranges(in: near)

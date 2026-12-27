@@ -13,7 +13,8 @@ enum HiddenKeys {
         // AWS's key IDs, whose rest can be all letters, and its secrets, which can have slashes.
         #"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"#,
         #"(?<![A-Za-z0-9/+=])(?=[A-Za-z0-9/+]*[0-9])(?=[A-Za-z0-9/+]*[a-z])(?=[A-Za-z0-9/+]*[A-Z])[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+=])"#,
-        // A line of a private key or a certificate.
+        // A private key, up to its end or the text's, and a line of one, or of a certificate.
+        #"-----BEGIN [A-Z ]*PRIVATE KEY-----\s*(.+?)\s*(?:-----END|\z)"#,
         #"[A-Za-z0-9/+]{60,}={0,2}"#,
         // Any other: a long run of letters and digits, with what is joined to it (sk-ant-api03-…, ghp_…, eyJ….eyJ….…).
         #"[A-Za-z0-9_+~.-]*(?<![A-Za-z0-9+])(?=[A-Za-z+]*[0-9])(?=[0-9+]*[A-Za-z])[A-Za-z0-9+]{20,}[A-Za-z0-9_+=~.-]*"#,
