@@ -7,6 +7,6 @@ sysctl -n machdep.cpu.brand_string hw.memsize
 "$A/MacOS/app" pictures "$W/p" -AppleLanguages '(ja)' & p=$!; for _ in $(seq 60); do kill -0 $p 2>/dev/null || break; sleep 1; done; kill $p 2>/dev/null
 python3 "$T/make.py" "$W/t" 200 5 60
 echo "== read before"; "$A/MacOS/app" measure "$W/t" 200 -AppleLanguages '(ja)'
-("$A/MacOS/app" measure "$W/t" 200 -AppleLanguages '(ja)' > /dev/null & p=$!; sleep 6; sample $p 2 -mayDie -file "$W/s.txt" > /dev/null 2>&1; sed -n '/Sort by top of stack/,/Binary Images/p' "$W/s.txt" | head -40; grep -nE "ConversationLine|SearchWords|FileLines|memmem|jsonObject" "$W/s.txt" | head -20; kill $p)
+"$A/MacOS/app" bench "$W/t" 200
 sudo purge; echo "== not read before (purge)"; "$A/MacOS/app" measure "$W/t" 200 -AppleLanguages '(ja)' | sed -n 1,2p
 for f in "$W"/p/*.png; do sips -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null; echo "PICTURE $(basename "$f" .png) $(base64 -i "${f%.png}.jpg" | tr -d '\n')"; done
