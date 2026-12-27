@@ -117,5 +117,5 @@ texts="$(reached events "get value of static texts of sheet 1 of window 1 of $pr
 picture output-read 2
 events "click button \"Allow\" of sheet 1 of window 1 of $process"
 wait "$reading" || stop 'upaa read --last failed'
-[ "$(cat "$work/last")" = "$(echo '`zig build 1840` (exit 1):'; seq -f 'line %g' 1641 1840)" ] || stop "upaa read --last gave $(head -n 3 "$work/last")"
+[ "$(cat "$work/last")" = "$(echo '`zig build 1840` (exit 1), last 200 of 1840 lines:'; seq -f 'line %g' 1641 1840)" ] || stop "upaa read --last gave $(head -n 3 "$work/last")"
 echo 'ok: upaa read --last gave the end of the output'

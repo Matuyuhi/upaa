@@ -111,7 +111,8 @@ upaa wait --pane 4321 --result     # and prints succeeded, or failed 1 with the 
 upaa read --pane 4321              # the screen's text, without the scrollback; a line that the screen wrapped is one
                                    # line, so there can be fewer lines than rows on the screen
 upaa read --last --pane 4321       # what the last command that ended there printed, after a line with the command and its
-                                   # exit code: its last 200 lines, also those scrolled out of view
+                                   # exit code: its last 200 lines, also those scrolled out of view; of a longer one,
+                                   # the first line says so (last 200 of 1840 lines)
 upaa send --pane 4321 --enter ls   # types the text and presses Return; without --enter, only the text
 upaa close --pane 4321
 ```

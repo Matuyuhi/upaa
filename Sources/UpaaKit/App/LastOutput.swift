@@ -20,14 +20,18 @@ struct LastOutput {
             : String(localized: "The pane is still busy.")
     }
 
-    /// The command's line and exit code, as over what goes to a Claude Code (#702), then the lines.
-    var printed: String { ([text.heading].compactMap { $0 } + text.lines.shown.map(\.text)).joined(separator: "\n") + "\n" }
+    /// The command's line and exit code, as over what goes to a Claude Code (#702), and how much this is of a longer output,
+    /// then the lines.
+    var printed: String {
+        let first = [text.heading, text.share].compactMap { $0 }.joined(separator: ", ") + ":"
+        return ([first] + text.lines.shown.map(\.text)).joined(separator: "\n") + "\n"
+    }
 
     /// For the question: the command's line, and how much goes.
     var detail: String {
         var size = [text.size + "."]
         if text.isCut { size.append(String(localized: "Only its end is read (lines: \(text.lines.shown.count)).")) }
         if !isInView { size.append(String(localized: "That includes what is out of view.")) }
-        return [text.heading, size.joined(separator: " ")].compactMap { $0 }.joined(separator: "\n")
+        return [text.heading.map { $0 + ":" }, size.joined(separator: " ")].compactMap { $0 }.joined(separator: "\n")
     }
 }

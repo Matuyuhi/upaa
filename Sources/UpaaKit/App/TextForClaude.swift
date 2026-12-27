@@ -37,7 +37,15 @@ struct TextForClaude {
 
     /// The command line and its exit code, with what would not be seen written out; nil for a selection.
     var heading: String? {
-        command.map { TypedText.visible("`\($0.line)` (exit \($0.code)):") }
+        command.map { TypedText.visible("`\($0.line)` (exit \($0.code))") }
+    }
+
+    /// How much of the output its end is, as upaa read --last prints it; nil for a whole one. In English for a user of any
+    /// language, as what upaa wait prints.
+    var share: String? {
+        guard isCut else { return nil }
+        if lines.charactersBefore > 0, let shown = lines.charactersShown { return "last \(shown) characters" }
+        return "last \(lines.shown.count) of \(lostStart ? "more than " : "")\(count) lines"
     }
 
     /// What is pasted, one after the other. Claude Code shows a paste of several lines only as "[Pasted text #1 +8 lines]", and
@@ -46,7 +54,7 @@ struct TextForClaude {
     /// Return. What would not be seen is written out, and no @ in it names a file for Claude Code to read.
     var pastes: [String] {
         let body = lines.shown.map { LineMention.namingNoFile($0.text) }.joined(separator: "\n")
-        if let heading { return [LineMention.namingNoFile(heading) + " ", body + "\n"] }
+        if let heading { return [LineMention.namingNoFile(heading) + ": ", body + "\n"] }
         // The space, since a / or ! at the start of its input is a command to Claude Code.
         return [" " + body + (lines.shown.count > 1 ? "\n" : " ")]
     }

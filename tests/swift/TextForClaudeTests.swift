@@ -22,6 +22,23 @@ final class TextForClaudeTests: XCTestCase {
         XCTAssertEqual(TextForClaude(output: "one", of: "make", code: 0, lostStart: true)?.isCut, true)
     }
 
+    /// Of which upaa read --last says that they are not all (#728).
+    func testOnlyAnOutputThatIsCutSaysHowMuchOfItGoes() {
+        func lines(_ count: Int) -> String { (1...count).map { "line \($0)" }.joined(separator: "\n") }
+        let cases: [(output: String, lostStart: Bool, share: String?)] = [
+            ("one", false, nil), (lines(200), false, nil), (lines(201), false, "last 200 of 201 lines"),
+            (lines(1840), false, "last 200 of 1840 lines"),
+            // The scrollback lost the start.
+            (lines(3), true, "last 3 of more than 3 lines"), (lines(1840), true, "last 200 of more than 1840 lines"),
+            // Few lines with more characters than go, and one line of them.
+            (Array(repeating: String(repeating: "x", count: 9_000), count: 3).joined(separator: "\n"), false, "last 2 of 3 lines"),
+            (String(repeating: "x", count: 20_000), false, nil), (String(repeating: "x", count: 20_001), false, "last 20000 characters"),
+        ]
+        for (output, lostStart, share) in cases {
+            XCTAssertEqual(TextForClaude(output: output, of: "make", code: 0, lostStart: lostStart)?.share, share, "\(output.prefix(20))")
+        }
+    }
+
     func testNothingButBlankLinesDoesNotGo() {
         for blank in ["", "\n", " \n  \n"] {
             XCTAssertNil(TextForClaude(output: blank, of: "true", code: 0), blank.debugDescription)

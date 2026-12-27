@@ -6,7 +6,7 @@ import XCTest
 final class RemoteControlLastOutputTests: RemoteControlTestCase {
     /// More lines than the pane shows, and one more than go.
     private static let long = ReportedCommand.script(printing: "seq 201")
-    private static let printed = "`zig build` (exit 1):\n" + (2...201).map { "\($0)\n" }.joined()
+    private static let printed = "`zig build` (exit 1), last 200 of 201 lines:\n" + (2...201).map { "\($0)\n" }.joined()
 
     func testItPrintsTheEndOfTheOutputAlsoOutOfViewUnderTheCommandAndItsExitCode() throws {
         window = try WindowOfNumberedPanes(script: Self.long)
