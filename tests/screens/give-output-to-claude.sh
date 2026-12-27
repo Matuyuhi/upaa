@@ -115,7 +115,6 @@ reached has_sheet || stop 'upaa read --last did not ask'
 texts="$(reached events "get value of static texts of sheet 1 of window 1 of $process")"
 [[ "$texts" = *'`zig build 1840` (exit 1)'*'(lines: 200)'* ]] || stop "the question does not say what goes: $texts"
 picture output-read 2
-sips -Z 1100 -s format jpeg -s formatOptions 60 "$pictures/output-read.png" --out "$work/shown.jpg" > /dev/null; echo "PICTURE $(base64 -i "$work/shown.jpg" | tr -d '\n') END"
 events "click button \"Allow\" of sheet 1 of window 1 of $process"
 wait "$reading" || stop 'upaa read --last failed'
 [ "$(cat "$work/last")" = "$(echo '`zig build 1840` (exit 1):'; seq -f 'line %g' 1641 1840)" ] || stop "upaa read --last gave $(head -n 3 "$work/last")"
