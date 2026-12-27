@@ -23,7 +23,7 @@ enum ConversationLine {
     static func texts(in line: UnsafeRawBufferPointer) -> [String] {
         // Only Claude's lines are always in parts, most of them without a text.
         guard wanted.contains(where: line.has), !line.has(toolResult), line.has(text) || !line.has(claude),
-              // Not made into a Swift dictionary, which takes about as long as reading it.
+              // Not made into a Swift dictionary, which took a quarter of the time.
               let entry = try? JSONSerialization.jsonObject(with: Data(line)) as? NSDictionary,
               // Said to or by a subagent, which older versions wrote into the same file.
               !entry.is("isSidechain") else { return [] }

@@ -1,10 +1,12 @@
 import Foundation
 
-/// Looks for words in what was said in Claude Code sessions, reading their transcripts one after another in the background.
+/// Looks for words in what was said in Claude Code sessions, reading their transcripts in the background, a few at a time.
 /// Nothing is kept of them, and nothing is read until words are looked for.
 final class ConversationSearch {
     /// How long the words must stay the same before the reading starts, so that typing does not start it at each letter.
     private static let pause = Duration.milliseconds(150)
+    /// How many transcripts are read at the same time.
+    private static let atOnce = 4
 
     private let transcripts: [URL]
     private var task: Task<Void, Never>?
@@ -28,12 +30,22 @@ final class ConversationSearch {
         stop()
         task = Task.detached(priority: .userInitiated) { [transcripts] in
             try? await Task.sleep(for: Self.pause)
-            for index in indexes {
-                let place = Self.place(of: words, in: transcripts[index]) { !Task.isCancelled }
+            for start in stride(from: 0, to: indexes.count, by: Self.atOnce) {
                 guard !Task.isCancelled else { return }
+                let some = indexes[start ..< min(start + Self.atOnce, indexes.count)]
+                let places = await withTaskGroup(of: (Int, FoundPlace?).self) { group in
+                    for index in some {
+                        group.addTask {
+                            let place = Self.place(of: words, in: transcripts[index]) { !Task.isCancelled }
+                            return (index, place)
+                        }
+                    }
+                    return await group.reduce(into: [Int: FoundPlace]()) { places, read in places[read.0] = read.1 }
+                }
                 // Waits for the main thread, so what is found does not pile up there while it has more to do.
                 await MainActor.run {
-                    if !Task.isCancelled { each(index, place) }
+                    guard !Task.isCancelled else { return }
+                    for index in some { each(index, places[index]) }
                 }
             }
         }
