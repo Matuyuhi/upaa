@@ -32,12 +32,13 @@ wrong() {
 }
 "$work/input" com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese > /dev/null
 "$work/input" com.apple.keylayout.US > /dev/null
-launch=0
+launch=0 rounds="${2:-2}"
 while [ "$SECONDS" -lt "$1" ]; do
   launch=$((launch + 1)); rm -f "$work"/go-* "$work"/heard-*
+  "$work/input" com.apple.keylayout.US > /dev/null
   start -ApplePersistenceIgnoreState YES 2> "$work/log"
-  type_line "sh $work/ask"; sleep 0.5
-  for i in $(seq 8); do
+  type_line "sh $work/ask"
+  for i in $(seq "$rounds"); do
     [ "$SECONDS" -lt "$1" ] || break
     all=$((all + 1)); began="$(uptime_now)"; kind=plain
     # Every other round the input method starts anew, as on its first use.
@@ -57,9 +58,13 @@ while [ "$SECONDS" -lt "$1" ]; do
       wrong 'no Japanese in the other app'
       events "set frontmost of $process to true" > /dev/null; sleep 0.3; press 'key code 36' > /dev/null; sleep 0.5
     fi
-    reached test -e "$work/heard-$i" || { echo "BACK the question did not end"; break; }
+    reached test -e "$work/heard-$i" || { echo "BACK the question did not end"; tail -5 "$work/log"; break; }
   done
-  if [ "$launch" = 1 ]; then echo "BACK the first launch's notes:"; grep '^EV' "$work/log" | head -90 | sed 's/^/  /'; fi
+  # Of every launch, without the repeats: what was kept, put back, and how the source changed.
+  awk -v launch="$launch" '$1 == "EV" { split($0, half, " \\| "); text = half[1]; sub(/^EV [0-9.]+ /, "", text); time = $2
+      if (text ~ /^heard com.apple|^heard NSText/) text = "~"
+      if (half[2] == last && text == "~") next
+      last = half[2]; printf "NOTE %s %s %s | %s\n", launch, time, text, half[2] }' "$work/log" | sed 's/com.apple.inputmethod.Kotoeri.RomajiTyping.//; s/NSApplication//; s/Notification//'
   kill "$pid"; wait "$pid" 2> /dev/null
 done
 "$work/input" com.apple.keylayout.US > /dev/null

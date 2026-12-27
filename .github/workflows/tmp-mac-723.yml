@@ -25,4 +25,10 @@ jobs:
           export PATH="$PWD/vendor/zig:$PATH"
           python3 .github/tmp-mac/note-secure.py
           sh scripts/build-app.sh > build.log 2>&1 || { tail -30 build.log; exit 1; }
-      - run: bash .github/tmp-mac/back.sh 600
+      - run: tar -czf app.tgz build/upaa.app
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: tmp-app
+          path: app.tgz
+          retention-days: 2
+      - run: bash .github/tmp-mac/back.sh 780
