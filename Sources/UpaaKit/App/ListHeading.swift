@@ -49,7 +49,9 @@ final class ListHeading: NSTableRowView {
     }
 
     override func drawBackground(in dirtyRect: NSRect) {
-        super.drawBackground(in: dirtyRect)
+        // Not on the stripe of the row it is, so that every heading looks the same.
+        NSColor.controlBackgroundColor.setFill()
+        dirtyRect.fill()
         NSColor.labelColor.withAlphaComponent(Self.ground).setFill()
         dirtyRect.fill(using: .sourceOver)
     }
