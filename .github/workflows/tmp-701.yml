@@ -1,0 +1,23 @@
+# TEMPORARY (#701): the picture past-words of the real app, and the search with files not in the cache. Taken out before the review.
+name: tmp-mac-701
+on:
+  push:
+    branches: [claude/search-past-conversations-42m7pu]
+    paths: ['.github/tmp-mac/**']
+concurrency:
+  group: tmp-mac-701
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  search:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      WINDOW_PLACE: "60, 60"
+    steps:
+      - run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+      - run: bash .github/tmp-mac/cold.sh
+      - if: always()
+        run: bash .github/tmp-mac/picture.sh
