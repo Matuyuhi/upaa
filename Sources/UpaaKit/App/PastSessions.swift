@@ -9,12 +9,14 @@ enum PastSessions {
     static func show(on window: NSWindow, running: Set<String>, onOpen: @escaping (ClaudeCode.Past) -> Void,
                      onClose: @escaping () -> Void) -> ListSheet {
         let columns = [String(localized: "Title"), String(localized: "Folder"), String(localized: "Last Used")]
-        let sheet = ListSheet(on: window, columns: columns, placeholder: String(localized: "Search Titles and Folders"),
+        let sheet = ListSheet(on: window, columns: columns, placeholder: String(localized: "Search Titles, Folders and Conversations"),
                               onClose: onClose)
         // Reading the transcripts takes a moment, off the main thread.
         DispatchQueue.global(qos: .userInitiated).async { [weak sheet] in
             let found = ClaudeCode.pastSessions(limit: Self.limit).filter { !running.contains($0.session) }
-            DispatchQueue.main.async { sheet?.fill(found.map(Self.row)) { onOpen(found[$0[0]]) } }
+            DispatchQueue.main.async {
+                sheet?.fill(found.map(Self.row), conversations: ConversationSearch(found.map(\.transcript))) { onOpen(found[$0[0]]) }
+            }
         }
         return sheet
     }

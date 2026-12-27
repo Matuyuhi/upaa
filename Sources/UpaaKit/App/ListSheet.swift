@@ -1,7 +1,9 @@
 import AppKit
 
 /// A sheet with a list to open a row of, or several, narrowed by typing: the past Claude Code sessions (PastSessions) and the
-/// closed tabs (RecentTabsList). Up and Down pick a row, Return or a double click opens, Escape closes the sheet.
+/// closed tabs (RecentTabsList). Up and Down pick a row, Return or a double click opens, Escape closes the sheet. The past
+/// sessions are looked for in their conversations too, and those found there are added below the others as they are found
+/// (#701).
 final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     struct Row {
         /// Where the words typed are looked for.
@@ -26,8 +28,15 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     let table: NSTableView = Table()
     let openButton = NSButton(title: String(localized: "Open"), target: nil, action: nil)
     private var rows: [Row] = []
-    /// The rows that have every word typed.
-    private var shown: [Int] = []
+    /// What the list shows for the words typed.
+    private var lines: [ListLine] = []
+    /// Where words are looked for that a row's text does not have; nil for a list that looks only there.
+    private var conversations: ConversationSearch?
+    /// The heading over the rows found in conversations, how many of the rows were looked through, and whether that is all.
+    private var foundHeading: ListHeading?
+    private var seen = 0
+    var searching: Bool { foundHeading != nil && seen < rows.count }
+    let nothing = NothingFound()
     /// The open button's title with so many rows chosen; nil for a list that opens one.
     private let openTitle: ((Int) -> String)?
     private var onOpen: ([Int]) -> Void = { _ in }
@@ -53,9 +62,10 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         window.beginSheet(sheet)
     }
 
-    /// Lists the rows; onOpen gets the indexes of those chosen.
-    func fill(_ rows: [Row], onOpen: @escaping ([Int]) -> Void) {
+    /// Lists the rows; onOpen gets the indexes of those chosen. conversations has the rows' own, in the same order.
+    func fill(_ rows: [Row], conversations: ConversationSearch? = nil, onOpen: @escaping ([Int]) -> Void) {
         self.rows = rows
+        self.conversations = conversations
         self.onOpen = onOpen
         narrow()
     }
@@ -78,10 +88,18 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         table.delegate = self
         table.target = self
         table.doubleAction = #selector(openClicked)
+        table.floatsGroupRows = false
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
+        nothing.isHidden = true
+        nothing.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(nothing)
+        NSLayoutConstraint.activate([
+            nothing.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
+            nothing.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+        ])
 
         let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(close))
         cancel.keyEquivalent = NSButton.escapeKey
@@ -107,16 +125,62 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         sheet.initialFirstResponder = search
     }
 
-    /// Shows the rows that have every word typed, and picks the first.
+    /// Shows the rows that have every word typed, and picks the first. The conversations of the others are looked through
+    /// then, newest first, and nothing is read of them while no word is typed.
     private func narrow() {
-        let words = search.stringValue.split(whereSeparator: \.isWhitespace)
-        shown = rows.indices.filter { row in words.allSatisfy { rows[row].text.localizedCaseInsensitiveContains($0) } }
+        let words = SearchWords(search.stringValue)
+        var texts: [Int] = [], others: [Int] = []
+        for row in rows.indices {
+            if words.all(in: rows[row].text) { texts.append(row) } else { others.append(row) }
+        }
+        lines = texts.map(ListLine.row)
+        conversations?.stop()
+        foundHeading = nil
+        if let conversations, !words.isEmpty {
+            if !texts.isEmpty { lines.insert(.heading(ListHeading(String(localized: "Titles and Folders"), count: texts.count)), at: 0) }
+            let found = ListHeading(String(localized: "In Conversations"), count: 0)
+            lines.append(.heading(found))
+            (foundHeading, seen) = (found, texts.count)
+            conversations.start(words, in: others) { [weak self] row, place in self?.add(row, place) }
+        }
         table.reloadData()
-        if !shown.isEmpty { table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
+        table.scrollRowToVisible(0)
+        chooseFirst()
+        settle()
         showChosen()
     }
 
-    private var chosen: [Int] { table.selectedRowIndexes.filter(shown.indices.contains).map { shown[$0] } }
+    /// One more conversation was looked through, and has the words at the place, if any. Its row goes below the others, so
+    /// none of them moves, nor what is chosen.
+    private func add(_ row: Int, _ place: FoundPlace?) {
+        seen += 1
+        if let place {
+            lines.append(.found(row, place))
+            table.insertRows(at: [lines.count - 1], withAnimation: .effectFade)
+            if lines.filter({ $0.row != nil }).count == 1 { chooseFirst() }
+        }
+        settle()
+    }
+
+    /// Shows how far the search is, and at its end that nothing was found.
+    private func settle() {
+        let found = lines.filter { if case .found = $0 { true } else { false } }.count
+        foundHeading?.show(count: found, seen: seen, of: rows.count)
+        let none = foundHeading != nil && !searching && lines.allSatisfy { $0.row == nil }
+        if none {
+            lines = []
+            table.reloadData()
+            showChosen()
+        }
+        nothing.isHidden = !none
+    }
+
+    private func chooseFirst() {
+        guard let first = lines.firstIndex(where: { $0.row != nil }) else { return table.deselectAll(nil) }
+        table.selectRowIndexes([first], byExtendingSelection: false)
+    }
+
+    private var chosen: [Int] { table.selectedRowIndexes.filter(lines.indices.contains).compactMap { lines[$0].row } }
 
     private func showChosen() {
         openButton.isEnabled = !chosen.isEmpty
@@ -129,12 +193,16 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// over the field's name.
     private func sayChosen() {
         var words: [String]
-        if shown.indices.contains(table.selectedRow) {
-            let row = rows[shown[table.selectedRow]]
-            words = table.tableColumns.indices.flatMap { Self.words(in: row.view($0)) }
+        if lines.indices.contains(table.selectedRow), let row = lines[table.selectedRow].row {
+            words = table.tableColumns.indices.flatMap { Self.words(in: rows[row].view($0)) }
+            if case .found(_, let place) = lines[table.selectedRow] { words += Self.words(in: FoundLine(place)).filter { !$0.isEmpty } }
             if chosen.count > 1 { words.append(openButton.title) }
+        } else if lines.contains(where: { $0.row != nil }) {
+            words = [String(localized: "Nothing Selected")]
         } else {
-            words = [shown.isEmpty ? String(localized: "No Matches") : String(localized: "Nothing Selected")]
+            // Not before every conversation was looked through.
+            guard !searching else { return }
+            words = [String(localized: "No Matches")]
         }
         let now = words.joined(separator: ", ")
         if let said, said != (chosen, now) {
@@ -161,34 +229,55 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
 
     /// A double click opens the row clicked; one on the header or below the rows opens nothing.
     @objc private func openClicked() {
-        if shown.indices.contains(table.clickedRow) { open() }
+        if lines.indices.contains(table.clickedRow), lines[table.clickedRow].row != nil { open() }
     }
 
     @objc private func close() {
+        conversations?.stop()
         sheet.sheetParent?.endSheet(sheet)
         onClose()
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int {
-        shown.count
+        lines.count
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        if case .heading(let heading) = lines[row] { return heading }
         // Its name, not its place, which dragging its heading changes.
-        guard let column = tableColumn.flatMap({ Int($0.identifier.rawValue) }) else { return nil }
-        let cell = NSTableCellView(), view = rows[shown[row]].view(column)
+        guard let column = tableColumn.flatMap({ Int($0.identifier.rawValue) }), let index = lines[row].row else { return nil }
+        let cell = NSTableCellView(), view = rows[index].view(column)
         view.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(view)
+        var middle = view.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+        if case .found = lines[row] { middle = view.centerYAnchor.constraint(equalTo: cell.topAnchor, constant: FoundRow.firstLine) }
         NSLayoutConstraint.activate([
             view.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
             view.trailingAnchor.constraint(equalTo: cell.trailingAnchor),
-            view.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            middle,
         ])
         return cell
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        BlueRow()
+        if case .found(_, let place) = lines[row] { return FoundRow(place, inset: table.frameOfCell(atColumn: 0, row: row).minX) }
+        return BlueRow()
+    }
+
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        switch lines[row] {
+        case .row: Self.rowHeight
+        case .found: FoundRow.height
+        case .heading: ListHeading.height
+        }
+    }
+
+    func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
+        if case .heading = lines[row] { true } else { false }
+    }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        lines[row].row != nil
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {

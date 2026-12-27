@@ -1,8 +1,8 @@
 import AppKit
 
 extension NSTableView {
-    /// Moves the selection a row up or down for a search field's moveUp: or moveDown:, stopping at the ends, and keeps
-    /// it in view; false for any other command. The lists narrowed by typing: past sessions and fonts.
+    /// Moves the selection a row up or down for a search field's moveUp: or moveDown:, past those that cannot be
+    /// chosen and stopping at the ends, and keeps it in view; false for any other command. The lists narrowed by typing: past sessions and fonts.
     func moveSelection(for selector: Selector) -> Bool {
         let step: Int
         switch selector {
@@ -10,8 +10,10 @@ extension NSTableView {
         case #selector(NSResponder.moveDown(_:)): step = 1
         default: return false
         }
-        guard numberOfRows > 0 else { return true }
-        let row = min(max(selectedRow + step, 0), numberOfRows - 1)
+        // With none chosen, the first.
+        let rows = selectedRow < 0 || step > 0 ? Array(selectedRow + 1 ..< max(numberOfRows, selectedRow + 1))
+            : (0 ..< selectedRow).reversed()
+        guard let row = rows.first(where: { delegate?.tableView?(self, shouldSelectRow: $0) != false }) else { return true }
         selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         scrollRowToVisible(row)
         return true
