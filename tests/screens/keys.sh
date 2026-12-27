@@ -10,9 +10,10 @@
 
 # Waits up to 15 seconds for the command to succeed, and says so when it does not. The caller may go on or wait again.
 reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; echo "not so after 15 seconds: $*" >&2; return 1; }
-# osascript for all the scripts, with a limit in seconds (#730). It comes back by itself when an app does not answer it,
-# after 2 minutes at most, so past the limit something else is wrong: the log gets where that was and what it waits for,
-# and the script ends there. The log is 9, as the caller may throw away what osascript says.
+# osascript for all the scripts, with a limit in seconds (#730). An upaa that does not answer keeps it for 2 seconds or so,
+# and AppleScript gives any app 2 minutes. But when System Events ends while it is asked, osascript may never come back. Past
+# the limit, the log gets where that was and what it waits for, and the script ends there. The log is 9, as the caller may
+# throw away what osascript says.
 osascript_limit=150
 exec 9>&2
 trap 'exit 1' TERM
@@ -44,8 +45,9 @@ what_osascript_waits_for() {
       sudo sample "$id" 1 -mayDie -file /dev/stdout | sed '/^Binary Images:/,$d'
     done
   done
-  sudo grep -hi systemevents /var/log/com.apple.xpc.launchd/launchd.log | tail -n 20
-  ls -lt ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports
+  sudo grep -hi systemevents /var/log/com.apple.xpc.launchd/launchd.log | tail -n 40
+  sudo find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports -mmin -60 -print -name 'System Events*' \
+    -exec head -n 100 {} +
 }
 # System Events gives an app about 1.5 seconds to answer. After that it says that the app has no windows, though they are
 # there (#693), so what is asked of a window, and moving it, goes through reached. A click does not: it could click twice.
