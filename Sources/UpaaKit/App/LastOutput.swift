@@ -13,12 +13,11 @@ struct LastOutput {
         isInView = pane.output.isInView(last.output)
     }
 
+    /// Why the pane has none. A shell that has run nothing yet and one that does not report look the same.
     static func problem(in pane: TerminalView) -> String {
-        if !pane.session.isAtPrompt { return String(localized: "The pane is still busy.") }
-        if pane.session.lastCommand == nil {
-            return String(localized: "The pane's shell does not say what a command printed. zsh and fish do.")
-        }
-        return String(localized: "The pane's last command printed nothing, or it was cleared from the screen.")
+        pane.session.isAtPrompt
+            ? String(localized: "The pane has no output of a command that has ended: none has run, it printed nothing, it was cleared from the screen, or the shell does not report it (zsh and fish do).")
+            : String(localized: "The pane is still busy.")
     }
 
     /// The command's line and exit code, as over what goes to a Claude Code (#702), then the lines.

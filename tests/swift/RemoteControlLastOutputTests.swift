@@ -56,21 +56,26 @@ final class RemoteControlLastOutputTests: RemoteControlTestCase {
         XCTAssertEqual(answer.text, Self.printed)
     }
 
-    func testWithoutAnOutputItFailsAndDoesNotAsk() throws {
-        let starts = #"printf '\033]7385;run=%s;"#, ends = #"printf '\033]7385;end=%s;0\007' "$UPAA_REPORT_KEY"; "#
-        let scripts = [
-            "a command that runs": starts + #"make\007one\nready' "$UPAA_REPORT_KEY"; "#,
+    func testWithoutAnOutputItSaysWhyAndDoesNotAsk() throws {
+        // At its prompt, a shell reads each key.
+        let prompt = "stty -icanon; printf ready; "
+        func report(_ report: String, _ rest: String) -> String { "printf '\\033]7385;\(report)=%s;\(rest)\\007' \"$UPAA_REPORT_KEY\"; " }
+        let cases: [(name: String, script: String, isBusy: Bool)] = [
+            ("a command that runs", report("run", "make") + "printf 'one\\nready'; ", true),
             // Whose shell has a key of its own, or none.
-            "a command that ended over ssh": starts + #"ssh host\007' "$UPAA_REPORT_KEY"; "#
-                + #"printf '\033]7385;run=other;ls\007one\n\033]7385;end=other;0\007ready'; "#,
-            "a shell that does not report": "printf 'one\\nready'; ",
-            "a command that printed nothing": starts + #"true\007' "$UPAA_REPORT_KEY"; "# + ends + "printf ready; ",
+            ("a command that ended over ssh", report("run", "ssh host")
+                + "printf '\\033]7385;run=other;ls\\007one\\n\\033]7385;end=other;0\\007ready'; ", true),
+            ("a shell that does not report", "printf 'one\\n'; " + prompt, false),
+            ("a shell where nothing has run", report("end", "0") + prompt, false),
+            ("a command that printed nothing", report("run", "true") + report("end", "0") + prompt, false),
+            ("a command that Ctrl-Z stopped", report("run", "make") + "printf 'one\\n'; " + report("end", "146") + prompt, false),
         ]
-        for (name, script) in scripts {
+        for (name, script, isBusy) in cases {
             window = try WindowOfNumberedPanes(script: script + "read _")
             let read = try upaa("read", "--last", "--pane", id(1))
             XCTAssertEqual(read.code, 1, name)
-            XCTAssertFalse(read.text.contains("one"), "\(name): \(read.text)")
+            XCTAssertEqual(read.text.contains(String(localized: "The pane is still busy.")), isBusy, "\(name): \(read.text)")
+            XCTAssertFalse(read.text.contains("one\n"), "\(name): \(read.text)")
             XCTAssertNil(window.window.attachedSheet, name)
         }
     }
