@@ -22,7 +22,12 @@
 "Reopen Closed Tab" = "閉じたタブを開き直す";
 "Reopen Tabs from Last Time" = "前回のタブを開き直す";
 "Open Past Claude Session…" = "過去の Claude セッションを開く…";
-"Search Titles and Folders" = "タイトルとフォルダーで絞り込む";
+"Search Titles, Folders and Conversations" = "タイトル、フォルダー、会話で絞り込む";
+"Titles and Folders" = "タイトルとフォルダー";
+"In Conversations" = "会話の中";
+"%lld of %lld searched" = "%2$lld 件のうち %1$lld 件を見ました";
+"%lld more" = "ほか %lld か所";
+"Not in titles, folders or conversations." = "タイトルにもフォルダーにも、会話の中にもありません。";
 "Title" = "タイトル";
 "Folder" = "フォルダー";
 "Last Used" = "最後に使った日時";

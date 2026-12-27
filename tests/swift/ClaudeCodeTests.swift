@@ -140,6 +140,7 @@ final class ClaudeCodeTests: XCTestCase {
         XCTAssertEqual(past.map(\.session), [renamed, beside, titled, prompted])
         XCTAssertEqual(past.map(\.title), ["Release checklist", "Docs for 1.0", "Tab list spacing", "look at this"])
         XCTAssertEqual(Set(past.map(\.folder)), [work.path])
+        XCTAssertEqual(past.map(\.transcript.standardizedFileURL), urls.map(\.standardizedFileURL))
         XCTAssertEqual(ClaudeCode.pastSessions(limit: 2).count, 2)
         XCTAssertEqual(ClaudeCode.recentFolders(limit: 5), [work.path])
     }

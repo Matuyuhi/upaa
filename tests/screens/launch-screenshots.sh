@@ -41,7 +41,7 @@ claude="$PWD/$dir/claude"
 sessions="$claude/projects/$(printf '%s' "$repo" | tr -c 'A-Za-z0-9' -)"
 mkdir -p "$sessions"
 # Writes a transcript: the session, the message sent, the title Claude Code gave it, the name given with /rename
-# (none if empty), and how many hours ago it was used.
+# (none if empty), how many hours ago it was used, and what Claude said in it.
 past() {
   file="$sessions/$1.jsonl"
   title='{"type":"ai-title","aiTitle":"%s","sessionId":"%s"}\n'
@@ -51,10 +51,16 @@ past() {
     printf '{"type":"custom-title","customTitle":"%s","sessionId":"%s"}\n' "$4" "$1" >> "$file"
     printf "$title" "$3" "$1" >> "$file"
   fi
-  touch -t "$(date -v-"$5"H +%Y%m%d%H%M)" "$file"
+  hours="$5"
+  shift 5
+  for reply; do
+    printf '{"message":{"role":"assistant","content":[{"type":"text","text":"%s"}]},"type":"assistant"}\n' "$reply" >> "$file"
+  done
+  touch -t "$(date -v-"$hours"H +%Y%m%d%H%M)" "$file"
 }
 past 11111111-1111-4111-8111-111111111111 'Fix the build' 'Fix the release build' 'Release checklist' 1
-past 22222222-2222-4222-8222-222222222222 'Tidy the docs' 'Tidy the docs' '' 2
+past 22222222-2222-4222-8222-222222222222 'Tidy the docs' 'Tidy the docs' '' 2 \
+  'Two pages had the same list of keys, so I kept the one in the README.' 'The list is sorted now.'
 mkdir -p "$sessions/22222222-2222-4222-8222-222222222222"
 echo '{"customTitle":"Docs for 1.0"}' > "$sessions/22222222-2222-4222-8222-222222222222/custom-title.json"
 past 33333333-3333-4333-8333-333333333333 'Look at the tab list' 'Tab list spacing' '' 3
@@ -96,7 +102,8 @@ for name in default config plain clear panels top top-many tabs colors split reo
   # opened again (Cmd-Shift-T), so its screen shows above the new shell.
   # recent: no config file, with two tabs closed and File > Recent Tabs open; the screen from below the menu bar,
   # whose clock changes from run to run, to the window's bottom right, for the menus over the window.
-  # past: no config file, with File > Open Past Claude Session showing the sessions above.
+  # past: no config file, with File > Open Past Claude Session showing the sessions above. Then past-words, with a word
+  # typed that two of the names have and what was said in the third (#701).
   # find: no config file, with a line echoed and the find bar (Cmd-F) looking for a word in it.
   # changes: no config file, in the repository above, with the right panel shown (Cmd-J).
   # links: no config file, with links.sh run and the links panel shown (Shift-Cmd-J), with how the pull
@@ -331,6 +338,10 @@ for name in default config plain clear panels top top-many tabs colors split reo
     press "keystroke $key"
     settle=4
     bash tests/screens/shoot.sh "$dir/$more.png" "$settle" -x -o -l "$id"
+  fi
+  if [ "$name" = past ]; then
+    press 'keystroke "list"'
+    bash tests/screens/shoot.sh "$dir/past-words.png" "$settle" -x -R "$(swift tests/screens/bounds.swift "$pid")"
   fi
   if [ "$name" = ended ]; then
     osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'

@@ -103,7 +103,8 @@ struct ClaudeCode {
             guard UUID(uuidString: session) != nil, let started = firstFolder(in: transcript.url) else { continue }
             let folder = project(started, named: transcript.name)
             guard FileManager.default.fileExists(atPath: folder) else { continue }
-            found.append(Past(session: session, title: title(in: transcript.url), folder: folder, used: transcript.used))
+            found.append(Past(session: session, title: title(in: transcript.url), folder: folder, used: transcript.used,
+                              transcript: transcript.url))
         }
         return found
     }

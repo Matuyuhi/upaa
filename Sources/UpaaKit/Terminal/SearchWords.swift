@@ -1,0 +1,28 @@
+import Foundation
+
+/// The words typed into a search field: a text has them when every one is in it, in any order, whatever their case.
+struct SearchWords {
+    private let words: [String]
+
+    init(_ typed: String) {
+        words = typed.split(whereSeparator: \.isWhitespace).map(String.init)
+    }
+
+    var isEmpty: Bool { words.isEmpty }
+
+    func all(in text: String) -> Bool {
+        words.allSatisfy { text.localizedCaseInsensitiveContains($0) }
+    }
+
+    /// Every place in the text that has one of the words, by where it starts. They can overlap.
+    func places(in text: String) -> [Range<String.Index>] {
+        words.flatMap { word in
+            var found: [Range<String.Index>] = [], from = text.startIndex
+            while let place = text.range(of: word, options: .caseInsensitive, range: from ..< text.endIndex, locale: .current) {
+                found.append(place)
+                from = place.upperBound
+            }
+            return found
+        }.sorted { $0.lowerBound < $1.lowerBound }
+    }
+}

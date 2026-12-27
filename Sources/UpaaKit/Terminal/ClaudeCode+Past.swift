@@ -9,5 +9,6 @@ extension ClaudeCode {
         /// Where it was started.
         let folder: String
         let used: Date
+        let transcript: URL
     }
 }
