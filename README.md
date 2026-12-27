@@ -110,11 +110,14 @@ upaa wait --pane 4321 --result     # and prints succeeded, or failed 1 with the 
                                    # still done in bash, which does not report it
 upaa read --pane 4321              # the screen's text, without the scrollback; a line that the screen wrapped is one
                                    # line, so there can be fewer lines than rows on the screen
+upaa read --last --pane 4321       # what the last command that ended there printed, after a line with the command and its
+                                   # exit code: its last 200 lines, also those scrolled out of view; of a longer one,
+                                   # the first line says so (last 200 of 1840 lines)
 upaa send --pane 4321 --enter ls   # types the text and presses Return; without --enter, only the text
 upaa close --pane 4321
 ```
 
-Without `--pane`, a command acts on the pane it runs in; `wait` needs it, since it is for other panes. `read`, `send` and `close` follow the tab's setting in its menu (right-click the tab): Allow, Ask Each Time (the default, a sheet in the window) or Deny. `--run` follows the setting of the tab it is called from. The setting is not kept after the tab closes or upaa quits. Remote control is off by default; it only guards against typing into the wrong pane by mistake, not against another program of yours, which could turn it on in the config.
+Without `--pane`, a command acts on the pane it runs in; `wait` and `read --last` need it, since they are for other panes. `read`, `send` and `close` follow the tab's setting in its menu (right-click the tab): Allow, Ask Each Time (the default, a sheet in the window) or Deny. `--run` follows the setting of the tab it is called from. The setting is not kept after the tab closes or upaa quits. In a tab set to Allow, `read --last` gives what is out of view too without asking. It works in zsh and fish only, and not over ssh; while a command runs there, it has nothing to give. Remote control is off by default; it only guards against typing into the wrong pane by mistake, not against another program of yours, which could turn it on in the config.
 
 Claude Code started in a zsh or fish pane, by hand or from File > New Claude Tab, knows these commands: upaa passes it a plugin with a skill for them (`claude --plugin-dir`). It also turns off Claude Code's scroll acceleration (`--settings`), as Claude Code does by itself in Ghostty and Terminal.app, unless your `~/.claude/settings.json` sets `wheelScrollAccelerationEnabled` (a project's settings do not count for this) or you pass a `--settings` of your own. Nothing in `~/.claude` changes, and your own `claude` function or alias, if you have one, is left as it is. Set `claude-plugin = false` in the config to turn both off.
 

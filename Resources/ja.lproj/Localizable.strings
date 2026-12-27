@@ -344,6 +344,9 @@
 "Ask Each Time" = "都度確認";
 "Deny" = "拒否";
 "Allow reading this pane’s screen?" = "このペインの画面を読ませますか？";
+"Allow reading what this pane’s last command printed?" = "このペインの直前のコマンドの出力を読ませますか？";
+"Only its end is read (lines: %lld)." = "読むのは終わりの %lld 行だけです。";
+"That includes what is out of view." = "画面に見えていない分も入ります。";
 "Allow closing this pane?" = "このペインを閉じさせますか？";
 "Allow typing into this pane?" = "このペインに入力させますか？";
 "Allow running this command in a new pane?" = "新しいペインでこのコマンドを実行させますか？";
@@ -355,7 +358,9 @@
 "wait goes on until the pane's command ends, or its Claude Code finishes or needs you, and prints done, idle, asking or closed." = "wait は、ペインのコマンドが終わるか、そこの Claude Code の番が終わる（または返事待ちになる）まで待ち、done、idle、asking、closed のどれかを出します。";
 "wait --result prints succeeded, or failed and the exit code, in place of done, in a shell that reports it (zsh and fish)." = "wait --result は、結果を知らせるシェル（zsh と fish）では、done の代わりに succeeded か、failed と終了コードを出します。";
 "read prints the text on the pane's screen, without the scrollback. A line that the screen wrapped comes as one line." = "read は、ペインの画面の文字を出します。スクロールして隠れた分は出しません。画面の幅で折り返した行は、1行につなぎます。";
+"read --last prints what the last command that ended in another pane printed, up to its last %lld lines, also out of view, after a line with the command and its exit code (zsh and fish, not over ssh)." = "read --last は、ほかのペインで最後に終わったコマンドの出力を、終わりの %lld 行まで、画面に見えていない分も出します。1行目はコマンドと終了コードです（zsh と fish だけ。ssh 先では使えません）。";
 "The pane is still busy." = "ペインはまだ動いています。";
+"The pane has no output of a command that has ended: none has run, it was stopped, it printed nothing, it was cleared from the screen, or the shell does not report it (zsh and fish do)." = "このペインには、終わったコマンドの出力がありません。まだ何も実行していないか、コマンドが止まっているか、何も出力しなかったか、画面から消されたか、シェルが知らせていません（zsh と fish は知らせます）。";
 "No pane %@." = "ペイン %@ はありません。";
 "The folder %@ cannot be opened." = "フォルダー %@ を開けません。";
 "It runs in the folder %@." = "実行するフォルダーは %@ です。";

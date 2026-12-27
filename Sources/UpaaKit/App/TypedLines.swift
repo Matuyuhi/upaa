@@ -5,7 +5,7 @@ import Foundation
 /// in a file from Windows, with the carriage return shown as ^M.
 struct TypedLines {
     /// How many lines of a long text are shown.
-    private static let mostLines = 200
+    static let mostLines = 200
     /// How many characters are shown in all those lines together, so that one endless line does not hold upaa up.
     private static let mostScalars = 20_000
 

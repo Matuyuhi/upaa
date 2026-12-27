@@ -469,8 +469,8 @@ jobs:
           # and a screen when over 0.05% of its pixels changed, which leaves out what differs from run to run in a few
           # pixels (the number of a background job). A screen that shows the time of day has, after its label, the share
           # for it instead: the most that its times changed between the runs measured in #323, and the 0.05% more. So has
-          # that of Recent Tabs, which says how many seconds ago each was closed (0.13% in #617). The one of upaa send
-          # shows a pane's ID, for which its share is an estimate.
+          # that of Recent Tabs, which says how many seconds ago each was closed (0.13% in #617). The questions of
+          # upaa send and upaa read show a pane's ID, for which their share is an estimate.
           while IFS='|' read -r name label allowed; do
             if [ ! -f "shots/$name.png" ]; then
               [ ! -f "main/$name.png" ] || report "$label: not taken, though main has it" >> changed.html
@@ -537,6 +537,7 @@ jobs:
           output-button|The pointer on the button of the last command's output, whose rows are marked, below the tab's Claude Code
           output-given|The same once it was pressed: the output in Claude Code's input, still marked in the pane it came from
           output-box|Shift-Cmd-E after an output longer than the pane: its end in a box, before it goes
+          output-read|upaa read --last: the command and how much of its output goes, in the sheet that asks|0.3
           links|Links panel with addresses printed, wrapped and hyperlinked, and how the pull requests stand (Shift-Cmd-J)|0.35
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
           usage-top|The same in a popover, with the tabs along the top (Cmd-B)

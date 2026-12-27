@@ -1,14 +1,15 @@
 #!/bin/bash
 # The button on the last command's output puts it into the input of the Claude Code in the pane above, and the keyboard with
 # it (#702); a long output shows in a box first, from Shift-Cmd-E, where Return gives it. In zsh, which reports its commands.
-# Claude Code is a stand-in that keeps what is typed into it, and zig one that prints an error. Also takes the pictures of the
-# button and the box.
+# Claude Code is a stand-in that keeps what is typed into it, and zig one that prints an error. The long one is then read with
+# upaa read --last (#728), once the sheet allows it. Also takes the pictures of the button, the box and the sheet.
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build, with the folder for its
 # pictures.
 set -euo pipefail
 . "$(dirname "$0")/keys.sh"
 
 pictures="$PWD/$1"
+app="$PWD/build/upaa.app"
 here="$PWD/$(dirname "$0")"
 domain=com.matuyuhi.upaa
 # In the picture, so the same on every run.
@@ -27,7 +28,7 @@ trap clean EXIT
 
 events "$dark_mode true"
 mkdir -p "$work/config/upaa" "$work/bin" "$work/claude/sessions" "$work/zsh" "$work/app"
-printf '%s\n' 'mascot = false' 'notifications = false' > "$work/config/upaa/config"
+printf '%s\n' 'mascot = false' 'notifications = false' 'remote-control = true' > "$work/config/upaa/config"
 printf '%s\n' 'precmd() { eval "$PROMPT_COMMAND"; }' "PS1='%1~ %% '" "PATH=$work/bin:\$PATH" "cd $work/app" > "$work/zsh/.zshrc"
 # The stand-in asks for pastes to be marked, reads the keys as they come and shows them, as Claude Code does.
 cat > "$work/bin/claude" <<SH
@@ -59,14 +60,15 @@ give() { place AXButton name Give > /dev/null; }
 pointer() { swift "$here/pointer.swift" $at "$@"; }
 # Whether what was typed into the stand-in ends with this.
 typed() { [[ "$(cat "$work/typed" 2>/dev/null; echo .)" = *"$1." ]]; }
-picture() { bash tests/screens/shoot.sh "$pictures/$1.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"; }
+# With a second argument, that many seconds are given to what still moves.
+picture() { bash tests/screens/shoot.sh "$pictures/$1.png" "${2:-1}" -x -o -l "$(swift tests/screens/window.swift "$pid")"; }
 stop() { echo "wrong: $1"; cat -v "$work/typed" | tail -n 5 || true; screencapture -x "$pictures/output-failed.png"; exit 1; }
 
 sudo dscl . -create "/Users/$USER" UserShell /bin/zsh
 defaults delete "$domain" 2>/dev/null || true
 follow_shells
 UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" CLAUDE_CONFIG_DIR="$work/claude" ZDOTDIR="$work/zsh" \
-  build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES &
+  "$app/Contents/MacOS/upaa" -AppleLanguages '(en)' -ApplePersistenceIgnoreState YES &
 pid=$!
 process="(first process whose unix id is $pid)"
 reached has_window || stop 'upaa showed no window'
@@ -105,3 +107,15 @@ reached typed $'line 1839\nline 1840\n\e[201~' || stop 'the long output did not 
 [ "$(grep -c '^line' "$work/typed")" = 199 ] || stop "not the last 200 lines came"
 reached absent give || stop 'the box stayed'
 echo 'ok: the output went into Claude Code'
+
+# The pane whose shell runs nothing.
+upaa read --last --pane "$(upaa list | awk -F '\t' '$6 == "-" { print $1 }')" > "$work/last" &
+reading=$!
+reached has_sheet || stop 'upaa read --last did not ask'
+texts="$(reached events "get value of static texts of sheet 1 of window 1 of $process")"
+[[ "$texts" = *'`zig build 1840` (exit 1)'*'(lines: 200)'* ]] || stop "the question does not say what goes: $texts"
+picture output-read 2
+events "click button \"Allow\" of sheet 1 of window 1 of $process"
+wait "$reading" || stop 'upaa read --last failed'
+[ "$(cat "$work/last")" = "$(echo '`zig build 1840` (exit 1), last 200 of 1840 lines:'; seq -f 'line %g' 1641 1840)" ] || stop "upaa read --last gave $(head -n 3 "$work/last")"
+echo 'ok: upaa read --last gave the end of the output'
