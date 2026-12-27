@@ -31,7 +31,7 @@ extension SettingsWindow {
             case .general:
                 return ["language", "appearance", "mascot", "mascot-chime", "notifications", "notify-on-command-finish",
                         "macos-auto-secure-input",
-                        "changes-panel", "links-panel", "usage-panel", "claude", "claude-keep-awake",
+                        "changes-panel", "links-panel", "usage-panel", "claude", "claude-keep-awake", "claude-output-button",
                         "auto-update", "closed-tab-retention", "editor"]
             case .font: return ["font-family", "font-size"]
             case .colors: return ["foreground", "background", "palette", "background-opacity", "background-gradient"]

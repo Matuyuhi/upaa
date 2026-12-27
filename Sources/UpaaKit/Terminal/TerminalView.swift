@@ -57,6 +57,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     var finding = false
     /// What an ssh that runs in the pane asks (#540).
     private(set) lazy var questions = PaneQuestions(in: self)
+    /// What the last command printed, on its way to a Claude Code beside the pane (#702).
+    private(set) lazy var output = PaneOutput(in: self)
     /// Where the pane's own part starts, below the chrome that floats over its top (topInset).
     var contentTop: NSLayoutYAxisAnchor { scroller.topAnchor }
     /// The shared font at a screen scale (RenderCache), for when the view moves to a screen of another scale.

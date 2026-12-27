@@ -54,6 +54,11 @@ extension TerminalView: NSTextInputClient {
     /// The cursor's cell as of the last frame, also while the program hides the cursor.
     var cursorFrame: NSRect? { renderer.cursorCell.map(frame(of:)) }
 
+    /// The place of rows of the grid, counted from the view's top; those out of view are past its edges.
+    func frame(ofRows first: Int, count: Int) -> NSRect {
+        frame(of: (0, first)).union(frame(of: (gridSize.cols - 1, first + count - 1)))
+    }
+
     private func frame(of place: (col: Int, row: Int)) -> NSRect {
         // Renderer works in drawable pixels from the top-left; the view is in points from the bottom-left.
         let cell = renderer.cellSize

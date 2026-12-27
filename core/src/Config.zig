@@ -58,6 +58,9 @@ tabs_by_project: bool = true,
 claude: bool = true,
 /// Whether the Mac is kept from sleeping by itself while Claude Code works in a pane (#373); only while claude is on.
 claude_keep_awake: bool = false,
+/// Whether the output of a pane's last command has a button that puts it into the input of a Claude Code beside it
+/// (#702); only while claude is on. The menu item and its key stay without it.
+claude_output_button: bool = true,
 /// Whether the app checks every hour for a newer release (auto-update = check), or not (off). Ghostty's key; upaa only
 /// checks and tells, so Ghostty's download is not taken.
 auto_update: bool = true,
@@ -145,6 +148,7 @@ pub const Values = extern struct {
     auto_secure_input: bool,
     notify_command_finish: bool,
     tabs_by_project: bool,
+    claude_output_button: bool,
 };
 
 /// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
@@ -210,6 +214,7 @@ pub fn values(config: *const Config) Values {
         .auto_secure_input = config.auto_secure_input,
         .notify_command_finish = config.notify_command_finish,
         .tabs_by_project = config.tabs_by_project,
+        .claude_output_button = config.claude_output_button,
     };
 }
 
@@ -313,6 +318,8 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.claude = try boolean(value);
     } else if (std.mem.eql(u8, key, "claude-keep-awake")) {
         config.claude_keep_awake = try boolean(value);
+    } else if (std.mem.eql(u8, key, "claude-output-button")) {
+        config.claude_output_button = try boolean(value);
     } else if (std.mem.eql(u8, key, "auto-update")) {
         if (std.mem.eql(u8, value, "check")) config.auto_update = true else if (std.mem.eql(u8, value, "off")) config.auto_update = false else return error.InvalidValue;
     } else if (std.mem.eql(u8, key, "closed-tab-retention")) {

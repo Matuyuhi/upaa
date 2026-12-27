@@ -324,6 +324,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/ssh-question.sh build/screenshots
 
+      # What a command printed goes into the input of the Claude Code beside its pane (#702).
+      - name: Give an output to Claude Code
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/give-output-to-claude.sh build/screenshots
+
       # A clip that could not be made fails nothing, and a hang only loses the clips.
       - name: Motion clips
         if: matrix.part == 'unit' && needs.changes.outputs.app
@@ -523,6 +528,9 @@ jobs:
           ask|The button on the changed line under the pointer, which passes it to the tab's Claude Code
           file-line|A path with a line under the pointer with Cmd held: underlined, as a web address is
           ssh-question|What an ssh that Claude Code runs asks, in a box over the pane
+          output-button|The pointer on the button of the last command's output, whose rows are marked, below the tab's Claude Code
+          output-given|The same once it was pressed: the output in Claude Code's input, still marked in the pane it came from
+          output-box|Shift-Cmd-E after an output longer than the pane: its end in a box, before it goes
           links|Links panel with addresses printed, wrapped and hyperlinked, and how the pull requests stand (Shift-Cmd-J)|0.35
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
           usage-top|The same in a popover, with the tabs along the top (Cmd-B)

@@ -28,6 +28,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Tabs in two git repositories or more are grouped by repository, worktrees with it: a heading for each in the left panel, which a click folds and a drag moves with its tabs, and the branch under each tab's name; at the top, a line between them. Cmd-1 to Cmd-9 count the tabs that are not folded
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
 - A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J); a button on a line of a diff puts the line into the input of the tab's Claude Code, for you to say what to do with it
+- What a command printed, for a Claude Code in another pane of the tab: a button at the top right of the last command's output, while the pointer is over it, puts the output into Claude Code's input under the command's line and exit code, for you to say what to do with it and send. The rows that go are marked while the pointer is on the button. Shift-Cmd-E and the right-click menu do the same, or give the selected text when there is one. Output that is not all in view shows in a box first, and of a long one only the last 200 lines go (at most 20,000 characters). In zsh and fish: in bash and over ssh, upaa cannot tell where a command's output starts, so there only selected text can go
 - A links panel with the web addresses the current tab printed, under a heading for each host, to open with a click (Shift-Cmd-J); Cmd-click opens one in the terminal. Cmd-click on a file link (`file://`, as `ls --hyperlink` prints) opens a folder in Finder and a file in the editor chosen in Settings, and Cmd-click on a path with a line number, as in a compiler's error (`src/main.swift:12:5`), opens the file at that line. The first link to a domain asks whether to trust it, and an address that may not go where it seems to (text before `@`, an international domain name, a name like a trusted domain's) is marked and warned about
 - In the links panel, a pull request on github.com shows its title, its CI, its reviews and whether it is merged, read with the login of the [GitHub CLI](https://cli.github.com) (`gh`) while the panel is open. While its CI fails, a click opens the failed check's page
 - Control of other tabs and panes from a pane with the `upaa` command (see Usage)
@@ -161,11 +162,15 @@ tabs-by-project = false
 # whether upaa checks for a newer release: check or off (default check)
 auto-update = off
 # whether upaa works with Claude Code (default true): its state in the tab list and the header, tabs that follow its
-# folder and resume its session, the menus' Claude items, the button on a line of the changes, and the skill below
+# folder and resume its session, the menus' Claude items, the buttons on a line of the changes and on a
+# command's output, and the skill below
 claude = false
 # whether the Mac is kept from sleeping by itself while Claude Code works in a pane (default false); the display still
 # turns off, and once Claude Code waits for you or is done, the Mac sleeps as usual
 claude-keep-awake = true
+# whether the last command's output has the button that puts it into a Claude Code beside the pane, and marks the rows that
+# go (default true); without it, Shift-Cmd-E and the menus still do
+claude-output-button = false
 # whether Claude Code started in a pane gets upaa's skill for the upaa command and scrolls without acceleration (default
 # true); for panes opened after the change
 claude-plugin = false
@@ -211,6 +216,7 @@ The commands `keybind` takes, by Ghostty's names where Ghostty has the same comm
 - `copy_to_clipboard`
 - `paste_from_clipboard`
 - `paste_from_selection`
+- `ask_claude_about_output`
 - `select_all`
 - `clear_screen`
 - `start_search`

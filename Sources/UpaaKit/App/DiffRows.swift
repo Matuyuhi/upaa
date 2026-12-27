@@ -22,17 +22,12 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
         didSet { if hovered != oldValue { showButton() } }
     }
     private let mark = Fill(Chrome.hover)
-    private let pill = Fill(DiffRows.pillColor, cornerRadius: DiffRows.pillShape.radius)
+    private let pill = AskPill()
     private let button = NSButton()
 
-    /// The button as designed (the picture chosen for #491): its pill's size and corner, how far it sits from the row's
-    /// end, its symbol, its color, which is opaque over the line's text, and its shadow.
-    private static let pillShape = (size: NSSize(width: 26, height: 22), radius: CGFloat(7), inset: CGFloat(6))
-    private static let symbolSize: CGFloat = 11
-    private static let pillColor = NSColor(name: nil) {
-        $0.isDark ? NSColor(srgbRed: 0x3a / 255, green: 0x3a / 255, blue: 0x42 / 255, alpha: 1) : .white
-    }
-    private static let pillShadow = (y: CGFloat(-1), blur: CGFloat(3), alpha: CGFloat(0.2))
+    /// How wide the button is, and how far it sits from the row's end.
+    private static let buttonWidth: CGFloat = 26
+    private static let buttonInset: CGFloat = 6
     private static var askTitle: String { String(localized: "Ask Claude About This Line") }
 
     /// row makes a line's view.
@@ -44,17 +39,11 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
         spacing = 0
         lines.forEach { addFullWidth(row($0)) }
 
-        button.image = NSImage(systemSymbolName: "bubble.left", accessibilityDescription: Self.askTitle)?
-            .withSymbolConfiguration(.init(pointSize: Self.symbolSize, weight: .medium))
+        button.image = AskPill.bubble(Self.askTitle)
         button.isBordered = false
         button.contentTintColor = .controlAccentColor
         button.target = self
         button.action = #selector(askLine)
-        let shadow = NSShadow()
-        shadow.shadowOffset = NSSize(width: 0, height: Self.pillShadow.y)
-        shadow.shadowBlurRadius = Self.pillShadow.blur
-        shadow.shadowColor = NSColor(white: 0, alpha: Self.pillShadow.alpha)
-        pill.shadow = shadow
         // Over the rows, which are not moved for them.
         for view in [mark, pill, button] {
             view.isHidden = true
@@ -120,13 +109,10 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
         guard let row else { return }
         mark.frame = row
         // In the middle of the row's first line.
-        let size = Self.pillShape.size
-        pill.frame = NSRect(origin: NSPoint(x: row.maxX - Self.pillShape.inset - size.width,
+        let size = NSSize(width: Self.buttonWidth, height: AskPill.height)
+        pill.frame = NSRect(origin: NSPoint(x: row.maxX - Self.buttonInset - size.width,
                                             y: row.maxY - (ChangesPanel.diffLineHeight + size.height) / 2), size: size)
         button.frame = pill.frame
-        // Without the pill's shape given, its shadow is drawn too far down and cut off there (macOS 27).
-        pill.layer?.shadowPath = CGPath(roundedRect: pill.bounds, cornerWidth: Self.pillShape.radius,
-                                        cornerHeight: Self.pillShape.radius, transform: nil)
         button.isEnabled = claude != .asking
         button.toolTip = claude == .asking ? String(localized: "Claude is waiting") : Self.askTitle
     }

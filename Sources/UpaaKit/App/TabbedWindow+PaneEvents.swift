@@ -52,6 +52,9 @@ extension TabbedWindow {
             terminal.flatMap { self?.tab(of: $0)?.running(in: $0)?.directory }
         }
         terminal.onKey = { [weak self] in self?.seeBell() }
+        terminal.output.onAsk = { [weak self, weak terminal] in
+            if let self, let terminal { self.give(from: terminal) }
+        }
         // An ssh gives up after a while, so a question of its bounces the Dock's icon too (#563).
         terminal.questions.onChange = { [weak self, weak terminal] in
             self?.refresh()

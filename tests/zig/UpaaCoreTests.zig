@@ -15,6 +15,7 @@ const structs = .{
     .{ header.UpaaSessionCallbacks, core.Session.Callbacks },
     .{ header.UpaaKeyEvent, core.Session.KeyEvent },
     .{ header.UpaaPointer, core.Session.Pointer },
+    .{ header.UpaaOutput, core.Session.Output },
     .{ header.UpaaMetrics, core.Face.Metrics },
     .{ header.UpaaFrame, core.Frame.Info },
     .{ header.UpaaAtlasRows, core.Atlas.Rows },
@@ -109,13 +110,13 @@ test "each value of the core's enums is in the header" {
 }
 
 test "the config's values reach the header's struct, from the first to the last" {
-    const text = "font-family = Monaco\nwindow-width = 120\ntabs-by-project = false\nnot a setting\n";
+    const text = "font-family = Monaco\nwindow-width = 120\nclaude-output-button = false\nnot a setting\n";
     const config = header.upaa_config_new(text, text.len) orelse return error.OutOfMemory;
     defer header.upaa_config_free(config);
     const read = header.upaa_config_values(config);
     try testing.expectEqualStrings("Monaco", std.mem.span(read.font_family));
     try testing.expectEqual(120, read.window_width);
-    try testing.expect(!read.tabs_by_project);
+    try testing.expect(!read.claude_output_button);
     try testing.expectEqual(1, read.problem_count);
     try testing.expectEqual(4, read.problems[0].line);
     try testing.expectEqual(header.UPAA_CONFIG_NOT_KEY_VALUE, read.problems[0].kind);
