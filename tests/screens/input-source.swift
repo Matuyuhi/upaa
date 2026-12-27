@@ -1,7 +1,19 @@
-// Prints the input source in use, after switching to the one given.
+// Prints the input source in use, after switching to the one given. With "changes" in its place, prints it again whenever
+// another one is in use, until it is killed.
 import Carbon
+import Foundation
 func id(_ source: TISInputSource) -> String {
     Unmanaged<CFString>.fromOpaque(TISGetInputSourceProperty(source, kTISPropertyInputSourceID)).takeUnretainedValue() as String
+}
+func current() -> String { id(TISCopyCurrentKeyboardInputSource().takeRetainedValue()) }
+if CommandLine.arguments.dropFirst().first == "changes" {
+    setvbuf(stdout, nil, _IOLBF, 0)
+    var last = ""
+    // What a process has as the current one follows the others' changes only while its run loop runs.
+    Timer.scheduledTimer(withTimeInterval: 0.01, repeats: true) { _ in
+        if current() != last { last = current(); print("input source:", last) }
+    }
+    RunLoop.main.run()
 }
 if let wanted = CommandLine.arguments.dropFirst().first {
     let all = TISCreateInputSourceList(nil, true).takeRetainedValue() as! [TISInputSource]
@@ -12,4 +24,4 @@ if let wanted = CommandLine.arguments.dropFirst().first {
     }
     usleep(500_000)
 }
-print(id(TISCopyCurrentKeyboardInputSource().takeRetainedValue()))
+print(current())
