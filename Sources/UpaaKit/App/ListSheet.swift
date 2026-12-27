@@ -77,6 +77,7 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
 
         let several = openTitle != nil
         table.rowHeight = Self.rowHeight
+        table.usesAlternatingRowBackgroundColors = !several
         table.allowsMultipleSelection = several
         // A click on a row leaves the keyboard in the search field too.
         table.refusesFirstResponder = true
@@ -172,7 +173,7 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
             showChosen()
         }
         nothing.isHidden = !none
-        // Rows chosen next to each other show as one, and words are read better on one color.
+        // The words in place of the rows are on one color.
         table.usesAlternatingRowBackgroundColors = openTitle == nil && !none
     }
 
