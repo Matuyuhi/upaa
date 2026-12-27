@@ -35,15 +35,18 @@ struct TextForClaude {
         lostStart ? String(localized: "Lines: \(count) or more") : String(localized: "Lines: \(count)")
     }
 
+    /// The command line and its exit code, with what would not be seen written out; nil for a selection.
+    var heading: String? {
+        command.map { TypedText.visible("`\($0.line)` (exit \($0.code)):") }
+    }
+
     /// What is pasted, one after the other. Claude Code shows a paste of several lines only as "[Pasted text #1 +8 lines]", and
     /// what comes before and after it as it is (tried with Claude Code 2.1.358). So the heading goes in a paste of its own and
     /// says what the lines are, with the whole command line, as nothing goes further before the user reads it and presses
     /// Return. What would not be seen is written out, and no @ in it names a file for Claude Code to read.
     var pastes: [String] {
         let body = lines.shown.map { LineMention.namingNoFile($0.text) }.joined(separator: "\n")
-        if let command {
-            return [TypedText.visible(LineMention.namingNoFile("`\(command.line)` (exit \(command.code)): ")), body + "\n"]
-        }
+        if let heading { return [LineMention.namingNoFile(heading) + " ", body + "\n"] }
         // The space, since a / or ! at the start of its input is a command to Claude Code.
         return [" " + body + (lines.shown.count > 1 ? "\n" : " ")]
     }
