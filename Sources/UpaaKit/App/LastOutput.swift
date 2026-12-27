@@ -16,7 +16,7 @@ struct LastOutput {
     /// Why the pane has none. A shell that has run nothing yet and one that does not report look the same.
     static func problem(in pane: TerminalView) -> String {
         pane.session.isAtPrompt
-            ? String(localized: "The pane has no output of a command that has ended: none has run, it printed nothing, it was cleared from the screen, or the shell does not report it (zsh and fish do).")
+            ? String(localized: "The pane has no output of a command that has ended: none has run, it was stopped, it printed nothing, it was cleared from the screen, or the shell does not report it (zsh and fish do).")
             : String(localized: "The pane is still busy.")
     }
 
