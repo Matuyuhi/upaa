@@ -30,9 +30,9 @@ osascript() {
     what_osascript_waits_for || true
   } >&9 2>&1
   pkill -KILL -x osascript || true
-  # The script itself, as this may run in a part of it, such as $(events ...).
+  # Both the script and the part of it this runs in: in $(reached events ...), the script would wait for all of reached.
   kill -TERM $$
-  return "$status"
+  exit 1
 }
 # What osascript does, and System Events, which it asks, and upaa, which System Events asks: a second of each. System Events
 # may also have ended, which launchd and the crash reports know.
