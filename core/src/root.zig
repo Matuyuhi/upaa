@@ -24,6 +24,10 @@ pub const ShellCommand = @import("term/ShellCommand.zig");
 pub const keymap = @import("term/keymap.zig");
 pub const typed_name = @import("term/typed_name.zig");
 
+/// Zig gives each thread it starts 256 KB for the handler of a crash, which only a program of its own installs. Every pane
+/// has such a thread (Session.readLoop).
+pub const std_options: std.Options = .{ .signal_stack_size = null };
+
 /// upaa's own version (.version in build.zig.zon).
 export fn upaa_version() [*:0]const u8 {
     return version.current.ptr;

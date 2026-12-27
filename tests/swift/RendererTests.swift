@@ -24,8 +24,9 @@ final class RendererTests: XCTestCase {
         XCTAssertEqual(colors.first, "255;0;0")
     }
 
-    func testCharactersThatComeLaterAreDrawnAsAllAtOnceAlsoAfterTheAtlasStartsOver() throws {
-        let config = Config(text: ""), session = try newSession()
+    func testCharactersThatComeLaterAreDrawnAsAllAtOnceAlsoAfterTheAtlasGrowsOrStartsOver() throws {
+        // Large, so that the letters soon need more rows than the texture has at first.
+        let config = Config(text: "font-size = 150"), session = try newSession()
         func renderer() throws -> (Renderer, MTLCommandQueue) {
             let cache = try RenderCache(ofBuiltApp: config)
             return try (XCTUnwrap(Renderer(cache: cache)), XCTUnwrap(cache.device.makeCommandQueue()))
@@ -34,10 +35,10 @@ final class RendererTests: XCTestCase {
         // Letters with accents, no two the same, which take more than one row of glyphs in the atlas. For
         // the last screen it starts over, as with another font size.
         let count = Self.grid.cols * (Self.grid.rows - 1), screens = 6, first: UInt32 = 0x100
-        let firstRow = upaa_font_atlas_rows(used.cache.handle).open
+        XCTAssertEqual(used.cache.atlasTexture.height, RenderCache.firstAtlasRows)
         for screen in 0..<screens {
             if screen == screens - 1 {
-                XCTAssertGreaterThan(upaa_font_atlas_rows(used.cache.handle).open, firstRow)
+                XCTAssertGreaterThan(used.cache.atlasTexture.height, 2 * RenderCache.firstAtlasRows)
                 XCTAssertTrue(used.cache.setFont(name: config.fontFamily, size: config.fontSize))
             }
             let letters = (0..<count).compactMap { UnicodeScalar(first + UInt32(screen * count + $0)) }.map { String($0) }.joined()
