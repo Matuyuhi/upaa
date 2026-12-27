@@ -122,7 +122,7 @@ expect Japanese "Japanese input again after the password"
 for key in 40 0 36 36; do events "key code $key"; done
 looks=word
 expect か "Japanese typed after the password"
-kill "$changes"
+kill "$changes" || true
 "$dir/input" com.apple.keylayout.US
 looks=holder
 ask
