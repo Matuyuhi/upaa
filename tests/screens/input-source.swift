@@ -1,6 +1,7 @@
 // Prints the input source in use, after switching to the one given. With "changes" in its place, prints it again whenever
 // another one is in use, until it is killed.
 import Carbon
+import Foundation
 func id(_ source: TISInputSource) -> String {
     Unmanaged<CFString>.fromOpaque(TISGetInputSourceProperty(source, kTISPropertyInputSourceID)).takeUnretainedValue() as String
 }
