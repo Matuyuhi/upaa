@@ -12,6 +12,7 @@ const Cell = @import("Cell.zig").Cell;
 const Frame = @import("Frame.zig");
 const Mascot = @import("Mascot.zig");
 const Preedit = @import("Preedit.zig").Preedit;
+const ScreenText = @import("ScreenText.zig").ScreenText;
 
 const alloc = std.heap.c_allocator;
 
@@ -112,6 +113,13 @@ pub fn buildFrame(self: *Renderer, session: *Session, preedit: Preedit, out: []C
     info.scroll_visible = update.scrollbar.len;
     info.next_ms = sooner(info.next_ms, update.hold_ms);
     return info;
+}
+
+/// The session's current screen as text (ScreenText.read), whether or not it is drawn.
+pub fn screenText(self: *Renderer, session: *Session, out: []u16, starts: []u32) ScreenText {
+    _ = session.updateRenderState(self.state, &.{}) orelse return .{};
+    defer _ = vt.ghostty_render_state_clean(self.state);
+    return .read(&self.frame, self.state, out, starts);
 }
 
 /// The shorter of two waits in milliseconds, where 0 is no wait.

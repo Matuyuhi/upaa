@@ -15,6 +15,20 @@ pub fn selectionText(self: *Session, out: []u8) ?usize {
     return if (selection.rectangle) self.format(&selection, out, .plain) else self.format(&selection, out, .joined);
 }
 
+/// Selects from one cell in view to another, with both.
+pub fn selectCells(self: *Session, first: vt.GhosttyPointCoordinate, last: vt.GhosttyPointCoordinate) void {
+    self.lock();
+    defer self.unlock();
+    var selection = std.mem.zeroes(vt.GhosttySelection);
+    for ([_]vt.GhosttyPointCoordinate{ first, last }, [_]*vt.GhosttyGridRef{ &selection.start, &selection.end }) |cell, ref| {
+        const point: vt.GhosttyPoint = .{ .tag = vt.GHOSTTY_POINT_TAG_VIEWPORT, .value = .{ .coordinate = cell } };
+        if (vt.ghostty_terminal_grid_ref(self.terminal, point, ref) != vt.GHOSTTY_SUCCESS) return;
+    }
+    _ = vt.ghostty_terminal_set(self.terminal, vt.GHOSTTY_TERMINAL_OPT_SELECTION, &selection);
+    // As in selectAll.
+    vt.ghostty_selection_gesture_reset(self.gesture, self.terminal);
+}
+
 pub fn selectAll(self: *Session) void {
     self.lock();
     defer self.unlock();
