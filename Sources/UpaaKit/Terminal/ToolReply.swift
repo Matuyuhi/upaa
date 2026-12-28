@@ -5,21 +5,22 @@ import Foundation
 enum ToolReply {
     /// Who decided on the tool, when it was the user. A rule or a hook decides on most, where nobody wrote anything.
     private static let user = "user_"
-    private static let declined = Array(#""decision":"reject","source":"\#(user)"#.utf8)
-    private static let allowed = Array(#""decision":"accept","source":"\#(user)"#.utf8)
+    private static let byUser = Array(#""source":"\#(user)"#.utf8)
+    private static let declined = Array(#""decision":"reject""#.utf8)
     /// One of these is in a line with words of the user's for a tool they allowed: a text after what the tool gave, or Claude's
     /// questions. A file that was read says it is a text too, but not after another part. As long as they can be, since a
     /// longer one is found faster.
     private static let withWords = [#"},{"type":"text","text":""#, #""questions":[{"question":""#].map { Array($0.utf8) }
-    /// What is looked at of a line, which can be MBs: after who decided come only ids, the folder and the branch.
-    private static let endLength = 4096
+    /// What is looked at of every line, which can be MBs: after who decided come only ids, the folder and the branch, about 300
+    /// bytes. There are tens of thousands of lines, so twice as much of each shows in the time a search takes.
+    private static let endLength = 2048
     /// What Claude Code writes in place of an answer that was not given.
     private static let noAnswer = ["(notes only)", "[No preference]", "[User dismissed", "[User did not answer", "The user did not answer"]
 
     /// Whether the line can have one. Most of a transcript is lines that do not, and decoding one takes several times as long.
     static func canBe(in line: UnsafeRawBufferPointer) -> Bool {
         let end = UnsafeRawBufferPointer(rebasing: line.suffix(endLength))
-        return end.has(declined) || end.has(allowed) && withWords.contains(where: line.has)
+        return end.has(byUser) && (end.has(declined) || withWords.contains(where: line.has))
     }
 
     static func texts(of entry: NSDictionary) -> [String] {
