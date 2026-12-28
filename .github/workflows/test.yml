@@ -259,6 +259,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/drop-text.sh
 
+      # A program opened with upaa runs once the user agrees, and upaa goes on while it asks (#252, #748).
+      - name: Open a program
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/open-program.sh
+
       - name: Open a folder
         if: matrix.part == 'screens'
         run: bash tests/screens/open-folder.sh build/screenshots
