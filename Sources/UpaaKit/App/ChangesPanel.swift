@@ -172,7 +172,7 @@ final class ChangesPanel: NSView {
             let counts = repositories.map {
                 GitChanges.status(in: $0.path, submodules: GitChanges.submodules(in: $0.path)).files.count
             }
-            DispatchQueue.main.async { [weak self, weak button] in
+            DispatchQueue.main.async { RunLoop.offMainQueue { [weak self, weak button] in
                 counted()
                 guard let self, let button, self.state?.repositories == repositories else { return }
                 let font = NSFont.menuFont(ofSize: 0)
@@ -202,8 +202,10 @@ final class ChangesPanel: NSView {
                     item.state = repository.path == root ? .on : .off
                     menu.addItem(item)
                 }
+                // The app's current event may be a later one than the click, in another window (TabbedWindow.menuOpened).
+                (button.window?.delegate as? TabbedWindow)?.openMenu = menu
                 menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY : 0), in: button)
-            }
+            } }
         }
     }
 
