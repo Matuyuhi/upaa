@@ -23,6 +23,15 @@ clean() {
 }
 trap clean EXIT
 stop() { echo "$1"; exit 1; }
+# For the next time that the text is lost (#687). "Inserting text" means that the input method gave it to upaa. Without that,
+# macOS may have started the input method or its launcher again, which loses the text in TextEdit too: one of them then has
+# another process ID after the first "Setting marked text". The input method often starts just before that, which is as usual.
+what_the_input_method_did() {
+  echo "this script runs for $SECONDS seconds, upaa is $pid, and the input method and its launcher run for:"
+  ps -axo etime,pid,comm | grep -E 'JapaneseIM|imklaunchagent'
+  sudo log show --last "$SECONDS" --style compact --predicate 'process == "imklaunchagent" AND eventType == logEvent
+    OR process BEGINSWITH "JapaneseIM" AND sender == "InputMethodKit" AND NOT eventMessage BEGINSWITH "Get "'
+}
 # Sends the process of macOS's Japanese input a signal.
 input_method() { pkill "-$1" JapaneseIM; }
 # macOS waits 3 seconds for its answer to a key, so two Spaces and a Return get none.
@@ -92,7 +101,7 @@ compose
 press 'key code 38 using {control down}'
 # Of the window alone, without the candidates.
 bash tests/screens/shoot.sh "$pictures/composing.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
-reached entered entered || stop "the text did not reach the program$([ ! -e "$work/entered" ] || [ -s "$work/entered" ] || echo ", but an empty line did, and then: $(cat "$work/more" "$work/entered-late" 2>/dev/null | tr '\n' '|')")"
+reached entered entered || { what_the_input_method_did || true; stop "the text did not reach the program$([ ! -e "$work/entered" ] || [ -s "$work/entered" ] || echo ", but an empty line did, and then: $(cat "$work/more" "$work/entered-late" 2>/dev/null | tr '\n' '|')")"; }
 echo "ok: composed $(cat "$work/entered")"
 
 reached test -e "$work/again" || stop 'the stand-in did not ask again'
