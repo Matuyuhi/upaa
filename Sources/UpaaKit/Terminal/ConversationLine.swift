@@ -11,8 +11,8 @@ enum ConversationLine {
     /// In a line with what a tool gave, which can be MBs.
     private static let toolResult = Array(#""type":"tool_result""#.utf8)
     /// What Claude Code writes as if the user had said it: a command after ! and what it printed, what a / command
-    /// printed, and that the user pressed Escape.
-    private static let notSaid = ["<bash-", "<local-command-", "[Request interrupted by user"]
+    /// printed, that the user pressed Escape, and that they would rather talk about Claude's questions.
+    private static let notSaid = ["<bash-", "<local-command-", "[Request interrupted by user", "The user wants to clarify these questions."]
     /// What Claude Code puts into what the user said, such as the lines selected in an editor: in a tag of two words, which
     /// HTML's own tags are not.
     private static let putIn = try! NSRegularExpression(pattern: #"<([a-z]+(?:[-_][a-z]+)+)(?:\s[^>]*)?>"#)
@@ -21,8 +21,10 @@ enum ConversationLine {
 
     /// What was said in the line: nothing in one that is broken, or was cut off while it was written.
     static func texts(in line: UnsafeRawBufferPointer) -> [String] {
+        guard wanted.contains(where: line.has) else { return [] }
+        let ofTool = line.has(toolResult)
         // Only Claude's lines are always in parts, most of them without a text.
-        guard wanted.contains(where: line.has), !line.has(toolResult), line.has(text) || !line.has(claude),
+        guard ofTool ? ToolReply.canBe(in: line) : line.has(text) || !line.has(claude),
               // Not made into a Swift dictionary, which took a quarter of the time.
               let entry = try? JSONSerialization.jsonObject(with: Data(line)) as? NSDictionary,
               // Said to or by a subagent, which older versions wrote into the same file.
@@ -35,7 +37,7 @@ enum ConversationLine {
             // Put in by Claude Code: what a command of the user's stands for, or a note, and the summary that /compact goes on
             // from.
             guard !entry.is("isMeta"), !entry.is("isCompactSummary"), isUsers(entry) else { return [] }
-            return texts(of: message?["content"]).compactMap(own)
+            return (ofTool ? ToolReply.texts(of: entry) : texts(of: message?["content"])).compactMap(own)
         case "attachment":
             // Sent while Claude was at work.
             guard let queued = entry["attachment"] as? NSDictionary, queued["type"] as? String == "queued_command",
@@ -52,7 +54,7 @@ enum ConversationLine {
     }
 
     /// A message's content is a text, or a list of parts, of which those of the type text have one.
-    private static func texts(of content: Any?) -> [String] {
+    static func texts(of content: Any?) -> [String] {
         if let text = content as? String { return [text] }
         return (content as? [NSDictionary] ?? []).compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
     }
