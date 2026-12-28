@@ -9,7 +9,7 @@ export UPAA_NO_UPDATE_CHECK=1
 dir="$1"
 # Settings' picture, once it has stopped changing. The second argument is how many seconds it may take to start: System
 # Events can tell what Settings shows only by going through all of its views, which takes longer.
-picture() { bash tests/screens/shoot.sh "$dir/$1.png" "$2" -x -o -l "$id"; }
+picture() { shoot "$dir/$1.png" "$2" -x -o -l "$id"; }
 # The windows' names, front to back. About upaa has none.
 names() { events "get name of every window of $process" 2>/dev/null || echo 'no upaa'; }
 shows() { [ "$(names)" = "$1" ]; }
@@ -33,7 +33,7 @@ osascript -e "tell application \"System Events\" to tell $process" \
   -e 'if role of candidate is "AXButton" and name of candidate is "Restore Defaults…" then return click candidate' \
   -e 'end repeat' -e 'error "no button"' -e 'end tell'
 reached has_sheet
-bash tests/screens/shoot.sh "$dir/settings-restore.png" 0 -x -R "$(swift tests/screens/window-frame.swift "$id")"
+shoot "$dir/settings-restore.png" 0 -x -R "$(swift tests/screens/window-frame.swift "$id")"
 events "click button \"Restore All\" of sheet 1 of window \"Settings\" of $process"
 restored() { ! grep -q '^font-size' "$dir/config/upaa/config" && absent has_sheet; }
 failed=

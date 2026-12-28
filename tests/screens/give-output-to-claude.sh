@@ -61,7 +61,7 @@ pointer() { swift "$here/pointer.swift" $at "$@"; }
 # Whether what was typed into the stand-in ends with this.
 typed() { [[ "$(cat "$work/typed" 2>/dev/null; echo .)" = *"$1." ]]; }
 # With a second argument, that many seconds are given to what still moves.
-picture() { bash tests/screens/shoot.sh "$pictures/$1.png" "${2:-1}" -x -o -l "$(swift tests/screens/window.swift "$pid")"; }
+picture() { shoot "$pictures/$1.png" "${2:-1}" -x -o -l "$(swift tests/screens/window.swift "$pid")"; }
 stop() { echo "wrong: $1"; cat -v "$work/typed" | tail -n 5 || true; screencapture -x "$pictures/output-failed.png"; exit 1; }
 
 sudo dscl . -create "/Users/$USER" UserShell /bin/zsh

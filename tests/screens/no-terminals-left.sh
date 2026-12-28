@@ -70,7 +70,7 @@ reached has_sheet || stop 'Cmd-T showed no sheet'
 [[ "$(sheet_says)" = *"Could not open a new tab"* && "$(sheet_says)" = *"$reason"* ]] || stop "the sheet says: $(sheet_says)"
 buttons="$(reached events "get name of buttons of sheet 1 of window 1 of $process")"
 [ "$buttons" = OK ] || stop "the sheet's buttons: $buttons"
-bash tests/screens/shoot.sh "$pictures/no-terminals-left.png" 2 -x -o -l "$(swift tests/screens/window.swift "$pid" wait)"
+shoot "$pictures/no-terminals-left.png" 2 -x -o -l "$(swift tests/screens/window.swift "$pid" wait)"
 give_back
 events 'key code 36'
 press 'keystroke "t" using command down'

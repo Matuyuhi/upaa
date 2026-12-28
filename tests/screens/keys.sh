@@ -55,6 +55,8 @@ what_they_wait_for() {
 osascript() { limited osascript /usr/bin/osascript "$@"; }
 screencapture() { limited screencapture /usr/sbin/screencapture "$@"; }
 swift() { limited swift-frontend /usr/bin/swift "$@"; }
+# It takes one picture after another, so it has one limit as a whole. One for each would slow it down.
+shoot() { limited screencapture bash tests/screens/shoot.sh "$@"; }
 # System Events gives an app about 1.5 seconds to answer. After that it says that the app has no windows, though they are
 # there (#693), so what is asked of a window, and moving it, goes through reached. A click does not: it could click twice.
 events() { osascript -e "tell application \"System Events\" to $1"; }

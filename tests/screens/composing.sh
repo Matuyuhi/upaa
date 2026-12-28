@@ -14,10 +14,11 @@ app="$PWD/build/upaa.app"
 domain=com.matuyuhi.upaa
 work="$(mktemp -d)"
 pid=
+input() { limited input "$work/input" "$@"; }
 clean() {
   input_method CONT || true
   [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
-  "$work/input" com.apple.keylayout.US || true
+  input com.apple.keylayout.US || true
   defaults delete "$domain" 2>/dev/null || true
   rm -rf "$work"
 }
@@ -85,7 +86,7 @@ over_window() {
     NR == 2 { over = $1 > left && $1 < right && $2 > top && $2 < bottom }
     END { exit !over }'
 }
-in_japanese() { [[ "$("$work/input")" = *Kotoeri* ]]; }
+in_japanese() { [[ "$(input)" = *Kotoeri* ]]; }
 # Presses Return until the program has a line. When that is an empty one, it never succeeds.
 entered() { events 'key code 36' && [ -s "$work/$1" ]; }
 # "modoranaifuguaiwonaoshite" and Space twice, for the list of candidates.
@@ -99,8 +100,8 @@ compose() {
 defaults delete "$domain" 2>/dev/null || true
 log_private_text
 # Puts Japanese input among the ones to choose from.
-"$work/input" com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
-"$work/input" com.apple.keylayout.US
+input com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+input com.apple.keylayout.US
 # Without a window that macOS kept from an earlier step, whose size the picture would have (#594).
 start -ApplePersistenceIgnoreState YES
 type_line "sh $work/claude"
@@ -112,7 +113,7 @@ compose
 # The clause in hiragana (Control-J). The input method remembers what was chosen, which changes the candidates' order (#652).
 press 'key code 38 using {control down}'
 # Of the window alone, without the candidates.
-bash tests/screens/shoot.sh "$pictures/composing.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
+shoot "$pictures/composing.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
 reached entered entered || { what_the_input_method_did || true; stop "the text did not reach the program$([ ! -e "$work/entered" ] || [ -s "$work/entered" ] || echo ", but an empty line did, and then: $(cat "$work/more" "$work/entered-late" 2>/dev/null | tr '\n' '|')")"; }
 echo "ok: composed $(cat "$work/entered")"
 

@@ -46,7 +46,7 @@ reached in_front || { echo 'upaa did not come to the front'; exit 1; }
 events 'keystroke "v" using command down'
 reached asks || { echo 'upaa did not ask before the paste'; exit 1; }
 frame="$(reached events "get {position, size} of $question")"
-bash tests/screens/shoot.sh "$pictures/paste.png" 2 -x -R "${frame// /}"
+shoot "$pictures/paste.png" 2 -x -R "${frame// /}"
 [ ! -e "$ran" ] || { echo 'the text ran before the answer'; exit 1; }
 reached in_front || { echo 'upaa is no longer in front'; exit 1; }
 events 'key code 119'
@@ -64,7 +64,7 @@ reached has_sheet || { echo 'upaa send did not ask'; exit 1; }
 texts="$(reached events "get value of static texts of sheet 1 of window 1 of $process")"
 [[ "$texts" = *$'\t1\tcd /tmp'*'^J'*$'\t2\ttouch '"$ran"*'^J'* && "$texts" = *'Lines not shown: 34. Then presses Return.'* ]] ||
   { echo "the question of upaa send does not show the lines: $texts"; exit 1; }
-bash tests/screens/shoot.sh "$pictures/send.png" 2 -x -o -l "$(swift tests/screens/window.swift "$pid")"
+shoot "$pictures/send.png" 2 -x -o -l "$(swift tests/screens/window.swift "$pid")"
 reached in_front || { echo 'upaa is no longer in front'; exit 1; }
 events 'key code 36'
 if wait "$sending" || [ -e "$ran" ]; then echo 'Return did not deny upaa send'; exit 1; fi

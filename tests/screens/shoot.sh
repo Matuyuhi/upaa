@@ -5,7 +5,6 @@
 # (core/src/render/Mascot.zig) shows between any two others, on a screen where nothing else changed meanwhile.
 # Or the first one taken so many times in a row that no pose lasts as long (0.6 seconds at most): no mascot
 # moves. When neither comes within a few seconds more, as with slow captures, the one taken most often in them.
-. "$(dirname "$0")/keys.sh"
 out="$1" settle="$2"
 shift 2
 takes="$(mktemp -d)"

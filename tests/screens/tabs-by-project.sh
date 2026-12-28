@@ -53,7 +53,7 @@ tabs_are() { [ "$(tabs)" = "$1" ]; }
 expect() { reached tabs_are "$1" || { picture projects-failed || true; stop "$2: the tabs are $(tabs), not $1"; }; echo "ok: $2"; }
 pane_in() { upaa list | awk -F '\t' -v folder="$work/$1" '$5 == folder { print $1 }'; }
 heading() { swift tests/screens/heading.swift "$pid" "$@"; }
-picture() { bash tests/screens/shoot.sh "$pictures/$1.png" 1 -x -o -l "$id"; }
+picture() { shoot "$pictures/$1.png" 1 -x -o -l "$id"; }
 
 defaults delete "$domain" 2>/dev/null || true
 # Without a window that macOS kept from an earlier step, whose size the pictures would have (#594).
