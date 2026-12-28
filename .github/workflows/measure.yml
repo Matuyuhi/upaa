@@ -79,9 +79,6 @@ jobs:
         run: |
           command -v minisign > /dev/null || brew install minisign
           sh scripts/measure.sh "${BASE:-}"
-          jq -r 'to_entries[] | "| \(.key) | \(.value.old // "") | \(.value.new) | \(.value.old_all // [] | join(", ")) | \(.value.new_all | join(", ")) |"' \
-            build/measure/results.json \
-            | { printf '| Measure | %s | New | Each, before | Each, new |\n|---|---|---|---|---|\n' "${BASE:-Before}"; cat; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7.0.2
         with:
