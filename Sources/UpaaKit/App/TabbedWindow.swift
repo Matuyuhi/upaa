@@ -99,6 +99,9 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
     /// The sheet of File > Open Past Claude Session or Choose from Recent Tabs while it shows, which goes with the window if
     /// the window closes first. One at a time.
     var listSheet: ListSheet?
+    /// The last menu that opened on this window (menuOpened). AppKit stops drawing an open one when the window closes, but
+    /// leaves it the keys, and its items act on the closed window (#757), so it is closed then.
+    weak var openMenu: NSMenu?
     let sidePanel: SidePanel
 
     /// How far the tab list can be dragged.
@@ -171,6 +174,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
         column.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(toolbar, selector: #selector(WindowToolbar.fit),
                                                name: NSView.frameDidChangeNotification, object: column)
+        NotificationCenter.default.addObserver(self, selector: #selector(menuOpened(_:)),
+                                               name: NSMenu.didBeginTrackingNotification, object: nil)
         tabList.onSelect = { [weak self] index in
             guard let self, index != self.selected else { return }
             self.select(index)
@@ -283,6 +288,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         WindowFrame.save(of: window)
         timer?.invalidate()
+        openMenu?.cancelTracking()
         onClose?()
     }
 

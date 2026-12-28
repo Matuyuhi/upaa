@@ -25,6 +25,9 @@ final class TabbedWindowMenuTests: XCTestCase {
 
     /// It was no longer drawn, but still took the keys, and brought the closed window back (#757).
     func testAnOpenMenuClosesWithItsWindowAndNotWithAnother() throws {
+        // Closing a window keeps its place, in the defaults of the test runner, not upaa's.
+        let place = "NSWindow Frame \(WindowFrame.name)", before = UserDefaults.standard.string(forKey: place)
+        defer { UserDefaults.standard.set(before, forKey: place) }
         let window = try WindowOfNumberedPanes(), other = try WindowOfNumberedPanes()
         let pane = window[1]
         window.window.orderFront(nil)

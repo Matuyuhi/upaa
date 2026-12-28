@@ -87,6 +87,15 @@ extension TabbedWindow {
         select(tabs.firstIndex { $0 === current } ?? shown.first { $0 >= index } ?? shown.last ?? min(index, tabs.count - 1))
     }
 
+    /// Remembers a menu that opened on this window, from a click or a key in it, or on the main window from elsewhere, such as
+    /// the menu bar, whose own menus stay.
+    @objc func menuOpened(_ notification: Notification) {
+        let clicked = NSApp.currentEvent?.window
+        guard window === (clicked?.delegate is TabbedWindow ? clicked : NSApp.mainWindow),
+              let menu = notification.object as? NSMenu, menu !== NSApp.mainMenu else { return }
+        openMenu = menu
+    }
+
     /// Keeps a closing tab for Cmd-Shift-T, with the sessions of its Claude Codes, read while they still run.
     private func keep(_ tab: Tab, at index: Int) {
         if config().claude { tab.claudes = claudes(in: tab) }
