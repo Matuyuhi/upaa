@@ -5,14 +5,14 @@ import AppKit
 final class OpenMark: NSTableCellView {
     private static let gap: CGFloat = 4
 
-    /// Without a description it would have macOS's own, about a split view, which VoiceOver is not to say.
-    private let symbol = NSImageView(image: NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: "")!)
+    private let symbol = NSImageView(image: NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: nil)!)
     private let words = Chrome.label(String(localized: "Open Now"), size: Chrome.text, weight: .medium)
 
     init() {
         super.init(frame: .zero)
         symbol.symbolConfiguration = .init(pointSize: Chrome.smallText, weight: .regular)
-        symbol.setAccessibilityElement(false)
+        // It would be named as macOS names it, by a split view.
+        symbol.setAccessibilityHidden(true)
         symbol.setContentHuggingPriority(.required, for: .horizontal)
         for view in [symbol, words] {
             view.translatesAutoresizingMaskIntoConstraints = false

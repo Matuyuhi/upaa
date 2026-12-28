@@ -226,10 +226,12 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         said = (chosen, now)
     }
 
-    /// The texts in a view, and the names of its symbols.
+    /// The texts in a view, and the names of its symbols but for those hidden from VoiceOver.
     private static func words(in view: NSView) -> [String] {
         if let label = view as? NSTextField { return [label.stringValue] }
-        if let name = (view as? NSImageView)?.image?.accessibilityDescription, !name.isEmpty { return [name] }
+        if let symbol = view as? NSImageView, let name = symbol.image?.accessibilityDescription {
+            return symbol.isAccessibilityHidden() ? [] : [name]
+        }
         return view.subviews.flatMap(words)
     }
 

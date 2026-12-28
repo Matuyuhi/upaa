@@ -26,8 +26,9 @@ extension AppDelegate {
         guard let window = windowForSheet else { return NSSound.beep() }
         // The last read may be a few seconds old.
         windows.forEach { $0.readClaude() }
-        window.showPastClaudeSessions(running: runningSessions) { [weak self] session in
-            Self.goTo(session, in: self?.windows ?? [])
+        window.showPastClaudeSessions(running: runningSessions) { [weak self, weak window] session in
+            // One running twice is in this window, as the list says.
+            Self.goTo(session, in: [window].compactMap { $0 } + (self?.windows ?? []))
         }
     }
 
