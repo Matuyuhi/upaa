@@ -1,0 +1,22 @@
+# TEMPORARY (#734): the past sessions' sheet on a CI Mac, its pictures and speed. Taken out before the review.
+name: tmp-mac-734
+on:
+  push:
+    branches: [claude/search-past-conversations-42m7pu]
+    paths: ['.github/tmp-mac/**', 'Sources/UpaaKit/**', 'tests/screens/**']
+concurrency:
+  group: tmp-mac-734
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  sheet:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+      - run: bash .github/tmp-mac/app.sh
+      - if: always()
+        run: bash .github/tmp-mac/picture.sh
