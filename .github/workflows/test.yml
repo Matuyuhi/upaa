@@ -356,6 +356,12 @@ jobs:
         continue-on-error: true
         run: bash tests/screens/motion-clips.sh build/screenshots
 
+      # Temporary (#730).
+      - name: Try the limits
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        timeout-minutes: 12
+        run: bash tests/screens/try-limits.sh
+
       - name: Keep the launch screenshots or the clips
         if: always() && needs.changes.outputs.app
         uses: actions/upload-artifact@v7.0.2
