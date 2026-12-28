@@ -134,6 +134,29 @@ final class RendererTests: XCTestCase {
         XCTAssertGreaterThan(color(6, far, middle).red, color(6, far, middle).blue)
     }
 
+    func testAnUnderlineHasTheColorTheProgramGaveItAndTheOtherLinesTheTexts() throws { // #736
+        let config = Config(text: ""), cache = try RenderCache(ofBuiltApp: config)
+        let renderer = try XCTUnwrap(Renderer(cache: cache)), session = try newSession()
+        let queue = try XCTUnwrap(cache.device.makeCommandQueue())
+        // Blanks of blue text on black, so that they have only their lines, and the line's color and the background's.
+        // Half of 254 is a whole number.
+        let blue = "0;0;254", black = "0;0;0", red = "254;0;0", halfRed = "127;0;0", given = ";58;2;\(red)"
+        let blanks: [(attributes: String, colors: Set<String>)] = [
+            ("4", [blue, black]), ("4\(given)", [red, black]), ("4;7", [black, blue]), ("4;7\(given)", [red, blue]),
+            ("4;2\(given)", [halfRed, black]), ("9\(given)", [blue, black]), ("53\(given)", [blue, black]),
+        ]
+        session.write("\u{1B}[2J\u{1B}[H" + blanks.map { "\u{1B}[0;38;2;\(blue);48;2;\(black);\($0.attributes)m " }.joined() + "\u{1B}[0mend")
+        XCTAssertTrue(session.waitForText("end"))
+        let frame = try draw(session, with: renderer, on: queue)
+        frame.commandBuffer.waitUntilCompleted()
+        // The colors from the top to the bottom of each, in its middle.
+        let cell = renderer.cellSize
+        for (col, blank) in blanks.enumerated() {
+            let x = renderer.padding.horizontal + col * cell.width + cell.width / 2
+            XCTAssertEqual(Set((0..<cell.height).map { color(of: frame.picture, x: x, y: renderer.padding.top + $0) }), blank.colors, blank.attributes)
+        }
+    }
+
     func testTheClauseBeingConvertedHasAThickLineAndTheRestHasDots() throws { // #626
         let config = Config(text: ""), cache = try RenderCache(ofBuiltApp: config)
         let renderer = try XCTUnwrap(Renderer(cache: cache)), session = try newSession()
