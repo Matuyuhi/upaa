@@ -111,7 +111,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
   # whose clock changes from run to run, to the window's bottom right, for the menus over the window.
   # past: no config file, with File > Open Past Claude Session showing the sessions above. Then past-words, with a word
   # typed that two of the names have and what was said in the third (#701). Then past-open, with the third open in the
-  # first tab and chosen from the second, where Return goes to it (#734).
+  # first window and chosen from a second, where Return goes to it (#734).
   # find: no config file, with a line echoed and the find bar (Cmd-F) looking for a word in it.
   # changes: no config file, in the repository above, with the right panel shown (Cmd-J).
   # links: no config file, with links.sh run and the links panel shown (Shift-Cmd-J), with how the pull
@@ -356,7 +356,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
     reached absent has_sheet
     type_line "sh $PWD/$dir/open.sh"
     reached grep -qrs idle "$claude/sessions"
-    press 'keystroke "t" using command down'
+    press 'keystroke "n" using command down'
     reached prompted 2
     press "$past_sessions"
     reached has_sheet
@@ -369,8 +369,11 @@ for name in default config plain clear panels top top-many tabs colors split reo
     reached chooses_the_open_one
     bash tests/screens/shoot.sh "$dir/past-open.png" "$settle" -x -R "$(swift tests/screens/bounds.swift "$pid")"
     press 'key code 36'
-    in_its_tab() { [ "$(events "name of window 1 of $process")" = 'Docs in a tab' ]; }
+    in_its_tab() { [ "$(events "name of (value of attribute \"AXFocusedWindow\" of $process)")" = 'Docs in a tab' ]; }
     reached in_its_tab
+    # Nor does the window with the list take the keyboard back once its sheet is gone, which nothing tells the end of.
+    sleep 1
+    in_its_tab || { echo 'the window with the list has the keyboard again'; exit 1; }
     ! prompted 3 || { echo 'a session open in a tab opened in one more'; exit 1; }
   fi
   if [ "$name" = ended ]; then
