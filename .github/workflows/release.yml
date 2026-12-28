@@ -77,14 +77,16 @@ jobs:
             Write for people who use upaa: say what changed for them, in plain English, as a short Markdown list.
             Give each change one item of one or two short sentences with its main point, without edge cases, limits and
             measurements.
-            Only two kinds of limits go in, together in one more sentence of at most 30 words: those that its description
-            lists after "Limits:" or "For the release notes:", and where a new feature does not work, if people would take
-            that for a bug.
+            Two kinds of limits do go in: those that a description lists after "Limits:" or "For the release notes:", all of
+            them, and where a new feature does not work, if people would take that for a bug. They end the item of their own
+            change, as one or two more short sentences in the same line. Never put them in a paragraph of their own or in
+            another change's item. Before you return the notes, search pulls.md for "Limits:" and "For the release notes:",
+            and check that the item of each of those changes names every limit listed there.
             Group items under "### Breaking", "### Added", "### Changed" and "### Fixed", leaving out a heading that has no items.
             "### Breaking" is for changes that make something stop working as before, such as the config format.
             Leave out commits that change nothing for users (version bumps, CI, tests, refactoring).
-            A change that closes a security weakness gets one short sentence that says what upaa does now. Do not say what
-            could happen before, how, or with which input.
+            A change that closes a security weakness gets one short sentence that says what upaa does now, without any limit,
+            even one its description lists. Do not say what could happen before, how, or with which input.
             Return the notes alone in `notes`, with no title and no preamble. Do not change any file.
 
   # Release only when the next milestone has nothing open and ships something. Later milestones are not looked at.
