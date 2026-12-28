@@ -12,24 +12,18 @@ record() {
 
 pid=
 # Each launch starts at the default size, so upaa's saved windows are deleted, and put back at the end, for a Mac in use.
-# The defaults of the bundle ID before com.matuyuhi.upaa too, since the first launch copies them and marks them copied
-# (OldIdentifier.swift).
-domains="com.matuyuhi.upaa local.upaa"
-for domain in $domains; do
-  defaults export "$domain" "$out/$domain.plist" 2> /dev/null || rm -f "$out/$domain.plist"
-done
+domain=com.matuyuhi.upaa
+defaults export "$domain" "$out/$domain.plist" 2> /dev/null || rm -f "$out/$domain.plist"
 # Also on a failure on the way, which leaves no app running.
 finish() {
   [ -z "$pid" ] || kill "$pid" 2> /dev/null || true
-  for domain in $domains; do
-    if [ -f "$out/$domain.plist" ]; then defaults import "$domain" "$out/$domain.plist"; else defaults delete "$domain" 2> /dev/null || true; fi
-  done
+  if [ -f "$out/$domain.plist" ]; then defaults import "$domain" "$out/$domain.plist"; else defaults delete "$domain" 2> /dev/null || true; fi
 }
 trap finish EXIT
 bin="$app/Contents/MacOS/upaa"
 launch() {
   # Each launch starts with no config file, and without the daily update check.
-  defaults delete com.matuyuhi.upaa 2>/dev/null || true
+  defaults delete "$domain" 2>/dev/null || true
   XDG_CONFIG_HOME="$out/config" UPAA_NO_UPDATE_CHECK=1 "$bin" -AppleLanguages '(en)' > /dev/null &
   pid=$!
 }
