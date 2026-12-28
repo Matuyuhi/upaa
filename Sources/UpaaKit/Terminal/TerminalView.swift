@@ -98,6 +98,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         // Draw only when something changes, and right away (redraw) rather than at the next display update.
         isPaused = true
         enableSetNeedsDisplay = false
+        // Of the view's size, 46 MB each on a full 5K screen. A third, the layer's default, did not make drawing faster (#746).
+        (layer as? CAMetalLayer)?.maximumDrawableCount = Self.drawables
         delegate = self
         session.onWakeup = { [weak self] in
             self?.redraw()
@@ -219,8 +221,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         // Nor does it have the keyboard, whether or not the window took it from the view first.
         focused = hasKeyboard
         layer?.isOpaque = renderer.backgroundOpacity >= 1
-        // The layer keeps three drawables of the view's size in pixels. Out of the window (a hidden tab) none is drawn,
-        // so it gives up the two it does not show (#319); the one it shows stays until the frame drawn below.
+        // The layer keeps two drawables of the view's size in pixels. Out of the window (a hidden tab) none is drawn,
+        // so it gives up the one it does not show (#319); the one it shows stays until the frame drawn below.
         // The view's own drawableSize, which the grid is fitted to, stays as it was (MTKView does not document that);
         // where it followed the layer's instead, the layer takes its size back at once.
         if let metal = layer as? CAMetalLayer {
@@ -518,6 +520,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     /// Arrow keys, Return, and similar keys arrive here instead of insertText, unless IME takes them. keyDown sends them.
     override func doCommand(by selector: Selector) { composition.leave() }
 
+    /// The one on the screen and the next, the fewest a layer takes.
+    private static let drawables = 2
     /// The drawable size of a layer that is out of the window, the smallest there is (viewDidMoveToWindow).
     private static let hiddenDrawableSize = CGSize(width: 1, height: 1)
     /// How long a change of size waits before the grid follows it (mtkView(_:drawableSizeWillChange:)).
