@@ -14,6 +14,7 @@ defaults delete com.matuyuhi.upaa 2>/dev/null || true
 mkdir -p "$dir/secure/upaa"
 : > "$dir/secure/upaa/config"
 swiftc -o "$dir/input" tests/screens/input-source.swift
+input() { limited input "$dir/input" "$@"; }
 follow_shells
 XDG_CONFIG_HOME="$PWD/$dir/secure" build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(en)' &
 pid=$!
@@ -27,7 +28,7 @@ ask() { events 'keystroke "su root -c true"'; events 'key code 36'; }
 menu() { events "tell $process to click menu item \"Secure Keyboard Entry\" of menu 1 of menu bar item 2 of menu bar 1"; }
 # The process that has secure input on, from the login session's record; none when no one has.
 holder() { ioreg -d 1 -k IOConsoleUsers -w 0 | sed -n 's/.*"kCGSSessionSecureInputPID"=\([0-9]*\).*/\1/p'; }
-typing() { case "$("$dir/input")" in *Kotoeri*) echo Japanese ;; *) echo letters ;; esac; }
+typing() { case "$(input)" in *Kotoeri*) echo Japanese ;; *) echo letters ;; esac; }
 word() { cat "$dir/word.txt" 2>/dev/null || true; }
 # What expect looks at: holder, typing or word.
 looks=holder
@@ -97,13 +98,13 @@ expect "" "off from the menu"
 events "keystroke \"$(gate composed); su root -c true; read word; echo \$word > $PWD/$dir/word.txt\""
 events 'key code 36'
 # Each change goes into the log with its time. Once, letters stayed after the question, and nothing told whether they had come
-# back before it, or Japanese input never did after it (#723).
+# back before it, or Japanese input never did after it (#723). By its path, without the limit, as it runs until it is killed.
 "$dir/input" changes &
 changes=$!
 # Put among the ones to choose from, and chosen with the key a Japanese keyboard has for it: chosen from outside, macOS can say
 # that it is on without the pane having it, and then か is not composed (#678).
-"$dir/input" com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
-"$dir/input" com.apple.keylayout.US
+input com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+input com.apple.keylayout.US
 events 'key code 104'
 looks=typing
 expect Japanese "Japanese input before su asks"
@@ -123,7 +124,7 @@ for key in 40 0 36 36; do events "key code $key"; done
 looks=word
 expect か "Japanese typed after the password"
 kill "$changes" || true
-"$dir/input" com.apple.keylayout.US
+input com.apple.keylayout.US
 looks=holder
 ask
 expect "$pid" "on before upaa is killed"
@@ -194,7 +195,7 @@ front
 looks=typing
 expect Japanese "a source of its own: Japanese input after it back in upaa"
 swift tests/screens/input-source-per-document.swift off
-"$dir/input" com.apple.keylayout.US
+input com.apple.keylayout.US
 kill "$pid" "$other"
 wait "$pid" "$other" || true
 defaults delete com.matuyuhi.upaa 2>/dev/null || true

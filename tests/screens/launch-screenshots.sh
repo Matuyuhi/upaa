@@ -323,19 +323,19 @@ for name in default config plain clear panels top top-many tabs colors split reo
   id="$(swift tests/screens/window.swift "$pid")"
   [ -n "$id" ] || { echo "upaa opened no window ($name)"; exit 1; }
   if [ "$name" = update ] || [ "$name" = clear ] || [ "$name" = usage-top ] || [ "$name" = past ]; then
-    bash tests/screens/shoot.sh "$dir/$name.png" "$settle" -x -R "$(swift tests/screens/bounds.swift "$pid")"
+    shoot "$dir/$name.png" "$settle" -x -R "$(swift tests/screens/bounds.swift "$pid")"
   elif [ "$name" = recent ]; then
     # The whole screen if the menu bar or the window is not found.
     bar="$(events "get item 2 of (get size of menu bar 1 of $process)")" || bar=
     bounds="$(swift tests/screens/bounds.swift "$pid")" || bounds=
     if [ -n "$bar" ] && [ -n "$bounds" ]; then
       IFS=, read -r x y w h <<< "$bounds"
-      bash tests/screens/shoot.sh "$dir/$name.png" "$settle" -x -R "0,$bar,$((x + w)),$((y + h - bar))"
+      shoot "$dir/$name.png" "$settle" -x -R "0,$bar,$((x + w)),$((y + h - bar))"
     else
-      bash tests/screens/shoot.sh "$dir/$name.png" "$settle" -x
+      shoot "$dir/$name.png" "$settle" -x
     fi
   else
-    bash tests/screens/shoot.sh "$dir/$name.png" "$settle" -x -o -l "$id"
+    shoot "$dir/$name.png" "$settle" -x -o -l "$id"
   fi
   sips -g pixelWidth -g pixelHeight "$dir/$name.png"; wc -c "$dir/$name.png"
   # The shots that are this one with one more key pressed.
@@ -349,11 +349,11 @@ for name in default config plain clear panels top top-many tabs colors split reo
   if [ -n "$more" ]; then
     press "keystroke $key"
     settle=4
-    bash tests/screens/shoot.sh "$dir/$more.png" "$settle" -x -o -l "$id"
+    shoot "$dir/$more.png" "$settle" -x -o -l "$id"
   fi
   if [ "$name" = past ]; then
     press 'keystroke "list"'
-    bash tests/screens/shoot.sh "$dir/past-words.png" "$settle" -x -R "$(swift tests/screens/bounds.swift "$pid")"
+    shoot "$dir/past-words.png" "$settle" -x -R "$(swift tests/screens/bounds.swift "$pid")"
     press 'key code 53'
     reached absent has_sheet
     type_line "sh $PWD/$dir/open.sh"
@@ -369,7 +369,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
       [ "$(events "exists button \"Go to Tab\" of sheet 1 of window 1 of $process")" = true ]
     }
     reached chooses_the_open_one
-    bash tests/screens/shoot.sh "$dir/past-open.png" "$settle" -x -R "$(swift tests/screens/bounds.swift "$pid")"
+    shoot "$dir/past-open.png" "$settle" -x -R "$(swift tests/screens/bounds.swift "$pid")"
     press 'key code 36'
     in_its_tab() { [ "$(events "name of (value of attribute \"AXFocusedWindow\" of $process)")" = 'Docs in a tab' ]; }
     reached in_its_tab
@@ -381,7 +381,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
   if [ "$name" = ended ]; then
     osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
     settle=4
-    bash tests/screens/shoot.sh "$dir/ended-dark.png" "$settle" -x -o -l "$id"
+    shoot "$dir/ended-dark.png" "$settle" -x -o -l "$id"
     osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
     # The tabs say so, as VoiceOver reads them, until they are looked at.
     texts() {
@@ -407,7 +407,7 @@ for name in default config plain clear panels top top-many tabs colors split reo
     # Settings is in front once another window is.
     opened() { settings="$(swift tests/screens/window.swift "$pid")" && [ "$settings" != "$id" ]; }
     reached opened
-    bash tests/screens/shoot.sh "$dir/settings-ja.png" 0 -x -o -l "$settings"
+    shoot "$dir/settings-ja.png" 0 -x -o -l "$settings"
   fi
   kill "$pid"
   wait "$pid" || true
