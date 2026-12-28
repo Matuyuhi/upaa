@@ -156,7 +156,9 @@ final class LinksPanel: NSView {
         // With a mark or a sign beside the lines, the row would take its height from that.
         row.heightAnchor.constraint(equalTo: lines.heightAnchor, constant: Self.linkPadding.top + Self.linkPadding.bottom).isActive = true
         row.toolTip = [link.address, check.verdict == .warn ? check.problem : page].compactMap { $0 }.joined(separator: "\n")
-        let open = { [weak self] (address: String) in LinkOpener.open(address, config: self?.config() ?? Config(), window: self?.window) }
+        let open = { [weak self] (address: String) in
+            if let self, let window = self.window { LinkOpener.open(address, config: self.config(), window: window) }
+        }
         row.onClick = { open(page ?? link.address) }
         var items: [(title: String, action: () -> Void)] = [
             (String(localized: "Open Link"), { open(link.address) }),
@@ -167,7 +169,7 @@ final class LinksPanel: NSView {
         ]
         if check.verdict == .open, !check.trusted.isEmpty {
             items.append((String(localized: "Stop Trusting This Domain"), { [weak self] in
-                LinkOpener.distrust([check.trusted], window: self?.window)
+                if let window = self?.window { LinkOpener.distrust([check.trusted], window: window) }
             }))
         }
         row.menu = ClosureMenu(items)

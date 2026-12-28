@@ -9,15 +9,15 @@ enum LinkOpener {
     private static let addressLines = 4
 
     /// Opens what was clicked in a pane.
-    static func open(_ link: PrintedLink, config: Config, window: NSWindow?) {
+    static func open(_ link: PrintedLink, config: Config, window: NSWindow) {
         switch link {
         case .address(let address): open(address, config: config, window: window)
         case .place(let place, let file): openFile(file, line: place.line, editor: config.editor, window: window)
         }
     }
 
-    /// Opens address, asking first on window's sheet (or in a window of its own) when the check says to.
-    static func open(_ address: String, config: Config, window: NSWindow?) {
+    /// Opens address, asking first on window's sheet when the check says to.
+    static func open(_ address: String, config: Config, window: NSWindow) {
         if let url = URL(string: address), url.isFileURL { return openFile(url, line: nil, editor: config.editor, window: window) }
         let check = config.check(address)
         guard check.verdict != .open else {
@@ -60,21 +60,21 @@ enum LinkOpener {
                 break
             }
         }
-        if let window { alert.beginSheetModal(for: window, completionHandler: answer) } else { answer(alert.runModal()) }
+        alert.beginSheetModal(for: window, completionHandler: answer)
     }
 
     /// Adds domain to the trusted ones in the config file, whose change reaches the windows.
-    static func trust(_ domain: String, window: NSWindow?) {
+    static func trust(_ domain: String, window: NSWindow) {
         save(window) { trusted in trusted.contains(domain) ? trusted : trusted + [domain] }
     }
 
     /// Takes domains out of the trusted ones in the config file.
-    static func distrust(_ domains: [String], window: NSWindow?) {
+    static func distrust(_ domains: [String], window: NSWindow) {
         save(window) { trusted in trusted.filter { !domains.contains($0) } }
     }
 
     /// Writes the trusted domains the file has now, changed, back to it, and tells of a failure.
-    private static func save(_ window: NSWindow?, _ change: ([String]) -> [String]) {
+    private static func save(_ window: NSWindow, _ change: ([String]) -> [String]) {
         do {
             try Config.save(Config.trustedDomainKey, change(Config.load().trustedDomains))
         } catch {
@@ -85,7 +85,7 @@ enum LinkOpener {
     /// Hands address to the browser, and tells when macOS did not take it (on macOS 13, one with a host written in
     /// Unicode, which URL does not read).
     @discardableResult
-    private static func browse(_ address: String, window: NSWindow?) -> Bool {
+    private static func browse(_ address: String, window: NSWindow) -> Bool {
         if let url = URL(string: address), NSWorkspace.shared.open(url) { return true }
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -99,7 +99,7 @@ enum LinkOpener {
     /// Opens a file link on this Mac (#227): a folder in Finder, a file in the editor chosen in Settings, at the line if one
     /// is given (Editor), or else in the Mac's editor for plain text. Never in the file's own app, so that a link a program
     /// printed cannot start one; an app or another package is shown in Finder.
-    private static func openFile(_ url: URL, line: Int?, editor: String, window: NSWindow?) {
+    private static func openFile(_ url: URL, line: Int?, editor: String, window: NSWindow) {
         let workspace = NSWorkspace.shared
         let fail = { (reason: String) in
             let alert = NSAlert()
@@ -127,10 +127,8 @@ enum LinkOpener {
     }
 
     /// Shows alert after the question's sheet, which may still be closing.
-    private static func tell(_ alert: NSAlert, window: NSWindow?) {
-        DispatchQueue.main.async {
-            if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
-        }
+    private static func tell(_ alert: NSAlert, window: NSWindow) {
+        DispatchQueue.main.async { alert.beginSheetModal(for: window) }
     }
 
     /// The whole address, in the mono font, under the question.
