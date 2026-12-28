@@ -23,12 +23,13 @@ clean() {
 }
 trap clean EXIT
 stop() { echo "$1"; exit 1; }
-# For the next text that is lost (#687). The input method or its launcher runs for less time than this script when macOS
-# started it again, which loses what was composed, in TextEdit too. "Endpoint Invalid" from upaa is a broken connection.
+# For the next time that the text is lost (#687), which a new start of the input method or of its launcher does in TextEdit
+# too: how long both run, beside this script, and what the launcher and the input method did in that time.
 what_the_input_method_did() {
   echo "this script runs for $SECONDS seconds, upaa is $pid, and the input method and its launcher run for:"
   ps -axo etime,pid,comm | grep -E 'JapaneseIM|imklaunchagent'
-  sudo log show --last "$SECONDS" --style compact --predicate 'process == "imklaunchagent" OR process BEGINSWITH "JapaneseIM"'
+  sudo log show --last "$SECONDS" --style compact --predicate 'process == "imklaunchagent" AND eventType == logEvent
+    OR process BEGINSWITH "JapaneseIM" AND sender == "InputMethodKit" AND NOT eventMessage BEGINSWITH "Get "'
 }
 # Sends the process of macOS's Japanese input a signal.
 input_method() { pkill "-$1" JapaneseIM; }
