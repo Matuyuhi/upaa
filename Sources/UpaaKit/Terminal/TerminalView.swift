@@ -23,7 +23,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     var overLink = false
     /// The pointer is over the pane itself, where showLink gives it its shape.
     var overPane = false
-    private var hiddenPointer = HiddenPointer()
+    var hiddenPointer = HiddenPointer()
     /// The view has the keyboard in the key window. The program is told of each change, if it asked to be
     /// (TerminalSession.reportFocus), and without the keyboard the cursor is a hollow box (#313).
     private var focused = false {
