@@ -1,4 +1,4 @@
-//! One cell's data passed to Metal. Same layout as Cell in Shaders/terminal.metal (28 bytes).
+//! One cell's data passed to Metal. Same layout as Cell in Shaders/terminal.metal (32 bytes).
 const Atlas = @import("../font/Atlas.zig");
 const Image = @import("../font/Image.zig");
 
@@ -8,11 +8,13 @@ pub const Cell = extern struct {
     glyph: Atlas.Glyph,
     fg: [4]u8,
     bg: [4]u8,
+    /// The color of the underlines (SGR 58). With an alpha of 0 they have the foreground color.
+    underline_color: [4]u8 = @splat(0),
     /// The sum of the Flags values.
     flags: u32 = 0,
 
     pub const Flags = struct {
-        /// Draws an underline in the foreground color below the cell.
+        /// Draws an underline in underline_color below the cell.
         pub const underline: u32 = 1 << 0;
         /// The right half of a wide character. The shader ignores it; the cursor covers it with the left half,
         /// and it tells the mascot the cell is taken.
@@ -23,8 +25,8 @@ pub const Cell = extern struct {
         pub const cursor_top: u32 = 1 << 3;
         pub const cursor_right: u32 = 1 << 4;
         pub const cursor_bottom: u32 = 1 << 5;
-        /// The other underlines (SGR 4:2 to 4:5), the line through the text (SGR 9) and the one above it (SGR 53),
-        /// in the foreground color like the underline (#309).
+        /// The other underlines (SGR 4:2 to 4:5), and in the foreground color the line through the text (SGR 9) and the
+        /// one above it (SGR 53) (#309).
         pub const underline_double: u32 = 1 << 6;
         pub const underline_curly: u32 = 1 << 7;
         pub const underline_dotted: u32 = 1 << 8;
@@ -51,6 +53,6 @@ pub const Cell = extern struct {
     }
 
     comptime {
-        if (@sizeOf(Cell) != 28) @compileError("Cell must be 28 bytes. Keep in sync with Shaders/terminal.metal");
+        if (@sizeOf(Cell) != 32) @compileError("Cell must be 32 bytes. Keep in sync with Shaders/terminal.metal");
     }
 };

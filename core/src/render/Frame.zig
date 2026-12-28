@@ -131,7 +131,7 @@ pub fn build(frame: *Frame, state: vt.GhosttyRenderState, face: Face, atlas: *At
             const col: u16 = @intCast(i);
             var cell = seen.get(value, row) orelse read: {
                 if (vt.ghostty_render_state_row_cells_select(frame.row_cells, col) != vt.GHOSTTY_SUCCESS) break;
-                const cell = frame.readCell(face, atlas, default_fg, default_bg);
+                const cell = frame.readCell(face, atlas, default_fg, default_bg, &colors);
                 seen.put(value, row, cell);
                 break :read cell;
             };
@@ -288,7 +288,7 @@ const marks = [_][2]u32{
     .{ vt.GHOSTTY_STYLE_FLAG_OVERLINE, Cell.Flags.overline },
 };
 
-fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default_bg: [4]u8) Cell {
+fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default_bg: [4]u8, colors: *const vt.GhosttyRenderStateColors) Cell {
     const cells = frame.row_cells;
 
     var fg = default_fg;
@@ -302,10 +302,11 @@ fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default
     var flags: u32 = 0;
     var look: Face.Style = .{};
     var is_hidden = false;
+    var underline_color: [4]u8 = @splat(0);
     if (frame.cellStyle()) |style| {
         if (style.flags & vt.GHOSTTY_STYLE_FLAG_INVERSE != 0) std.mem.swap([4]u8, &fg, &bg);
         is_hidden = style.flags & vt.GHOSTTY_STYLE_FLAG_INVISIBLE != 0;
-        if (is_hidden) fg = bg;
+        if (is_hidden) fg = bg else underline_color = chosen(style.underline_color, colors);
         look = .{ .bold = style.flags & vt.GHOSTTY_STYLE_FLAG_BOLD != 0, .italic = style.flags & vt.GHOSTTY_STYLE_FLAG_ITALIC != 0 };
         flags |= underlines[(style.flags >> vt.GHOSTTY_STYLE_UNDERLINE_SHIFT) & (underlines.len - 1)];
         for (marks) |mark| {
@@ -317,11 +318,20 @@ fn readCell(frame: *Frame, face: Face, atlas: *Atlas, default_fg: [4]u8, default
 
     var buf: [max_cluster]u8 = undefined;
     const text = frame.cellText(&buf);
-    var cell: Cell = .{ .col = 0, .row = 0, .glyph = .{}, .fg = fg, .bg = bg, .flags = flags };
+    var cell: Cell = .{ .col = 0, .row = 0, .glyph = .{}, .fg = fg, .bg = bg, .underline_color = underline_color, .flags = flags };
     const image: Image = if (text.len > 0) atlas.styled(face, look, text) else .{};
     // The background's color does not hide an image with its own.
     if (!(is_hidden and image.has_color)) cell.show(image);
     return cell;
+}
+
+/// The color a program chose, with an alpha of 0 when it chose none.
+fn chosen(color: vt.GhosttyStyleColor, colors: *const vt.GhosttyRenderStateColors) [4]u8 {
+    return switch (color.tag) {
+        vt.GHOSTTY_STYLE_COLOR_PALETTE => rgba(colors.palette[color.value.palette]),
+        vt.GHOSTTY_STYLE_COLOR_RGB => rgba(color.value.rgb),
+        else => @splat(0),
+    };
 }
 
 /// The style of the cell that row_cells is at, null for one with none.
