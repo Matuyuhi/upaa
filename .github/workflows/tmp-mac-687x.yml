@@ -17,4 +17,4 @@ jobs:
     timeout-minutes: 15
     steps:
       - run: git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
-      - run: bash .github/tmp-mac/exc3.sh 540
+      - run: bash .github/tmp-mac/exc4.sh 600
