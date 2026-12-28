@@ -5,15 +5,19 @@ import Foundation
 enum ToolReply {
     /// Who decided on the tool, when it was the user. A rule or a hook decides on most, where nobody wrote anything.
     private static let user = "user_"
-    private static let decidedByUser = Array(#""source":"\#(user)"#.utf8)
+    private static let declined = Array(#""decision":"reject","source":"\#(user)"#.utf8)
+    private static let allowed = Array(#""decision":"accept","source":"\#(user)"#.utf8)
+    /// One of these is in a line with words of the user's for a tool they allowed: a text of its own, or Claude's questions.
+    private static let withWords = [#""type":"text""#, #""questions":["#].map { Array($0.utf8) }
     /// What is looked at of a line, which can be MBs: after who decided come only ids, the folder and the branch.
     private static let endLength = 4096
     /// What Claude Code writes in place of an answer that was not given.
     private static let noAnswer = ["(notes only)", "[No preference]", "[User dismissed", "[User did not answer", "The user did not answer"]
 
-    /// Whether the line can have one. Quick, since most of a transcript is lines that do not.
+    /// Whether the line can have one. Most of a transcript is lines that do not, and decoding one takes several times as long.
     static func canBe(in line: UnsafeRawBufferPointer) -> Bool {
-        UnsafeRawBufferPointer(rebasing: line.suffix(endLength)).has(decidedByUser)
+        let end = UnsafeRawBufferPointer(rebasing: line.suffix(endLength))
+        return end.has(declined) || end.has(allowed) && withWords.contains(where: line.has)
     }
 
     static func texts(of entry: NSDictionary) -> [String] {
