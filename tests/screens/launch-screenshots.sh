@@ -160,7 +160,8 @@ for name in default config plain clear panels top top-many tabs colors split reo
   # On the hour the mascot says the time for a few seconds (#262), which no shot is for: a launch that could
   # be running then waits until that is over.
   while [ "$(date +%M)" = 59 ] || [ "$(date +%M%S)" -lt 0010 ]; do sleep 1; done
-  # Each launch starts at the config's size, not where the last one left its window, and with no closed tabs.
+  # Each launch starts at the config's size, not where the last one left its window or with the two of the past shot, and
+  # with no closed tabs.
   defaults delete com.matuyuhi.upaa 2>/dev/null || true
   rm -rf "$HOME/Library/Caches/com.matuyuhi.upaa/closed-tabs"
   check=
@@ -177,7 +178,8 @@ for name in default config plain clear panels top top-many tabs colors split reo
   case "$name" in past | waiting) check="CLAUDE_CONFIG_DIR=$claude" ;; esac
   sudo dscl . -create "/Users/$USER" UserShell "$shell"
   follow_shells
-  env $check SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" "$app/Contents/MacOS/upaa" -AppleLanguages "($lang)" &
+  env $check SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" "$app/Contents/MacOS/upaa" -AppleLanguages "($lang)" \
+    -ApplePersistenceIgnoreState YES &
   pid=$!
   process="(first process whose unix id is $pid)"
   swift tests/screens/window.swift "$pid" wait > /dev/null
