@@ -286,7 +286,7 @@ final class RemoteControl {
     private func wait(for pane: TerminalView, timeout: TimeInterval?, result: Bool, _ connection: SocketConnection) {
         let start = Date()
         let wait = PaneWait()
-        let timer = Timer.scheduledTimer(withTimeInterval: PaneWait.interval, repeats: true) { [weak self, weak pane] _ in
+        let timer = Timer(timeInterval: PaneWait.interval, repeats: true) { [weak self, weak pane] _ in
             guard let pane, let entry = self?.windows().flatMap(\.panes).first(where: { $0.pane === pane }) else {
                 return connection.answer(0, "closed\n")
             }
@@ -297,6 +297,8 @@ final class RemoteControl {
                 connection.answer(1, "upaa: " + String(localized: "The pane is still busy.") + "\n")
             }
         }
+        // Also while a menu or an alert is open (#761).
+        RunLoop.main.add(timer, forMode: .common)
         connection.withdraw = { timer.invalidate() }
     }
 

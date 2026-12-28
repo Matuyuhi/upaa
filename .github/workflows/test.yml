@@ -264,6 +264,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/open-program.sh
 
+      # Typing hides the pointer, also once moving it or a click has shown it again (#752).
+      - name: Hide the pointer
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/hide-pointer.sh
+
       - name: Open a folder
         if: matrix.part == 'screens'
         run: bash tests/screens/open-folder.sh build/screenshots

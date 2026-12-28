@@ -153,6 +153,8 @@ extension TerminalView {
     }
 
     override func mouseMoved(with event: NSEvent) {
+        // Also when it comes back to where it was hidden before the next key.
+        hiddenPointer.forget()
         showLink()
         // Sent only to a program that asked for every movement, and once for each cell (Session.reportMouse).
         if reportsMouse(event), isOver(event.locationInWindow) { session.reportMouse(pointer(UPAA_POINTER_DRAG, event)) }
