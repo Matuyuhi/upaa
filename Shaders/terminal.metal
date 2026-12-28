@@ -3,7 +3,7 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// Same layout as Cell in core/src/render/Cell.zig (28 bytes).
+// Same layout as Cell in core/src/render/Cell.zig (32 bytes).
 struct Cell {
     ushort2 pos;
     ushort2 glyph_pos;
@@ -11,6 +11,7 @@ struct Cell {
     short2 glyph_offset;
     uchar4 fg;
     uchar4 bg;
+    uchar4 underline_color;
     uint flags;
 };
 
@@ -69,8 +70,10 @@ struct Varyings {
     // Used only when drawing a glyph with its own colors (cell_color): from its red to its green in the atlas, from that to
     // its blue, and from that to its alpha.
     float2 next_channel [[flat]];
-    // Used only when drawing the background. Position within the cell, and the color of the cell's lines.
+    // Used only when drawing the background. Position within the cell, and the colors of the cell's underlines and of its
+    // other lines.
     float2 cell_xy;
+    float4 underline_color [[flat]];
     float4 line_color [[flat]];
     // Where the cursor's edges end on the left and at the top, and begin on the right and at the bottom (x, y, z, w);
     // the cell's own edge where the cursor has none there. And the cursor's color.
@@ -106,6 +109,7 @@ vertex Varyings background_vertex(uint vertex_id [[vertex_id]],
     out.next_channel = float2(0.0);
     out.cell_xy = corner(vertex_id) * u.cell_px;
     out.line_color = float4(cell.fg) / 255.0;
+    out.underline_color = cell.underline_color.a == 0 ? out.line_color : float4(cell.underline_color) / 255.0;
     float edge = u.lines_px.y;
     out.cursor_edges = float4((cell.flags & cell_cursor_left) != 0 ? edge : 0.0,
                               (cell.flags & cell_cursor_top) != 0 ? edge : 0.0,
@@ -120,8 +124,9 @@ static float band(float y, float top, float thickness) {
     return y >= top && y < top + thickness ? 1.0 : 0.0;
 }
 
-// How much of the pixel at xy within the cell the cell's lines cover (0 to 1). cell and lines_px are Uniforms's.
-static float lines(uint flags, float2 xy, float2 cell, float3 lines_px) {
+// How much of the pixel at xy within the cell the cell's underlines (x) and its other lines (y) cover (0 to 1). cell and
+// lines_px are Uniforms's.
+static float2 lines(uint flags, float2 xy, float2 cell, float3 lines_px) {
     float top = lines_px.x;
     float thickness = lines_px.y;
     if ((flags & cell_converting) != 0) {
@@ -143,15 +148,18 @@ static float lines(uint flags, float2 xy, float2 cell, float3 lines_px) {
         cover = max(cover, fract(xy.x / period) < 0.5 ? under : 0.0);
     }
     if ((flags & cell_underline_dashed) != 0) cover = max(cover, abs(xy.x / cell.x - 0.5) >= 0.5 * dash_gap ? under : 0.0);
-    if ((flags & cell_strikethrough) != 0) cover = max(cover, band(xy.y, lines_px.z, thickness));
-    if ((flags & cell_overline) != 0) cover = max(cover, band(xy.y, 0.0, thickness));
-    return (flags & cell_faint) != 0 ? cover * faint_strength : cover;
+    float other = 0.0;
+    if ((flags & cell_strikethrough) != 0) other = band(xy.y, lines_px.z, thickness);
+    if ((flags & cell_overline) != 0) other = max(other, band(xy.y, 0.0, thickness));
+    return float2(cover, other) * ((flags & cell_faint) != 0 ? faint_strength : 1.0);
 }
 
 fragment float4 background_fragment(Varyings in [[stage_in]],
                                     constant Uniforms &u [[buffer(1)]]) {
     bool on_cursor = any(in.cell_xy < in.cursor_edges.xy) || any(in.cell_xy >= in.cursor_edges.zw);
-    return on_cursor ? in.cursor_color : mix(in.color, in.line_color, lines(in.flags, in.cell_xy, u.cell_px, u.lines_px));
+    float2 cover = lines(in.flags, in.cell_xy, u.cell_px, u.lines_px);
+    float4 line_color = cover.x > cover.y ? in.underline_color : in.line_color;
+    return on_cursor ? in.cursor_color : mix(in.color, line_color, max(cover.x, cover.y));
 }
 
 vertex Varyings glyph_vertex(uint vertex_id [[vertex_id]],
@@ -171,6 +179,7 @@ vertex Varyings glyph_vertex(uint vertex_id [[vertex_id]],
     out.flags = cell.flags;
     out.next_channel = float2(size.x / u.atlas_px.x, 0.0);
     out.cell_xy = float2(0.0);
+    out.underline_color = float4(0.0);
     out.line_color = float4(0.0);
     out.cursor_edges = float4(0.0);
     out.cursor_color = float4(0.0);

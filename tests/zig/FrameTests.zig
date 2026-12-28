@@ -388,6 +388,16 @@ test "bold and italic glyphs, faint text, the lines, and text that blinks" {
     try std.testing.expect(!frame.blinking);
 }
 
+test "a cell has the color a program gave its underline, and an alpha of 0 where it gave none (#736)" {
+    var screen = try Screen.init(8, 1);
+    defer screen.deinit();
+    // None yet, a color, the palette's red as the text has it, none again, and one of hidden text.
+    try screen.write("\x1b[4ma\x1b[58;2;1;2;3mb\x1b[31;58;5;1mc\x1b[59md\x1b[58;5;1;8me\x1b[0m");
+    _ = screen.build(.{}, &.{}, true);
+    const none: [4]u8 = @splat(0);
+    for ([_][4]u8{ none, .{ 1, 2, 3, 255 }, screen.cells[2].fg, none, none }, screen.cells[0..5]) |color, cell| try std.testing.expectEqual(color, cell.underline_color);
+}
+
 test "an emoji's cell says that it has its own colors, and one hidden by SGR 8 has no glyph (#697)" {
     var screen = try Screen.init(8, 1);
     defer screen.deinit();

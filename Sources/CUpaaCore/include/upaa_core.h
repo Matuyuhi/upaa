@@ -450,7 +450,7 @@ typedef struct {
     uint32_t strikethrough_offset;
 } UpaaMetrics;
 
-// Data for one cell passed to Metal. Same layout as Cell in Shaders/terminal.metal (28 bytes).
+// Data for one cell passed to Metal. Same layout as Cell in Shaders/terminal.metal (32 bytes).
 typedef struct {
     uint16_t col;
     uint16_t row;
@@ -464,15 +464,17 @@ typedef struct {
     int16_t glyph_offset_y;
     uint8_t fg[4];
     uint8_t bg[4];
+    // The color of the underlines. With an alpha of 0 they have the foreground color.
+    uint8_t underline_color[4];
     // UPAA_CELL_* values added together.
     uint32_t flags;
 } UpaaCell;
 
-// Draws an underline in the foreground color below the cell.
+// UPAA_CELL_UNDERLINE and the other underlines are drawn below the cell in underline_color.
 // UPAA_CELL_WIDE_TAIL marks the right half of a wide character (not used for drawing).
 // UPAA_CELL_CURSOR_* draw that edge of the cell in UpaaFrame's cursor_color, for a cursor that is not a filled block.
-// The other underlines, UPAA_CELL_STRIKETHROUGH (through the text) and UPAA_CELL_OVERLINE (above it) are drawn in the
-// foreground color too. UPAA_CELL_FAINT draws the glyph and the lines at half strength.
+// UPAA_CELL_STRIKETHROUGH (through the text) and UPAA_CELL_OVERLINE (above it) are drawn in the foreground color.
+// UPAA_CELL_FAINT draws the glyph and the lines at half strength.
 // UPAA_CELL_BLINK marks text that blinks (not used for drawing: the core hides it while it is off).
 // UPAA_CELL_CONVERTING marks text an input method converts, whose underlines are thicker.
 // UPAA_CELL_COLOR marks a glyph with its own colors, such as an emoji: its red, green, blue and alpha are side by side in
