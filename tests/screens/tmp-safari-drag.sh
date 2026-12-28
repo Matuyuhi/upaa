@@ -27,11 +27,13 @@ S
 start -ApplePersistenceIgnoreState YES
 type_line "stty raw -echo; cat > $work/got"
 reached test -e "$work/got"
-events "set {position, size} of window 1 of $process to {{40, 40}, {460, 400}}" > /dev/null
-for page in link text mixed image; do
+events "set position of window 1 of $process to {40, 40}" > /dev/null
+events "set size of window 1 of $process to {460, 400}" > /dev/null
+open -a Safari "$work/text.html"; sleep 20
+for page in text link mixed image; do
   open -a Safari "$work/$page.html"
   sleep 4
-  osascript -e 'tell application "Safari" to set bounds of window 1 to {520, 40, 1000, 640}' || true
+  osascript -e 'tell application "System Events" to tell process "Safari"' -e 'set position of window 1 to {520, 40}' -e 'set size of window 1 to {500, 600}' -e 'end tell' || true
   sleep 1
   case "$page" in text | mixed) process='process "Safari"' press 'keystroke "a" using command down'; sleep 1 ;; esac
   : > "$work/got"
