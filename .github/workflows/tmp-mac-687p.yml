@@ -1,16 +1,17 @@
-# TEMPORARY: the released 1.25.0 on a CI Mac. Taken out again.
-name: tmp-mac-125
+# TEMPORARY: the picture of the run that lost the text (#687). Taken out again.
+name: tmp-mac-687p
 on:
   push:
     branches: [claude/project-thread-c26urk]
 permissions:
+  actions: read
   contents: read
 jobs:
-  released:
+  picture:
     runs-on: xcode-27
     timeout-minutes: 10
-    env:
-      WINDOW_PLACE: 60, 60
     steps:
       - run: git clone -q -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
-      - run: bash .github/tmp-mac/released.sh
+      - run: bash .github/tmp-mac/picture2.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
