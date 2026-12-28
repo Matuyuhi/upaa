@@ -23,17 +23,18 @@ clean() {
 }
 trap clean EXIT
 stop() { echo "$1"; exit 1; }
-# For the next time that the text is lost (#687). "Inserting text" means that the input method gave it to upaa. The two times
-# with a log had an exception in the input method instead, at the second Space, and no text that was entered had one. What it
-# logged around that is to tell what raised it, and whether upaa's answer did.
-lines_around=150
+# For the next time that the text is lost (#687). "Inserting text" means that the input method gave it to upaa. The times with
+# a log had an exception in the input method instead, at the second Space, and no text that was entered had one. What it logged
+# from the last text that it showed is to tell what raised it, and whether upaa's answer did.
+lines_shown=500
 what_the_input_method_did() {
-  local log="$work/input-method.log"
+  local log="$work/input-method.log" last
   ps -axo etime,pid,comm | grep -E 'JapaneseIM|imklaunchagent'
   sudo log show --last "$SECONDS" --style compact --predicate 'process BEGINSWITH "JapaneseIM"' > "$log"
   grep '(InputMethodKit)' "$log" | grep -v ') Get '
-  echo 'around the exception, if there was one:'
-  grep -B "$lines_around" -A "$lines_around" 'exception in' "$log"
+  last="$(grep -n 'Setting marked text' "$log" | tail -n 1 | cut -d : -f 1)"
+  echo "all that it logged from line ${last:-1} on:"
+  tail -n "+${last:-1}" "$log" | head -n "$lines_shown"
 }
 # Without this, macOS puts <private> in place of an exception's reason. It takes effect when logd starts again.
 log_private_text() {
