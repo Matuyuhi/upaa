@@ -42,7 +42,10 @@ final class FirstFrames {
 
     private func drawOnceMore() {
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: Self.pause, repeats: false) { [drawAgain] _ in drawAgain() }
+        let timer = Timer(timeInterval: Self.pause, repeats: false) { [drawAgain] _ in drawAgain() }
+        // Also under an alert, where a new pane may print nothing more (#763).
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
     }
 
     /// A frame is drawn at time. Returns whether it is quick, so that it has to be drawn once more if no other comes.

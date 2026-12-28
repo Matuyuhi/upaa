@@ -91,12 +91,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SecureInput.shared.start()
         SecureInput.shared.automatic = config.autoSecureInput
         watchConfig()
-        Timer.scheduledTimer(withTimeInterval: TabbedWindow.readInterval, repeats: true) { [weak self] _ in
-            self?.keepPanes()
-        }
-        Timer.scheduledTimer(withTimeInterval: OpenScreens.interval, repeats: true) { [weak self] _ in
-            self?.keepScreens()
-        }
+        let keeping = [
+            Timer(timeInterval: TabbedWindow.readInterval, repeats: true) { [weak self] _ in self?.keepPanes() },
+            Timer(timeInterval: OpenScreens.interval, repeats: true) { [weak self] _ in self?.keepScreens() },
+        ]
+        // Also while an alert or a menu is open, which may stay so until upaa crashes (#763).
+        keeping.forEach { RunLoop.main.add($0, forMode: .common) }
         // A font installed or removed while upaa runs can change the fallbacks, so the glyphs are drawn again.
         NotificationCenter.default.addObserver(
             forName: NSNotification.Name(kCTFontManagerRegisteredFontsChangedNotification as String), object: nil,
