@@ -229,7 +229,7 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// The texts in a view, and the names of its symbols.
     private static func words(in view: NSView) -> [String] {
         if let label = view as? NSTextField { return [label.stringValue] }
-        if let name = (view as? NSImageView)?.image?.accessibilityDescription { return [name] }
+        if let name = (view as? NSImageView)?.image?.accessibilityDescription, !name.isEmpty { return [name] }
         return view.subviews.flatMap(words)
     }
 

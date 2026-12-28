@@ -54,7 +54,7 @@ final class PastSessionsTests: XCTestCase {
             XCTAssertEqual([list.openButton.title, list.hint.stringValue], [button, hint])
             let used = try XCTUnwrap(list.tableView(list.table, viewFor: list.table.tableColumns[2], row: row)).words
             XCTAssertEqual(used == ["Open Now"], !hint.isEmpty, "\(used)")
-            XCTAssertEqual(list.said?.words.hasSuffix("Open Now, cursor, \(hint)"), !hint.isEmpty, list.said?.words ?? "")
+            if !hint.isEmpty { XCTAssertEqual(list.said?.words, "Untitled, /usr, Open Now, cursor, \(hint)") }
         }
         list.table.selectRowIndexes([2], byExtendingSelection: false)
         list.openButton.performClick(nil)
