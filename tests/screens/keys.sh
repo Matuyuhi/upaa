@@ -10,35 +10,37 @@
 
 # Waits up to 15 seconds for the command to succeed, and says so when it does not. The caller may go on or wait again.
 reached() { for _ in $(seq 75); do "$@" && return; sleep 0.2; done; echo "not so after 15 seconds: $*" >&2; return 1; }
-# osascript for all the scripts, with a limit in seconds (#730). An upaa that does not answer keeps it for 2 seconds or so,
-# and AppleScript gives any app 2 minutes. But when System Events ends while it is asked, osascript may never come back. Past
-# the limit, the log gets where that was and what it waits for, and the script ends there. The log is 9, as the caller may
-# throw away what osascript says.
-osascript_limit=150
+# Runs a command that asks macOS for something on the screen, with a limit in seconds (#730): the name of its process, then
+# the command. An upaa that does not answer keeps osascript for 2 seconds or so, and AppleScript gives any app 2 minutes. But
+# WindowServer, without which nothing is shown or found on the screen, can stop answering for good on GitHub's Macs. Past the
+# limit, the log gets where that was and what everyone waits for, and the script ends there. The log is 9, as the caller may
+# throw away what the command says.
+answer_limit=150
 exec 9>&2
 trap 'exit 1' TERM
-osascript() {
-  local status=0 level=0
-  # macOS has no timeout command. After the limit, this leaves osascript running, to be looked at.
+limited() {
+  local name="$1" status=0 level=0
+  shift
+  # macOS has no timeout command. After the limit, this leaves the command running, to be looked at.
   perl -e '$SIG{ALRM} = sub { exit 124 }; alarm shift; $id = fork; $id or exec @ARGV or die; waitpid $id, 0;
-    exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$osascript_limit" /usr/bin/osascript "$@" || status=$?
+    exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$answer_limit" "$@" || status=$?
   [ "$status" = 124 ] || return "$status"
   {
-    echo "stopped: osascript did not come back in $osascript_limit seconds, called at (line, function, file):"
+    echo "stopped: $name did not come back in $answer_limit seconds, called at (line, function, file):"
     while caller "$level"; do level=$((level + 1)); done
     printf '%s\n' 'to run:' "$@"
-    what_osascript_waits_for || true
+    what_they_wait_for "$name" || true
   } >&9 2>&1
-  pkill -KILL -x osascript || true
+  pkill -KILL -x "$name" || true
   # Both the script and the part of it this runs in: in $(reached events ...), the script would wait for all of reached.
   kill -TERM $$
   exit 1
 }
-# What osascript does, and System Events, which it asks, and upaa, which System Events asks: a second of each. System Events
-# may also have ended, which launchd and the crash reports know.
-what_osascript_waits_for() {
+# What the command does, and System Events, which osascript asks, and upaa, which System Events asks, and WindowServer, which
+# all of them need: a second of each. System Events may also have ended, which launchd and the crash reports know.
+what_they_wait_for() {
   local name id
-  for name in osascript 'System Events' upaa; do
+  for name in "$1" 'System Events' upaa WindowServer; do
     pgrep -qx "$name" || echo "$name does not run"
     for id in $(pgrep -x "$name"); do
       ps -o pid,ppid,stat,lstart,time,command -p "$id"
@@ -49,6 +51,10 @@ what_osascript_waits_for() {
   sudo find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports -mmin -60 -print -name 'System Events*' \
     -exec head -n 100 {} +
 }
+# These have the limit in every script. swift runs a file as swift-frontend.
+osascript() { limited osascript /usr/bin/osascript "$@"; }
+screencapture() { limited screencapture /usr/sbin/screencapture "$@"; }
+swift() { limited swift-frontend /usr/bin/swift "$@"; }
 # System Events gives an app about 1.5 seconds to answer. After that it says that the app has no windows, though they are
 # there (#693), so what is asked of a window, and moving it, goes through reached. A click does not: it could click twice.
 events() { osascript -e "tell application \"System Events\" to $1"; }

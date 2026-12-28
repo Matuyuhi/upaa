@@ -75,11 +75,12 @@ SH
 swiftc -o "$work/input" tests/screens/input-source.swift
 swiftc -o "$work/frames" tests/screens/window-frames.swift
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
+frames() { limited frames "$work/frames" "$pid" "$@"; }
 # The input method's own windows, which are over upaa's: the candidates, and the dictionary beside them. Not the bubble that
 # names the input source, 77 points high: on a Mac that never used Japanese input it is still there after the keys (#676).
-candidates() { "$work/frames" "$pid" above | awk '$4 > 100'; }
+candidates() { frames above | awk '$4 > 100'; }
 over_window() {
-  { "$work/frames" "$pid"; candidates; } | awk '
+  { frames; candidates; } | awk '
     NR == 1 { left = $1; top = $2; right = left + $3; bottom = top + $4 }
     NR == 2 { over = $1 > left && $1 < right && $2 > top && $2 < bottom }
     END { exit !over }'
@@ -92,7 +93,7 @@ compose() {
   local key keys=()
   for key in 46 31 2 31 15 0 45 0 34 3 32 5 32 0 34 13 31 45 0 31 1 4 34 17 14 49 49; do keys+=("key code $key"); done
   press "${keys[@]}"
-  reached over_window || stop "the candidates are not over the window: $("$work/frames" "$pid"), $(candidates)"
+  reached over_window || stop "the candidates are not over the window: $(frames), $(candidates)"
 }
 
 defaults delete "$domain" 2>/dev/null || true
