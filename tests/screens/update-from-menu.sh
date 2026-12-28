@@ -8,7 +8,9 @@
 # third round on it then puts a newer app in place, as install.sh does. The footer says Updating… too, and opens the
 # notice again after a Later during the update. Fails if upaa does not ask, does not say so, does not quit or does not come
 # back. Also takes pictures of the notice: with the footer while the version is being installed, and once only the restart
-# is left. Then two upaas run (#614): one updates and opens again while the other goes on, which then only restarts.
+# is left. Then the installer fails, and upaa says why. While it says so, and while it asks before it quits, the upaa command
+# still gets its answer (#751). Then two upaas run (#614): one updates and opens again while the other goes on, which then
+# only restarts.
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
@@ -33,12 +35,13 @@ cat > "$app/Contents/Resources/bin/upaa" <<SH
 #!/bin/sh
 echo "\$@" > "$work/asked"
 until [ -e "$work/go" ] || [ ! -d "$work" ]; do sleep 0.1; done
+[ ! -e "$work/fail" ] || { echo 'no network'; exit 1; }
 [ ! -d "$work/new" ] || { rm -rf "$app"; mv "$work/new/upaa.app" "$app"; }
 SH
 sign_again "$app"
 ditto "$app" "$work/old/upaa.app"
 mkdir -p "$work/config/upaa"
-echo 'mascot = false' > "$work/config/upaa/config"
+printf '%s\n' 'mascot = false' 'remote-control = true' > "$work/config/upaa/config"
 
 shows() { [ "$(events "exists $1 of $process" 2>/dev/null)" = true ]; }
 # Whether the sheet has come down: it stays where it is.
@@ -107,6 +110,12 @@ about_says() {
   events "click (first button of window 1 of $process whose subrole is \"AXCloseButton\")" > /dev/null
   reached absent says "$1" || stop 'About upaa did not close'
 }
+# Whether the upaa command gets an answer, asked with the built app's, as $app has a stand-in.
+answers() {
+  rm -f "$work/list"
+  (app=build/upaa.app; upaa list) > "$work/list" &
+  reached test -s "$work/list"
+}
 # Only the restart is left: the toolbar, the notice and the menu say so, and nothing is installed again.
 restart_only() {
   open_notice 'Restart to Update'
@@ -122,7 +131,7 @@ restart_only() {
 
 # An app and settings as they were at first.
 fresh() {
-  rm -rf "$work/asked" "$work/go" "$work/new" "$app"
+  rm -rf "$work/asked" "$work/go" "$work/fail" "$work/new" "$app"
   ditto "$work/old/upaa.app" "$app"
   expected="update $newer"
   defaults delete "$domain" 2>/dev/null || true
@@ -199,6 +208,7 @@ for round in 'with the notice open' 'with another sheet open' 'with no sheet ope
     newer_app
     touch "$work/go"
     reached shows 'button "Quit" of window 1' || stop 'upaa did not ask before it quit'
+    answers || wrong 'upaa stands still while it asks before it quits'
     events "click button \"Cancel\" of window 1 of $process" > /dev/null
     restart_only restart
   fi
@@ -206,6 +216,17 @@ for round in 'with the notice open' 'with another sheet open' 'with no sheet ope
   came_back
   finish
 done
+
+round='with an installer that fails'
+fresh
+launch
+touch "$work/fail" "$work/go"
+update 'Update and Restart…' 'Update and Restart'
+reached says 'no network' || stop 'upaa does not say why the update failed'
+answers || wrong 'upaa stands still while it says that the update failed'
+events "click button \"OK\" of window 1 of $process" > /dev/null
+reached absent says 'no network' || stop 'OK did not close the alert'
+finish
 
 round='with two upaas running'
 fresh
