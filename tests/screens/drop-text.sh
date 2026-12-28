@@ -1,7 +1,7 @@
 #!/bin/bash
 # A text dragged from another app goes into the pane it is dropped on, without a Return (#735). When it could run a command,
-# upaa comes to the front and asks first, as for a paste: Cancel types nothing, and Paste types it. What else can be dropped,
-# such as links and files, is in TerminalViewDropTests.
+# upaa comes to the front and asks first, as for a paste, and goes on meanwhile: Cancel types nothing, and Paste types it.
+# What else can be dropped, such as links and files, is in TerminalViewDropTests.
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build.
 set -euo pipefail
 . "$(dirname "$0")/keys.sh"
@@ -15,7 +15,7 @@ trap 'for id in $pid $source; do kill "$id" 2>/dev/null || true; done
   defaults delete "$domain" 2>/dev/null || true; rm -rf "$work"' EXIT
 
 mkdir -p "$work/upaa"
-printf '%s\n' 'mascot = false' 'notifications = false' > "$work/upaa/config"
+printf '%s\n' 'remote-control = true' 'mascot = false' 'notifications = false' > "$work/upaa/config"
 defaults delete "$domain" 2>/dev/null || true
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work"
 
@@ -44,6 +44,8 @@ reached got 'two words' || stop "the pane got '$(cat -v "$work/got")'"
 drop 'one\ntwo\n'
 reached asks || stop 'upaa did not ask before a text with line breaks'
 reached in_front || stop 'upaa did not come to the front to ask'
+upaa list > "$work/list" &
+reached test -s "$work/list" || stop 'upaa stands still while it asks'
 got 'two words' || stop "before the answer the pane got '$(cat -v "$work/got")'"
 answers Cancel
 reached absent asks || stop 'the question did not close'
