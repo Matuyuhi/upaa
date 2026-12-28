@@ -33,6 +33,10 @@
 "Last Used" = "最後に使った日時";
 "Untitled" = "タイトルなし";
 "Open" = "開く";
+"Open Now" = "開いています";
+"Go to Tab" = "タブへ移る";
+"In a tab of this window." = "このウィンドウのタブです。";
+"In a tab of another window." = "別のウィンドウのタブです。";
 "Reopen Tabs from Last Time (%lld)" = "前回のタブを開き直す（%lld 件）";
 "Split Right" = "縦に分割";
 "Split Down" = "横に分割";

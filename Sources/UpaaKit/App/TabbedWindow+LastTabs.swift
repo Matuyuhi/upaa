@@ -100,12 +100,11 @@ extension TabbedWindow {
     func lastPanes(of tab: Tab, waitingOnly: Bool = false) -> [LastPane] {
         tab.panes.enumerated().compactMap { index, pane -> LastPane? in
             let id = ObjectIdentifier(pane)
-            let running = tab.running(in: pane)?.session
-            if waitingOnly, running != nil { return nil }
+            if waitingOnly, tab.running(in: pane)?.session != nil { return nil }
             guard let cwd = tab.resuming[id]?.cwd ?? pane.session.cwd else { return nil }
             // A zoomed pane's place is among the others.
             let view: NSView = tab.zoom.flatMap { $0.pane === pane ? $0 : nil } ?? pane
-            return LastPane(session: tab.resuming[id]?.session ?? running, cwd: cwd, colors: tab.colors,
+            return LastPane(session: tab.session(in: pane), cwd: cwd, colors: tab.colors,
                             window: number, tab: tab.id.uuidString, index: index,
                             places: PanePlace.way(to: view, in: tab.top), project: tab.project)
         }

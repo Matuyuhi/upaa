@@ -64,10 +64,17 @@ past 22222222-2222-4222-8222-222222222222 'Tidy the docs' 'Tidy the docs' '' 2 \
 mkdir -p "$sessions/22222222-2222-4222-8222-222222222222"
 echo '{"customTitle":"Docs for 1.0"}' > "$sessions/22222222-2222-4222-8222-222222222222/custom-title.json"
 past 33333333-3333-4333-8333-333333333333 'Look at the tab list' 'Tab list spacing' '' 3
+# For the past-open shot: a stand-in Claude Code with the second of them.
+mkdir -p "$claude/sessions"
+cat > "$dir/open.sh" <<SH
+clear
+printf '\033]0;Docs in a tab\a'
+echo '{"status":"idle","sessionId":"22222222-2222-4222-8222-222222222222","cwd":"$repo"}' > "$claude/sessions/\$\$.json"
+exec sleep 600
+SH
 # For the waiting shot: a stand-in Claude Code with a long title that waits for a permission, as Claude Code marks
 # it in its status file per process and says it (OSC 7501, with its line "Run zig build test?" in base64), and
 # then stays in the foreground.
-mkdir -p "$claude/sessions"
 cat > "$dir/waiting.sh" <<SH
 clear
 printf '\033]0;Fix the redirect after login that happens twice, and add a test for it\a'
@@ -103,7 +110,8 @@ for name in default config plain clear panels top top-many tabs colors split reo
   # recent: no config file, with two tabs closed and File > Recent Tabs open; the screen from below the menu bar,
   # whose clock changes from run to run, to the window's bottom right, for the menus over the window.
   # past: no config file, with File > Open Past Claude Session showing the sessions above. Then past-words, with a word
-  # typed that two of the names have and what was said in the third (#701).
+  # typed that two of the names have and what was said in the third (#701). Then past-open, with the third open in the
+  # first window and chosen from a second, where Return goes to it (#734).
   # find: no config file, with a line echoed and the find bar (Cmd-F) looking for a word in it.
   # changes: no config file, in the repository above, with the right panel shown (Cmd-J).
   # links: no config file, with links.sh run and the links panel shown (Shift-Cmd-J), with how the pull
@@ -152,7 +160,8 @@ for name in default config plain clear panels top top-many tabs colors split reo
   # On the hour the mascot says the time for a few seconds (#262), which no shot is for: a launch that could
   # be running then waits until that is over.
   while [ "$(date +%M)" = 59 ] || [ "$(date +%M%S)" -lt 0010 ]; do sleep 1; done
-  # Each launch starts at the config's size, not where the last one left its window, and with no closed tabs.
+  # Each launch starts at the config's size, not where the last one left its window or with the two of the past shot, and
+  # with no closed tabs.
   defaults delete com.matuyuhi.upaa 2>/dev/null || true
   rm -rf "$HOME/Library/Caches/com.matuyuhi.upaa/closed-tabs"
   check=
@@ -169,7 +178,8 @@ for name in default config plain clear panels top top-many tabs colors split reo
   case "$name" in past | waiting) check="CLAUDE_CONFIG_DIR=$claude" ;; esac
   sudo dscl . -create "/Users/$USER" UserShell "$shell"
   follow_shells
-  env $check SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" "$app/Contents/MacOS/upaa" -AppleLanguages "($lang)" &
+  env $check SHELL="$shell" ZDOTDIR="$PWD/$dir/zsh" XDG_CONFIG_HOME="$PWD/$dir/$conf" "$app/Contents/MacOS/upaa" -AppleLanguages "($lang)" \
+    -ApplePersistenceIgnoreState YES &
   pid=$!
   process="(first process whose unix id is $pid)"
   swift tests/screens/window.swift "$pid" wait > /dev/null
@@ -235,7 +245,9 @@ for name in default config plain clear panels top top-many tabs colors split reo
       reached events "click $file"
       sleep 1
       reached events "click menu item \"Recent Tabs\" of menu 1 of $file" ;;
-    past) press "click menu item \"Open Past Claude Session…\" of menu 1 of menu bar item \"File\" of menu bar 1 of $process" ;;
+    past)
+      past_sessions="click menu item \"Open Past Claude Session…\" of menu 1 of menu bar item \"File\" of menu bar 1 of $process"
+      press "$past_sessions" ;;
     find)
       type_line 'echo upaa finds upaa'
       reached prompted 2
@@ -342,6 +354,29 @@ for name in default config plain clear panels top top-many tabs colors split reo
   if [ "$name" = past ]; then
     press 'keystroke "list"'
     bash tests/screens/shoot.sh "$dir/past-words.png" "$settle" -x -R "$(swift tests/screens/bounds.swift "$pid")"
+    press 'key code 53'
+    reached absent has_sheet
+    type_line "sh $PWD/$dir/open.sh"
+    reached grep -qrs idle "$claude/sessions"
+    press 'keystroke "n" using command down'
+    reached prompted 2
+    press "$past_sessions"
+    reached has_sheet
+    press 'keystroke "list"'
+    # Down stops at the last row, which comes a moment after the names.
+    chooses_the_open_one() {
+      press 'key code 125'
+      [ "$(events "exists button \"Go to Tab\" of sheet 1 of window 1 of $process")" = true ]
+    }
+    reached chooses_the_open_one
+    bash tests/screens/shoot.sh "$dir/past-open.png" "$settle" -x -R "$(swift tests/screens/bounds.swift "$pid")"
+    press 'key code 36'
+    in_its_tab() { [ "$(events "name of (value of attribute \"AXFocusedWindow\" of $process)")" = 'Docs in a tab' ]; }
+    reached in_its_tab
+    # Nor does the window with the list take the keyboard back once its sheet is gone, which nothing tells the end of.
+    sleep 1
+    in_its_tab || { echo 'the window with the list has the keyboard again'; exit 1; }
+    ! prompted 3 || { echo 'a session open in a tab opened in one more'; exit 1; }
   fi
   if [ "$name" = ended ]; then
     osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
