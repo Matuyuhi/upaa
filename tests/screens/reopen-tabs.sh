@@ -121,7 +121,13 @@ for way in $ways; do
     reached runs_only_its_panes || wrong 'the shells of the closed window did not end'
     by_hand=1
   else
-    expected="$(printf '%s\n' "$expected" '1 /usr/libexec -; 1 /usr/libexec -; 1 /usr/libexec -; ' | sort)"
+    last=/usr/libexec
+    if [ "$way" = kill ]; then
+      # Goes on once upaa asks whether to quit. The number is not in what is typed, so it shows only once echo ran.
+      last=/usr/sbin
+      type_line "$(gate asked); cd $last; echo "'under-$((700 + 63))'
+    fi
+    expected="$(printf '%s\n' "$expected" "1 /usr/libexec -; 1 /usr/libexec -; 1 $last -; " | sort)"
     # The first window in front of it, with another tab than its first and another pane than the tab's first, and neither
     # where a launch or Cmd-N puts one.
     focus_in /usr/lib
@@ -141,15 +147,19 @@ for way in $ways; do
       events 'key code 36' ;;
     quit) quit ;;
     kill)
-      reached panes_kept /usr/libexec 3 || wrong 'the second window was not kept while upaa ran'
+      # The question whether to quit may be left open for long. What the panes do then is kept too (#763).
+      press 'keystroke "q" using command down'
+      reached asks_to_quit || stop 'it did not ask about Claude Code'
+      go asked
+      reached tabs_are "$expected" || { tabs; stop 'the shell did not go on while upaa asked'; }
+      reached panes_kept "$last" 1 || wrong 'the second window was not kept while upaa asked'
       # With its size, which was set last: the panes are kept every few seconds, also between the lines that set the frames.
       reached kept_for_next_launch "{{${second_frame%%,*}, .*}, {${second_frame#*, *, }}}" ||
         wrong 'where the second window is was not kept while upaa ran'
       # The screens are written 30 seconds after the launch, which the quit takes about as long as.
       bash "$0" "$1" quit || failed=1
-      # The last line typed is in the second window.
-      reached screens_kept 4 'stty size' || reached screens_kept 4 'stty size' || reached screens_kept 4 'stty size' ||
-        wrong 'the screens were not kept while upaa ran'
+      reached screens_kept 4 under-763 || reached screens_kept 4 under-763 || reached screens_kept 4 under-763 ||
+        wrong 'the screens were not kept while upaa asked'
       kill -9 "$pid" ;;
   esac
   reached ended || stop 'upaa did not end'
@@ -230,7 +240,7 @@ for way in $ways; do
     quit
     restored="$(cat "$closed"/* | grep -ao 'Restored from ' | wc -l || true)"
     [ "$restored" -eq 7 ] || wrong "$restored shells have the screen from before, not 7"
-    grep -qrF 'stty size' "$closed" || wrong 'the last line typed before the kill is gone'
+    grep -qrF under-763 "$closed" || wrong 'the last line printed before the kill is gone'
   fi
   if [ "$way" = quit ]; then
     # The empty tab of a new window would come back with them, one more at each launch.

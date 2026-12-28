@@ -1,3 +1,4 @@
+import Metal
 import XCTest
 @testable import UpaaKit
 
@@ -35,5 +36,16 @@ final class FirstFramesTests: XCTestCase {
         XCTAssertTrue(draw(at: 0.11), "still in the same row of quick ones")
         XCTAssertFalse(draw(at: 1), "the one more")
         XCTAssertFalse(draw(at: 1.002))
+    }
+
+    /// A pane that opens under an alert may print nothing more, and would keep an older frame until the alert is answered.
+    func testTheOneMoreAlsoComesUnderAnAlert() throws { // #763
+        var drawnOnceMore = 0
+        let frames = FirstFrames { drawnOnceMore += 1 }
+        let frame = try XCTUnwrap(MTLCreateSystemDefaultDevice()?.makeCommandQueue()?.makeCommandBuffer())
+        frames.follow(frame)
+        frame.commit()
+        withExtendedLifetime(frames) { waitUnderAnAlert { drawnOnceMore > 0 } }
+        XCTAssertEqual(drawnOnceMore, 1)
     }
 }

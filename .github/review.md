@@ -8,6 +8,7 @@ Be strict. Most pull requests here are written by Claude and merged by Claude wi
 
 - Bugs: wrong behavior, crashes, races between the PTY read thread and the main thread, leaks, errors that are dropped.
 - An alert with `runModal()` or a menu with `popUp` that can open from a block of the main queue (`DispatchQueue.main.async`, `Task { @MainActor }`), tagged 要修正: every pane stands still until it is answered or closed. `RunLoop.offMainQueue` is for that.
+- `Timer.scheduledTimer` for work that has to go on while an alert or a menu is open, tagged 要修正: the timer stands still until that closes. `RunLoop.main.add(timer, forMode: .common)` is for that.
 - Broken rules from `CLAUDE.md`, above all:
   - Code added where changing, removing, or hooking into existing code would do, or code left behind after its premise changed.
   - Launch options, public functions, or hooks added only for checking or measuring.
