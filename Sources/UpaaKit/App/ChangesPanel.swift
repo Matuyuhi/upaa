@@ -160,7 +160,7 @@ final class ChangesPanel: NSView {
     }
 
     /// The panel goes on under the menu, and may show another folder by now.
-    @objc private func chooseRepository(_ item: NSMenuItem) {
+    @objc func chooseRepository(_ item: NSMenuItem) {
         guard let path = item.representedObject as? String, state?.repositories.contains(where: { $0.path == path }) == true else {
             return NSSound.beep()
         }

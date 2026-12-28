@@ -111,4 +111,23 @@ final class ChangesPanelTests: XCTestCase {
         words = shown("repo")
         XCTAssertTrue(words.contains("sub"), "\(words)")
     }
+
+    /// The panel goes on under its menu, so the folder can change before the choice (#759).
+    func testARepositoryChosenAfterTheFolderChangedLeavesThePanelAsItIs() throws {
+        try folder.repository("repo")
+        for name in ["first", "second"] { try folder.write("in \(name)\n", to: "repo/\(name).txt") }
+        let panel = self.panel("repo")
+        let chip = try sequence(first: panel.label("second.txt") as NSView) { $0.superview }.lazy.compactMap { $0 as? Clickable }.first
+        chip?.onClick?()
+        wait(for: "diff of the second file") { panel.words.contains("in second") }
+
+        let item = NSMenuItem()
+        item.representedObject = folder.path("other/inner")
+        panel.chooseRepository(item)
+        // A read that shows the third file comes after one that the choice would have started.
+        try folder.write("in third\n", to: "repo/third.txt")
+        panel.refresh(directory: folder.path("repo"))
+        wait(for: "third file") { panel.words.contains("third.txt") }
+        XCTAssertTrue(panel.words.contains("in second"), "\(panel.words)")
+    }
 }
