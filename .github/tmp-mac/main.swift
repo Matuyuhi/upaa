@@ -89,18 +89,12 @@ struct Session { let title, folder, used: String; let said: [String] }
 }
 if args[1] == "bench" {
     let urls = (0 ... Int(args[3])!).map { URL(fileURLWithPath: args[2] + "/\($0).jsonl") }
-    func time(_ name: String, _ work: () -> Int) { for _ in 0 ..< 2 { let s = CACurrentMediaTime(), n = work(); print(String(format: "bench %@: %.3f s, %d", name, CACurrentMediaTime() - s, n)) } }
+    func time(_ name: String, _ work: () -> Int) { var best = 99.0, least = 99.0, n = 0; for _ in 0 ..< 5 { let s = CACurrentMediaTime(), c = cpu(); n = work(); best = min(best, CACurrentMediaTime() - s); least = min(least, cpu() - c) }; print(String(format: "bench %@: %.3f s, cpu %.3f s, %d", name, best, least, n)) }
     func b(_ s: String) -> [UInt8] { Array(s.utf8) }
     let user = b(#""type":"user""#), claude = b(#""type":"assistant""#), queued = b(#""type":"queued_command""#), tool = b(#""type":"tool_result""#), text = b(#""type":"text""#)
     func each(_ f: (UnsafeRawBufferPointer) -> Int) -> Int { var n = 0; for u in urls { FileLines.read(u, while: { true }) { l in autoreleasepool { n += f(l) } } }; return n }
-    time("lines") { each { _ in 1 } }
-    time("one memmem all through") { each { $0.has(queued) ? 1 : 0 } }
-    time("wanted, not a tool's") { each { l in (l.has(user) || l.has(claude) || l.has(queued)) && !l.has(tool) ? 1 : 0 } }
-    time("to decode") { each { l in (l.has(user) || l.has(claude) || l.has(queued)) && !l.has(tool) && (l.has(text) || !l.has(claude)) ? 1 : 0 } }
     time("decoded") { each { ConversationLine.texts(in: $0).count } }
     let words = SearchWords("カーソル")
-    time("with the words") { each { ConversationLine.texts(in: $0).filter(words.all).count } }
-    time("with range of") { each { ConversationLine.texts(in: $0).filter { $0.range(of: "カーソル", options: .caseInsensitive) != nil }.count } }
     time("4 at a time") { let n = OSAllocatedUnfairLock(initialState: 0); DispatchQueue.concurrentPerform(iterations: 4) { k in var i = k, m = 0; while i < urls.count { FileLines.read(urls[i], while: { true }) { l in autoreleasepool { m += ConversationLine.texts(in: l).filter(words.all).count } }; i += 4 }; n.withLock { [m] in $0 += m } }; return n.withLock { $0 } }
     print("cores", ProcessInfo.processInfo.activeProcessorCount); exit(0)
 }
