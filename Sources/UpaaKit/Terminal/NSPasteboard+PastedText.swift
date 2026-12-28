@@ -24,12 +24,14 @@ extension NSPasteboard {
     /// The kinds of what a pane takes when it is dropped there.
     static let droppedTypes: [PasteboardType] = [.fileURL, .URL, .string]
 
-    /// What a drop types: the paths of files, the addresses of links, whose text may be only what they are called, or else
-    /// the text (#735). nil for an image alone, since a program cannot read what is dragged itself, as it reads a copied one.
+    /// What a drop types: the paths of files, the addresses of links and of a web page's images, whose text may be only
+    /// what they are called, or else the text (#735). nil for an image alone, since a program cannot read what is dragged
+    /// itself, as it reads a copied one, and for an image that is written in the page: its address is all of it.
     var droppedText: String? {
         let files = filePaths
         if !files.isEmpty { return files.joined(separator: " ") }
         let links = readObjects(forClasses: [NSURL.self]) as? [URL] ?? []
+        if links.contains(where: { $0.scheme == "data" }) { return nil }
         if !links.isEmpty { return links.map(\.absoluteString).joined(separator: " ") }
         guard let text = string(forType: .string), !text.isEmpty else { return nil }
         return text

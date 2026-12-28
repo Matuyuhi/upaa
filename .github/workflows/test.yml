@@ -256,12 +256,8 @@ jobs:
 
       # A text dragged from another app goes into the pane it is dropped on, and one with line breaks asks first (#735).
       - name: Drop a text
-        if: "!cancelled() && matrix.part == 'unit' && needs.changes.outputs.app"
+        if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/drop-text.sh
-
-      - name: Temporary, what Safari gives
-        if: "!cancelled() && matrix.part == 'unit' && needs.changes.outputs.app"
-        run: bash tests/screens/tmp-safari-drag.sh
 
       - name: Open a folder
         if: matrix.part == 'screens'

@@ -85,7 +85,9 @@ final class TerminalViewDropTests: XCTestCase {
     func testADropWithNothingToTypeIsRefused() throws {
         let image = NSImage(size: NSSize(width: 1, height: 1), flipped: false) { $0.fill(); return true }
         let window = try panes()
-        for items: [NSPasteboardWriting] in [[], [item([.string: ""])], [image]] {
+        // Safari's drag of an image that is written in the page has all of it as its address and as its text.
+        let written = "data:image/png;base64,iVBORw0KGgo="
+        for items: [NSPasteboardWriting] in [[], [item([.string: ""])], [image], [item([.URL: written, .string: written])]] {
             XCTAssertFalse(drop(items, on: window[1]))
         }
     }
