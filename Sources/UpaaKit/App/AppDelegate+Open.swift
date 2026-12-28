@@ -11,8 +11,7 @@ extension AppDelegate {
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                 openTerminal(in: url.path, newWindow: false)
             } else if FileManager.default.isExecutableFile(atPath: url.path) {
-                // Not on the main queue, which would stand still under the question, and with it every pane (#748).
-                RunLoop.main.perform { [weak self] in MainActor.assumeIsolated { self?.run(url.path) } }
+                RunLoop.offMainQueue { [weak self] in self?.run(url.path) }
             } else {
                 openTerminal(in: url.deletingLastPathComponent().path, newWindow: false)
             }
