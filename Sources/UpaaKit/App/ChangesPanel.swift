@@ -159,8 +159,12 @@ final class ChangesPanel: NSView {
         if let folder { refresh(directory: folder) }
     }
 
+    /// The panel goes on under the menu, and may show another folder by now.
     @objc private func chooseRepository(_ item: NSMenuItem) {
-        if let path = item.representedObject as? String { show(repository: path) }
+        guard let path = item.representedObject as? String, state?.repositories.contains(where: { $0.path == path }) == true else {
+            return NSSound.beep()
+        }
+        show(repository: path)
     }
 
     /// The repositories under the button, each with how many files its working tree changes, read first; counted is
