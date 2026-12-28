@@ -221,6 +221,16 @@ test "a program that asks what the terminal is learns that it takes copies (#304
     try waitForText(self, "P1+r4D73=" ++ std.fmt.bytesToHex("\\E]52;%p1%s;%p2%s\\007", .upper), &out);
 }
 
+// Only for one run on a pull request (#736), taken out again: what Neovim hears when it asks whether curly underlines work.
+test "look: DECRQSS after SGR 4:3" {
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "printf '\\033[4:3m\\033P$qm\\033\\\\\\033[0m\\033[c'; cat" });
+    defer self.destroy();
+    var out: [4096]u8 = undefined;
+    try waitForText(self, "[?62;22;52c", &out);
+    const n = @min(self.plainText(&out).?, out.len);
+    std.debug.print("LOOK736 {s}\n", .{std.mem.trimEnd(u8, out[0..n], " \n")});
+}
+
 test "a program that asks learns that the terminal is upaa, and whether its colors are light or dark (#317)" {
     // The colors (CSI ? 996 n) and the terminal (XTVERSION, CSI > q), and the colors again after a line of input.
     // read -r, as the answer to XTVERSION ends in a backslash, which would join the next line to this one.

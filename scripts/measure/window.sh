@@ -12,6 +12,11 @@ cpu_s=12
 bench="$("$bin" --bench-headless "$PWD/build/bench.txt")"
 record headless_cat_mb_per_s "$(echo "$bench" | sed -n 's/^cat (no rendering): \([0-9.]*\) MB\/s.*/\1/p')"
 record headless_frame_ms "$(echo "$bench" | sed -n 's/^1 frame build: \([0-9.]*\) ms.*/\1/p')"
+# Only for one run on a pull request (#736), taken out again: the same with colors, styles and underlines on every line.
+[ -f build/styled.txt ] || awk 'BEGIN { for (i = 0; i < 60000; i++) printf "%d \033[38;2;200;120;40mlet\033[0m name = \033[4:3;58;2;255;0;0mvalue\033[0m(\033[32mtext\033[0m) \033[1mbold\033[0m \033[2mfaint\033[0m \033[4mlink\033[0m \033[4:3;58;5;3munused\033[0m\n", i }' > build/styled.txt
+bench="$("$bin" --bench-headless "$PWD/build/styled.txt")"
+record headless_styled_mb_per_s "$(echo "$bench" | sed -n 's/^cat (no rendering): \([0-9.]*\) MB\/s.*/\1/p')"
+record headless_styled_frame_ms "$(echo "$bench" | sed -n 's/^1 frame build: \([0-9.]*\) ms.*/\1/p')"
 # The part of a launch before AppKit starts.
 start=$(now)
 "$bin" --version > /dev/null
