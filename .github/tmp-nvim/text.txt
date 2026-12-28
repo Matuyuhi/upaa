@@ -1,0 +1,8 @@
+curl  a red wave
+under a green line
+doublea blue double line
+dotteda yellow dotted line
+dasheda pink dashed line
+none  a wave without a color
+local x = undefined the diagnostic
+mispelled wrod the spelling
