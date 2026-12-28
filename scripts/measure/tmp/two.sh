@@ -18,33 +18,15 @@ type_line 'ls -la /usr/bin'
 sleep 15
 record one_tab_mib "$(footprint)"
 record one_tab_images "$(images)"
-mark rest
-for _ in $(seq 20); do key b; sleep 0.25; done
+# Typing while Claude Code draws, uneven so that the keys meet its frames at any time.
+type_line "perl $PWD/scripts/measure/claude.pl both 75; clear"
+sleep 2
+mark claude
+osascript -e 'tell application "System Events"' -e 'repeat 200 times' -e 'keystroke "b"' -e 'delay 0.12 + (random number from 0 to 100) / 700' -e 'end repeat' -e 'end tell'
+mark after
 osascript -e 'tell application "System Events" to key code 32 using control down'
 sleep 1
-mark claude
-type_line "perl $PWD/scripts/measure/claude.pl both 14; clear"
-sleep 2
-before=$(cpu)
-for _ in $(seq 20); do key b; sleep 0.25; done
-record claude_keys_cpu_s "$(calc 2 "$(cpu) - $before")"
-sleep 8
-osascript -e 'tell application "System Events" to key code 32 using control down'
-mark flood
-type_line "perl $out/flood.pl; clear"
-sleep 1.5
-for _ in $(seq 20); do key b; sleep 0.25; done
-sleep 7
-osascript -e 'tell application "System Events" to key code 32 using control down'
-mark bulk
-timed cat_15mb "cat $PWD/build/bench.txt"
-record bulk_mib "$(footprint)"
-mark tabs
-for _ in 1 2 3; do command_key t; type_line 'ls -la /usr/bin'; sleep 0.5; done
-for _ in 1 2 3 4 5; do for t in 1 2 3 4; do osascript -e "tell application \"System Events\" to keystroke \"$t\" using command down"; sleep 0.4; done; done
-sleep 15
-record four_tabs_mib "$(footprint)"
-record four_tabs_images "$(images)"
 quit
 awk -v w="$which" 'BEGIN { m = "start" } /^MARK/ { m = $2; next } /^(WAIT|DONE|SHOWN|LATE) / { print m, $1, $2, $3 }' "$err" > "/tmp/two-$which.txt"
 python3 -I scripts/measure/tmp/stats.py "$which" "/tmp/two-$which.txt"
+sed "s/^/RAW $which /" "/tmp/two-$which.txt" | grep "claude .* key\|claude WAIT"

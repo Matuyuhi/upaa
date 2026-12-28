@@ -25,7 +25,7 @@ clang -fobjc-arc -framework Cocoa scripts/measure/VirtualDisplay.m -o "$out/disp
 display=$!
 until grep -q ready "$out/display.txt" || ! kill -0 "$display" 2> /dev/null; do sleep 1; done
 apps="three two"
-for turn in 1 2 3 4 5; do
+for turn in 1 2 3 4 5 6; do
   for which in $apps; do sh scripts/measure/tmp/two.sh "$which" "$out/$which.app" "$out" "$results" 2560 1440 || echo "FAILED $which"; done
   apps="${apps#* } ${apps%% *}"
 done
