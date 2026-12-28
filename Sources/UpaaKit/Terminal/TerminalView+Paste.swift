@@ -62,11 +62,8 @@ extension TerminalView {
     /// and a text that could run a command asks first.
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard let text = sender.draggingPasteboard.droppedText else { return false }
-        // Once the drag has ended, or the question would keep the app that it came from waiting for the answer. Not on the
-        // main queue, which would stand still under the question, and with it every pane and the upaa command.
-        RunLoop.main.perform { [weak self] in
-            MainActor.assumeIsolated { self?.pasteText(text) }
-        }
+        // Once the drag has ended, or the question would keep the app that it came from waiting for the answer.
+        RunLoop.offMainQueue { [weak self] in self?.pasteText(text) }
         return true
     }
 

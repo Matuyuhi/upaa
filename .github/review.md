@@ -7,6 +7,7 @@ Be strict. Most pull requests here are written by Claude and merged by Claude wi
 ## What to look for
 
 - Bugs: wrong behavior, crashes, races between the PTY read thread and the main thread, leaks, errors that are dropped.
+- An alert with `runModal()` that can open from a block of the main queue (`DispatchQueue.main.async`, `Task { @MainActor }`), tagged 要修正: every pane stands still until it is answered. `RunLoop.offMainQueue` is for that.
 - Broken rules from `CLAUDE.md`, above all:
   - Code added where changing, removing, or hooking into existing code would do, or code left behind after its premise changed.
   - Launch options, public functions, or hooks added only for checking or measuring.

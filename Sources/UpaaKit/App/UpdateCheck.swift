@@ -109,7 +109,8 @@ enum UpdateCheck {
             } catch {
                 failure = error.localizedDescription
             }
-            DispatchQueue.main.async { done(failure) }
+            // done can ask before upaa quits or say what failed. Not kept waiting by an alert that shows already.
+            DispatchQueue.main.async { RunLoop.offMainQueue(inModes: [.common]) { done(failure) } }
         }
     }
 
