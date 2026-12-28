@@ -35,6 +35,10 @@ final class ToolReplyTests: XCTestCase {
         for (line, said) in [
             (declined("消さずに \\\"移動\\\" して"), ["消さずに \"移動\" して"]),
             (added("then run the tests"), ["then run the tests"]),
+            // As a command's output ends, and one in parts.
+            (added("then run the tests").replacingOccurrences(of: #""tool_use_id":"b"}"#, with: #""is_error":false}"#), ["then run the tests"]),
+            (added("then run the tests").replacingOccurrences(of: #""content":"output""#, with: #""tool_use_id":"b","content":[{"type":"text","text":"output"}]"#)
+                .replacingOccurrences(of: #","tool_use_id":"b"}"#, with: "}"), ["then run the tests"]),
             // Yes, and don't ask again, after a long output.
             (record(String(repeating: "a", count: 100_000), after: #",{"type":"text","text":"go on"}"#, #""toolUseResult":"a""#, by: "user_permanent"), ["go on"]),
             (answered("the bottom"), ["the bottom"]),
