@@ -43,7 +43,7 @@ extension TerminalView {
            let link = session.link(at: pointer(UPAA_POINTER_PRESS, event), folders: { linkFolders }) {
             openedLink = true
             // Once, not again for the second press of a double click.
-            if event.clickCount == 1 { LinkOpener.open(link, config: session.config ?? Config(), window: window) }
+            if event.clickCount == 1, let window { LinkOpener.open(link, config: session.config ?? Config(), window: window) }
             return
         }
         if reportButton(UPAA_POINTER_PRESS, event, Button.left) { return }

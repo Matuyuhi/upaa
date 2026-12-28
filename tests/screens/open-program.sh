@@ -33,7 +33,3 @@ events "click button \"Run\" of $question" > /dev/null
 reached test -s "$work/ran" || stop 'the program did not run'
 [ "$(cat "$work/ran")" = "$work" ] || stop "the program ran in $(cat "$work/ran")"
 echo 'ok: upaa asked, went on meanwhile, and ran the program in its folder'
-
-# TEMPORARY (#751).
-kill "$pid"; wait "$pid" 2> /dev/null || true; pid=
-bash tests/screens/probe.sh || true
