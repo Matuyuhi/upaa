@@ -13,7 +13,7 @@ extension AppDelegate {
     static let claudeSessionGap: TimeInterval = 5
 
     /// The sessions running in any window, or waiting for their turn to open again.
-    var runningSessions: Set<String> { Set(windows.flatMap { $0.lastPanes() }.compactMap(\.session)) }
+    var runningSessions: Set<String> { Set(windows.flatMap(\.sessions.keys)) }
 
     /// The window a list shows on as a sheet: the key window, or the window of the sheet that is key.
     var windowForSheet: TabbedWindow? {
@@ -21,10 +21,24 @@ extension AppDelegate {
         return (key?.delegate as? TabbedWindow) ?? windows.first
     }
 
-    /// File > Open Past Claude Session, leaving out the sessions running in any window.
+    /// File > Open Past Claude Session, which goes to a session's tab when one is picked that has one in any window (#734).
     @objc func showPastClaudeSessions(_ sender: Any?) {
         guard let window = windowForSheet else { return NSSound.beep() }
-        window.showPastClaudeSessions(running: runningSessions)
+        // The last read may be a few seconds old.
+        windows.forEach { $0.readClaude() }
+        window.showPastClaudeSessions(running: runningSessions) { [weak self] session in
+            Self.goTo(session, in: self?.windows ?? [])
+        }
+    }
+
+    /// Brings the pane with the Claude Code session forward, in its window and with the keyboard; false without one.
+    static func goTo(_ session: String, in windows: [TabbedWindow]) -> Bool {
+        for window in windows {
+            guard let pane = window.sessions[session] else { continue }
+            window.focus(pane)
+            return true
+        }
+        return false
     }
 
     /// The toolbar's button for them, and File > Reopen Tabs from Last Time: they open in windows as they were (#436,

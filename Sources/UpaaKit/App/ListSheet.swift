@@ -3,13 +3,16 @@ import AppKit
 /// A sheet with a list to open a row of, or several, narrowed by typing: the past Claude Code sessions (PastSessions) and the
 /// closed tabs (RecentTabsList). Up and Down pick a row, Return or a double click opens, Escape closes the sheet. The past
 /// sessions are looked for in their conversations too, and those found there are added below the others as they are found
-/// (#701).
+/// (#701). A row that is open in a tab already goes to the tab (#734).
 final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     struct Row {
         /// Where the words typed are looked for.
         let text: String
         /// Makes its view for a column, counted from 0.
         let view: (Int) -> NSView
+        /// Where the tab is that it is open in, as a sentence; nil for one not open. An open one is listed only while words
+        /// are typed: without any, the list is of what there is to open.
+        var tab: String?
     }
 
     private static let size = NSSize(width: 680, height: 420)
@@ -27,6 +30,8 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     let search = NSSearchField()
     let table: NSTableView = Table()
     let openButton = NSButton(title: String(localized: "Open"), target: nil, action: nil)
+    /// Beside the buttons: how to choose several, or where the tab of the row chosen is.
+    let hint = Chrome.label("", size: Chrome.smallText, color: .secondaryLabelColor)
     private var rows: [Row] = []
     /// What the list shows for the words typed.
     private var lines: [ListLine] = []
@@ -99,9 +104,8 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         openButton.action = #selector(open)
         openButton.keyEquivalent = "\r"
         openButton.isEnabled = false
-        let hint = Chrome.label(String(localized: "⇧ for a range, ⌘ for one at a time"), size: Chrome.smallText,
-                                color: .secondaryLabelColor)
-        let buttons = NSStackView(views: (several ? [hint] : []) + [Chrome.spacer(), cancel, openButton])
+        if several { hint.stringValue = String(localized: "⇧ for a range, ⌘ for one at a time") }
+        let buttons = NSStackView(views: [hint, Chrome.spacer(), cancel, openButton])
 
         let stack = NSStackView(views: [search, scroll, buttons])
         stack.orientation = .vertical
@@ -130,7 +134,7 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     private func narrow() {
         let words = SearchWords(search.stringValue)
         var texts: [Int] = [], others: [Int] = []
-        for row in rows.indices {
+        for row in rows.indices where !words.isEmpty || rows[row].tab == nil {
             if words.all(in: rows[row].text) { texts.append(row) } else { others.append(row) }
         }
         lines = texts.map(ListLine.row)
@@ -186,7 +190,13 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
 
     private func showChosen() {
         openButton.isEnabled = !chosen.isEmpty
-        if let openTitle { openButton.title = openTitle(chosen.count) }
+        if let openTitle {
+            openButton.title = openTitle(chosen.count)
+        } else {
+            let tab = chosen.first.flatMap { rows[$0].tab }
+            openButton.title = tab == nil ? String(localized: "Open") : String(localized: "Go to Tab")
+            hint.stringValue = tab ?? ""
+        }
         sayChosen()
     }
 
@@ -198,6 +208,7 @@ final class ListSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         if lines.indices.contains(table.selectedRow), let row = lines[table.selectedRow].row {
             words = table.tableColumns.indices.flatMap { Self.words(in: rows[row].view($0)) }
             if case .found(_, let place) = lines[table.selectedRow] { words += Self.words(in: FoundLine(place)).filter { !$0.isEmpty } }
+            if let tab = rows[row].tab { words.append(tab) }
             if chosen.count > 1 { words.append(openButton.title) }
         } else if lines.contains(where: { $0.row != nil }) {
             words = [String(localized: "Nothing Selected")]

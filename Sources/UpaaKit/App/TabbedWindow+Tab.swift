@@ -77,6 +77,10 @@ extension TabbedWindow {
         /// The Claude Code session from last time that each of its panes opens again, and its folder, until its turn
         /// comes (#382), the panes' shells started.
         var resuming: [ObjectIdentifier: (session: String, cwd: String)] = [:]
+        /// The Claude Code session of a pane: the one waiting for its turn, or else the one running, as last read.
+        func session(in pane: TerminalView) -> String? {
+            resuming[ObjectIdentifier(pane)]?.session ?? running(in: pane)?.session
+        }
         /// The repository it is grouped under, nil outside one, and the one the focused pane is in with its branch, both
         /// as last read (TabbedWindow.group).
         var project: Project?

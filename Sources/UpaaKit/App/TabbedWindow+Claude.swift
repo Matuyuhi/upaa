@@ -18,11 +18,18 @@ extension TabbedWindow {
         }
     }
 
-    /// The past sessions as a sheet on this window, leaving out those running; the one picked opens in a new tab (#148).
-    func showPastClaudeSessions(running: Set<String>) {
+    /// The panes by the Claude Code sessions in them, running or waiting for their turn to open again.
+    var sessions: [String: TerminalView] {
+        Dictionary(tabs.flatMap { tab in tab.panes.compactMap { pane in tab.session(in: pane).map { ($0, pane) } } },
+                   uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The past sessions as a sheet on this window; the one picked opens in a new tab (#148), unless goTo finds it in one,
+    /// in any window, by then (#734).
+    func showPastClaudeSessions(running: Set<String>, goTo: @escaping (String) -> Bool) {
         guard listSheet == nil else { return NSSound.beep() }
-        listSheet = PastSessions.show(on: window, running: running, onOpen: { [weak self] in
-            self?.openClaudeTab(in: $0.folder, resuming: $0.session)
+        listSheet = PastSessions.show(on: window, running: running, here: Set(sessions.keys), onOpen: { [weak self] in
+            if !goTo($0.session) { self?.openClaudeTab(in: $0.folder, resuming: $0.session) }
         }, onClose: { [weak self] in self?.listSheet = nil })
     }
 
