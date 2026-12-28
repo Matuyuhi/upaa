@@ -85,8 +85,8 @@ jobs:
             Group items under "### Breaking", "### Added", "### Changed" and "### Fixed", leaving out a heading that has no items.
             "### Breaking" is for changes that make something stop working as before, such as the config format.
             Leave out commits that change nothing for users (version bumps, CI, tests, refactoring).
-            A change that closes a security weakness gets one short sentence that says what upaa does now. Do not say what
-            could happen before, how, or with which input.
+            A change that closes a security weakness gets one short sentence that says what upaa does now, without any limit,
+            even one its description lists. Do not say what could happen before, how, or with which input.
             Return the notes alone in `notes`, with no title and no preamble. Do not change any file.
 
   # Release only when the next milestone has nothing open and ships something. Later milestones are not looked at.
