@@ -204,13 +204,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
         watch(first)
         tabs.append(Tab(first))
         select(0)
-        // The tabs follow the shells' directories and programs, and the panel the files and links, without a signal from any.
-        timer = Timer.scheduledTimer(withTimeInterval: Self.readInterval, repeats: true) { [weak self] _ in
+        // The tabs follow the shells' directories and programs, and the panel the files and links, without a signal from any,
+        // also while a menu or an alert is open, as upaa wait goes by what is read here (#761).
+        let timer = Timer(timeInterval: Self.readInterval, repeats: true) { [weak self] _ in
             self?.readClaude()
             self?.endReports()
             self?.refresh()
             self?.readPanels()
         }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
     }
 
     func windowDidResize(_ notification: Notification) {
