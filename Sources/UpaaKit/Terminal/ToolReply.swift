@@ -7,8 +7,9 @@ enum ToolReply {
     private static let user = "user_"
     private static let declined = Array(#""decision":"reject","source":"\#(user)"#.utf8)
     private static let allowed = Array(#""decision":"accept","source":"\#(user)"#.utf8)
-    /// One of these is in a line with words of the user's for a tool they allowed: a text of its own, or Claude's questions.
-    private static let withWords = [#""type":"text""#, #""questions":["#].map { Array($0.utf8) }
+    /// One of these is in a line with words of the user's for a tool they allowed: a text after what the tool gave, or Claude's
+    /// questions. A file that was read says it is a text too, but not after another part.
+    private static let withWords = [#"},{"type":"text""#, #""questions":["#].map { Array($0.utf8) }
     /// What is looked at of a line, which can be MBs: after who decided come only ids, the folder and the branch.
     private static let endLength = 4096
     /// What Claude Code writes in place of an answer that was not given.
