@@ -23,6 +23,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     var overLink = false
     /// The pointer is over the pane itself, where showLink gives it its shape.
     var overPane = false
+    private var hiddenPointer = HiddenPointer()
     /// The view has the keyboard in the key window. The program is told of each change, if it asked to be
     /// (TerminalSession.reportFocus), and without the keyboard the cursor is a hollow box (#313).
     private var focused = false {
@@ -30,14 +31,16 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             guard focused != oldValue else { return }
             session.reportFocus(focused)
             renderer.focused = focused
+            hiddenPointer.forget()
             redraw(wakingMascot: false)
             SecureInput.shared.lookSoon()
         }
     }
     /// The input source that was on before a password was asked for, while the pane takes only letters (SecureInput).
     var sourceBefore: TISInputSource?
-    /// Sees Cmd pressed and released while the view is in a window, also when another pane has the keyboard.
-    private var modifierMonitor: Any?
+    /// Sees Cmd pressed and released while the view is in a window, also when another pane has the keyboard, and what shows
+    /// the pointer without moving it: a mouse button and scrolling.
+    private var eventMonitor: Any?
     /// Fires when the mascot's picture changes, or the search has more scrollback to go through, since neither waits
     /// on the screen changing.
     private var redrawTimer: Timer?
@@ -135,7 +138,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     }
 
     deinit {
-        modifierMonitor.map(NSEvent.removeMonitor)
+        eventMonitor.map(NSEvent.removeMonitor)
     }
 
     // MARK: Drawing
@@ -234,8 +237,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         }
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         for name in Self.keyChanges { NotificationCenter.default.removeObserver(self, name: name, object: nil) }
-        modifierMonitor.map(NSEvent.removeMonitor)
-        modifierMonitor = nil
+        eventMonitor.map(NSEvent.removeMonitor)
+        eventMonitor = nil
         guard let window else { return }
         followScreenScale()
         NotificationCenter.default.addObserver(
@@ -243,8 +246,8 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         for name in Self.keyChanges {
             NotificationCenter.default.addObserver(self, selector: #selector(windowKeyChanged), name: name, object: window)
         }
-        modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-            self?.showLink()
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: Self.shownBy.union(.flagsChanged)) { [weak self] event in
+            if event.type == .flagsChanged { self?.showLink() } else { self?.hiddenPointer.forget() }
             return event
         }
         redraw()
@@ -329,6 +332,11 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         renderer.mascot = on
         redraw()
     }
+
+    /// What shows a hidden pointer where it is.
+    private static let shownBy: NSEvent.EventTypeMask = [
+        .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp, .scrollWheel,
+    ]
 
     /// The window becoming the key window and no longer being it.
     private static let keyChanges = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification]
@@ -441,7 +449,9 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     override func keyDown(with event: NSEvent) {
         onKey?()
         // Typing hides the pointer until it moves, so it does not cover the text (#316). Shortcuts with Cmd do not.
-        if !event.modifierFlags.contains(.command) { NSCursor.setHiddenUntilMouseMoves(true) }
+        if !event.modifierFlags.contains(.command), hiddenPointer.hide(at: NSEvent.mouseLocation) {
+            NSCursor.setHiddenUntilMouseMoves(true)
+        }
         if !hasMarkedText(), let binding = Self.binding(for: event) {
             switch binding {
             case .text(let text): session.write(text)
