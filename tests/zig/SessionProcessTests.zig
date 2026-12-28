@@ -118,11 +118,13 @@ test "a shell at its prompt is told from one that starts, runs a builtin or runs
     const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = "sh -c 'read _'; exec /bin/bash" });
     defer self.destroy();
     try std.testing.expect(!self.pty.atPrompt());
-    // What is typed, and whether the shell is at its prompt after it.
-    for ([_]struct { []const u8, bool }{
-        .{ "\n", true }, .{ "read line\n", false }, .{ "\n", true }, .{ "sleep 60\n", false }, .{ "\x03", true },
+    // What is typed, whether the shell is at its prompt after it, and the program that runs then. The shell leaves its prompt
+    // before that program runs, and a Control-C sent in between does not reach it (#768).
+    for ([_]struct { []const u8, bool, []const u8 }{
+        .{ "\n", true, "" }, .{ "read line\n", false, "" }, .{ "\n", true, "" }, .{ "sleep 60\n", false, "sleep\n" }, .{ "\x03", true, "" },
     }) |step| {
         self.write(step[0]);
+        try waitForPrograms(self, step[2]);
         var tries: usize = 0;
         while (self.pty.atPrompt() != step[1] and tries < 50) : (tries += 1) _ = c.usleep(100 * 1000);
         try std.testing.expectEqual(step[1], self.pty.atPrompt());
