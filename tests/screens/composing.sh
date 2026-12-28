@@ -23,8 +23,9 @@ clean() {
 }
 trap clean EXIT
 stop() { echo "$1"; exit 1; }
-# For the next time that the text is lost (#687), which a new start of the input method or of its launcher does in TextEdit
-# too: how long both run, beside this script, and what the launcher and the input method did in that time.
+# For the next time that the text is lost (#687). "Inserting text" means that the input method gave it to upaa. Without that,
+# macOS may have started the input method or its launcher again, which loses the text in TextEdit too: they then run for less
+# time than since the first key.
 what_the_input_method_did() {
   echo "this script runs for $SECONDS seconds, upaa is $pid, and the input method and its launcher run for:"
   ps -axo etime,pid,comm | grep -E 'JapaneseIM|imklaunchagent'
