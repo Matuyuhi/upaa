@@ -38,6 +38,7 @@ what_the_input_method_did() {
 }
 # Without this, macOS puts <private> in place of an exception's reason. It takes effect when logd starts again.
 log_private_text() {
+  sudo mkdir -p /Library/Preferences/Logging
   sudo defaults write /Library/Preferences/Logging/com.apple.system.logging Enable-Private-Data -bool true
   sudo pkill -KILL -x logd
 }
