@@ -83,6 +83,61 @@ take_turns() {
 [ -f build/bench.txt ] || head -c 15000000 /dev/urandom | base64 -b 100 > build/bench.txt
 swiftc -O scripts/measure/WindowID.swift -o "$out/window"
 
+# Only for one run on a pull request (#737), taken out again: what the app with the copy (old) and the one without it (new)
+# do with settings of an upaa from before 1.0.0, copied already (kept), not copied yet (before) and unreadable (broken).
+settle_s=3
+old_domain=local.upaa
+forget() {
+  for one in "$domain" "$old_domain"; do
+    defaults delete "$one" 2> /dev/null || true
+    rm -rf "$HOME/Library/Caches/$one" "$HOME/Library/Saved Application State/$one.savedState"
+  done
+  rm -f "$HOME/Library/Preferences/$old_domain.plist"
+  killall cfprefsd 2> /dev/null || true
+  sleep 1
+}
+prepare() {
+  forget
+  case "$1" in
+    kept)
+      defaults write "$domain" AppleLanguages -array ja
+      defaults write "$domain" tabs-on-top -bool true
+      defaults write "$old_domain" AppleLanguages -array en
+      defaults write "$old_domain" tabs-on-top -bool false
+      defaults write "$old_domain" SecureKeyboardEntry -bool true
+      defaults write "$old_domain" UpaaCopiedToNewIdentifier -bool true ;;
+    before)
+      defaults write "$old_domain" AppleLanguages -array ja
+      defaults write "$old_domain" tabs-on-top -bool true ;;
+    broken) echo 'not a property list' > "$HOME/Library/Preferences/$old_domain.plist"; killall cfprefsd 2> /dev/null || true ;;
+  esac
+  mkdir -p "$HOME/Library/Caches/$old_domain/closed-tabs"
+  echo 'not a tab' > "$HOME/Library/Caches/$old_domain/closed-tabs/one"
+}
+look() {
+  echo "LOOK737 $state $which $1: old $(defaults export "$old_domain" - 2> /dev/null | cksum), its folder $(find "$HOME/Library/Caches/$old_domain" -type f | xargs cksum | cut -d' ' -f1,2)"
+}
+for state in kept before broken; do
+  for which in old new; do
+    prepare "$state"
+    look 'before the launch'
+    for launch in first second; do
+      XDG_CONFIG_HOME="$out/config" UPAA_NO_UPDATE_CHECK=1 "$out/$which.app/Contents/MacOS/upaa" 2> "$out/errors.txt" > /dev/null &
+      pid=$!
+      wait_window
+      sleep "$settle_s"
+      kill -0 "$pid" && echo "LOOK737 $state $which $launch launch: runs, with the menus $(osascript -e "tell application \"System Events\" to get name of menu bar items of menu bar 1 of (first process whose unix id is $pid)")"
+      quit || true
+      echo "LOOK737 $state $which $launch launch: tabs-on-top $(defaults read "$domain" tabs-on-top 2>&1 | tail -n 1), SecureKeyboardEntry $(defaults read "$domain" SecureKeyboardEntry 2>&1 | tail -n 1), keys $(defaults export "$domain" - | sed -n 's/^.<key>\(.*\)<\/key>$/\1/p' | tr '\n' ' ')"
+      echo "LOOK737 $state $which $launch launch: errors $(wc -l < "$out/errors.txt"), closed tabs $(ls "$HOME/Library/Caches/$domain/closed-tabs" 2> /dev/null | grep -c '^one$')"
+    done
+    look 'after the launches'
+  done
+done
+forget
+echo '{}' > "$out/results.json"
+exit 0
+
 # Calculator's launch, for how fast the runner opens any app's window.
 launch_calculator() {
   start=$(now)
