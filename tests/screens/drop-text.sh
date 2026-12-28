@@ -24,7 +24,10 @@ got() { [ "$(cat -v "$work/got")" = "$1" ]; }
 asks() { [ "$(events "exists (first window of $process whose subrole is \"AXDialog\")" 2>/dev/null)" = true ]; }
 answers() { events "click button \"$1\" of (first window of $process whose subrole is \"AXDialog\")" > /dev/null; }
 # The pane is on the left of the other app's window, and the drag goes from the middle of that into the pane.
-beside() { events "set {position, size} of window 1 of $process to {{40, 40}, {560, 400}}" > /dev/null; }
+beside() {
+  events "set position of window 1 of $process to {40, 40}" > /dev/null &&
+    events "set size of window 1 of $process to {560, 400}" > /dev/null
+}
 drop() { printf "$1" > "$work/text"; swift "$here/pointer.swift" 720 160 drag 320 240; }
 
 start -ApplePersistenceIgnoreState YES

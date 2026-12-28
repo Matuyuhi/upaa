@@ -21,6 +21,20 @@ extension NSPasteboard {
         return canReadObject(forClasses: [NSImage.self]) ? ("", []) : nil
     }
 
+    /// The kinds of what a pane takes when it is dropped there.
+    static let droppedTypes: [PasteboardType] = [.fileURL, .URL, .string]
+
+    /// What a drop types: the paths of files, the addresses of links, whose text may be only what they are called, or else
+    /// the text (#735). nil for an image alone, since a program cannot read what is dragged itself, as it reads a copied one.
+    var droppedText: String? {
+        let files = filePaths
+        if !files.isEmpty { return files.joined(separator: " ") }
+        let links = readObjects(forClasses: [NSURL.self]) as? [URL] ?? []
+        if !links.isEmpty { return links.map(\.absoluteString).joined(separator: " ") }
+        guard let text = string(forType: .string), !text.isEmpty else { return nil }
+        return text
+    }
+
     /// Whether there is a file, a text or an image to paste, by the kinds of what is there, without reading it (#648).
     var canPaste: Bool {
         availableType(from: [.string]) != nil

@@ -110,7 +110,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
         session.setColors(dark: effectiveAppearance.isDark)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
                                        owner: self))
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes(NSPasteboard.droppedTypes)
 
         scroller.onScroll = { [weak self] row in
             self?.session.scroll(toRow: row)

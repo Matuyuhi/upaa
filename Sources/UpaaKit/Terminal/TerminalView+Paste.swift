@@ -1,6 +1,6 @@
 import AppKit
 
-/// Copying, pasting and dropping files.
+/// Copying, pasting and dropping.
 extension TerminalView {
     @objc func copy(_ sender: Any?) {
         copySelection(to: .general, from: sender)
@@ -39,6 +39,8 @@ extension TerminalView {
 
     /// Asks before pasting text that could run a command as soon as it is pasted, showing its lines.
     private func confirmUnsafePaste(_ text: String) -> Bool {
+        // After a drop, the app that the text came from is still in front.
+        NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = String(localized: "Paste text that may run commands?")
         alert.informativeText = String(localized: "The text contains a line break or a control sequence, so the shell may run it as soon as it is pasted.")
@@ -53,15 +55,15 @@ extension TerminalView {
     private nonisolated static let shellSpecials = Set("\\ ()[]{}<>\"'`!#$&;|*?^~".unicodeScalars)
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        sender.draggingPasteboard.filePaths.isEmpty ? [] : .copy
+        sender.draggingPasteboard.availableType(from: NSPasteboard.droppedTypes) == nil ? [] : .copy
     }
 
-    /// Dropped files go in as their paths, pasted like text so that a program in bracketed paste mode (such as Claude Code)
-    /// sees one paste.
+    /// What is dropped is pasted like text, so that a program in bracketed paste mode (such as Claude Code) sees one paste,
+    /// and a text that could run a command asks first.
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let paths = sender.draggingPasteboard.filePaths
-        guard !paths.isEmpty else { return false }
-        pasteText(paths.joined(separator: " "))
+        guard let text = sender.draggingPasteboard.droppedText else { return false }
+        // Once the drag has ended, or the question would keep the app that it came from waiting for the answer.
+        DispatchQueue.main.async { [weak self] in self?.pasteText(text) }
         return true
     }
 
