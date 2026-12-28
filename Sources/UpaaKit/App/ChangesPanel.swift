@@ -159,8 +159,12 @@ final class ChangesPanel: NSView {
         if let folder { refresh(directory: folder) }
     }
 
-    @objc private func chooseRepository(_ item: NSMenuItem) {
-        if let path = item.representedObject as? String { show(repository: path) }
+    /// The panel goes on under the menu, and may show another folder by now.
+    @objc func chooseRepository(_ item: NSMenuItem) {
+        guard let path = item.representedObject as? String, state?.repositories.contains(where: { $0.path == path }) == true else {
+            return NSSound.beep()
+        }
+        show(repository: path)
     }
 
     /// The repositories under the button, each with how many files its working tree changes, read first; counted is
@@ -172,7 +176,7 @@ final class ChangesPanel: NSView {
             let counts = repositories.map {
                 GitChanges.status(in: $0.path, submodules: GitChanges.submodules(in: $0.path)).files.count
             }
-            DispatchQueue.main.async { [weak self, weak button] in
+            DispatchQueue.main.async { RunLoop.offMainQueue { [weak self, weak button] in
                 counted()
                 guard let self, let button, self.state?.repositories == repositories else { return }
                 let font = NSFont.menuFont(ofSize: 0)
@@ -202,8 +206,10 @@ final class ChangesPanel: NSView {
                     item.state = repository.path == root ? .on : .off
                     menu.addItem(item)
                 }
+                // The app's current event may be a later one than the click, in another window (TabbedWindow.menuOpened).
+                (button.window?.delegate as? TabbedWindow)?.openMenu = menu
                 menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY : 0), in: button)
-            }
+            } }
         }
     }
 
