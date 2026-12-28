@@ -26,21 +26,29 @@ anew() {
   sudo rm -rf /Users/runner/Library/Containers/com.apple.inputmethod.Kotoeri* /Users/runner/Library/Containers/*JapaneseIM* /Users/runner/Library/Group\ Containers/*Kotoeri* /Users/runner/Library/Preferences/com.apple.inputmethod.Kotoeri* /Users/runner/Library/Application\ Support/*Kotoeri* /Users/runner/Library/Caches/com.apple.inputmethod.Kotoeri*
   sudo pkill -KILL cfprefsd; sudo pkill -KILL containermanagerd
 }
+assets() { sudo find /System/Library/AssetsV2 -maxdepth 2 -name '*.asset' | sort; }
+# Takes out what macOS downloaded for the input method since the first round.
+forget_assets() {
+  local asset
+  for asset in $(assets | comm -13 /tmp/assets-before -); do [ "${asset##*.}" = asset ] && sudo rm -rf "$asset"; done
+  sudo pkill -KILL mobileassetd; sleep 1
+}
 one() {
   n=$((n + 1)); local kind="$1" began=$SECONDS from; from="$(date '+%Y-%m-%d %H:%M:%S')"
-  case "$kind" in anew) anew ;; anew-cold) anew; sudo purge ;; esac
+  case "$kind" in gone) sudo pkill -KILL JapaneseIM; forget_assets ;; gone-anew) anew; forget_assets ;; esac
   bash tests/screens/exc-cut.sh build/screenshots > "logs/$n.out" 2>&1
   sudo log show --start "$from" --style compact --predicate 'process BEGINSWITH "JapaneseIM" OR process == "upaa" AND (sender == "InputMethodKit" OR sender == "HIToolbox")' > "logs/$n.log" 2> /dev/null
   echo "EXC $n $kind $((SECONDS - began))s $(grep -E '^ok|LOST|^the |^a |^Japanese|^not' "logs/$n.out" | cut -c1-80 | tr '\n' ';') exceptions=$(grep -c 'exception in' "logs/$n.log") times=$(grep -o 'with time [0-9.]*' "logs/$n.log" | cut -c11- | tr '\n' ' ')"
+  grep -E '\(InputMethodKit\) (Overriding|Setting marked|Inserting|Deactivate|exception)|MADownload|MANotPresent' "logs/$n.log" | awk '/Setting marked/ { m = $2; c++; next } c && !d { print m, "marked", c; d = 1 } { print $2, $0 }' | awk '/Overriding|Inserting|Deactivate|exception/ && !s { } { print }' | tail -14 | cut -c1-30,60-230 | sed "s/^/LINE $n /"
   if grep -q 'exception in' "logs/$n.log"; then
     shown=$((${shown:-0} + 1))
-    [ "$shown" -gt 4 ] || grep -B40 -A60 'exception in' "logs/$n.log" | cut -c1-400 | sed "s/^/MSG $n /"
+    [ "$shown" -gt 4 ] || grep -B60 -A70 'exception in' "logs/$n.log" | cut -c1-500 | sed "s/^/MSG $n /"
   fi
 }
+assets > /tmp/assets-before
+grep -iE 'dict|linguistic' /tmp/assets-before | sed 's/^/BEFORE /'
 one first
-echo "private lines: $(grep -c '<private>' logs/1.log) of $(wc -l < logs/1.log)"
-state | head -60 | sed 's/^/FILE /'
-cut -c12-300 logs/1.log | awk '/Setting marked text/ { n++ } n >= 24' | head -150 | sed 's/^/ONE /'
-while [ "$SECONDS" -lt "$1" ]; do for kind in anew anew-cold; do one "$kind"; done; done
-ls ~/Library/Containers | grep -iE 'kotoeri|japanese' | sed 's/^/LEFT /'
+assets | comm -13 /tmp/assets-before - | sed 's/^/NEW /'
+while [ "$SECONDS" -lt "$1" ]; do for kind in gone gone-anew; do one "$kind"; done; done
+assets | comm -13 /tmp/assets-before - | sed 's/^/NEW /'
 echo 'EXC end'
