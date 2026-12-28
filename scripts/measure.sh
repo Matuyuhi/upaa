@@ -80,24 +80,6 @@ take_turns() {
   case "$apps" in "old new") apps="new old" ;; "new old") apps="old new" ;; esac
 }
 
-# Only for one run on a pull request (#736), taken out again: the time to build a frame, plain and with colors, styles and
-# underlines on every line, in many short turns, since three were too few to tell 5%.
-awk 'BEGIN { for (i = 0; i < 200; i++) print i, "let name = value(text) bold faint link unused, and the rest of a plain line" }' > build/plain.txt
-awk 'BEGIN { for (i = 0; i < 200; i++) printf "%d \033[38;2;200;120;40mlet\033[0m name = \033[4:3;58;2;255;0;0mvalue\033[0m(\033[32mtext\033[0m) \033[1mbold\033[0m \033[2mfaint\033[0m \033[4mlink\033[0m \033[4:3;58;5;3munused\033[0m\n", i }' > build/styled.txt
-for _ in $(seq 40); do
-  for which in $apps; do
-    for text in plain styled; do
-      "$out/$which.app/Contents/MacOS/upaa" --bench-headless "$PWD/build/$text.txt" | sed -n "s/^1 frame build: \([0-9.]*\) ms.*/$which $text \1/p" >> "$out/frames.txt"
-    done
-  done
-  case "$apps" in "old new") apps="new old" ;; "new old") apps="old new" ;; esac
-done
-for text in plain styled; do for which in old new; do
-  echo "LOOK736 $which $text $(grep "^$which $text " "$out/frames.txt" | cut -d' ' -f3 | sort -n | tr '\n' ' ')"
-done; done
-echo '{}' > "$out/results.json"
-exit 0
-
 [ -f build/bench.txt ] || head -c 15000000 /dev/urandom | base64 -b 100 > build/bench.txt
 swiftc -O scripts/measure/WindowID.swift -o "$out/window"
 
