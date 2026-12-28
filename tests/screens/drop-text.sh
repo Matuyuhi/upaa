@@ -28,7 +28,7 @@ beside() {
   events "set position of window 1 of $process to {40, 40}" > /dev/null &&
     events "set size of window 1 of $process to {560, 400}" > /dev/null
 }
-drop() { printf "$1" > "$work/text"; swift "$here/pointer.swift" 720 160 drag 320 240; }
+drop() { printf "$1" > "$work/text"; swift "$here/pointer.swift" 720 160 drag 440 240; }
 
 start -ApplePersistenceIgnoreState YES
 # A program that writes down what it gets, and does not ask for pastes to be marked.
