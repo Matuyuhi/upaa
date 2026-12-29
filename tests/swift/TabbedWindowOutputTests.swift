@@ -119,9 +119,7 @@ final class TabbedWindowOutputTests: XCTestCase {
         try open(panes: 2, printing: "seq 1 300")
         defer { window.window.orderOut(nil) }
         func button(_ title: String) throws -> NSButton {
-            func buttons(in view: NSView) -> [NSButton] { view.subviews.flatMap { ($0 as? NSButton).map { [$0] } ?? buttons(in: $0) } }
-            let box = try XCTUnwrap(window[1].output.box)
-            return try XCTUnwrap(buttons(in: box).first { $0.title == title }, title)
+            try XCTUnwrap(window[1].output.box).button(title)
         }
         window.tabs.askClaudeAboutOutput(nil)
         XCTAssertTrue(window.window.firstResponder === window[1].output.box)

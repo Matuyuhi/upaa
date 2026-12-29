@@ -12,11 +12,6 @@ final class PaneQuestionsTests: XCTestCase {
         return pane.questions.ask(SSHQuestion(words, hint: ""), by: asker) { self.answers.append($0) }
     }
 
-    private func button(_ title: String, in view: NSView) throws -> NSButton {
-        func buttons(in view: NSView) -> [NSButton] { view.subviews.flatMap { ($0 as? NSButton).map { [$0] } ?? buttons(in: $0) } }
-        return try XCTUnwrap(buttons(in: view).first { $0.title == title }, title)
-    }
-
     func testTheKeyboardStaysInTheTerminalUntilTheFieldIsClicked() throws {
         let window = try WindowOfNumberedPanes(config: "")
         _ = ask("a@b's password: ", in: window[1])
@@ -27,7 +22,7 @@ final class PaneQuestionsTests: XCTestCase {
         XCTAssertTrue(window.window.makeFirstResponder(field))
         XCTAssertTrue(box.hasKeyboard)
         field.stringValue = "open sesame"
-        try button("Continue", in: box).performClick(nil)
+        try box.button("Continue").performClick(nil)
         XCTAssertEqual(answers, ["open sesame"])
         XCTAssertEqual(field.stringValue, "", "nothing of it stays")
         XCTAssertNil(window[1].questions.box)
@@ -69,7 +64,7 @@ final class PaneQuestionsTests: XCTestCase {
             _ = ask(words, in: window[1])
             let box = try XCTUnwrap(window[1].questions.box)
             XCTAssertEqual(box.words.contains(wrong), again, words)
-            try button("Continue", in: box).performClick(nil)
+            try box.button("Continue").performClick(nil)
         }
     }
 
@@ -117,7 +112,7 @@ final class PaneQuestionsTests: XCTestCase {
         _ = ask("a@b's password: ", in: window[1])
         let box = try XCTUnwrap(window[1].questions.box)
         box.field?.stringValue = "open"
-        try button("Cancel", in: box).performClick(nil)
+        try box.button("Cancel").performClick(nil)
         XCTAssertEqual(answers, [nil])
         XCTAssertNil(window[1].questions.current)
     }
@@ -127,7 +122,7 @@ final class PaneQuestionsTests: XCTestCase {
         _ = ask("The authenticity of host 'b (1.2.3.4)' can't be established.\nGo on (yes/no)? ", in: window[1])
         let box = try XCTUnwrap(window[1].questions.box)
         XCTAssertNil(box.field)
-        let connect = try button("Connect", in: box)
+        let connect = try box.button("Connect")
         XCTAssertEqual(connect.keyEquivalent, "", "Return in the terminal does not press it")
         connect.performClick(nil)
         XCTAssertEqual(answers, ["yes"])
