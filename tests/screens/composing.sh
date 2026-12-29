@@ -25,17 +25,20 @@ clean() {
 trap clean EXIT
 stop() { echo "$1"; exit 1; }
 # For the next time that the text is lost (#687). "Inserting text" means that the input method gave it to upaa. The times with
-# a log had an exception in the input method instead, at the second Space, and no text that was entered had one. What it logged
-# from the last text that it showed is to tell what raised it, and whether upaa's answer did.
+# a log had an exception in the input method instead, at the second Space, and no text that was entered had one. Its reason
+# and its first calls (macOS cuts a message at 1,024 bytes) tell what raised it, and whether upaa's answer did.
 lines_shown=500
+# Those that the awk condition picks by their first line, with all their lines.
+messages() { awk "/^20[0-9][0-9]-/ { picked = $1 } picked"; }
 what_the_input_method_did() {
   local log="$work/input-method.log" last
   ps -axo etime,pid,comm | grep -E 'JapaneseIM|imklaunchagent'
   sudo log show --last "$SECONDS" --style compact --predicate 'process BEGINSWITH "JapaneseIM"' > "$log"
-  grep '(InputMethodKit)' "$log" | grep -v ') Get '
+  messages '/\(InputMethodKit\)/ && !/\) Get /' < "$log"
   last="$(grep -n 'Setting marked text' "$log" | tail -n 1 | cut -d : -f 1)"
-  echo "all that it logged from line ${last:-1} on:"
-  tail -n "+${last:-1}" "$log" | head -n "$lines_shown"
+  # Its dictionaries are assets that it locks again and again, in hundreds of lines a second.
+  echo "all that it logged from line ${last:-1} on, without its dictionaries:"
+  tail -n "+${last:-1}" "$log" | messages '!/MobileAsset|UnifiedAsset|DataDelivery/' | head -n "$lines_shown"
 }
 # Without this, macOS puts <private> in place of an exception's reason. It takes effect when logd starts again.
 log_private_text() {
