@@ -35,6 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       notes: ${{ steps.claude.outputs.structured_output }}
+      missing_limits: ${{ steps.limits.outputs.missing }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -44,7 +45,8 @@ jobs:
       # A commit's message often holds only the pull request's title, which is short and in Japanese. The token needs no
       # permission for these, since the repository is public. Only the owner's descriptions are taken: the author of a
       # pull request can still change its description after the merge. Without this file Claude goes by the commits.
-      - name: Get the descriptions of the pull requests
+      - name: Get the descriptions of the pull requests, and number the limits that the notes must name
+        id: pulls
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,6 +55,8 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" \
               --jq '.[] | "## #\(.number) \(.title)\n\n\(if .author_association == "OWNER" then .body // "" else "" end)\n"'
           done > pulls.md
+          python3 -I scripts/release-limits.py list < pulls.md > limits.md
+          cat limits.md
 
       # A failure here must not stop the release: it then goes out with only GitHub's generated notes.
       - uses: anthropics/claude-code-action@v1.0.298
@@ -66,7 +70,7 @@ jobs:
           # descriptions it reads are the owner's, and the token is read-only.
           allowed_bots: "*"
           claude_args: >-
-            --json-schema '{"type":"object","properties":{"notes":{"type":"string"}},"required":["notes"],"additionalProperties":false}'
+            --json-schema '{"type":"object","properties":{"notes":{"type":"string"},"limits":{"type":"array","items":{"type":"object","properties":{"number":{"type":"string"},"sentence":{"type":"string"}},"required":["number","sentence"],"additionalProperties":false}},"kept_out":{"type":"array","items":{"type":"integer"}}},"required":["notes","limits","kept_out"],"additionalProperties":false}'
           prompt: |
             Write the release notes for the next release of upaa, a terminal emulator for macOS.
             The changes are the commits after the latest tag (`git describe --tags --abbrev=0`) up to HEAD.
@@ -80,14 +84,30 @@ jobs:
             Two kinds of limits do go in: those that a description lists after "Limits:" or "For the release notes:", all of
             them, and where a new feature does not work, if people would take that for a bug. They end the item of their own
             change, as one or two more short sentences in the same line. Never put them in a paragraph of their own or in
-            another change's item. Before you return the notes, search pulls.md for "Limits:" and "For the release notes:",
-            and check that the item of each of those changes names every limit listed there.
+            another change's item.
             Group items under "### Breaking", "### Added", "### Changed" and "### Fixed", leaving out a heading that has no items.
             "### Breaking" is for changes that make something stop working as before, such as the config format.
             Leave out commits that change nothing for users (version bumps, CI, tests, refactoring).
             A change that closes a security weakness gets one short sentence that says what upaa does now, without any limit,
             even one its description lists. Do not say what could happen before, how, or with which input.
-            Return the notes alone in `notes`, with no title and no preamble. Do not change any file.
+            limits.md has the limits of the first kind, each with its number. Before you return the notes, check that the
+            item of each of those changes names every limit listed there.
+            Return the notes alone in `notes`, with no title and no preamble. Return in `limits`, for each line of
+            limits.md, its number and the sentence of the notes that says it, copied word for word. Return in `kept_out`
+            the numbers of the pull requests whose limits the rules above keep out of the notes, if any. Do not change any
+            file.
+
+      # The release does not wait for what this finds: the blocked job tells it in an issue afterwards.
+      - name: Look for limits that are not in the notes
+        id: limits
+        continue-on-error: true
+        env:
+          ANSWER: ${{ steps.claude.outputs.structured_output }}
+          PULLS: ${{ steps.pulls.outcome }}
+        run: |
+          missing="$([ "$PULLS" = success ] && printf '%s' "$ANSWER" | python3 -I scripts/release-limits.py missing limits.md)" ||
+            missing="- 調べる途中で失敗したので、どれも確かめられませんでした。"
+          printf 'missing<<END\n%s\nEND\n' "$missing" | tee -a "$GITHUB_OUTPUT"
 
   # Release only when the next milestone has nothing open and ships something. Later milestones are not looked at.
   # Started by an event, a release that is not due ends here without failing; run by hand, it fails.
@@ -319,15 +339,42 @@ jobs:
     with:
       part: patch
 
-  # Nobody watches a run that an event started, so a stop is reported in an issue.
+  # Nobody watches a run that an event started, so a stop is reported in an issue. So are limits that the notes of the
+  # release lack, since nobody would notice.
   blocked:
     needs: [milestone, notes, version, build, release, bump-version]
-    if: failure() && github.event_name != 'workflow_dispatch'
+    if: >-
+      failure() && github.event_name != 'workflow_dispatch'
+      || !cancelled() && needs.release.result == 'success' && needs.notes.outputs.missing_limits != ''
     runs-on: ubuntu-latest
     permissions:
       issues: write
     steps:
+      # Only the owner can change the notes of a release that is out. One issue for a version, whether it is still open or
+      # not, since the failed jobs of a run can be run again.
+      - name: Open an issue about the limits that the notes seem to lack
+        if: needs.release.result == 'success' && needs.notes.outputs.missing_limits != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.milestone.outputs.version }}
+          MISSING: ${{ needs.notes.outputs.missing_limits }}
+        run: |
+          export title="$VERSION のリリースノートに、制限の抜けがないか見てください"
+          known="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
+            --jq '.[] | select(.title == env.title and (.pull_request | not)) | .number')"
+          [ -z "$known" ] || { echo "Already in issue $known"; exit 0; }
+          repository="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label "status: wait-owner" --body "PR の説明の「Limits:」にある制限のうち、[$VERSION のノート]($repository/releases/tag/v$VERSION)に見つからなかったもの:
+
+          $MISSING
+
+          公開したノートを直せるのは持ち主だけです。ノートの Edit で、その変更の項目の終わりに足してから、この Issue を閉じてください。別の言い方で載っていれば、そのまま閉じて構いません。セキュリティの弱点を直した変更の制限は、ノートには足しません。
+
+          Run: $repository/actions/runs/$GITHUB_RUN_ID"
+
       - name: Open the issue, or comment on it if it is already open
+        if: contains(needs.*.result, 'failure') && github.event_name != 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           # When the release went out, only the milestone step after it failed.
