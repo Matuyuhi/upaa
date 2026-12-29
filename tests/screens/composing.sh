@@ -26,7 +26,7 @@ trap clean EXIT
 stop() { echo "$1"; exit 1; }
 # For the next time that the text is lost (#687). "Inserting text" means that the input method gave it to upaa. The times with
 # a log had an exception in the input method instead, at the second Space, and no text that was entered had one. Its reason
-# and its calls tell what raised it, and whether upaa's answer did.
+# and its first calls (macOS cuts a message at 1,024 bytes) tell what raised it, and whether upaa's answer did.
 lines_shown=500
 # Those that the awk condition picks by their first line, with all their lines.
 messages() { awk "/^20[0-9][0-9]-/ { picked = $1 } picked"; }
