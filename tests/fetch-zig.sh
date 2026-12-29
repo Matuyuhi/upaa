@@ -14,13 +14,20 @@ tries="$(sed -n 's/^TRIES=//p' scripts/fetch-zig.sh)"
 printf '#!/bin/sh\necho %s\n' "$version" > "$dir/zig/zig"
 chmod +x "$dir/zig/zig"
 tar -cJf "$dir/whole" -C "$dir" zig
-# Adds the next 100 bytes of the file to the output, so it needs several calls, and says that its time was up until the
-# file is whole. With $FAILS it fails with that code instead.
+# Gives 100 bytes of the file, so it needs several calls, and says that its time was up until the output is whole. They are
+# the next 100 with -C, and the first without. Without --max-time it fails, as it would never end. With $FAILS it fails with
+# that code instead.
 cat > "$dir/bin/curl" << EOF
 #!/bin/sh
 echo call >> "$dir/calls"
 [ -z "\$FAILS" ] || exit "\$FAILS"
-while [ "\$1" != -o ]; do shift; done
+timed= goes_on=
+while [ "\$1" != -o ]; do
+  case "\$1" in --max-time) timed=yes ;; -C) goes_on=yes ;; esac
+  shift
+done
+[ -n "\$timed" ] || exit 1
+[ -n "\$goes_on" ] || rm -f "\$2"
 case "\$2" in *.minisig) echo signature > "\$2"; exit ;; esac
 size="\$(cat "\$2" 2> /dev/null | wc -c)"
 tail -c "+\$((size + 1))" "$dir/whole" | head -c 100 >> "\$2"
