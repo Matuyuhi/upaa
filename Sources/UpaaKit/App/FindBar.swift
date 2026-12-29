@@ -4,7 +4,7 @@ import AppKit
 /// the selected match's place among those found, then the buttons for the previous and next match and for closing it.
 /// The text sits on the glass itself, with no capsule of its own, since glass is not layered on glass.
 /// Return and Shift-Return go to the next and the previous match, and Escape closes it.
-final class FindBar: NSView, NSTextFieldDelegate {
+final class FindBar: OverPane, NSTextFieldDelegate {
     let field = NSTextField()
     private let count = Chrome.label("", size: Chrome.smallText, color: .secondaryLabelColor)
     /// The text changed.
@@ -89,17 +89,10 @@ final class FindBar: NSView, NSTextFieldDelegate {
         fatalError("init(coder:) is not used")
     }
 
-    override var mouseDownCanMoveWindow: Bool { false }
-
-    // A press on the bar outside the text and the buttons is the bar's. Passed on, it would reach the terminal behind
-    // and start a selection there, which the drag would then carry on.
+    /// A press on the bar outside the text and the buttons.
     override func mouseDown(with event: NSEvent) {
         if field.currentEditor() == nil { window?.makeFirstResponder(field) }
     }
-
-    override func mouseDragged(with event: NSEvent) {}
-
-    override func mouseUp(with event: NSEvent) {}
 
     /// Shows "selected/found", or nothing while there is no text to find.
     func show(count: (selected: Int, total: Int)) {

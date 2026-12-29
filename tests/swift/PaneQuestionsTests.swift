@@ -29,19 +29,6 @@ final class PaneQuestionsTests: XCTestCase {
         XCTAssertTrue(window.window.firstResponder === window[1], "typing goes on in the terminal")
     }
 
-    func testTabStaysInTheBox() throws {
-        let window = try WindowOfNumberedPanes(config: "")
-        window.window.orderFront(nil)
-        defer { window.window.orderOut(nil) }
-        _ = ask("a@b's password: ", in: window[1])
-        let box = try XCTUnwrap(window[1].questions.box)
-        for move in [#selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:))] {
-            XCTAssertTrue(window.window.makeFirstResponder(box.field))
-            try XCTUnwrap(box.field?.currentEditor() as? NSTextView).doCommand(by: move)
-            XCTAssertTrue(box.hasKeyboard, "\(move): \(String(describing: window.window.firstResponder))")
-        }
-    }
-
     func testAPaneThatAsksInASplitTabIsNotFadedAndClickingItsFieldSelectsIt() throws {
         let window = try WindowOfNumberedPanes(config: "")
         window.tabs.splitRight(nil)

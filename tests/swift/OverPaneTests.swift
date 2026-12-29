@@ -26,7 +26,6 @@ final class OverPaneTests: XCTestCase {
         }
     }
 
-    /// The keyboard is on a button with macOS's Keyboard navigation.
     func testAKeyThatAButtonDoesNotUseGoesNowhere() throws { // #775
         try eachOverAPane { name, view, behind in
             XCTAssertFalse(view.buttons.isEmpty)
@@ -38,8 +37,8 @@ final class OverPaneTests: XCTestCase {
         }
     }
 
-    /// The menu's keys (Cmd-V) look for who takes them from what has the keyboard on.
-    func testAPasteGoesNowhere() throws { // #773
+    /// The menu's keys (Shift-Cmd-V) look for who takes them from what has the keyboard on.
+    func testAPasteGoesNowhere() throws { // #773, #775
         try eachOverAPane { name, view, behind in
             for paste in [#selector(TerminalView.paste(_:)), #selector(TerminalView.pasteSelection(_:))] {
                 view.tryToPerform(paste, with: nil)
@@ -48,7 +47,7 @@ final class OverPaneTests: XCTestCase {
         }
     }
 
-    func testAClickGoesNowhere() throws { // #773
+    func testAClickGoesNowhere() throws { // #773, #775
         try eachOverAPane { name, view, behind in
             for (button, down) in [view.mouseDown, view.rightMouseDown, view.otherMouseDown].enumerated() {
                 down(PointerEvent(at: .zero, button: button))

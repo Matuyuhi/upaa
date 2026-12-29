@@ -214,14 +214,6 @@ jobs:
         if: matrix.part == 'unit'
         run: sh scripts/test.sh
 
-      # Temporary, not to be merged.
-      - name: Probe the app
-        if: ${{ !cancelled() && matrix.part == 'unit' }}
-        run: |
-          bash tests/screens/prepare.sh build/screenshots unit
-          bash tests/screens/probe-tab.sh build/screenshots
-          bash tests/screens/probe.sh build/screenshots
-
       # The same build that scripts/test.sh makes.
       - name: Build
         if: matrix.part == 'screens'
