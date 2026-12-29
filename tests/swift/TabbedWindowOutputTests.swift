@@ -102,12 +102,16 @@ final class TabbedWindowOutputTests: XCTestCase {
         try say("waiting", 3)
         window.tabs.readClaude()
         var picked: [TerminalView] = []
-        let menu = window.tabs.menu(of: window.tabs.claudes(beside: window[2]), beside: window[2]) { picked.append($0) }
         let title = "Claude Code"
-        XCTAssertEqual(menu.items.map(\.title), [String(localized: "Left: \(title)"), String(localized: "Right: \(title)")])
-        XCTAssertEqual(menu.items.map(\.isEnabled), [true, false])
-        menu.performActionForItem(at: 0)
-        XCTAssertEqual(picked, [window[1]])
+        // A zoomed pane is where it was among the others.
+        for isZoomed in [false, true] {
+            if isZoomed { window.tabs.toggleZoom(nil) }
+            let menu = window.tabs.menu(of: window.tabs.claudes(beside: window[2]), beside: window[2]) { picked.append($0) }
+            XCTAssertEqual(menu.items.map(\.title), [String(localized: "Left: \(title)"), String(localized: "Right: \(title)")], "\(isZoomed)")
+            XCTAssertEqual(menu.items.map(\.isEnabled), [true, false])
+            menu.performActionForItem(at: 0)
+        }
+        XCTAssertEqual(picked, [window[1], window[1]])
         XCTAssertEqual(window.tabs.claudeState(beside: window[2]), .idle, "one of them takes it")
     }
 
@@ -144,5 +148,23 @@ final class TabbedWindowOutputTests: XCTestCase {
             return window[1].output.box == nil
         }
         XCTAssertEqual(window.order, "1*+2")
+    }
+
+    func testTheBoxGoesWhenThePaneHasNoMoreRoomForIt() throws {
+        for size in [NSSize(width: 500, height: 600), NSSize(width: 1000, height: 260)] {
+            try open(panes: 2, printing: "seq 1 300")
+            defer { window.window.orderOut(nil) }
+            window.tabs.askClaudeAboutOutput(nil)
+            let pane = window[1], box = try XCTUnwrap(pane.output.box)
+            window.window.setContentSize(NSSize(width: 1100, height: 700))
+            window.window.contentView?.layoutSubtreeIfNeeded()
+            pane.showLink()
+            XCTAssertTrue(pane.output.box === box, "a larger pane keeps it")
+            window.window.setContentSize(size)
+            window.window.contentView?.layoutSubtreeIfNeeded()
+            pane.showLink()
+            XCTAssertNil(pane.output.box, "\(box.frame) in \(pane.bounds)")
+            XCTAssertEqual(window.order, "1*+2")
+        }
     }
 }
