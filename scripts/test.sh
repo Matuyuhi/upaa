@@ -4,6 +4,7 @@
 #      Every text of the app has its Japanese (tests/localized-strings.py)
 #      The scripts of tests/screens/ stop away from CI (tests/screens-only-on-ci.sh)
 #      A limit that the release notes leave out is found (tests/release-limits.py)
+#      A slow download of Zig is cut and goes on (tests/fetch-zig.sh)
 #   1. Zig tests (tests/zig)
 #   2. App build, and the Swift tests (tests/swift)
 #   3. The upaa command against a stand-in for the app's socket (tests/remote-answer.py), and its update (tests/update.sh)
@@ -32,6 +33,7 @@ for file in $(grep -l '^test ' tests/zig/*.zig); do
 done
 sh tests/screens-only-on-ci.sh
 python3 -I tests/release-limits.py
+sh tests/fetch-zig.sh
 zig build test --summary all
 
 CONFIG=release sh scripts/build-app.sh
