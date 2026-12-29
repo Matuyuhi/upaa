@@ -102,7 +102,7 @@ run "$ssh known true"
 reached field || stop 'no box for the passphrase'
 events 'keystroke "hello"'
 reached typed hello || stop "Claude Code got: $(cat -v "$work/typed")"
-bash tests/screens/shoot.sh "$pictures/ssh-question.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
+shoot "$pictures/ssh-question.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
 field && click
 events 'keystroke "wrong"' && events 'key code 36'
 reached box 'That was not accepted. Try again.' || stop 'the box does not say that the passphrase was wrong'

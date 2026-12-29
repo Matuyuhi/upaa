@@ -23,7 +23,7 @@ printf '%s\n' 'mascot = false' 'notifications = false' > "$work/config/upaa/conf
 export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config"
 # Compiled first, so that its time does not count as the pointer's on the path.
 swiftc -o "$work/whole-text" "$here/whole-text.swift"
-whole() { "$work/whole-text" "$pid" "$@"; }
+whole() { limited whole-text "$work/whole-text" "$pid" "$@"; }
 
 defaults delete "$domain" 2>/dev/null || true
 app="$PWD/build/upaa.app"

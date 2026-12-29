@@ -53,7 +53,7 @@ press 'keystroke "j" using command down'
 reached line || stop 'the changes do not show the line'
 pointer
 reached button || stop 'no button on the line under the pointer'
-bash tests/screens/shoot.sh "$pictures/ask.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
+shoot "$pictures/ask.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
 
 # From the shell beside it, which has the keyboard then.
 press 'keystroke "d" using command down'

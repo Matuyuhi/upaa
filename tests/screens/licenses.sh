@@ -28,6 +28,6 @@ wait "$opener"
 events "click menu item \"Licenses\" of menu 1 of $menu"
 has_licenses() { [ "$(events "exists window \"Licenses\" of $process")" = true ]; }
 reached has_licenses
-bash tests/screens/shoot.sh "$dir/licenses.png" 0 -x -o -l "$(swift tests/screens/window.swift "$pid")"
+shoot "$dir/licenses.png" 0 -x -o -l "$(swift tests/screens/window.swift "$pid")"
 kill "$pid"
 wait "$pid" || true

@@ -73,5 +73,5 @@ events "set frontmost of $process to true"
 reached in_front || stop 'upaa did not come back to the front'
 events 'key down command'
 pointer
-bash tests/screens/shoot.sh "$pictures/file-line.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
+shoot "$pictures/file-line.png" 1 -x -o -l "$(swift tests/screens/window.swift "$pid")"
 echo 'ok: the file opened at its line'

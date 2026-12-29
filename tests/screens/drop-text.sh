@@ -35,7 +35,8 @@ start -ApplePersistenceIgnoreState YES
 type_line "stty raw -echo; cat > $work/got"
 reached test -e "$work/got" || stop 'the program in the pane did not start'
 reached beside || stop 'the window did not move'
-swift "$here/drag-source.swift" 660 100 "$work/text" > "$work/source" &
+# By its path, without the limit of swift in keys.sh, as it stays until it is killed.
+/usr/bin/swift "$here/drag-source.swift" 660 100 "$work/text" > "$work/source" &
 source=$!
 reached grep -q ready "$work/source" || reached grep -q ready "$work/source" || stop 'the other app did not start'
 

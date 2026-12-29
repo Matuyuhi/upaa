@@ -21,6 +21,6 @@ pgrep -x upaa
 id="$(swift tests/screens/window.swift "$pid")"
 [ -n "$id" ] || { echo "upaa has no window after open -a"; kill "$pid"; exit 1; }
 # The tab list reads the new tab's folder every 3 seconds (TabbedWindow.readInterval).
-bash tests/screens/shoot.sh "$dir/open-folder.png" 3 -x -o -l "$id"
+shoot "$dir/open-folder.png" 3 -x -o -l "$id"
 kill "$pid"
 wait "$pid" || true
