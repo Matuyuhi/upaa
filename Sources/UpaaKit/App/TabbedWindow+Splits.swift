@@ -162,7 +162,7 @@ extension TabbedWindow {
     /// that edge. A zoomed pane is where it was among the others.
     func pane(toward edge: NSRectEdge) -> TerminalView? {
         let tab = tabs[selected]
-        let place: NSView = tab.zoom ?? tab.focus
+        let place = tab.place(of: tab.focus)
         let from = place.convert(place.bounds, to: nil)
         // How far past the edge a pane starts, or nil when it is not past the edge or not beside the focused pane.
         func distance(to frame: NSRect) -> CGFloat? {
