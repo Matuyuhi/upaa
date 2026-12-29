@@ -1,0 +1,107 @@
+name: tmp-case
+'on':
+  workflow_call:
+    inputs:
+      name:
+        type: string
+      build:
+        type: string
+      release:
+        type: string
+      bump:
+        type: string
+      answer:
+        type: string
+permissions:
+  contents: read
+jobs:
+  milestone:
+    runs-on: ubuntu-latest
+    outputs:
+      version: 9.9.9
+      reason: ''
+    steps:
+    - run: 'true'
+  notes:
+    needs: milestone
+    if: inputs.release != 'skip'
+    runs-on: ubuntu-latest
+    outputs:
+      missing_limits: ${{ steps.limits.outputs.missing }}
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - run: 'printf ''## #7 x\n\nLimits: only `zsh`; not over ssh\n'' > pulls.md'
+    - name: Number the limits that the notes must name
+      continue-on-error: true
+      run: 'python3 -I scripts/release-limits.py list < pulls.md > limits.md
+
+        cat limits.md
+
+        '
+    - name: Look for limits that are not in the notes
+      id: limits
+      continue-on-error: true
+      env:
+        ANSWER: ${{ inputs.answer }}
+      run: 'missing="$(printf ''%s'' "$ANSWER" | python3 -I scripts/release-limits.py missing limits.md)"
+
+        printf ''missing<<END\n%s\nEND\n'' "$missing" | tee -a "$GITHUB_OUTPUT"
+
+        '
+  version:
+    needs:
+    - milestone
+    runs-on: ubuntu-latest
+    if: inputs.release != 'skip'
+    steps:
+    - run: '[ ''${{ inputs.release }}'' = ok ]'
+  build:
+    needs:
+    - milestone
+    - version
+    runs-on: ubuntu-latest
+    if: inputs.build != 'skip'
+    steps:
+    - run: '[ ''${{ inputs.build }}'' = ok ]'
+  release:
+    needs:
+    - notes
+    - milestone
+    - version
+    - build
+    runs-on: ubuntu-latest
+    if: inputs.release != 'skip'
+    steps:
+    - run: '[ ''${{ inputs.release }}'' = ok ]'
+  bump-version:
+    needs:
+    - release
+    runs-on: ubuntu-latest
+    if: inputs.bump != 'skip'
+    steps:
+    - run: '[ ''${{ inputs.bump }}'' = ok ]'
+  blocked:
+    needs:
+    - milestone
+    - notes
+    - version
+    - build
+    - release
+    - bump-version
+    if: failure() && github.event_name != 'workflow_dispatch' || !cancelled() && needs.release.result == 'success' && needs.notes.outputs.missing_limits != ''
+    runs-on: ubuntu-latest
+    steps:
+    - name: Open an issue about the limits that the notes lack
+      if: needs.release.result == 'success' && needs.notes.outputs.missing_limits != ''
+      env:
+        MISSING: ${{ needs.notes.outputs.missing_limits }}
+      run: 'echo "CASE ${{ inputs.name }}: LIMITS issue"; printf "%s\n" "$MISSING"'
+      continue-on-error: true
+    - name: Open the issue, or comment on it if it is already open
+      if: contains(needs.*.result, 'failure') && github.event_name != 'workflow_dispatch'
+      env:
+        MISSING: ${{ needs.notes.outputs.missing_limits }}
+      run: 'echo "CASE ${{ inputs.name }}: STOPPED issue"; printf "%s\n" "$MISSING"'
+    - run: exit 0

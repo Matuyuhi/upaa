@@ -1,0 +1,61 @@
+name: tmp-limits
+'on':
+  push:
+    branches:
+    - claude/project-thread-c26urk
+permissions:
+  contents: read
+jobs:
+  case:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: not-due
+          build: skip
+          release: skip
+          bump: skip
+          answer: ''
+        - name: fine
+          build: ok
+          release: ok
+          bump: ok
+          answer: '{"notes":"- x. It works in zsh only. Not over ssh.","limits":[{"number":"7.1","sentence":"It works in zsh only."},{"number":"7.2","sentence":"Not over ssh."}],"kept_out":[]}'
+        - name: lacks
+          build: ok
+          release: ok
+          bump: ok
+          answer: '{"notes":"- x. It works in zsh only.","limits":[{"number":"7.1","sentence":"It works in zsh only."},{"number":"7.2","sentence":""}],"kept_out":[]}'
+        - name: no-notes
+          build: ok
+          release: ok
+          bump: ok
+          answer: ''
+        - name: lacks-and-bump-fails
+          build: ok
+          release: ok
+          bump: 'no'
+          answer: '{"notes":"- x. It works in zsh only.","limits":[{"number":"7.1","sentence":"It works in zsh only."},{"number":"7.2","sentence":""}],"kept_out":[]}'
+        - name: build-fails
+          build: 'no'
+          release: ok
+          bump: ok
+          answer: '{"notes":"- x. It works in zsh only.","limits":[{"number":"7.1","sentence":"It works in zsh only."},{"number":"7.2","sentence":""}],"kept_out":[]}'
+        - name: fine-but-bump-fails
+          build: ok
+          release: ok
+          bump: 'no'
+          answer: '{"notes":"- x. It works in zsh only. Not over ssh.","limits":[{"number":"7.1","sentence":"It works in zsh only."},{"number":"7.2","sentence":"Not over ssh."}],"kept_out":[]}'
+        - name: broken-answer
+          build: ok
+          release: ok
+          bump: ok
+          answer: '{"notes":1}'
+    name: ${{ matrix.name }}
+    uses: ./.github/workflows/tmp-case.yml
+    with:
+      name: ${{ matrix.name }}
+      build: ${{ matrix.build }}
+      release: ${{ matrix.release }}
+      bump: ${{ matrix.bump }}
+      answer: ${{ matrix.answer }}
