@@ -5,7 +5,7 @@ import XCTest
 /// left out, but for those marked older.
 final class ConversationLineTests: XCTestCase {
     private func texts(_ line: String) -> [String] {
-        Array(line.utf8).withUnsafeBytes(ConversationLine.texts)
+        Array(line.utf8).withUnsafeBytes { ConversationLine.texts(in: $0, with: SearchWords("")) }
     }
 
     private func user(_ content: String, _ fields: String = #""origin":{"kind":"human"}"#) -> String {
@@ -22,6 +22,10 @@ final class ConversationLineTests: XCTestCase {
             // Sent while Claude was at work.
             (#"{"attachment":{"type":"queued_command","prompt":"and the docs","commandMode":"prompt","origin":{"kind":"human"}},"type":"attachment"}"#,
              ["and the docs"]),
+            (user(#""what is \"type\":\"system\" in {\"attachment\":{\"type\":\"file\"}}?""#),
+             [#"what is "type":"system" in {"attachment":{"type":"file"}}?"#]),
+            // An attachment's type after another field.
+            (#"{"attachment":{"prompt":"later","type":"queued_command"},"type":"attachment"}"#, ["later"]),
         ] {
             XCTAssertEqual(texts(line), said, line)
         }
@@ -44,9 +48,18 @@ final class ConversationLineTests: XCTestCase {
             #"{"isSidechain":true,"type":"user","message":{"role":"user","content":"look for it"}}"#,
             #"{"attachment":{"type":"queued_command","prompt":"a task ended","commandMode":"task-notification"},"type":"attachment"}"#,
             #"{"type":"api-request-blob","message":{"role":"user","content":[{"type":"text","text":"a note"}]}}"#,
+            #"{"parentUuid":"a","type":"progress","data":{"message":{"type":"user","message":{"content":[{"type":"text","text":"a"}]}}}}"#,
+            #"{"attachment":{"type":"file","content":{"type":"user"}},"type":"attachment"}"#,
             #"{"type":"last-prompt","lastPrompt":"fix it"}"#,
         ] {
             XCTAssertEqual(texts(line), [], line)
+        }
+    }
+
+    func testOnlyTextsWithEveryWordAreGiven() {
+        let line = user(##"[{"type":"text","text":"A cursor"},{"type":"text","text":"it blinks"},{"type":"text","text":"cursor\n\u0062links"}]"##)
+        for (words, said) in [("cursor", ["A cursor", "cursor\nblinks"]), ("Blinks CURSOR", ["cursor\nblinks"]), ("text", [])] {
+            XCTAssertEqual(Array(line.utf8).withUnsafeBytes { ConversationLine.texts(in: $0, with: SearchWords(words)) }, said, words)
         }
     }
 

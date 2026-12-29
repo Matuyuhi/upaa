@@ -3,9 +3,12 @@ import Foundation
 /// A line of a Claude Code transcript, for what the user and Claude said in it: not what tools gave, nor what Claude Code
 /// put in by itself. Most of a transcript is that.
 enum ConversationLine {
-    /// One of these is in every line that can have what was said, as Claude Code writes it (JSON with no spaces). In a text
-    /// the quotes have backslashes.
-    private static let wanted = [#""type":"user""#, #""type":"assistant""#, #""type":"queued_command""#].map { Array($0.utf8) }
+    /// As Claude Code writes it: JSON with no spaces. In a text the quotes have backslashes.
+    private static let type = Array(#""type":""#.utf8)
+    /// The types of the lines that can have what was said, and of the attachment that can.
+    private static let said = [#"user""#, #"assistant""#, #"attachment""#].map { Array($0.utf8) }
+    private static let attachment = Array(#""attachment":"#.utf8)
+    private static let queued = Array(#"queued_command""#.utf8)
     private static let claude = Array(#""type":"assistant""#.utf8)
     private static let text = Array(#""type":"text""#.utf8)
     /// In a line with what a tool gave, which can be MBs.
@@ -19,16 +22,31 @@ enum ConversationLine {
     /// Those of them with the user's own words: what follows a / command, and what was pasted.
     private static let ownWords: Set<String> = ["command-args", "pasted_content"]
 
-    /// What was said in the line: nothing in one that is broken, or was cut off while it was written.
-    static func texts(in line: UnsafeRawBufferPointer) -> [String] {
-        guard wanted.contains(where: line.has) else { return [] }
+    /// What was said in the line with every word: nothing in one that is broken, or was cut off while it was written.
+    static func texts(in line: UnsafeRawBufferPointer, with words: SearchWords) -> [String] {
+        guard !isOfAnotherType(line) else { return [] }
         let ofTool = line.has(toolResult)
-        // Only Claude's lines are always in parts, most of them without a text.
-        guard ofTool ? ToolReply.canBe(in: line) : line.has(text) || !line.has(claude),
+        guard !ofTool || ToolReply.canBe(in: line), words.canBe(in: line),
+              // Only Claude's lines are always in parts, most of them without a text.
+              ofTool || line.has(text) || !line.has(claude),
               // Not made into a Swift dictionary, which took a quarter of the time.
               let entry = try? JSONSerialization.jsonObject(with: Data(line)) as? NSDictionary,
               // Said to or by a subagent, which older versions wrote into the same file.
               !entry.is("isSidechain") else { return [] }
+        return texts(of: entry, ofTool).filter(words.all)
+    }
+
+    /// Whether the line's start tells that nothing was said in it. That is before the first { inside it, where only the
+    /// line's own fields are, or right after it.
+    private static func isOfAnotherType(_ line: UnsafeRawBufferPointer) -> Bool {
+        let inside = line.dropFirst().firstIndex(of: UInt8(ascii: "{")) ?? line.endIndex
+        let start = UnsafeRawBufferPointer(rebasing: line[..<inside]), rest = line[inside...].dropFirst()
+        if let end = start.end(of: type) { return !said.contains { line[end...].starts(with: $0) } }
+        return start.suffix(attachment.count).elementsEqual(attachment) && rest.starts(with: type)
+            && !rest.dropFirst(type.count).starts(with: queued)
+    }
+
+    private static func texts(of entry: NSDictionary, _ ofTool: Bool) -> [String] {
         let message = entry["message"] as? NSDictionary
         switch entry["type"] as? String {
         case "assistant":

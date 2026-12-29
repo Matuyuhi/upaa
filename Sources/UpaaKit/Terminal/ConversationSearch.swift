@@ -30,22 +30,31 @@ final class ConversationSearch {
         stop()
         task = Task.detached(priority: .userInitiated) { [transcripts] in
             try? await Task.sleep(for: Self.pause)
-            for start in stride(from: 0, to: indexes.count, by: Self.atOnce) {
-                guard !Task.isCancelled else { return }
-                let some = indexes[start ..< min(start + Self.atOnce, indexes.count)]
-                let places = await withTaskGroup(of: (Int, FoundPlace?).self) { group in
-                    for index in some {
-                        group.addTask {
-                            let place = Self.place(of: words, in: transcripts[index]) { !Task.isCancelled }
-                            return (index, place)
-                        }
+            await withTaskGroup(of: (Int, FoundPlace?).self) { group in
+                /// How many were started and given, in the order asked, and what was read before one that comes earlier.
+                var started = 0, given = 0, waiting: [Int: FoundPlace?] = [:]
+                func startNext() {
+                    guard started < indexes.count else { return }
+                    group.addTask { [started] in
+                        (started, Self.place(of: words, in: transcripts[indexes[started]]) { !Task.isCancelled })
                     }
-                    return await group.reduce(into: [Int: FoundPlace]()) { places, read in places[read.0] = read.1 }
+                    started += 1
                 }
-                // Waits for the main thread, so what is found does not pile up there while it has more to do.
-                await MainActor.run {
-                    guard !Task.isCancelled else { return }
-                    for index in some { each(index, places[index]) }
+                for _ in 0 ..< Self.atOnce { startNext() }
+                while let (at, place) = await group.next(), !Task.isCancelled {
+                    startNext()
+                    waiting[at] = place
+                    var ready: [(index: Int, place: FoundPlace?)] = []
+                    while let place = waiting.removeValue(forKey: given) {
+                        ready.append((indexes[given], place))
+                        given += 1
+                    }
+                    guard !ready.isEmpty else { continue }
+                    // Waits for the main thread, so what is found does not pile up there while it has more to do.
+                    await MainActor.run { [ready] in
+                        guard !Task.isCancelled else { return }
+                        for read in ready { each(read.index, read.place) }
+                    }
                 }
             }
         }
@@ -56,7 +65,7 @@ final class ConversationSearch {
         var first: String?, count = 0
         FileLines.read(transcript, while: goesOn) { line in
             autoreleasepool {
-                for text in ConversationLine.texts(in: line) where words.all(in: text) {
+                for text in ConversationLine.texts(in: line, with: words) {
                     first = first ?? text
                     count += 1
                 }

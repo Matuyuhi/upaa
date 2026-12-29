@@ -45,6 +45,17 @@ final class ConversationSearchTests: XCTestCase {
         XCTAssertEqual(given.last?.others, 2)
     }
 
+    /// Those read while a long one is not done wait for it.
+    func testALongConversationKeepsItsPlaceInTheOrder() throws {
+        var files = [try folder.transcript("long", [String](repeating: "a word", count: 20_000))]
+        files += try (1 ..< 20).map { try folder.transcript("\($0)", ["a word"]) }
+        let search = ConversationSearch(files)
+        start(search, "word", in: Array(files.indices))
+        wait(for: "every conversation") { given.count == files.count }
+        XCTAssertEqual(given.map(\.index), Array(files.indices))
+        XCTAssertEqual(given.map(\.others), [19_999] + [Int](repeating: 0, count: 19))
+    }
+
     func testABrokenOrMissingTranscriptDoesNotStopTheOthers() throws {
         let long = #"{"type":"user","message":{"content":""# + String(repeating: "word ", count: FileLines.longest / 5)
         let search = ConversationSearch([
