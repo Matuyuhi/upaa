@@ -12,13 +12,14 @@ final class RawWordsTests: XCTestCase {
         try XCTUnwrap(JSONSerialization.jsonObject(with: Data(#""\#(line)""#.utf8), options: .fragmentsAllowed) as? String, line)
     }
 
-    func testALineWithoutEveryWordNeedsNoDecoding() {
+    func testALineWithoutEveryWordNeedsNoDecoding() throws {
         for (words, line) in [
             ("cursor", ""), ("cursor", "curso"), ("cursor", "the cur sor"), ("cursor blinks", "the cursor stops"),
             ("カーソル", "カーソ"), ("カーソル", "かーそる、ｶｰｿﾙ"), ("変換", "変えて、換える"), ("か", "が"),
             ("cursor", "a “quoted” word → next…\\n\\t\\\"x\\\" ✅ 🎉 １２、日本語"),
         ] {
             XCTAssertFalse(canBe(words, line), "\(words) in \(line)")
+            XCTAssertFalse(SearchWords(words).all(in: try text(line)), "\(words) in \(line)")
         }
     }
 
@@ -60,5 +61,7 @@ final class RawWordsTests: XCTestCase {
         for kana in typed where kana < "\u{4E00}" { XCTAssertFalse(SearchWords(kana).all(in: text), kana) }
         let form = { (text: String) in text.folding(options: .caseInsensitive, locale: .current).decomposedStringWithCanonicalMapping }
         XCTAssertEqual(Set(typed.map(form)).intersection(others.map(form)), [])
+        // Nor is one taken for another of those that are typed.
+        XCTAssertEqual(Set(typed.map(form)).count, typed.count)
     }
 }
