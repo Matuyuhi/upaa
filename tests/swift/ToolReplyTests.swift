@@ -5,7 +5,7 @@ import XCTest
 /// 2.1.334 and 2.1.358 write them, with the fields that nothing reads left out.
 final class ToolReplyTests: XCTestCase {
     private func texts(_ line: String) -> [String] {
-        Array(line.utf8).withUnsafeBytes(ConversationLine.texts)
+        Array(line.utf8).withUnsafeBytes { ConversationLine.texts(in: $0, with: SearchWords("")) }
     }
 
     /// A line of what a tool gave: its text, what follows it in the message, and the fields after the message.

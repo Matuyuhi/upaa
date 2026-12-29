@@ -60,12 +60,16 @@ extension TabbedWindow {
 
     /// The Claude Codes by where they are and their titles. One that waits for the user is off.
     func menu(of claudes: [TerminalView], beside pane: TerminalView, onPick: @escaping (TerminalView) -> Void) -> NSMenu {
-        func place(_ pane: TerminalView) -> NSRect { pane.convert(pane.bounds, to: nil) }
+        let tab = tab(of: pane)
+        func place(_ pane: TerminalView) -> NSRect {
+            let view = tab?.place(of: pane) ?? pane
+            return view.convert(view.bounds, to: nil)
+        }
         let menu = ClosureMenu(claudes.map { claude in
             (PaneSide(of: place(claude), from: place(pane)).naming(claude.session.title ?? "Claude Code"), { onPick(claude) })
         })
         menu.autoenablesItems = false
-        for (item, claude) in zip(menu.items, claudes) { item.isEnabled = tab(of: pane)?.state(of: claude) != .asking }
+        for (item, claude) in zip(menu.items, claudes) { item.isEnabled = tab?.state(of: claude) != .asking }
         return menu
     }
 

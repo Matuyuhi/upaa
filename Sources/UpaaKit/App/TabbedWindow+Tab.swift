@@ -74,6 +74,8 @@ extension TabbedWindow {
         var colors = TabColors()
         /// While the focused pane fills the tab (Shift-Cmd-Return), what holds its place among the other panes.
         var zoom: ZoomSlot?
+        /// What is in the pane's place among the others: the pane, or what holds it while it is zoomed.
+        func place(of pane: TerminalView) -> NSView { zoom.flatMap { $0.pane === pane ? $0 : nil } ?? pane }
         /// The Claude Code session from last time that each of its panes opens again, and its folder, until its turn
         /// comes (#382), the panes' shells started.
         var resuming: [ObjectIdentifier: (session: String, cwd: String)] = [:]

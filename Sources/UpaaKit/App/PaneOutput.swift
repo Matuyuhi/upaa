@@ -150,6 +150,9 @@ final class PaneOutput {
         pane.showLink()
     }
 
-    /// The box keeps the width it was made with, and goes when the pane gets narrower than that.
-    private func fits(_ box: OutputBox) -> Bool { box.width <= pane.bounds.width }
+    /// The box keeps the size it was made with, and goes when the pane gets narrower than that or too low for it. One that was
+    /// too low from the start keeps it until it gets lower.
+    private func fits(_ box: OutputBox) -> Bool {
+        box.width <= pane.bounds.width && (box.frame.height + PaneBox.margin <= height || box.room.height <= height)
+    }
 }
