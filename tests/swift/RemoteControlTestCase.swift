@@ -72,12 +72,8 @@ class RemoteControlTestCase: XCTestCase {
 
     /// Answers the question on the window with the button of this title.
     func press(_ title: String) throws {
-        func buttons(in view: NSView) -> [NSButton] {
-            view.subviews.flatMap { ($0 as? NSButton).map { [$0] } ?? buttons(in: $0) }
-        }
         wait(for: "question") { window.window.attachedSheet != nil }
-        let sheet = try XCTUnwrap(window.window.attachedSheet?.contentView)
-        try XCTUnwrap(buttons(in: sheet).first { $0.title == title }, title).performClick(nil)
+        try XCTUnwrap(window.window.attachedSheet?.contentView).button(title).performClick(nil)
         wait(for: "end of the question") { window.window.attachedSheet == nil }
     }
 }
