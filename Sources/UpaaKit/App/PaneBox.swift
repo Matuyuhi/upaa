@@ -3,7 +3,7 @@ import AppKit
 /// A box over a pane that asks something: a heading with a symbol, what each kind of box adds, and the buttons. Not glass,
 /// since its buttons have words. It takes the keys only while the keyboard is in it, so what is typed into another pane never
 /// answers it.
-class PaneBox: NSView {
+class PaneBox: NSView, NSMenuItemValidation {
     /// What the box holds, from top to bottom.
     let parts = NSStackView()
     private var leaving = false
@@ -139,4 +139,17 @@ class PaneBox: NSView {
     override func mouseDragged(with event: NSEvent) {}
 
     override func mouseUp(with event: NSEvent) {}
+
+    // Nor would another button's be a click for the program there.
+    override func rightMouseDown(with event: NSEvent) {}
+
+    override func otherMouseDown(with event: NSEvent) {}
+
+    // The menus look for who takes Cmd-V from the box on, and would find the terminal behind too. A field in the box takes it
+    // before this.
+    @objc func paste(_ sender: Any?) {}
+
+    @objc func pasteSelection(_ sender: Any?) {}
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool { false }
 }

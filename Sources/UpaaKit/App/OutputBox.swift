@@ -6,6 +6,8 @@ final class OutputBox: PaneBox {
     /// The output it shows (UpaaOutput), nil for a selection.
     let id: UInt64?
     let width: CGFloat
+    /// The size of the pane that it was made for, below what floats over its top.
+    let room: NSSize
     private let onAnswer: (Bool) -> Void
     /// The box took the keyboard.
     var onFocus: (() -> Void)?
@@ -15,9 +17,9 @@ final class OutputBox: PaneBox {
     private static let fewestRows: CGFloat = 2
     private static let detailSpacing: CGFloat = 4
 
-    /// room is the pane's size below what floats over its top.
     init(_ text: TextForClaude, id: UInt64?, in room: NSSize, onAnswer: @escaping (Bool) -> Void) {
         self.id = id
+        self.room = room
         width = min(room.width - 2 * PaneBox.margin, PaneBox.maxWidth)
         self.onAnswer = onAnswer
         super.init()
