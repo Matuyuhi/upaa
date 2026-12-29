@@ -45,7 +45,8 @@ jobs:
       # A commit's message often holds only the pull request's title, which is short and in Japanese. The token needs no
       # permission for these, since the repository is public. Only the owner's descriptions are taken: the author of a
       # pull request can still change its description after the merge. Without this file Claude goes by the commits.
-      - name: Get the descriptions of the pull requests
+      - name: Get the descriptions of the pull requests, and number the limits that the notes must name
+        id: pulls
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -54,10 +55,6 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" \
               --jq '.[] | "## #\(.number) \(.title)\n\n\(if .author_association == "OWNER" then .body // "" else "" end)\n"'
           done > pulls.md
-
-      - name: Number the limits that the notes must name
-        continue-on-error: true
-        run: |
           python3 -I scripts/release-limits.py list < pulls.md > limits.md
           cat limits.md
 
@@ -106,8 +103,10 @@ jobs:
         continue-on-error: true
         env:
           ANSWER: ${{ steps.claude.outputs.structured_output }}
+          PULLS: ${{ steps.pulls.outcome }}
         run: |
-          missing="$(printf '%s' "$ANSWER" | python3 -I scripts/release-limits.py missing limits.md)"
+          missing="$([ "$PULLS" = success ] && printf '%s' "$ANSWER" | python3 -I scripts/release-limits.py missing limits.md)" ||
+            missing="- 調べる途中で失敗したので、どれも確かめられませんでした。"
           printf 'missing<<END\n%s\nEND\n' "$missing" | tee -a "$GITHUB_OUTPUT"
 
   # Release only when the next milestone has nothing open and ships something. Later milestones are not looked at.
@@ -353,7 +352,7 @@ jobs:
     steps:
       # Only the owner can change the notes of a release that is out. One issue for a version, whether it is still open or
       # not, since the failed jobs of a run can be run again.
-      - name: Open an issue about the limits that the notes lack
+      - name: Open an issue about the limits that the notes seem to lack
         if: needs.release.result == 'success' && needs.notes.outputs.missing_limits != ''
         continue-on-error: true
         env:
@@ -361,16 +360,16 @@ jobs:
           VERSION: ${{ needs.milestone.outputs.version }}
           MISSING: ${{ needs.notes.outputs.missing_limits }}
         run: |
-          export title="$VERSION のリリースノートに、書かれていない制限があります"
+          export title="$VERSION のリリースノートに、制限の抜けがないか見てください"
           known="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
             --jq '.[] | select(.title == env.title and (.pull_request | not)) | .number')"
           [ -z "$known" ] || { echo "Already in issue $known"; exit 0; }
           repository="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label "status: wait-owner" --body "PR の説明の「Limits:」にある次の制限が、[$VERSION のノート]($repository/releases/tag/v$VERSION)に見つかりませんでした。
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label "status: wait-owner" --body "PR の説明の「Limits:」にある制限のうち、[$VERSION のノート]($repository/releases/tag/v$VERSION)に見つからなかったもの:
 
           $MISSING
 
-          公開したノートを直せるのは持ち主だけです。ノートの Edit で、その変更の項目の終わりに足してから、この Issue を閉じてください。別の言い方で載っていれば、そのまま閉じて構いません。
+          公開したノートを直せるのは持ち主だけです。ノートの Edit で、その変更の項目の終わりに足してから、この Issue を閉じてください。別の言い方で載っていれば、そのまま閉じて構いません。セキュリティの弱点を直した変更の制限は、ノートには足しません。
 
           Run: $repository/actions/runs/$GITHUB_RUN_ID"
 
