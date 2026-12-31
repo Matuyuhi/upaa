@@ -65,7 +65,7 @@ final class TabStripTab: NSView {
     /// How far the line's ends stay from the tab's, where its round ends are, and how far it is above the tab's bottom.
     private static let progressInset: CGFloat = 16
     private static let progressRise: CGFloat = 2
-    private let close = NSButton()
+    let close = NSButton()
     /// Sizes from the design (A3, 3): the close button's symbol and its place, and the room kept on each side of the
     /// name for it. The symbol is a point smaller than Chrome.closeSymbolSize, as the name is (Chrome.text, not
     /// Chrome.largeText).
@@ -90,7 +90,6 @@ final class TabStripTab: NSView {
         close.isBordered = false
         close.isHidden = true
         close.contentTintColor = .secondaryLabelColor
-        close.toolTip = String(localized: "Close Tab (⌥⌘W)")
         close.target = self
         close.action = #selector(closeTab)
         label.lineBreakMode = .byTruncatingTail

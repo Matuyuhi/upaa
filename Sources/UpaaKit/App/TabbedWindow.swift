@@ -126,7 +126,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
         sidePanel = SidePanel(config: config)
         toolbar = WindowToolbar(window: window, columns: columns, panel: sidePanel, config: config)
         super.init()
-        footer.showKeys(config())
+        showKeys()
 
         // The window was made to fit the terminal; the parts around it are added here.
         let terminalSize = window.contentRect(forFrameRect: window.frame).size
@@ -566,6 +566,15 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
                 return ClaudeWait(tab.state(of: pane), said: tab.report(of: pane), after: tab.waits[id], now: now).map { (id, $0) }
             })
         }
+    }
+
+    /// The footer and the buttons' tips name the keys that the config binds.
+    func showKeys() {
+        let config = config()
+        footer.showKeys(config)
+        toolbar.showKeys()
+        toolbar.tabStrip.closeTip = config.tip(String(localized: "Close Tab"), for: "close_tab")
+        tabList.showKeys(config)
     }
 
     func showSize() {

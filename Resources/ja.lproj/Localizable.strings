@@ -82,9 +82,7 @@
 
 /* Window, tabs and toolbar */
 "Tabs" = "タブ";
-"New Tab (⌘T)" = "新規タブ (⌘T)";
 "Close Tab" = "タブを閉じる";
-"Close Tab (⌥⌘W)" = "タブを閉じる (⌥⌘W)";
 "New output" = "新しい出力";
 "Claude is working" = "Claude 作業中";
 "Opens soon" = "あとで開きます";
@@ -102,12 +100,7 @@
 "Claude finished" = "Claude 完了";
 "Bell" = "ベル";
 "Space" = "スペース";
-"Split Right (⌘D)" = "縦に分割 (⌘D)";
-"Split Down (⇧⌘D)" = "横に分割 (⇧⌘D)";
-"Changes Panel (⌘J)" = "変更パネル (⌘J)";
-"Links Panel (⇧⌘J)" = "リンクパネル (⇧⌘J)";
 "Show or Hide Right Panel" = "右パネルを表示・非表示";
-"Find (⌘F)" = "検索 (⌘F)";
 "Close Find" = "検索を閉じる";
 "Split" = "分割";
 
@@ -401,9 +394,7 @@
 "Default App" = "既定のアプリ";
 "A click on a line of a diff, or a Cmd-click on a path with a line in a pane (main.swift:12), opens the file at that line in Zed, Visual Studio Code, Cursor, Xcode and JetBrains IDEs. The default app opens the file only." = "差分の行をクリックするか、ペインに出たパスと行番号（main.swift:12）を ⌘クリックすると、Zed、Visual Studio Code、Cursor、Xcode、JetBrains の IDE ではファイルのその行を開きます。既定のアプリではファイルを開くだけです。";
 "File > Recent Tabs lists them, with those open when upaa quit, and opening one again shows its screen and scrollback above a new shell. The screens are saved in your Caches folder, readable only by you. Those of open tabs are saved too, every 30 seconds, in case upaa crashes. Until upaa Quits saves nothing." = "upaa を終了したときに開いていたタブと一緒に、ファイル > 最近閉じたタブ に並び、開き直すと新しいシェルの上にそのときの画面とスクロールバックが出ます。画面はあなただけが読めるキャッシュフォルダーに保存されます。開いているタブの画面も、落ちたときのために30秒ごとに保存します。「upaa を終了するまで」では何も保存しません。";
-"Usage (⌥⌘J)" = "使用量 (⌥⌘J)";
 "Usage" = "使用量";
-"Settings (⌘,)" = "設定 (⌘,)";
 "Reading…" = "読み込み中…";
 "No limit" = "上限なし";
 "5h" = "5時間";

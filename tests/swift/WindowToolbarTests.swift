@@ -39,6 +39,22 @@ final class WindowToolbarTests: XCTestCase {
         }
     }
 
+    /// Those in the toolbar and in the tab list.
+    func testTheButtonsTipsNameTheKeysThatTheConfigBinds() throws { // #786
+        let window = try WindowOfNumberedPanes()
+        func tips(in view: NSView) -> [String] { [view.toolTip].compactMap { $0 } + view.subviews.flatMap(tips) }
+        for (binds, split, newTab) in [
+            ([], "Split Right (⌘D)", "New Tab (⌘T)"),
+            (["cmd+d=unbind", "cmd+y=new_split:right", "cmd+t=unbind"], "Split Right (⌘Y)", "New Tab"),
+        ] as [([String], String, String)] {
+            window.config = Config(text: (["claude = false"] + binds.map { "keybind = " + $0 }).joined(separator: "\n"))
+            window.tabs.showKeys()
+            let item = window.window.toolbar?.items.first { $0.itemIdentifier == WindowToolbar.splitRight }
+            XCTAssertEqual(item?.toolTip, split)
+            XCTAssertTrue(tips(in: try XCTUnwrap(window.window.contentView)).contains(newTab), newTab)
+        }
+    }
+
     func testTheButtonsLeaveTheRoomThatTheyDoNotTakeOverTheTerminal() {
         let button = [WindowToolbar.splitRight], all = button + [WindowToolbar.panelSwitch, WindowToolbar.panelButton]
         let room = WindowToolbar.room(in: 1000, beside: all, panelIsOpen: false)
