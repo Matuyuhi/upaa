@@ -32,6 +32,8 @@ final class ChangesPanel: NSView {
     /// A read asked for while one was running, done once it ends.
     private var queued: String?
     private let rows = PanelRows<Row>()
+    /// The second lines of the commits listed, by hash. A commit's age goes on in it, and the row stays as it is.
+    private var commitDetails: [String: NSTextField] = [:]
     private(set) var diffRows: DiffRows?
     private let openButton = NSButton(title: String(localized: "Open in Editor"), target: nil, action: nil)
     private let wholeButton = NSButton(title: String(localized: "Whole Diff"), target: nil, action: nil)
@@ -122,7 +124,11 @@ final class ChangesPanel: NSView {
     private func apply(_ new: GitChanges?, asked: String? = nil) {
         if selectedCommit == asked { selectedCommit = new?.commit }
         if new?.root != state?.root { commitLimit = GitChanges.commitStep }
-        guard new != state else { return }
+        guard new != state else {
+            // The commits' ages go on also while nothing changes.
+            if let new { rows.show(list(new)) }
+            return
+        }
         state = new
         show(new)
     }
@@ -234,7 +240,7 @@ final class ChangesPanel: NSView {
         case repository(String)
         case title(String, isFirst: Bool)
         case workingTree(String, isSelected: Bool)
-        case commit(GitCommit, detail: String, isHead: Bool, isSelected: Bool)
+        case commit(GitCommit, isHead: Bool, isSelected: Bool)
         case earlier
         case line
         case files([ChangedFile], selected: String?, root: String)
@@ -284,17 +290,21 @@ final class ChangesPanel: NSView {
             ? String(localized: "No changes") : String(localized: "\(state.changed) not committed")
         list.append(PanelRow(key: .workingTree(working, isSelected: state.commit == nil), inset: Self.chip.inset,
                              top: Self.noteGap) { [self] in
-            row(String(localized: "Working Tree"), detail: working, selected: state.commit == nil) { [weak self] in
+            let detail = Chrome.label(working, size: Chrome.smallText, color: .secondaryLabelColor)
+            return row(String(localized: "Working Tree"), detail: detail, selected: state.commit == nil) { [weak self] in
                 self?.pick(commit: nil)
             }
         })
-        let age = RelativeDateTimeFormatter()
+        let age = RelativeDateTimeFormatter(), before = commitDetails
+        commitDetails = [:]
         for (index, commit) in state.commits.enumerated() {
-            let detail = "\(commit.hash) · \(age.localizedString(for: commit.date, relativeTo: Date()))"
+            let detail = before[commit.hash] ?? Chrome.label("", size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
+            let words = "\(commit.hash) · \(age.localizedString(for: commit.date, relativeTo: Date()))"
+            if detail.stringValue != words { detail.stringValue = words }
+            commitDetails[commit.hash] = detail
             let selected = state.commit == commit.hash
-            list.append(PanelRow(key: .commit(commit, detail: detail, isHead: index == 0, isSelected: selected),
-                                 inset: Self.chip.inset) { [self] in
-                row(commit.subject, detail: detail, mono: true, head: index == 0, selected: selected) { [weak self] in
+            list.append(PanelRow(key: .commit(commit, isHead: index == 0, isSelected: selected), inset: Self.chip.inset) { [self] in
+                row(commit.subject, detail: detail, head: index == 0, selected: selected) { [weak self] in
                     self?.pick(commit: commit.hash)
                 }
             })
@@ -383,7 +393,7 @@ final class ChangesPanel: NSView {
 
     /// The working tree's or a commit's row: its name, and under it the detail (a commit's short hash and age), with a
     /// HEAD capsule at the end of the name for the latest commit.
-    private func row(_ name: String, detail: String, mono: Bool = false, head: Bool = false, selected: Bool,
+    private func row(_ name: String, detail: NSTextField, head: Bool = false, selected: Bool,
                      action: @escaping () -> Void) -> NSView {
         let title = Chrome.label(name, size: Chrome.text, weight: selected ? .medium : .regular)
         title.lineBreakMode = .byTruncatingTail
@@ -397,10 +407,8 @@ final class ChangesPanel: NSView {
             label.pin(to: capsule)
             line.setViews([title, NSView(), capsule], in: .leading)
         }
-        let row = Clickable(cornerRadius: Chrome.rowRadius, selected: selected,
-                            [line, Chrome.label(detail, size: Chrome.smallText, mono: mono,
-                                                color: .secondaryLabelColor)],
-                            spacing: Self.commitRow.gap, vertical: true, padding: Self.commitRow.padding)
+        let row = Clickable(cornerRadius: Chrome.rowRadius, selected: selected, [line, detail], spacing: Self.commitRow.gap,
+                            vertical: true, padding: Self.commitRow.padding)
         let padding = Self.commitRow.padding
         line.widthAnchor.constraint(equalTo: row.widthAnchor, constant: -padding.left - padding.right).isActive = true
         row.onClick = action
