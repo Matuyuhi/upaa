@@ -54,6 +54,7 @@ extension TabbedWindow {
     /// Closes the pane; a tab's last pane closes the tab, and the last tab closes the window.
     /// A view and its session go away once they leave the window, which ends the shell.
     func close(_ terminal: TerminalView) {
+        terminal.letGo()
         guard let index = tabs.firstIndex(where: { $0.panes.contains(terminal) }) else { return }
         let tab = tabs[index]
         // Another pane closing leaves the zoomed one as it is, unless it would be the last.

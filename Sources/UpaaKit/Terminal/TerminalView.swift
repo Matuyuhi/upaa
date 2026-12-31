@@ -138,7 +138,48 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
     }
 
     deinit {
+        if (12...14).contains(Self.variant), let metal = layer as? CAMetalLayer {
+            let queue = commandQueue
+            DispatchQueue.main.async { Self.shrink(metal, queue, 15 - Int(Self.variant)) }
+        }
         eventMonitor.map(NSEvent.removeMonitor)
+    }
+
+    static let variant = getenv("UPAA_VARIANT").flatMap { Int32(String(cString: $0)) } ?? 0
+    static func shrink(_ metal: CAMetalLayer, _ queue: MTLCommandQueue, _ count: Int) {
+        let start = CACurrentMediaTime()
+        metal.drawableSize = CGSize(width: 1, height: 1)
+        for _ in 0..<count {
+            guard let drawable = metal.nextDrawable(), let buffer = queue.makeCommandBuffer() else { continue }
+            buffer.present(drawable)
+            buffer.commit()
+        }
+        let line = String(format: "SHRINK %d %.1f ms\n", variant, (CACurrentMediaTime() - start) * 1000)
+        _ = line.withCString { write(2, $0, strlen($0)) }
+    }
+    func letGo() {
+        guard let metal = layer as? CAMetalLayer else { return }
+        switch Self.variant {
+        case 9: DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [self] in Self.shrink(metal, commandQueue, 3) }
+        case 10: Self.shrink(metal, commandQueue, 1)
+        case 15:
+            metal.presentsWithTransaction = true
+            metal.drawableSize = CGSize(width: 1, height: 1)
+            guard let drawable = metal.nextDrawable(), let buffer = commandQueue.makeCommandBuffer() else { return }
+            buffer.commit()
+            buffer.waitUntilScheduled()
+            drawable.present()
+        case 16:
+            // The same, in a transaction of its own just before the one that takes the view away.
+            metal.presentsWithTransaction = true
+            metal.drawableSize = CGSize(width: 1, height: 1)
+            guard let drawable = metal.nextDrawable(), let buffer = commandQueue.makeCommandBuffer() else { return }
+            buffer.commit()
+            buffer.waitUntilScheduled()
+            drawable.present()
+            CATransaction.flush()
+        default: break
+        }
     }
 
     // MARK: Drawing
