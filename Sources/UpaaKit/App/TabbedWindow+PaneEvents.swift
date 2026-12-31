@@ -90,7 +90,7 @@ extension TabbedWindow {
             self.readPanels()
         }
         terminal.session.onExit = { [weak self, weak terminal] in
-            if let self, let terminal { self.close(terminal) }
+            if let self, let terminal { self.closeByItself(terminal) }
         }
     }
 

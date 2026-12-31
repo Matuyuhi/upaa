@@ -32,6 +32,7 @@ extension TerminalView {
 
     /// Pastes text into the shell, asking first when it could run a command by itself.
     private func pasteText(_ text: String) {
+        questions.terminalWasUsed()
         if session.paste(text, allowUnsafe: false) == .rejected, confirmUnsafePaste(text) {
             _ = session.paste(text, allowUnsafe: true)
         }
