@@ -1,9 +1,9 @@
 import AppKit
 
-/// The rows of the Changes panel's diff, one for each of its lines; when the diff changes, a line that stays keeps its row.
-/// A click on a row gives its line to onOpen. While the tab has a Claude Code, the row under the pointer is marked and has a
+/// The rows of the Changes panel's diff, one for each of its lines near those in sight; when the diff changes, a line that stays
+/// keeps its row. A click on a row gives its line to onOpen. While the tab has a Claude Code, the row under the pointer is marked and has a
 /// button at its end, which gives the line to onAsk (#491).
-final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
+final class DiffRows: SightView, NSGestureRecognizerDelegate {
     var onOpen: ((DiffLine) -> Void)?
     var onAsk: ((DiffLine) -> Void)?
     /// What the Claude Code that gets the lines is doing, nil without one. While it waits for the user the button is off,
@@ -17,8 +17,6 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
     }
 
     private var lines: [DiffLine] = []
-    /// Makes a line's view.
-    private let makeRow: (DiffLine) -> NSView
     /// The row under the pointer.
     private var hovered: Int? {
         didSet { if hovered != oldValue { showButton() } }
@@ -32,13 +30,9 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
     private static let buttonInset: CGFloat = 6
     private static var askTitle: String { String(localized: "Ask Claude About This Line") }
 
-    init(_ lines: [DiffLine], row: @escaping (DiffLine) -> NSView) {
-        makeRow = row
-        super.init(frame: .zero)
-        orientation = .vertical
-        alignment = .leading
-        spacing = 0
-
+    init(width: CGFloat, isVoiceOverOn: @escaping () -> Bool) {
+        super.init(isVoiceOverOn: isVoiceOverOn)
+        setFrameSize(NSSize(width: width, height: 0))
         button.image = AskPill.bubble(Self.askTitle)
         button.isBordered = false
         button.contentTintColor = .controlAccentColor
@@ -47,28 +41,38 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
         let click = NSClickGestureRecognizer(target: self, action: #selector(openLine(_:)))
         click.delegate = self
         addGestureRecognizer(click)
-        show(lines)
-    }
-
-    /// Making every row again held the window for half a second at each edit of a long diff (#779).
-    func show(_ new: [DiffLine]) {
-        guard new != lines else { return }
-        hovered = nil
-        for change in new.difference(from: lines, by: { $0.text == $1.text && ($0.line == nil) == ($1.line == nil) }) {
-            switch change {
-            case .remove(let index, _, _): arrangedSubviews[index].removeFromSuperview()
-            case .insert(let index, let line, _): addFullWidth(makeRow(line), at: index)
-            }
-        }
-        lines = new
-        // Over the rows, which are not moved for them.
+        // Over the rows.
         for view in [mark, pill, button] {
             view.isHidden = true
             addSubview(view)
         }
+    }
+
+    /// The row of a line that stays goes to the same text in the new diff, whichever of the lines with that text it is.
+    private struct Key: Hashable {
+        let text: Substring, isHeading: Bool
+        /// How many lines with the text come before it.
+        let before: Int
+    }
+
+    func show(_ new: [DiffLine]) {
+        guard new != lines else { return }
+        hovered = nil
+        lines = new
+        var counts: [Key: Int] = [:]
+        let keys = new.map { line in
+            let first = Key(text: line.text, isHeading: line.isHeading, before: 0)
+            defer { counts[first, default: 0] += 1 }
+            return Key(text: line.text, isHeading: line.isHeading, before: counts[first] ?? 0)
+        }
+        show(keys, arrange: { width in
+            Self.column(DiffRow.heights(of: new, width: width).map { (0, 0, $0) }, width: width)
+        }, make: { [weak self] index in
+            let row = DiffRow(new[index])
+            self?.setAction(row, new[index])
+            return row
+        })
         setActions()
-        // For the row now under a pointer that stays.
-        needsLayout = true
     }
 
     @available(*, unavailable)
@@ -122,31 +126,36 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
     }
 
     private func row(at point: NSPoint) -> Int? {
-        arrangedSubviews.firstIndex { $0.frame.contains(point) }
+        places.firstIndex { $0.contains(point) }
     }
 
     private func showButton() {
-        let row = hovered.flatMap { claude != nil && lines[$0].isInFile ? arrangedSubviews[$0].frame : nil }
+        let row = hovered.flatMap { claude != nil && lines[$0].isInFile ? places[$0] : nil }
         for view in [mark, pill, button] { view.isHidden = row == nil }
         guard let row else { return }
         mark.frame = row
         // In the middle of the row's first line.
         let size = NSSize(width: Self.buttonWidth, height: AskPill.height)
         pill.frame = NSRect(origin: NSPoint(x: row.maxX - Self.buttonInset - size.width,
-                                            y: row.maxY - (ChangesPanel.diffLineHeight + size.height) / 2), size: size)
+                                            y: row.minY + (DiffRow.lineHeight - size.height) / 2), size: size)
         button.frame = pill.frame
         button.isEnabled = claude != .asking
         button.toolTip = claude == .asking ? String(localized: "Claude is waiting") : Self.askTitle
     }
 
-    /// The button shows only under the pointer, so VoiceOver asks with an action of the line.
     private func setActions() {
-        for (row, line) in zip(arrangedSubviews, lines) where line.isInFile {
-            let action = NSAccessibilityCustomAction(name: Self.askTitle) { [weak self] in
-                self?.onAsk?(line)
-                return true
-            }
-            row.subviews.first?.setAccessibilityCustomActions(claude == nil || claude == .asking ? [] : [action])
+        for (index, line) in lines.enumerated() {
+            if let row = view(at: index) as? DiffRow { setAction(row, line) }
         }
+    }
+
+    /// The button shows only under the pointer, so VoiceOver asks with an action of the line.
+    private func setAction(_ row: DiffRow, _ line: DiffLine) {
+        guard line.isInFile else { return }
+        let action = NSAccessibilityCustomAction(name: Self.askTitle) { [weak self] in
+            self?.onAsk?(line)
+            return true
+        }
+        row.label.setAccessibilityCustomActions(claude == nil || claude == .asking ? [] : [action])
     }
 }
