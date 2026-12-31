@@ -71,8 +71,13 @@ runs_only_its_panes() { [ "$(pgrep -P "$pid" | sort)" = "$(upaa list | cut -f 1 
 panes_kept() { [ "$(defaults export "$domain" - | grep -cF "<string>$1</string>")" = "$2" ]; }
 kept_for_next_launch() { defaults export "$domain" - | grep -q "$1"; }
 # Whether so many open tabs have their screens on the disk, one of them with this text. They are written every 30 seconds,
-# so it takes more than one wait.
-screens_kept() { [ "$(find "$closed" -type f 2>/dev/null | wc -l)" -eq "$1" ] && grep -qrF "$2" "$closed"; }
+# so it takes more than one wait. A file has another name than its tab's ID until it is whole and in its place: upaa killed
+# before that has not kept it, and the next launch deletes it (#798).
+screens_kept() {
+  local files
+  files="$(cd "$closed" 2>/dev/null && for file in *; do ! grep -qsF "\"id\":\"$file\"" "$file" || echo "$file"; done)"
+  [ "$(grep -c . <<< "$files")" = "$1" ] && (cd "$closed" && grep -qF "$2" $files)
+}
 wrong() { echo "wrong: $way: $1"; failed=1; }
 stop() { echo "$way: $1"; exit 1; }
 
