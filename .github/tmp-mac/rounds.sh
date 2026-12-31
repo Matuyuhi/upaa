@@ -12,11 +12,17 @@ n=0
 one() {
   n=$((n + 1)); local began=$SECONDS from out result
   anew; from="$(date '+%Y-%m-%d %H:%M:%S')"
-  out="$(bash .github/tmp-mac/round.sh "$1" "$2" 2>&1 | grep -E '^LINES|^OTHER' | head -1)"
+  bash .github/tmp-mac/round.sh "$1" "$2" > /tmp/out.txt 2>&1
+  out="$(grep -E '^LINES|^OTHER' /tmp/out.txt | head -1)"
   result="$(python3 -I .github/tmp-mac/judge.py "$2" "$out")"
   echo "RND $n $1 $2 $result $((SECONDS - began))s exceptions=$(sudo log show --start "$from" --style compact --predicate 'process BEGINSWITH "JapaneseIM" AND sender == "InputMethodKit"' 2> /dev/null | grep -c 'exception in') $out"
+  case "$result $out" in
+    "ok LINES waited 0 "*) ;;
+    *) [ "$1 $result" = "old LOST" ] || { awk '/^EV .* down 3 / { on = 1 } on || !/^EV/' /tmp/out.txt | cut -c1-200 | head -150 | sed "s/^/OUT $n /"
+       sudo log show --start "$from" --style compact --predicate 'process BEGINSWITH "JapaneseIM" AND sender == "InputMethodKit"' 2> /dev/null | grep -vE '\) Get ' | cut -c12-220 | head -60 | sed "s/^/IMK $n /"; } ;;
+  esac
 }
 while [ "$SECONDS" -lt "$1" ]; do
-  for round in 'old control' 'new control' 'new return' 'old return' 'new control' 'old control' 'new three' 'new escape'; do [ "$SECONDS" -ge "$1" ] || one ${round% *} ${round#* }; done
+  for round in 'new control' 'old control' 'new control' 'new return' 'new control' 'old control' 'new three'; do [ "$SECONDS" -ge "$1" ] || one ${round% *} ${round#* }; done
 done
 echo 'RND end'

@@ -20,4 +20,5 @@ case "$2" in control | escape) press 'key code 38 using {control down}' ;; esac
 sleep 1
 [ "$2" != escape ] || { events 'key code 53' > /dev/null; sleep 0.4; events 'key code 53' > /dev/null; sleep 0.4; }
 for _ in 1 2 3 4 5; do events 'key code 36' > /dev/null; sleep 0.5; done
-echo "LINES $(tr -d '\033' < "$work/lines" 2>/dev/null)"
+waited=0; while [ ! -s "$work/lines" ] && [ "$waited" -lt 40 ]; do sleep 0.5; waited=$((waited + 1)); done
+echo "LINES waited $waited halves $(tr -d '\033' < "$work/lines" 2>/dev/null)"

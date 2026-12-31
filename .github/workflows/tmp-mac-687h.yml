@@ -96,8 +96,4 @@ jobs:
 
       - name: Check
         run: |
-          case ${{ matrix.n }} in
-            1) bash .github/tmp-mac/rounds.sh 780 ;;
-            2) bash .github/tmp-mac/composing.sh 3; bash .github/tmp-mac/rounds.sh 600 ;;
-            3) bash .github/tmp-mac/same.sh ;;
-          esac
+          bash .github/tmp-mac/rounds.sh 660
