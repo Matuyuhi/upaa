@@ -49,6 +49,32 @@ final class LinksPanelTests: XCTestCase {
         panel.show([])
         XCTAssertTrue(panel.words.contains("No links yet"), "\(panel.words)")
     }
+
+    /// A row for each of a few hundred links held the window for over a second (#791).
+    func testOnlyTheRowsNearTheOnesInSightAreThere() throws {
+        let panel = LinksPanel(frame: NSRect(x: 0, y: 0, width: 300, height: 300)), config = Config()
+        panel.config = { config }
+        let window = NSWindow(contentRect: panel.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = panel
+        defer { window.close() }
+        list((1...300).map { Link(address: "https://a.example/\($0)", seen: Date(timeIntervalSince1970: -Double($0))) }, in: panel)
+        let numbers = { panel.words.compactMap { $0.hasPrefix("/") ? Int($0.dropFirst()) : nil } }
+        XCTAssertEqual(numbers().first, 1)
+        XCTAssertLessThan(numbers().count, 50)
+        let clip = try XCTUnwrap(panel.label("/1").enclosingScrollView?.contentView)
+        clip.scroll(to: NSPoint(x: 0, y: try XCTUnwrap(clip.documentView).frame.height - clip.bounds.height))
+        panel.layoutSubtreeIfNeeded()
+        XCTAssertEqual(numbers().last, 300)
+        XCTAssertLessThan(numbers().count, 50)
+    }
+
+    /// Shows the links and lays the panel out, which makes their rows.
+    private func list(_ links: [Link], in panel: LinksPanel) {
+        panel.show(links)
+        panel.layoutSubtreeIfNeeded()
+    }
+
     /// The rows' state does not outlast the test.
     override func tearDown() async throws { PullRequestReads.shared = PullRequestReads() }
 
