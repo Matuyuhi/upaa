@@ -1,7 +1,7 @@
 #!/bin/bash
 # What an ssh asks while Claude Code runs shows in a box over the pane (#540), off Claude Code's input: typing goes on into
 # Claude Code until the field is clicked, the passphrase typed there reaches that ssh and is found nowhere after it, a
-# wrong one is asked for again, and Cancel makes ssh fail.
+# wrong one is asked for again and the next goes into the field without a click, and Cancel makes ssh fail.
 # Another program that starts upaa-askpass, or is only named ssh, gets no box. Claude Code is a stand-in that keeps what is
 # typed into it and runs what this script tells it to on its own terminal, as Claude Code's plugins do; ssh is the real one,
 # with a key and a server made for this. Also takes the picture of the box.
@@ -106,7 +106,6 @@ shoot "$pictures/ssh-question.png" 1 -x -o -l "$(swift tests/screens/window.swif
 field && click
 events 'keystroke "wrong"' && events 'key code 36'
 reached box 'That was not accepted. Try again.' || stop 'the box does not say that the passphrase was wrong'
-field && click
 events "keystroke \"$secret\"" && events 'key code 36'
 reached ssh_ended well || stop 'ssh did not get the passphrase'
 reached no_box || stop 'the box stayed after the answer'

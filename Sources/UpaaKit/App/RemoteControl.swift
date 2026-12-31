@@ -275,7 +275,7 @@ final class RemoteControl {
                 default:
                     // The answer goes first, since the command may run in the pane that closes.
                     connection.answer(0, "")
-                    window.close(pane)
+                    window.closeByItself(pane)
                 }
             }
             if connection.isOpen { connection.withdraw = withdraw }

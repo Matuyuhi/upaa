@@ -51,7 +51,10 @@ extension TabbedWindow {
         terminal.programFolder = { [weak self, weak terminal] in
             terminal.flatMap { self?.tab(of: $0)?.running(in: $0)?.directory }
         }
-        terminal.onKey = { [weak self] in self?.seeBell() }
+        terminal.onKey = { [weak self, weak terminal] in
+            self?.seeBell()
+            terminal?.questions.keyWentToTerminal()
+        }
         terminal.output.onAsk = { [weak self, weak terminal] in
             if let self, let terminal { self.give(from: terminal) }
         }
@@ -90,7 +93,7 @@ extension TabbedWindow {
             self.readPanels()
         }
         terminal.session.onExit = { [weak self, weak terminal] in
-            if let self, let terminal { self.close(terminal) }
+            if let self, let terminal { self.closeByItself(terminal) }
         }
     }
 
