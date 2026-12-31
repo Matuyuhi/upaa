@@ -34,6 +34,10 @@ final class TabStrip: NSView {
 
     /// In order, with the closing ones still in their places until they have narrowed.
     private var tabs: [TabStripTab] = []
+    /// The tip of the tabs' close buttons.
+    var closeTip = "" {
+        didSet { tabs.forEach { $0.close.toolTip = closeTip } }
+    }
     private var animation: Timer?
     /// The tab held down: where it was as it began to move, where the pointer took it, and whether it has moved yet.
     private var held: (tab: TabStripTab, from: Int, start: CGFloat, offset: CGFloat, moved: Bool)?
@@ -129,6 +133,7 @@ final class TabStrip: NSView {
 
     private func newTab(_ id: UUID) -> TabStripTab {
         let tab = TabStripTab(id: id)
+        tab.close.toolTip = closeTip
         tab.onSelect = { [weak self, weak tab] in
             if let self, let tab, let index = self.open.firstIndex(of: tab) { self.onSelect?(index) }
         }

@@ -37,7 +37,9 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     /// The AI tools' usage, which comes up from the row of tools.
     private let usage = UsagePanel(frame: .zero, closable: true)
     /// The row of tools' button for the usage, on while it shows, and its symbol, in the text's color while it is on.
-    private var gauge: Clickable!
+    private lazy var gauge: Clickable = TabList.tool(gaugeSymbol, String(localized: "Usage")) {
+        _ = NSApp.sendAction(#selector(TabbedWindow.toggleUsagePanel(_:)), to: nil, from: nil)
+    }
     private let gaugeSymbol = NSImageView(image: NSImage(systemSymbolName: "gauge.with.dots.needle.33percent",
                                                          accessibilityDescription: String(localized: "Usage"))!)
     /// The usage's height: its rows' while it shows, 0 while it is hidden.
@@ -64,7 +66,11 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     }
     /// How many tabs Claude Code waits in, beside the heading.
     let waiting = WaitingBadge()
-    private let claudeButton = TabList.headingButton("sparkles", String(localized: "New Claude Tab"), String(localized: "New Claude Tab"),
+    private let settingsButton = TabList.tool(
+        NSImageView(image: NSImage(systemSymbolName: "gearshape", accessibilityDescription: String(localized: "Settings"))!),
+        String(localized: "Settings")) { _ = NSApp.sendAction(#selector(AppDelegate.showSettings(_:)), to: nil, from: nil) }
+    private let newTabButton = TabList.headingButton("plus", String(localized: "New Tab"), #selector(TabbedWindow.newTab(_:)))
+    private let claudeButton = TabList.headingButton("sparkles", String(localized: "New Claude Tab"),
                                              #selector(TabbedWindow.newClaudeTab(_:)))
     /// The most of the tab list's height the usage takes. Rows beyond it scroll.
     private static let usageMaxFraction: CGFloat = 1 / 2
@@ -177,21 +183,13 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         // The heading's buttons' actions go up the responder chain to the window's TabbedWindow.
         let heading = NSStackView(views: [
             Chrome.label(String(localized: "Tabs"), size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor), waiting,
-            NSView(), claudeButton,
-            Self.headingButton("plus", String(localized: "New Tab"), String(localized: "New Tab (⌘T)"), #selector(TabbedWindow.newTab(_:))),
+            NSView(), claudeButton, newTabButton,
         ])
-        gauge = Self.tool(gaugeSymbol, String(localized: "Usage"), String(localized: "Usage (⌥⌘J)")) {
-            _ = NSApp.sendAction(#selector(TabbedWindow.toggleUsagePanel(_:)), to: nil, from: nil)
-        }
         // A toggle, so that VoiceOver says whether the usage shows (#170): it does not read a button's selected state.
         gauge.setAccessibilityRole(.checkBox)
         gauge.setAccessibilitySubrole(.toggle)
         gauge.setAccessibilityValue(false)
-        let settingsSymbol = NSImageView(image: NSImage(systemSymbolName: "gearshape", accessibilityDescription: String(localized: "Settings"))!)
-        let settings = Self.tool(settingsSymbol, String(localized: "Settings"), String(localized: "Settings (⌘,)")) {
-            _ = NSApp.sendAction(#selector(AppDelegate.showSettings(_:)), to: nil, from: nil)
-        }
-        let row = NSStackView(views: [gauge!, settings].map { button in
+        let row = NSStackView(views: [gauge, settingsButton].map { button in
             let part = NSView()
             button.translatesAutoresizingMaskIntoConstraints = false
             part.addSubview(button)
@@ -298,30 +296,38 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     }
 
     /// A borderless button of the heading, whose action goes up the responder chain.
-    private static func headingButton(_ symbol: String, _ name: String, _ tip: String, _ action: Selector) -> NSButton {
+    private static func headingButton(_ symbol: String, _ name: String, _ action: Selector) -> NSButton {
         let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: name)!, target: nil, action: action)
         button.isBordered = false
         button.contentTintColor = .secondaryLabelColor
-        button.toolTip = tip
+        button.toolTip = name
         button.widthAnchor.constraint(equalToConstant: heading.button).isActive = true
         button.heightAnchor.constraint(equalToConstant: heading.button).isActive = true
         return button
     }
 
     /// A square button of the row of tools, its symbol in the middle.
-    private static func tool(_ symbol: NSImageView, _ name: String, _ tip: String, onClick: @escaping () -> Void) -> Clickable {
+    private static func tool(_ symbol: NSImageView, _ name: String, onClick: @escaping () -> Void) -> Clickable {
         symbol.contentTintColor = .secondaryLabelColor
         symbol.symbolConfiguration = .init(pointSize: tools.symbol, weight: .regular)
         let inset = (tools.button - symbol.intrinsicContentSize.width) / 2
         let vertical = (tools.button - symbol.intrinsicContentSize.height) / 2
         let button = Clickable(cornerRadius: Chrome.rowRadius, selected: false, [symbol],
                                padding: NSEdgeInsets(top: vertical, left: inset, bottom: vertical, right: inset))
-        button.toolTip = tip
+        button.toolTip = name
         button.setAccessibilityElement(true)
         button.setAccessibilityRole(.button)
         button.setAccessibilityLabel(name)
         button.onClick = onClick
         return button
+    }
+
+    /// The buttons' tips name the keys that the config binds.
+    func showKeys(_ config: Config) {
+        claudeButton.toolTip = config.tip(String(localized: "New Claude Tab"), for: "new_claude_tab")
+        newTabButton.toolTip = config.tip(String(localized: "New Tab"), for: "new_tab")
+        gauge.toolTip = config.tip(String(localized: "Usage"), for: "toggle_usage_panel")
+        settingsButton.toolTip = config.tip(String(localized: "Settings"), for: "open_config")
     }
 
     /// Slides the usage up from the row of tools, or back down.
@@ -330,7 +336,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         gauge.isOn = showsUsage
         gauge.setAccessibilityValue(showsUsage)
         // VoiceOver reads the new value only when told it changed.
-        NSAccessibility.post(element: gauge!, notification: .valueChanged)
+        NSAccessibility.post(element: gauge, notification: .valueChanged)
         gaugeSymbol.contentTintColor = showsUsage ? .labelColor : .secondaryLabelColor
         fitUsage(usage.contentHeight)
     }

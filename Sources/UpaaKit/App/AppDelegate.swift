@@ -302,7 +302,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Each window puts the mascot in one of its panes, or in none when it is turned off.
         for window in windows {
             window.refresh()
-            window.footer.showKeys(config)
+            window.showKeys()
         }
         for window in NSApp.windows where window.delegate is TabbedWindow {
             window.appearance = config.backgroundIsDark.map { NSAppearance(named: $0 ? .darkAqua : .aqua)! }

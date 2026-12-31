@@ -25,6 +25,13 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
         splitRight: 40, splitDown: 39, findButton: 42, panelSwitch: 53, panelButton: 44, updateButton: 40, lastTabsButton: 40,
         newTabButton: 40, usageButton: 40,
     ]
+    /// The buttons whose tips have a key: what each is called, and the command that the key is bound to.
+    private static let commands: [NSToolbarItem.Identifier: (name: String, action: String)] = [
+        splitRight: (String(localized: "Split Right"), "new_split:right"),
+        splitDown: (String(localized: "Split Down"), "new_split:down"),
+        findButton: (String(localized: "Find"), "start_search"), newTabButton: (String(localized: "New Tab"), "new_tab"),
+        usageButton: (String(localized: "Usage"), "toggle_usage_panel"),
+    ]
     /// What of the terminal's column the header leaves to the toolbar besides the buttons (#183): its margins, and
     /// more than the 8 points it wants between the header and the buttons; the window's own title left 15 in the CI
     /// shots, and this leaves 22.
@@ -112,13 +119,13 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
         case Self.panelEdge:
             return NSTrackingSeparatorToolbarItem(identifier: identifier, splitView: columns.splitView, dividerIndex: 1)
         case Self.splitRight:
-            return button(identifier, "rectangle.split.2x1", String(localized: "Split Right (⌘D)"),
+            return button(identifier, "rectangle.split.2x1", tip(of: identifier),
                           #selector(TabbedWindow.splitRight(_:)))
         case Self.splitDown:
-            return button(identifier, "rectangle.split.1x2", String(localized: "Split Down (⇧⌘D)"),
+            return button(identifier, "rectangle.split.1x2", tip(of: identifier),
                           #selector(TabbedWindow.splitDown(_:)))
         case Self.findButton:
-            return button(identifier, "magnifyingglass", String(localized: "Find (⌘F)"), #selector(TabbedWindow.showFindBar(_:)))
+            return button(identifier, "magnifyingglass", tip(of: identifier), #selector(TabbedWindow.showFindBar(_:)))
         case Self.panelButton:
             return button(identifier, "sidebar.right", String(localized: "Show or Hide Right Panel"),
                           #selector(TabbedWindow.togglePanel(_:)))
@@ -132,9 +139,9 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
             item.target = nil
             return item
         case Self.newTabButton:
-            return button(identifier, "plus", String(localized: "New Tab (⌘T)"), #selector(TabbedWindow.newTab(_:)))
+            return button(identifier, "plus", tip(of: identifier), #selector(TabbedWindow.newTab(_:)))
         case Self.usageButton:
-            return button(identifier, "gauge.with.dots.needle.33percent", String(localized: "Usage (⌥⌘J)"),
+            return button(identifier, "gauge.with.dots.needle.33percent", tip(of: identifier),
                           #selector(TabbedWindow.toggleUsagePanel(_:)))
         case Self.tabsItem:
             let item = NSToolbarItem(itemIdentifier: identifier)
@@ -167,7 +174,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     /// The changes and the links, one group in one glass capsule; the shown view's is selected (design A3, section 4), and
     /// the two fold into one while the panel is hidden, with a menu, so the buttons' shape tells whether the panel shows.
     private func makePanelSwitch() -> NSToolbarItemGroup {
-        let names = [String(localized: "Changes Panel (⌘J)"), String(localized: "Links Panel (⇧⌘J)")]
+        let names = panelTips
         let images = zip(["plus.forwardslash.minus", "link"], names).map {
             NSImage(systemSymbolName: $0, accessibilityDescription: $1) ?? NSImage()
         }
@@ -177,6 +184,17 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
         item.controlRepresentation = panel.isOpen ? .expanded : .collapsed
         item.selectedIndex = panelSwitchIndex
         return item
+    }
+
+    private func tip(of button: NSToolbarItem.Identifier) -> String {
+        Self.commands[button].map { config().tip($0.name, for: $0.action) } ?? ""
+    }
+
+    /// Those of the changes' and the links' button.
+    private var panelTips: [String] {
+        let config = config()
+        return [config.tip(String(localized: "Changes Panel"), for: "toggle_changes_panel"),
+                config.tip(String(localized: "Links Panel"), for: "toggle_links_panel")]
     }
 
     /// The shown view's button, or with the panel hidden the one that opens it, which the folded button shows.
@@ -192,8 +210,18 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
         if let index = index(of: identifier) { bar?.removeItem(at: index) }
     }
 
+    /// The buttons' tips name the keys that the config binds now.
+    func showKeys() {
+        for button in Self.commands.keys { rename(button, tip(of: button)) }
+        let panels = bar?.items.first { $0.itemIdentifier == Self.panelSwitch } as? NSToolbarItemGroup
+        for (item, tip) in zip(panels?.subitems ?? [], panelTips) { rename(item, tip) }
+    }
+
     private func rename(_ button: NSToolbarItem.Identifier, _ name: String) {
-        let item = bar?.items.first { $0.itemIdentifier == button }
+        rename(bar?.items.first { $0.itemIdentifier == button }, name)
+    }
+
+    private func rename(_ item: NSToolbarItem?, _ name: String) {
         item?.label = name
         item?.toolTip = name
         item?.image?.accessibilityDescription = name

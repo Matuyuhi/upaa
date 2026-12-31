@@ -180,6 +180,11 @@ final class Config {
         return Self.modifierSymbols.filter { modifiers.contains($0.flag) }.map(\.symbol).joined() + key
     }
 
+    /// A button's tip: the name, then the command's key when it has one, as in Split Right (⌘D).
+    func tip(_ name: String, for action: String) -> String {
+        keys(for: action).map { "\(name) (\($0))" } ?? name
+    }
+
     /// The modifiers of a keybind (UPAA_MOD_*).
     private static let modifierFlags: [(Int, NSEvent.ModifierFlags)] = [
         (UPAA_MOD_SHIFT, .shift), (UPAA_MOD_CTRL, .control), (UPAA_MOD_ALT, .option), (UPAA_MOD_SUPER, .command),
