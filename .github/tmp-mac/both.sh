@@ -46,6 +46,6 @@ one() {
 }
 export TEXT=short
 while [ "$SECONDS" -lt "$1" ]; do
-  for target in upaa field plain bare; do one "$target" new; done
+  for round in 'upaa 0' 'upaa 0.3' 'upaa 1' 'upaa human' 'upaa noj' 'field 0' 'field human'; do one ${round% *} ${round#* }; done
 done
 echo 'RND end'

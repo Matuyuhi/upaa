@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2]
+        n: [1, 2, 3]
     runs-on: xcode-27
     timeout-minutes: 35
     env:
@@ -96,4 +96,4 @@ jobs:
         run: python3 .github/tmp-mac/note.py && CONFIG=release sh scripts/build-app.sh
 
       - name: Both
-        run: bash .github/tmp-mac/both.sh 480
+        run: bash .github/tmp-mac/both.sh 660
