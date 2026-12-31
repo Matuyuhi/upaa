@@ -16,8 +16,7 @@ extension ChangesPanel {
             return NSSize(width: text.width + padding.left + padding.right,
                           height: text.height + padding.top + padding.bottom)
         }
-        let isVoiceOverOn = { NSWorkspace.shared.isVoiceOverEnabled }
-        return FlowView(sizes: sizes, isVoiceOverOn: isVoiceOverOn) { [weak self] index in
+        return FlowView(sizes: sizes, isVoiceOverOn: SightView.isVoiceOver) { [weak self] index in
             let file = files[index]
             let chip = Clickable(cornerRadius: Self.chip.radius, selected: file.path == selected, [label(file.path)],
                                  padding: padding)

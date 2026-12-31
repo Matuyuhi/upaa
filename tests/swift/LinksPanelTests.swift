@@ -34,19 +34,19 @@ final class LinksPanelTests: XCTestCase {
         let old = ["https://a.example/3", "https://a.example/2", "https://b.example/1"].enumerated().map {
             Link(address: $1, seen: Date(timeIntervalSince1970: -Double($0)))
         }
-        panel.show(old)
+        list(old, in: panel)
         let titles = ["/3", "/2", "/1"]
         let rows = try titles.map { try panel.label($0) }
         // Its host goes first, with the older one of it.
-        panel.show([Link(address: "https://b.example/4", seen: Date(timeIntervalSince1970: 1))] + old)
+        list([Link(address: "https://b.example/4", seen: Date(timeIntervalSince1970: 1))] + old, in: panel)
         for (title, row) in zip(titles, rows) { XCTAssertTrue(try panel.label(title) === row, title) }
         XCTAssertEqual(panel.words.filter { $0.hasPrefix("/") || $0.hasSuffix(".example") },
                        ["b.example", "/4", "/1", "a.example", "/3", "/2"])
 
         // Another tab's.
-        panel.show([old[1]])
+        list([old[1]], in: panel)
         XCTAssertEqual(panel.words.filter { $0.hasPrefix("/") }, ["/2"])
-        panel.show([])
+        list([], in: panel)
         XCTAssertTrue(panel.words.contains("No links yet"), "\(panel.words)")
     }
 
@@ -67,6 +67,30 @@ final class LinksPanelTests: XCTestCase {
         panel.layoutSubtreeIfNeeded()
         XCTAssertEqual(numbers().last, 300)
         XCTAssertLessThan(numbers().count, 50)
+    }
+
+    func testARowIsAsHighAsItsLines() throws {
+        let panel = LinksPanel(frame: NSRect(x: 0, y: 0, width: 300, height: 600)), config = Config()
+        panel.config = { config }
+        let known = pullRequest("one", 1), unknown = pullRequest("one", 2)
+        try answer(known, title: "日本語の題名と 👩‍👩‍👧")
+        let links = [unknown, known] + ["https://a.example/plain", "https://site.notion.site/日本語-🎉", "https://xn--r8jz45g.xn--zckzah/"]
+            .map { Link(address: $0, seen: Date(timeIntervalSince1970: 0)) }
+        list(links, in: panel)
+        func check(_ message: String) throws {
+            var rows: [Clickable] = [], views: [NSView] = [panel]
+            while let view = views.popLast() {
+                if let row = view as? Clickable { rows.append(row) } else { views += view.subviews }
+            }
+            XCTAssertEqual(rows.count, 5, message)
+            for row in rows { XCTAssertEqual(row.frame.height, row.fittingSize.height, accuracy: 0.5, "\(message) \(row.words)") }
+        }
+        try check("listed")
+        // The row changes its words where it is.
+        try answer(unknown, title: "Second 🎉")
+        list(links, in: panel)
+        XCTAssertTrue(panel.words.contains("Second 🎉"), "\(panel.words)")
+        try check("changed")
     }
 
     /// Shows the links and lays the panel out, which makes their rows.
@@ -93,21 +117,27 @@ final class LinksPanelTests: XCTestCase {
         panel.config = { config }
         let first = pullRequest("one", 1), second = pullRequest("one", 2)
         try answer(first, title: "First")
-        panel.show([first])
+        list([first], in: panel)
         let row = try panel.label("First")
-        panel.show([second, first])
+        list([second, first], in: panel)
         XCTAssertTrue(try panel.label("First") === row)
         XCTAssertTrue(panel.words.contains { $0.hasPrefix("#1") }, "\(panel.words)")
 
+        // It stands otherwise by the time another link comes.
+        try answer(first, title: "First again")
+        list([second, first, Link(address: "https://a.example/1", seen: Date(timeIntervalSince1970: 0))], in: panel)
+        XCTAssertTrue(panel.words.contains("First again"), "\(panel.words)")
+        try answer(first, title: "First")
+
         // One of another repository: each says its own.
-        panel.show([pullRequest("two", 3), second, first])
+        list([pullRequest("two", 3), second, first], in: panel)
         XCTAssertTrue(panel.words.contains { $0.hasPrefix("one#1") }, "\(panel.words)")
 
         // The list stays, and one of them stands otherwise.
         try answer(second, title: "Second")
-        panel.show([pullRequest("two", 3), second, first])
+        list([pullRequest("two", 3), second, first], in: panel)
         XCTAssertTrue(panel.words.contains("Second") && panel.words.contains("First"), "\(panel.words)")
-        panel.show([second])
+        list([second], in: panel)
         XCTAssertFalse(panel.words.contains("First"), "\(panel.words)")
         XCTAssertTrue(panel.words.contains { $0.hasPrefix("#2") }, "\(panel.words)")
     }
@@ -121,10 +151,10 @@ final class LinksPanelTests: XCTestCase {
             let around = sequence(first: try panel.label("/1") as NSView) { $0.superview }
             return try XCTUnwrap(around.compactMap { $0 as? Clickable }.first?.menu).items.map(\.title)
         }
-        panel.show([link])
+        list([link], in: panel)
         XCTAssertEqual(try menu(), ["Open Link", "Copy Link"])
         config = Config(text: "link-trusted-domain = a.example")
-        panel.show([link])
+        list([link], in: panel)
         XCTAssertEqual(try menu(), ["Open Link", "Copy Link", "Stop Trusting This Domain"])
     }
 }

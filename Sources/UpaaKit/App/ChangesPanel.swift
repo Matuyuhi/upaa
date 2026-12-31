@@ -43,7 +43,7 @@ final class ChangesPanel: NSView {
     private static let capsulePadding = NSEdgeInsets(top: 1, left: 7, bottom: 1, right: 7)
     /// The space between the two buttons.
     private static let buttonGap: CGFloat = 8
-    /// Sizes from the design (A3, 5): the space above and below the button, and the diff's box, font and lines.
+    /// Sizes from the design (A3, 5): the space above and below the button, and the diff's box.
     private static let buttonSpace = (above: CGFloat(8), below: CGFloat(10))
     /// A file's chip (M5): its padding and corner, which make it a pill, and where the chips sit under the heading.
     static let chip = (padding: NSEdgeInsets(top: 3, left: 10, bottom: 3, right: 10), radius: CGFloat(10),
@@ -55,9 +55,6 @@ final class ChangesPanel: NSView {
         appearance.performAsCurrentDrawingAppearance { color = color.withAlphaComponent(diffBox.opacity) }
         return color
     }
-    private static let diffFontSize: CGFloat = 11.5
-    static let diffLineHeight: CGFloat = 17
-    private static let diffLineInset: CGFloat = 10
     /// The space between a heading and the note under it.
     private static let noteGap: CGFloat = 6
     /// The heading's repository menu: its padding, which puts its name where the heading's text starts, and the space
@@ -338,15 +335,17 @@ final class ChangesPanel: NSView {
 
     /// The diff's box, whose rows are diffRows, still without lines.
     private func diffBox(root: String, isPast: Bool) -> NSView {
-        let diff = DiffRows([]) { Self.diffLine($0.text, heading: $0.line == nil) }
-        diff.edgeInsets = NSEdgeInsets(top: Self.diffBox.padding, left: 0, bottom: Self.diffBox.padding, right: 0)
+        // As wide as it will be, or it would be laid out twice, first as high as if no line wrapped.
+        let insets = rows.stack.edgeInsets
+        let diff = DiffRows(width: max(0, rows.stack.frame.width - insets.left - insets.right),
+                            isVoiceOverOn: SightView.isVoiceOver)
         diff.onOpen = { [weak self] in self?.openFile($0.file, line: $0.line) }
         diff.onAsk = { [weak self] in self?.onAsk?(LineMention(line: $0, root: root, isPast: isPast)) }
         diff.claude = claude
         diffRows = diff
         let box = Fill(Self.diffBoxColor, cornerRadius: Self.diffBox.radius)
         box.addSubview(diff)
-        diff.pin(to: box)
+        diff.pin(to: box, vertical: Self.diffBox.padding)
         box.toolTip = String(localized: "Click a line to open the file there")
         return box
     }
@@ -405,57 +404,5 @@ final class ChangesPanel: NSView {
         line.widthAnchor.constraint(equalTo: row.widthAnchor, constant: -padding.left - padding.right).isActive = true
         row.onClick = action
         return row
-    }
-
-    /// One line of the diff, diffLineHeight high as in the design. A line wider than the panel wraps, as the panel is too narrow to
-    /// scroll sideways through. Its text starts past the +, - or space in front and its own indentation, on every row, up
-    /// to a third of the narrowest panel, so a deep one still leaves room for the text. A line starting with anything
-    /// else, as @@ or git's "\ No newline at end of file", has no lead. That lead is an indent, not part of the text,
-    /// with the + or - in a label of its own: as text, its spaces were a place to break, so an indented line whose first
-    /// word did not fit after them broke there and left its first row empty (#75).
-    /// A file's heading in the whole diff is its path, in bold.
-    private static func diffLine(_ line: Substring, heading: Bool) -> NSView {
-        let font = NSFont.monospacedSystemFont(ofSize: diffFontSize, weight: heading ? .semibold : .regular)
-        let lead = !heading && line.first.map { "+- ".contains($0) } == true
-            ? line.prefix(1) + line.dropFirst().prefix { $0 == " " || $0 == "\t" } : ""
-        let height = NSMutableParagraphStyle()
-        height.minimumLineHeight = diffLineHeight
-        height.maximumLineHeight = diffLineHeight
-        // The extra height of a line goes above its text, so the text moves up by half of it to sit in the middle.
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: font, .paragraphStyle: height, .baselineOffset: (diffLineHeight - font.ascender + font.descender) / 2,
-            .foregroundColor: line.hasPrefix("@@") && !heading ? NSColor.secondaryLabelColor : .labelColor,
-        ]
-        let style = height.mutableCopy() as! NSMutableParagraphStyle
-        style.headIndent = min(NSAttributedString(string: String(lead), attributes: [.font: font]).size().width,
-                               Chrome.sidePanelWidth / 3)
-        style.firstLineHeadIndent = style.headIndent
-        let label = WrappingLabel(wrappingLabelWithString: "")
-        // A line with nothing after its lead keeps a space, so it is still one line high.
-        let body = line.dropFirst(lead.count)
-        label.attributedStringValue = NSAttributedString(string: body.isEmpty ? " " : String(body),
-                                                         attributes: attributes.merging([.paragraphStyle: style]) { $1 })
-        label.isSelectable = false
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let fill = Fill(heading ? .clear : line.hasPrefix("+") ? Chrome.addedLine : line.hasPrefix("-") ? Chrome.removedLine : .clear)
-        fill.addSubview(label)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: fill.leadingAnchor, constant: diffLineInset),
-            label.trailingAnchor.constraint(equalTo: fill.trailingAnchor, constant: -diffLineInset),
-            label.topAnchor.constraint(equalTo: fill.topAnchor),
-            label.bottomAnchor.constraint(equalTo: fill.bottomAnchor),
-        ])
-        if !lead.isEmpty, line.hasPrefix("+") || line.hasPrefix("-") {
-            let marker = NSTextField(labelWithAttributedString: NSAttributedString(string: String(line.prefix(1)),
-                attributes: attributes.merging([.foregroundColor: line.hasPrefix("+") ? Chrome.added : Chrome.removed]) { $1 }))
-            fill.addSubview(marker)
-            marker.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                marker.leadingAnchor.constraint(equalTo: label.leadingAnchor),
-                marker.topAnchor.constraint(equalTo: label.topAnchor),
-            ])
-        }
-        return fill
     }
 }
