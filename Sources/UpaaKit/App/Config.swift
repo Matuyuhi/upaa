@@ -262,15 +262,15 @@ final class Config {
     /// it is.
     static func save(_ key: String, _ values: [String], entry: Int? = nil) throws {
         try edit { lines in
-            func matches(_ line: String) -> Bool {
+            func matches(_ line: Data) -> Bool {
                 guard Self.key(of: line) == key else { return false }
                 // A palette line's value is the entry, then = and the color.
-                let value = line.split(separator: "=", maxSplits: 1).dropFirst().first
+                let value = String(decoding: line, as: UTF8.self).split(separator: "=", maxSplits: 1).dropFirst().first
                 return entry.map { value?.split(separator: "=").first?.trimmingCharacters(in: .whitespaces) == String($0) } ?? true
             }
             let at = lines.firstIndex(where: matches) ?? lines.count
             lines.removeAll(where: matches)
-            lines.insert(contentsOf: values.map { "\(key) = \($0)" }, at: at)
+            lines.insert(contentsOf: values.map { Data("\(key) = \($0)".utf8) }, at: at)
         }
     }
 
@@ -295,18 +295,21 @@ final class Config {
     private static let backupExtension = "bak"
 
     /// What comes before = on a line, without the spaces around it.
-    private static func key(of line: String) -> String {
-        line.split(separator: "=", maxSplits: 1).first?.trimmingCharacters(in: .whitespaces) ?? ""
+    private static func key(of line: Data) -> String {
+        String(decoding: line, as: UTF8.self).split(separator: "=", maxSplits: 1).first?.trimmingCharacters(in: .whitespaces) ?? ""
     }
 
-    /// Reads the user's file as lines, lets change edit them and writes them back. A link to the file is followed.
-    private static func edit(_ change: (inout [String]) -> Void) throws {
-        let url = fileURL.resolvingSymlinksInPath()
-        var lines = (try? String(contentsOf: url, encoding: .utf8))?.components(separatedBy: "\n") ?? []
-        if lines.last == "" { lines.removeLast() }
+    /// Reads the user's file as lines, lets change edit them and writes them back. A link to the file is followed. The lines
+    /// are bytes, so that one that is not UTF-8, which load reads past, stays as it is. A file that is there and cannot be
+    /// read is left alone.
+    private static func edit(_ change: (inout [Data]) -> Void) throws {
+        let url = fileURL.resolvingSymlinksInPath(), newline = UInt8(ascii: "\n")
+        var lines = try FileManager.default.fileExists(atPath: url.path)
+            ? Data(contentsOf: url).split(separator: newline, omittingEmptySubsequences: false) : []
+        if lines.last?.isEmpty == true { lines.removeLast() }
         change(&lines)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+        try Data((lines + [Data()]).joined(separator: [newline])).write(to: url, options: .atomic)
     }
 
     /// The user's file, made empty first if there is none, so that an editor can open it.
