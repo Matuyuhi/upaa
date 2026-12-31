@@ -31,7 +31,7 @@ final class ChangesPanel: NSView {
     private var reading = false
     /// A read asked for while one was running, done once it ends.
     private var queued: String?
-    private let rows = NSStackView()
+    private let rows = PanelRows<Row>()
     private(set) var diffRows: DiffRows?
     private let openButton = NSButton(title: String(localized: "Open in Editor"), target: nil, action: nil)
     private let wholeButton = NSButton(title: String(localized: "Whole Diff"), target: nil, action: nil)
@@ -46,8 +46,8 @@ final class ChangesPanel: NSView {
     /// Sizes from the design (A3, 5): the space above and below the button, and the diff's box, font and lines.
     private static let buttonSpace = (above: CGFloat(8), below: CGFloat(10))
     /// A file's chip (M5): its padding and corner, which make it a pill, and where the chips sit under the heading.
-    private static let chip = (padding: NSEdgeInsets(top: 3, left: 10, bottom: 3, right: 10), radius: CGFloat(10),
-                               inset: CGFloat(2), above: CGFloat(8))
+    static let chip = (padding: NSEdgeInsets(top: 3, left: 10, bottom: 3, right: 10), radius: CGFloat(10),
+                       inset: CGFloat(2), above: CGFloat(8))
     private static let diffBox = (padding: CGFloat(6), radius: CGFloat(10), opacity: 0.8, above: CGFloat(8))
     /// A system color with an opacity stays the one of the mode it was made in, so this makes it for each (#517).
     private static let diffBoxColor = NSColor(name: nil) { appearance in
@@ -70,7 +70,7 @@ final class ChangesPanel: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        let scroll = Chrome.scroller(rows)
+        let scroll = Chrome.scroller(rows.stack)
 
         openButton.target = self
         openButton.action = #selector(openInEditor)
@@ -128,7 +128,7 @@ final class ChangesPanel: NSView {
     }
 
     /// Shows the file's diff, leaving the whole diff.
-    private func select(_ path: String) {
+    func select(_ path: String) {
         selectedPath = path
         whole = false
         if let folder { refresh(directory: folder) }
@@ -151,7 +151,7 @@ final class ChangesPanel: NSView {
     }
 
     /// Shows the repository at path, inside the state's home, from its working tree.
-    private func show(repository path: String) {
+    func show(repository path: String) {
         guard let state else { return }
         chosen = (state.home, path)
         selectedPath = nil
@@ -229,99 +229,130 @@ final class ChangesPanel: NSView {
 
     // MARK: Drawing the rows
 
+    private enum Row: Hashable {
+        case note(String)
+        case repository(String)
+        case title(String, isFirst: Bool)
+        case workingTree(String, isSelected: Bool)
+        case commit(GitCommit, detail: String, isHead: Bool, isSelected: Bool)
+        case earlier
+        case line
+        case files([ChangedFile], selected: String?, root: String)
+        /// The lines are not in it: they change in the view.
+        case diff(root: String, isPast: Bool)
+    }
+
     private func show(_ state: GitChanges?) {
-        rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        diffRows = nil
         buttons.isHidden = state?.selected == nil
         // In the whole diff no file is picked out, so a click on a line opens it.
         openButton.isHidden = state?.whole == true
         wholeButton.state = state?.whole == true ? .on : .off
-        guard let state else {
-            add(Chrome.panelHeading(Chrome.label(String(localized: "Not a git repository"), size: Chrome.smallText,
-                                                color: .secondaryLabelColor)), inset: Chrome.noteInset)
-            return
+        rows.show(state.map(list) ?? [
+            PanelRow(key: .note(String(localized: "Not a git repository")), inset: Chrome.noteInset) {
+                Chrome.panelHeading(Chrome.label(String(localized: "Not a git repository"), size: Chrome.smallText,
+                                                 color: .secondaryLabelColor))
+            },
+        ])
+        if let diff = state?.diff, !diff.isEmpty { diffRows?.show(diff) } else { diffRows = nil }
+    }
+
+    private func list(_ state: GitChanges) -> [PanelRow<Row>] {
+        func note(_ text: String, size: CGFloat = Chrome.text, top: CGFloat) -> PanelRow<Row> {
+            PanelRow(key: .note(text), inset: Chrome.noteInset, top: top) {
+                Chrome.label(text, size: size, color: .secondaryLabelColor)
+            }
         }
+        var list: [PanelRow<Row>] = []
         // The count stands in for a badge on the toolbar button, which a button in a group cannot show. With no changes,
         // the working tree's row says so instead.
         let count = state.changed == 0 ? String(localized: "Changes") : String(localized: "Changes \(state.changed)")
-        let title = Chrome.label(([count] + [state.branch].compactMap { $0 }).joined(separator: " · "), size: Chrome.smallText,
-                                 weight: .semibold, color: .secondaryLabelColor)
-        if state.repositories.count > 1 || state.repositories.first?.kind != .folder {
+        let title = ([count] + [state.branch].compactMap { $0 }).joined(separator: " · ")
+        let isFirst = state.repositories.count == 1 && state.repositories.first?.kind == .folder
+        if !isFirst {
             // Over it, the repository shown, whose menu lists the others (#259).
-            add(Chrome.panelHeading(repositoryButton(state)), inset: Self.chip.inset)
-            add(title, inset: Chrome.noteInset)
-        } else {
-            add(Chrome.panelHeading(title), inset: Chrome.noteInset)
+            let name = state.repositories.first { $0.path == state.root }?.name ?? ""
+            list.append(PanelRow(key: .repository(name), inset: Self.chip.inset) { [self] in
+                Chrome.panelHeading(repositoryButton(name))
+            })
         }
+        list.append(PanelRow(key: .title(title, isFirst: isFirst), inset: Chrome.noteInset) {
+            let label = Chrome.label(title, size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor)
+            return isFirst ? Chrome.panelHeading(label) : label
+        })
         // The working tree, then the latest commits, the first of which is HEAD (M5 rows).
         let working = state.changed == 0
             ? String(localized: "No changes") : String(localized: "\(state.changed) not committed")
-        add(row(String(localized: "Working Tree"), detail: working, selected: state.commit == nil) { [weak self] in
-            self?.pick(commit: nil)
-        }, inset: Self.chip.inset, top: Self.noteGap)
+        list.append(PanelRow(key: .workingTree(working, isSelected: state.commit == nil), inset: Self.chip.inset,
+                             top: Self.noteGap) { [self] in
+            row(String(localized: "Working Tree"), detail: working, selected: state.commit == nil) { [weak self] in
+                self?.pick(commit: nil)
+            }
+        })
         let age = RelativeDateTimeFormatter()
         for (index, commit) in state.commits.enumerated() {
             let detail = "\(commit.hash) · \(age.localizedString(for: commit.date, relativeTo: Date()))"
             let selected = state.commit == commit.hash
-            add(row(commit.subject, detail: detail, mono: true, head: index == 0, selected: selected) { [weak self] in
-                self?.pick(commit: commit.hash)
-            }, inset: Self.chip.inset)
+            list.append(PanelRow(key: .commit(commit, detail: detail, isHead: index == 0, isSelected: selected),
+                                 inset: Self.chip.inset) { [self] in
+                row(commit.subject, detail: detail, mono: true, head: index == 0, selected: selected) { [weak self] in
+                    self?.pick(commit: commit.hash)
+                }
+            })
         }
         if state.more {
-            let earlier = Clickable(cornerRadius: Chrome.rowRadius, selected: false,
-                                    [Chrome.label(String(localized: "Earlier Commits…"), size: Chrome.smallText,
-                                                  color: .secondaryLabelColor)], padding: Self.commitRow.padding)
-            earlier.onClick = { [weak self] in self?.listEarlierCommits() }
-            add(earlier, inset: Self.chip.inset)
+            list.append(PanelRow(key: .earlier, inset: Self.chip.inset) { [weak self] in
+                let earlier = Clickable(cornerRadius: Chrome.rowRadius, selected: false,
+                                        [Chrome.label(String(localized: "Earlier Commits…"), size: Chrome.smallText,
+                                                      color: .secondaryLabelColor)], padding: Self.commitRow.padding)
+                earlier.onClick = { self?.listEarlierCommits() }
+                return earlier
+            })
         }
-        let rule = Fill(Chrome.line)
-        rule.heightAnchor.constraint(equalToConstant: Chrome.lineWidth).isActive = true
-        add(rule, inset: Chrome.noteInset, top: Self.chip.above)
+        list.append(PanelRow(key: .line, inset: Chrome.noteInset, top: Self.chip.above) {
+            let rule = Fill(Chrome.line)
+            rule.heightAnchor.constraint(equalToConstant: Chrome.lineWidth).isActive = true
+            return rule
+        })
         if state.files.isEmpty, state.commit != nil {
             // A commit that changes no file, as one made with --allow-empty.
-            add(Chrome.label(String(localized: "No changes"), size: Chrome.text, color: .secondaryLabelColor),
-                inset: Chrome.noteInset, top: Self.chip.above)
+            list.append(note(String(localized: "No changes"), top: Self.chip.above))
         } else if !state.files.isEmpty {
-            // The files, as chips that wrap to the next row (M5).
-            let chips = FlowView()
-            for file in state.files {
-                // In the whole diff no file is picked out.
-                let selected = !state.whole && file.path == state.selected
-                let label = Chrome.label(file.path, size: Chrome.smallText, weight: selected ? .medium : .regular, mono: true,
-                                         color: selected ? .labelColor : .secondaryLabelColor)
-                let chip = Clickable(cornerRadius: Self.chip.radius, selected: selected, [label], padding: Self.chip.padding)
-                // A repository inside has no diff here: a click shows it.
-                let inside = (state.root as NSString)
-                    .appendingPathComponent(file.path.hasSuffix("/") ? String(file.path.dropLast()) : file.path)
-                chip.onClick = file.isRepository ? { [weak self] in self?.show(repository: inside) }
-                    : { [weak self] in self?.select(file.path) }
-                chips.addSubview(chip)
-            }
-            add(chips, inset: Self.chip.inset, top: Self.chip.above)
+            // The files, as chips that wrap to the next row (M5). In the whole diff no file is picked out.
+            let selected = state.whole ? nil : state.selected
+            list.append(PanelRow(key: .files(state.files, selected: selected, root: state.root), inset: Self.chip.inset,
+                                 top: Self.chip.above) { [self] in
+                chips(state.files, selected: selected, root: state.root)
+            })
         }
-        guard !state.diff.isEmpty else { return }
-        let diff = DiffRows(state.diff) { Self.diffLine($0.text, heading: $0.line == nil) }
+        guard !state.diff.isEmpty else { return list }
+        let isPast = state.commit != nil
+        list.append(PanelRow(key: .diff(root: state.root, isPast: isPast), top: Self.diffBox.above) { [self] in
+            diffBox(root: state.root, isPast: isPast)
+        })
+        if state.cut {
+            list.append(note(String(localized: "Showing the first \(GitChanges.maxDiffLines) lines"),
+                             size: Chrome.smallText, top: Self.noteGap))
+        }
+        return list
+    }
+
+    /// The diff's box, whose rows are diffRows, still without lines.
+    private func diffBox(root: String, isPast: Bool) -> NSView {
+        let diff = DiffRows([]) { Self.diffLine($0.text, heading: $0.line == nil) }
         diff.edgeInsets = NSEdgeInsets(top: Self.diffBox.padding, left: 0, bottom: Self.diffBox.padding, right: 0)
         diff.onOpen = { [weak self] in self?.openFile($0.file, line: $0.line) }
-        diff.onAsk = { [weak self] in
-            self?.onAsk?(LineMention(line: $0, root: state.root, isPast: state.commit != nil))
-        }
+        diff.onAsk = { [weak self] in self?.onAsk?(LineMention(line: $0, root: root, isPast: isPast)) }
         diff.claude = claude
         diffRows = diff
         let box = Fill(Self.diffBoxColor, cornerRadius: Self.diffBox.radius)
         box.addSubview(diff)
         diff.pin(to: box)
         box.toolTip = String(localized: "Click a line to open the file there")
-        add(box, top: Self.diffBox.above)
-        if state.cut {
-            add(Chrome.label(String(localized: "Showing the first \(GitChanges.maxDiffLines) lines"), size: Chrome.smallText,
-                             color: .secondaryLabelColor), inset: Chrome.noteInset, top: Self.noteGap)
-        }
+        return box
     }
 
     /// The repository shown, by name, with a chevron: a click lists the others.
-    private func repositoryButton(_ state: GitChanges) -> NSView {
-        let name = state.repositories.first { $0.path == state.root }?.name ?? ""
+    private func repositoryButton(_ name: String) -> NSView {
         let label = Chrome.label(name, size: Chrome.text, weight: .semibold, mono: true)
         let chevron = NSImageView(image: NSImage(systemSymbolName: "chevron.down",
                                                  accessibilityDescription: nil)?
@@ -348,11 +379,6 @@ final class ChangesPanel: NSView {
             }
         }
         return button
-    }
-
-    private func add(_ view: NSView, inset: CGFloat = 0, top: CGFloat = 0) {
-        rows.addFullWidth(view, inset: inset)
-        if let previous = rows.arrangedSubviews.dropLast().last { rows.setCustomSpacing(top, after: previous) }
     }
 
     /// The working tree's or a commit's row: its name, and under it the detail (a commit's short hash and age), with a

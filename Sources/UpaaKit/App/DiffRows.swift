@@ -1,8 +1,8 @@
 import AppKit
 
-/// The rows of the Changes panel's diff, one for each of its lines. A click on a row gives its line to onOpen. While the
-/// tab has a Claude Code, the row under the pointer is marked and has a button at its end, which gives the line to onAsk
-/// (#491).
+/// The rows of the Changes panel's diff, one for each of its lines; when the diff changes, a line that stays keeps its row.
+/// A click on a row gives its line to onOpen. While the tab has a Claude Code, the row under the pointer is marked and has a
+/// button at its end, which gives the line to onAsk (#491).
 final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
     var onOpen: ((DiffLine) -> Void)?
     var onAsk: ((DiffLine) -> Void)?
@@ -16,7 +16,9 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
         }
     }
 
-    private let lines: [DiffLine]
+    private var lines: [DiffLine] = []
+    /// Makes a line's view.
+    private let makeRow: (DiffLine) -> NSView
     /// The row under the pointer.
     private var hovered: Int? {
         didSet { if hovered != oldValue { showButton() } }
@@ -30,28 +32,43 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
     private static let buttonInset: CGFloat = 6
     private static var askTitle: String { String(localized: "Ask Claude About This Line") }
 
-    /// row makes a line's view.
-    init(_ lines: [DiffLine], row: (DiffLine) -> NSView) {
-        self.lines = lines
+    init(_ lines: [DiffLine], row: @escaping (DiffLine) -> NSView) {
+        makeRow = row
         super.init(frame: .zero)
         orientation = .vertical
         alignment = .leading
         spacing = 0
-        lines.forEach { addFullWidth(row($0)) }
 
         button.image = AskPill.bubble(Self.askTitle)
         button.isBordered = false
         button.contentTintColor = .controlAccentColor
         button.target = self
         button.action = #selector(askLine)
+        let click = NSClickGestureRecognizer(target: self, action: #selector(openLine(_:)))
+        click.delegate = self
+        addGestureRecognizer(click)
+        show(lines)
+    }
+
+    /// Making every row again held the window for half a second at each edit of a long diff (#779).
+    func show(_ new: [DiffLine]) {
+        guard new != lines else { return }
+        hovered = nil
+        for change in new.difference(from: lines, by: { $0.text == $1.text && ($0.line == nil) == ($1.line == nil) }) {
+            switch change {
+            case .remove(let index, _, _): arrangedSubviews[index].removeFromSuperview()
+            case .insert(let index, let line, _): addFullWidth(makeRow(line), at: index)
+            }
+        }
+        lines = new
         // Over the rows, which are not moved for them.
         for view in [mark, pill, button] {
             view.isHidden = true
             addSubview(view)
         }
-        let click = NSClickGestureRecognizer(target: self, action: #selector(openLine(_:)))
-        click.delegate = self
-        addGestureRecognizer(click)
+        setActions()
+        // For the row now under a pointer that stays.
+        needsLayout = true
     }
 
     @available(*, unavailable)
@@ -79,7 +96,11 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp,
                                                               .inVisibleRect], owner: self))
-        // Rows also come under a pointer that stays: as the panel scrolls, and when the diff changes.
+        followPointer()
+    }
+
+    /// Rows also come under a pointer that stays: as the panel scrolls, and when the diff changes.
+    private func followPointer() {
         if let window, NSApplication.shared.isActive { follow(window.mouseLocationOutsideOfEventStream) }
     }
 
@@ -90,6 +111,7 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
     /// A row that wraps at another width has another height.
     override func layout() {
         super.layout()
+        followPointer()
         showButton()
     }
 

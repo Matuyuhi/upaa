@@ -10,6 +10,13 @@ final class LinksPanel: NSView {
     private var shown: (links: [Link], config: Config)?
     /// The links last given, listed once the panel shows.
     private var latest: [Link] = []
+    private enum Row: Hashable {
+        case title(Int)
+        case empty
+        case host(String, count: Int)
+        /// A pull request's row has its name, which goes by the others' repositories.
+        case link(Link, name: String?)
+    }
     /// The pull requests among the links listed, as they stood then. Each one's row is in a place of its own, for a new row
     /// to take over once it stands otherwise.
     private struct Listed {
@@ -19,7 +26,7 @@ final class LinksPanel: NSView {
     private var pullRequests: [Listed] = []
     /// Their repositories (PullRequest.fullName): with more than one, each row says its own.
     private var repositories: Set<String> = []
-    private let rows = NSStackView()
+    private let rows = PanelRows<Row>()
     /// Sizes from the design (A3, 5): the space above a note, a group's heading and each link, and a link's row.
     private static let gap = (note: CGFloat(6), group: CGFloat(10), link: CGFloat(2))
     private static let linkPadding = NSEdgeInsets(top: 7, left: 8, bottom: 7, right: 8)
@@ -29,7 +36,7 @@ final class LinksPanel: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        let scroll = Chrome.scroller(rows)
+        let scroll = Chrome.scroller(rows.stack)
         addSubview(scroll)
         scroll.pin(to: self)
         show([])
@@ -41,22 +48,24 @@ final class LinksPanel: NSView {
     }
 
     /// Lists links, which are newest first. They are listed again when the config changes, as what is trusted may have.
-    /// Not while the panel is hidden, which it is unless the links are picked: a row for each of thousands of links
-    /// took most of a second each time new ones came (#300).
+    /// Not while the panel is hidden, which it is unless the links are picked (#300).
     func show(_ links: [Link]) {
         latest = links
         guard !isHiddenOrHasHiddenAncestor else { return }
         let config = self.config()
         guard shown.map({ $0.links != links || $0.config !== config }) ?? true else { return showStates() }
+        // Every row goes by the config.
+        if shown?.config !== config { rows.show([]) }
         shown = (links, config)
-        pullRequests = []
         repositories = Set(links.compactMap { PullRequest($0.address)?.fullName })
-        rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        add(Chrome.panelHeading(Chrome.label(String(localized: "Links in This Session · \(links.count)"), size: Chrome.smallText,
-                                             weight: .semibold, color: .secondaryLabelColor)), inset: Chrome.noteInset)
+        var list = [PanelRow<Row>(key: .title(links.count), inset: Chrome.noteInset) {
+            Chrome.panelHeading(Chrome.label(String(localized: "Links in This Session · \(links.count)"),
+                                             size: Chrome.smallText, weight: .semibold, color: .secondaryLabelColor))
+        }]
         if links.isEmpty {
-            add(Chrome.label(String(localized: "No links yet"), size: Chrome.text, color: .secondaryLabelColor),
-                inset: Chrome.noteInset, top: Self.gap.note)
+            list.append(PanelRow(key: .empty, inset: Chrome.noteInset, top: Self.gap.note) {
+                Chrome.label(String(localized: "No links yet"), size: Chrome.text, color: .secondaryLabelColor)
+            })
         }
         // Each host once, where its newest link puts it.
         var hosts: [String] = []
@@ -68,24 +77,31 @@ final class LinksPanel: NSView {
         }
         for host in hosts {
             let members = groups[host] ?? []
-            let heading = NSStackView(views: [
-                Chrome.label(host.isEmpty ? String(localized: "Other") : host, size: Chrome.smallText, color: .secondaryLabelColor),
-                Chrome.spacer(),
-                Chrome.label("\(members.count)", size: Chrome.smallText, color: .secondaryLabelColor),
-            ])
-            add(heading, inset: Chrome.noteInset, top: Self.gap.group)
+            list.append(PanelRow(key: .host(host, count: members.count), inset: Chrome.noteInset, top: Self.gap.group) {
+                NSStackView(views: [
+                    Chrome.label(host.isEmpty ? String(localized: "Other") : host, size: Chrome.smallText,
+                                 color: .secondaryLabelColor),
+                    Chrome.spacer(),
+                    Chrome.label("\(members.count)", size: Chrome.smallText, color: .secondaryLabelColor),
+                ])
+            })
             for (link, check) in members {
-                guard let pullRequest = PullRequest(link.address) else {
-                    add(row(link, check), top: Self.gap.link)
-                    continue
-                }
-                let listed = Listed(pullRequest: pullRequest, link: link, check: check, place: NSView(),
-                                    state: PullRequestReads.shared.state(of: pullRequest, now: Date()))
-                fill(listed)
-                add(listed.place, top: Self.gap.link)
-                pullRequests.append(listed)
+                let pullRequest = PullRequest(link.address)
+                let key = Row.link(link, name: pullRequest?.name(among: repositories))
+                list.append(PanelRow(key: key, top: Self.gap.link) { [self] in
+                    guard let pullRequest else { return row(link, check) }
+                    let listed = Listed(pullRequest: pullRequest, link: link, check: check, place: NSView(),
+                                        state: PullRequestReads.shared.state(of: pullRequest, now: Date()))
+                    fill(listed)
+                    pullRequests.append(listed)
+                    return listed.place
+                })
             }
         }
+        rows.show(list)
+        // Without those whose row went, the newest first.
+        pullRequests = pullRequests.filter { $0.place.superview != nil }.sorted { $0.link.seen > $1.link.seen }
+        showStates()
     }
 
     /// Makes the rows of the pull requests that stand otherwise than listed again, and only those, as the list can be long.
@@ -174,11 +190,6 @@ final class LinksPanel: NSView {
         }
         row.menu = ClosureMenu(items)
         return row
-    }
-
-    private func add(_ view: NSView, inset: CGFloat = 0, top: CGFloat = 0) {
-        rows.addFullWidth(view, inset: inset)
-        if let previous = rows.arrangedSubviews.dropLast().last { rows.setCustomSpacing(top, after: previous) }
     }
 
     /// A short name for an address, and, on GitHub, its repository.
