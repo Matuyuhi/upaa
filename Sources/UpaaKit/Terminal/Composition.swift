@@ -9,8 +9,6 @@ struct Composition {
     /// Control-J, K and L, with which macOS's Japanese input converts to hiragana, katakana and letters. The program would
     /// start a new line, delete the rest of the line and clear the screen (#676).
     private static let converting: [String?] = ["\n", "\u{0B}", "\u{0C}"]
-    /// Return and Escape, which every IME takes while it composes: it enters its text, or takes it back.
-    private static let entering = "\r", cancelling = "\u{1B}"
 
     /// Whether IME may be composing, until it enters or leaves out its text or macOS leaves a key to the view. It also is
     /// while there is no marked text: macOS takes that away when IME is slow, and gives it late when IME just started.
@@ -36,10 +34,11 @@ struct Composition {
         return nil
     }
 
-    /// Whether the text that macOS inserts is only the Space or Return that IME did not take, in place of an answer. It is
-    /// none of IME's, so the marked text stays until the key's end, or until IME changes it.
+    /// Whether the text that macOS inserts is only the Space, Return or Enter that IME did not take, in place of an answer.
+    /// It is none of IME's, so the marked text stays until the key's end, or until IME changes it.
     func isUntaken(_ text: String) -> Bool {
-        key?.wasMarked == true && inserted.isEmpty && text == key?.own && [" ", Self.entering].contains(text)
+        guard let key, key.wasMarked, inserted.isEmpty, text == key.own else { return false }
+        return text == " " || key.isEntering
     }
 
     /// macOS leaves the key to the view (doCommand).
@@ -58,9 +57,9 @@ struct Composition {
         if isAnswered && isLeft { mayCompose = false }
 
         // IME forgot its text, which still shows: macOS's own Japanese input can, in any app, while it starts (#687).
-        if key.wasMarked, isMarked, isAnswered, isOwn || isLeft, let own = key.own, [Self.entering, Self.cancelling].contains(own) {
+        if key.wasMarked, isMarked, isAnswered, isOwn || isLeft, key.isEntering || key.isCancelling {
             mayCompose = false
-            return .shownText(isEntered: own == Self.entering)
+            return .shownText(isEntered: key.isEntering)
         }
         // Keys during composition belong to IME, also a Space before macOS gives its marked text.
         if key.wasMarked || isMarked || !isAnswered && mayCompose && inserted == " " {

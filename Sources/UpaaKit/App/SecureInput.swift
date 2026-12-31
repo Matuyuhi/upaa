@@ -82,8 +82,7 @@ final class SecureInput: NSObject, NSMenuItemValidation {
         guard asked != (pane.sourceBefore != nil) else { return }
         if asked {
             pane.sourceBefore = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
-            pane.inputContext?.discardMarkedText()
-            pane.unmarkText()
+            pane.endMarkedText(isEntered: false)
             pane.inputContext?.allowedInputSourceLocales = [NSAllRomanInputSourcesLocaleIdentifier]
         } else {
             pane.inputContext?.allowedInputSourceLocales = nil

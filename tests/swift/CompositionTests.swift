@@ -104,7 +104,7 @@ final class CompositionTests: XCTestCase {
     }
 
     func testReturnEntersTheTextThatTheInputMethodForgotAndEscapeLeavesItOut() { // #687
-        for (own, isEntered) in [("\r", true), ("\u{1B}", false)] {
+        for (own, isEntered) in [("\r", true), ("\u{03}", true), ("\u{1B}", false)] {
             for told in [Told.inserts(own), .leaves] {
                 compose()
                 // Its text may still come after a Space that it did not take, so that enters nothing.
@@ -113,6 +113,9 @@ final class CompositionTests: XCTestCase {
                 XCTAssertEqual(press(own, [.leaves]), .program(""))
             }
         }
+        // Control-C has the character of the keypad's Enter.
+        compose()
+        XCTAssertEqual(press("\u{03}", [.leaves], marked: (true, true), hasControl: true), .inputMethod(enters: ""))
     }
 
     func testTheTextThatShowsStaysWhileTheInputMethodMayHaveIt() { // #687
@@ -126,9 +129,9 @@ final class CompositionTests: XCTestCase {
         }
     }
 
-    func testOnlyAKeysOwnSpaceOrReturnLeavesTheMarkedText() { // #687
+    func testOnlyAKeysOwnSpaceReturnOrEnterLeavesTheMarkedText() { // #687
         let inserted: [(own: String, text: String, isMarked: Bool, isUntaken: Bool)] = [
-            (" ", " ", true, true), ("\r", "\r", true, true),
+            (" ", " ", true, true), ("\r", "\r", true, true), ("\u{03}", "\u{03}", true, true),
             // Nothing composed; entered by the input method, also a letter as it is; an accent; and keys that end it.
             (" ", " ", false, false), ("\r", "か", true, false), ("ㅋ", "ㅋ", true, false), (" ", "´", true, false),
             ("\u{1B}", "\u{1B}", true, false),

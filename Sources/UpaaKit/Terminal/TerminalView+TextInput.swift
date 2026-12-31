@@ -10,10 +10,11 @@ extension TerminalView: NSTextInputClient {
         if let text = composition.insert(text) { session.write(text) }
     }
 
-    /// Takes the marked text away, and enters it as it shows or leaves it out. Left out also while a program asks for a
-    /// password, which would get it unseen, as when the question comes (SecureInput).
+    /// Takes the marked text away, also from the input method, and enters it as it shows or leaves it out. Left out also
+    /// while a program asks for a password, which would get it unseen, as when the question comes (SecureInput).
     func endMarkedText(isEntered: Bool) {
         let text = markedText.text
+        inputContext?.discardMarkedText()
         unmarkText()
         if isEntered, !session.hidesInput { session.write(text) }
     }

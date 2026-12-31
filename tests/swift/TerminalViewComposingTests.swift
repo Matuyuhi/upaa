@@ -39,9 +39,10 @@ final class TerminalViewComposingTests: XCTestCase {
 
     func testReturnEntersForgottenTextOnceAndIsNotSent() throws { // #687
         let window = try WindowOfNumberedPanes(script: "printf ready; read text; printf \"<$text>\"; read _")
-        for text in ["きょうは", "あした"] {
+        // With Return, and with the keypad's Enter.
+        for (text, key, code) in [("きょうは", "\r", UInt16(36)), ("あした", "\u{03}", 76)] {
             show(text, in: window[1])
-            try press("\r", 36, in: window[1])
+            try press(key, code, in: window[1])
             XCTAssertEqual(window[1].markedText.text, "")
         }
         try press("\r", 36, in: window[1])
