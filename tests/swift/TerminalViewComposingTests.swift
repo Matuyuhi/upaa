@@ -39,36 +39,44 @@ final class TerminalViewComposingTests: XCTestCase {
 
     func testReturnEntersForgottenTextOnceAndIsNotSent() throws { // #687
         let window = try WindowOfNumberedPanes(script: "printf ready; read text; printf \"<$text>\"; read _")
-        let pane = window[1]
         for text in ["きょうは", "あした"] {
-            show(text, in: pane)
-            // The Space that no input method takes changes nothing.
-            try press(" ", 49, in: pane)
-            XCTAssertEqual(pane.markedText.text, text)
-            try press("\r", 36, in: pane)
-            XCTAssertEqual(pane.markedText.text, "")
+            show(text, in: window[1])
+            try press("\r", 36, in: window[1])
+            XCTAssertEqual(window[1].markedText.text, "")
         }
-        try press("\r", 36, in: pane)
-        XCTAssertTrue(pane.session.waitForText("<きょうはあした>"), pane.session.plainText())
+        try press("\r", 36, in: window[1])
+        XCTAssertTrue(window[1].session.waitForText("<きょうはあした>"), window[1].session.plainText())
+    }
+
+    func testASpaceThatTheInputMethodDoesNotTakeLeavesTheText() throws { // #687
+        let window = try WindowOfNumberedPanes()
+        let pane = window[1]
+        show("きょうは", in: pane)
+        // As macOS does with its Japanese input: with only a keyboard layout, it takes the text away itself.
+        pane.composition.begin(CompositionKey(own: " ", isLetter: true, asked: 0, wasMarked: true))
+        pane.insertText(" ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(pane.markedText.text, "きょうは")
+        pane.insertText("今日は", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(pane.markedText.text, "")
     }
 
     func testEscapeLeavesForgottenTextOut() throws { // #687
         let window = try WindowOfNumberedPanes(script: "printf ready; read text; printf \"<$text>\"; read _")
-        let pane = window[1]
-        show("きょうは", in: pane)
-        try press("\u{1B}", 53, in: pane)
-        XCTAssertEqual(pane.markedText.text, "")
-        try press("\r", 36, in: pane)
-        XCTAssertTrue(pane.session.waitForText("<>"), pane.session.plainText())
+        show("きょうは", in: window[1])
+        try press("\u{1B}", 53, in: window[1])
+        XCTAssertEqual(window[1].markedText.text, "")
+        try press("\r", 36, in: window[1])
+        XCTAssertTrue(window[1].session.waitForText("<>"), window[1].session.plainText())
     }
 
     func testForgottenTextIsLeftOutWhileAPasswordIsAsked() throws { // #687
         let window = try WindowOfNumberedPanes(script: "stty -echo; printf ready; read text; printf \"<$text>\"; read _")
-        let pane = window[1]
-        show("きょうは", in: pane)
-        try press("\r", 36, in: pane)
-        XCTAssertEqual(pane.markedText.text, "")
-        try press("\r", 36, in: pane)
-        XCTAssertTrue(pane.session.waitForText("<>"), pane.session.plainText())
+        show("きょうは", in: window[1])
+        try press("\r", 36, in: window[1])
+        XCTAssertEqual(window[1].markedText.text, "")
+        // That Return was not sent either.
+        try press("a", 0, in: window[1])
+        try press("\r", 36, in: window[1])
+        XCTAssertTrue(window[1].session.waitForText("<a>"), window[1].session.plainText())
     }
 }

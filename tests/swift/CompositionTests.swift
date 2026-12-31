@@ -103,28 +103,26 @@ final class CompositionTests: XCTestCase {
         XCTAssertEqual(press("\n", hasControl: true), .program(""))
     }
 
-    func testReturnEntersTheTextThatShowsOnceTheInputMethodForgotIt() { // #687
-        for told in [Told.inserts("\r"), .leaves] {
-            compose()
-            // Its text may still come after a Space that it did not take, so that enters nothing.
-            XCTAssertEqual(press(" ", [.inserts(" ")], marked: (true, true)), .inputMethod(enters: ""))
-            XCTAssertEqual(press("\r", [told], marked: (true, true)), .shownText)
-            XCTAssertEqual(press("\r", [.leaves]), .program(""))
+    func testReturnEntersTheTextThatTheInputMethodForgotAndEscapeLeavesItOut() { // #687
+        for (own, isEntered) in [("\r", true), ("\u{1B}", false)] {
+            for told in [Told.inserts(own), .leaves] {
+                compose()
+                // Its text may still come after a Space that it did not take, so that enters nothing.
+                XCTAssertEqual(press(" ", [.inserts(" ")], marked: (true, true)), .inputMethod(enters: ""))
+                XCTAssertEqual(press(own, [told], marked: (true, true)), .shownText(isEntered: isEntered))
+                XCTAssertEqual(press(own, [.leaves]), .program(""))
+            }
         }
     }
 
-    func testReturnDoesNotEnterTheTextThatShowsWhileTheInputMethodMayHaveIt() { // #687
+    func testTheTextThatShowsStaysWhileTheInputMethodMayHaveIt() { // #687
         // It closes its candidates, or it does not answer in time.
         let waiting: [([Told], TimeInterval)] = [([], 0), ([.leaves], Self.late), ([.inserts("\r")], Self.late)]
         for (told, seconds) in waiting {
             compose()
-            XCTAssertNotEqual(press("\r", told, marked: (true, true), after: seconds), .shownText)
+            let owner = press("\r", told, marked: (true, true), after: seconds)
+            guard case .inputMethod = owner else { return XCTFail("\(owner) after \(told)") }
             XCTAssertEqual(press("\r", [.inserts("か")], marked: (true, false)), .inputMethod(enters: "か"))
-        }
-        // Other keys do not enter it.
-        for own in ["\u{1B}", "\u{7F}", "\u{F702}", "k"] {
-            compose()
-            XCTAssertNotEqual(press(own, [.inserts(own)], marked: (true, true)), .shownText)
         }
     }
 

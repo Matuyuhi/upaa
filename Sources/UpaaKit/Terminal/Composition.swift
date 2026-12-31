@@ -9,8 +9,8 @@ struct Composition {
     /// Control-J, K and L, with which macOS's Japanese input converts to hiragana, katakana and letters. The program would
     /// start a new line, delete the rest of the line and clear the screen (#676).
     private static let converting: [String?] = ["\n", "\u{0B}", "\u{0C}"]
-    /// Return, which every IME takes while it composes, to enter its text.
-    private static let entering = "\r"
+    /// Return and Escape, which every IME takes while it composes: it enters its text, or takes it back.
+    private static let entering = "\r", cancelling = "\u{1B}"
 
     /// Whether IME may be composing, until it enters or leaves out its text or macOS leaves a key to the view. It also is
     /// while there is no marked text: macOS takes that away when IME is slow, and gives it late when IME just started.
@@ -58,9 +58,9 @@ struct Composition {
         if isAnswered && isLeft { mayCompose = false }
 
         // IME forgot its text, which still shows: macOS's own Japanese input can, in any app, while it starts (#687).
-        if key.wasMarked, isMarked, isAnswered, key.own == Self.entering, isOwn || isLeft {
+        if key.wasMarked, isMarked, isAnswered, isOwn || isLeft, let own = key.own, [Self.entering, Self.cancelling].contains(own) {
             mayCompose = false
-            return .shownText
+            return .shownText(isEntered: own == Self.entering)
         }
         // Keys during composition belong to IME, also a Space before macOS gives its marked text.
         if key.wasMarked || isMarked || !isAnswered && mayCompose && inserted == " " {

@@ -487,7 +487,7 @@ final class TerminalView: MTKView, MTKViewDelegate, NSMenuItemValidation {
             case .inputMethod(let entered):
                 if let entered = Self.printable(entered) { session.write(entered) }
                 return
-            case .shownText: return enterMarkedText()
+            case .shownText(let isEntered): return endMarkedText(isEntered: isEntered)
             }
         }
 
