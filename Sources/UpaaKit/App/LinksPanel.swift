@@ -226,6 +226,8 @@ final class LinksPanel: NSView {
         }
         let row = Clickable(cornerRadius: Chrome.rowRadius, selected: false, views, spacing: mark.isEmpty ? 0 : Self.markGap,
                             padding: Self.linkPadding)
+        // With a mark or a sign beside the lines, the row would take its height from that.
+        row.heightAnchor.constraint(equalTo: lines.heightAnchor, constant: Self.linkPadding.top + Self.linkPadding.bottom).isActive = true
         row.toolTip = [link.address, check.verdict == .warn ? check.problem : page].compactMap { $0 }.joined(separator: "\n")
         let open = { [weak self] (address: String) in
             if let self, let window = self.window { LinkOpener.open(address, config: self.config(), window: window) }
