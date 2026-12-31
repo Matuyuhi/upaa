@@ -55,6 +55,9 @@ mkdir "$work/upaa"
 printf '%s\n' 'mascot = false' 'window-width = 50' > "$work/upaa/config"
 # The cursor goes after the third row's text.
 cat > "$work/claude" <<SH
+touch "$work/started"
+# What is typed until the input method is ready.
+read -r _
 clear
 line="\$(printf '─%.0s' \$(seq "\$(tput cols)"))"
 printf '%s\n' '● 保存の処理を直しました。' "\$line" '❯ ログイン画面で、保存したあとに一覧へ' "\$line" '  ? for shortcuts'
@@ -90,6 +93,8 @@ over_window() {
     END { exit !over }'
 }
 in_japanese() { [[ "$(input)" = *Kotoeri* ]]; }
+# Whether the input method shows candidates. If not, takes back what is there, and types "a" and Space twice.
+converts() { [ -n "$(candidates)" ] || { press 'key code 53' 'key code 53' 'key code 0' 'key code 49' 'key code 49'; return 1; }; }
 # Presses Return until the program has a line. When that is an empty one, it never succeeds.
 entered() { events 'key code 36' && [ -s "$work/$1" ]; }
 # "modoranaifuguaiwonaoshite" and Space twice, for the list of candidates.
@@ -108,10 +113,15 @@ input com.apple.keylayout.US
 # Without a window that macOS kept from an earlier step, whose size the picture would have (#594).
 start -ApplePersistenceIgnoreState YES
 type_line "sh $work/claude"
-reached test -e "$work/drawn" || stop 'the stand-in did not start'
+reached test -e "$work/started" || stop 'the stand-in did not start'
 # The key a Japanese keyboard has for it. Chosen from outside, macOS can say that it is on without the pane having it.
 press 'key code 104'
 reached in_japanese || stop 'Japanese input did not come on'
+# macOS can lose a text whose first Space comes while its input method still gets ready, in any app (#687). So this waits
+# until it has converted something, in a line that does not count.
+reached converts || stop 'Japanese input showed no candidates'
+press 'key code 53' 'key code 53' 'key code 36'
+reached test -e "$work/drawn" || stop 'the stand-in did not go on after the line that does not count'
 compose
 # The clause in hiragana (Control-J). The input method remembers what was chosen, which changes the candidates' order (#652).
 press 'key code 38 using {control down}'
