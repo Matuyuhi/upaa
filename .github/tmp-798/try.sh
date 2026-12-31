@@ -3,41 +3,48 @@
 set -uo pipefail
 here=.github/tmp-798
 python3 -I "$here/variants.py"
-summary() { grep -E 'RESULT|wrong:|ok: kill|stopped|kill: it|not so after|screens at the kill' || true; }
-echo "=== The files renamed after the kill, as if it had come before upaa did"
-VARIANT=as-written bash tests/screens/try-old.sh build/screenshots kill 2>&1 | summary
-echo "=== How long the files are there without their names, in upaas that are launched together"
+summary() { grep -E 'RESULT|wrong:|ok: kill|stopped|kill: it|not so after' || true; }
+runs() { for run in $(seq "$1"); do echo "run $run"; bash "tests/screens/try-$2.sh" build/screenshots kill 2>&1 | summary; done; }
+echo '=== upaa puts the files in place 0.3 seconds late: the script of today'
+export TMP_DELAY=0.3
+runs 3 old
+echo '=== the same with the fixed screens_kept'
+runs 3 new
+unset TMP_DELAY
+echo '=== upaa as it is, killed as soon as the files are there'
+export KILL_AT_ONCE=1
+runs 3 old
+unset KILL_AT_ONCE
+echo '=== upaa and the script as they are'
+runs 6 old
+rm -f tests/screens/try-old.sh tests/screens/try-new.sh
+
+echo '=== How late the names are, with the screens written every 6 seconds while upaa asks whether to quit'
+. tests/screens/keys.sh
+stop() { echo "stopped: $1"; exit 1; }
 work="$(cd "$(mktemp -d)" && pwd -P)"
+app="$work/try.app" domain=com.matuyuhi.upaa.try798
+closed="$HOME/Library/Caches/$domain/closed-tabs"
+ditto build/upaa.app "$app"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $domain" "$app/Contents/Info.plist"
+sign_again "$app"
 mkdir -p "$work/config/upaa"
 printf '%s\n' 'remote-control = true' 'mascot = false' 'notifications = false' > "$work/config/upaa/config"
-. tests/screens/keys.sh
-stop() { echo "stopped: $1"; }
-upaa_as() { UPAA_SOCKET="${TMPDIR%/}/upaa-$1.sock" build/upaa.app/Contents/Resources/bin/upaa "${@:2}"; }
-answers() { upaa_as "$1" list > /dev/null 2>&1; }
-for one in 1 2 3 4 5 6; do
-  ditto build/upaa.app "$work/$one.app"
-  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.matuyuhi.upaa.try$one" "$work/$one.app/Contents/Info.plist"
-  sign_again "$work/$one.app" 2> /dev/null
-done
-for round in $(seq "${ROUNDS:-8}"); do
-  pids= watchers=
-  for one in 1 2 3 4 5 6; do
-    folder="$HOME/Library/Caches/com.matuyuhi.upaa.try$one/closed-tabs"
-    rm -rf "$folder"; defaults delete "com.matuyuhi.upaa.try$one" 2> /dev/null
-    UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" "$work/$one.app/Contents/MacOS/upaa" -AppleLanguages '(en)' &
-    pid=$!; pids="$pids $pid"
-    perl "$here/watch.pl" "round $round upaa $one" "$folder" 45 & watchers="$watchers $!"
-    reached answers "$pid"
-    for _ in 1 2 3; do upaa_as "$pid" new-tab > /dev/null; done
-  done
-  wait $watchers
-  kill -9 $pids; wait $pids 2> /dev/null
-done
-for variant in old new; do
-  echo "=== reopen-tabs.sh, looking without a pause, with the $variant screens_kept"
-  for run in $(seq "${RUNS:-6}"); do
-    echo "run $run"
-    VARIANT=tight bash "tests/screens/try-$variant.sh" build/screenshots kill 2>&1 | summary
-  done
-done
-rm -f tests/screens/try-old.sh tests/screens/try-new.sh
+export UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" TMP_INTERVAL=6
+# Every shell prints a line each second.
+follow_shells() {
+  shells="$(mktemp -d)"
+  : > "$shells/prompts"
+  export shells PROMPT_COMMAND="echo >> '$shells/prompts'; [ -n \"\${printing:-}\" ] || { printing=1; (while date; do sleep 1; done) & }"
+}
+start
+echo "for _ in 1 2 3; do '$app/Contents/Resources/bin/upaa' new-tab; done; sleep 1500" > "$work/open"
+type_line ". $work/open"
+tabs_open() { [ "$(upaa list | wc -l)" -eq 4 ]; }
+reached tabs_open || stop 'the tabs did not open'
+press 'keystroke "q" using command down'
+# Looks as often as the script does.
+(while kill -0 "$pid" 2> /dev/null; do find "$closed" -type f 2> /dev/null | wc -l > /dev/null; grep -qrF nothing "$closed"; sleep 0.2; done) &
+perl "$here/cycles.pl" "$closed" 480
+kill -9 "$pid"
+wait "$pid"

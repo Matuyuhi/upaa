@@ -81,6 +81,13 @@ jobs:
       - name: Put Zig on the PATH
         run: echo "$PWD/vendor/zig" >> "$GITHUB_PATH"
 
+      - name: Let the environment set how often the screens are written, and how late the files are put in place
+        run: |
+          perl -pi -e 's/^(    static let interval: TimeInterval = )30$/$1ProcessInfo.processInfo.environment["TMP_INTERVAL"].flatMap(Double.init) ?? 30/' Sources/UpaaKit/App/OpenScreens.swift
+          perl -pi -e 's/DispatchQueue\.main\.async \{ \[self\] in/DispatchQueue.main.asyncAfter(deadline: .now() + (ProcessInfo.processInfo.environment["TMP_DELAY"].flatMap(Double.init) ?? 0)) { [self] in/' Sources/UpaaKit/App/ClosedTabs.swift
+          git diff -U0 Sources
+          [ "$(git diff --name-only Sources | wc -l)" -eq 2 ]
+
       - name: Build
         run: CONFIG=release sh scripts/build-app.sh
 
