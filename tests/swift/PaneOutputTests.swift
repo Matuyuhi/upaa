@@ -42,8 +42,9 @@ final class PaneOutputTests: XCTestCase {
 
     /// The find bar can be over the output's rows, and in a narrow pane over the button.
     func testTheButtonStaysAwayFromAndUnderTheFindBar() throws {
-        pane.output.claude = .idle
+        // The window looks for a Claude Code again as the find bar takes the keyboard.
         pane.showFindBar(nil)
+        pane.output.claude = .idle
         let bar = try XCTUnwrap(pane.findBar)
         pane.output.follow(try place(0), on: bar.field)
         XCTAssertFalse(showsButton)

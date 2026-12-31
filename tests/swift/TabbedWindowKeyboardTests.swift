@@ -19,6 +19,11 @@ final class TabbedWindowKeyboardTests: XCTestCase {
                 $0.splitRight(nil)
                 $0.splitDown(nil)
             }),
+            ("the only other pane, behind the zoomed one", {
+                $0.splitRight(nil)
+                $0.window.makeFirstResponder($0.panes.first?.pane)
+                $0.toggleZoom(nil)
+            }),
         ] as [(String, (TabbedWindow) -> Void)] {
             let window = try WindowOfNumberedPanes()
             open(window.tabs)

@@ -49,8 +49,9 @@ extension TabbedWindow {
     func unzoom(_ tab: Tab) {
         guard let slot = tab.zoom else { return }
         tab.zoom = nil
-        replace(slot, with: slot.pane, in: tab)
+        // First, so that the pane, which may have the keyboard, does not move under a hidden view.
         tab.top.isHidden = false
+        replace(slot, with: slot.pane, in: tab)
     }
 
     /// Window > Resize Pane > Move Divider (Control-Cmd-arrows, as in Ghostty): moves the divider beside the focused pane
