@@ -81,11 +81,15 @@ final class FlowViewTests: XCTestCase {
         XCTAssertTrue(inSight.isSuperset(of: 0..<32), "\(inSight.sorted())")
     }
 
-    func testVoiceOverHasAllOfThem() {
+    func testVoiceOverHasAllOfThemOnceItIsTurnedOn() {
+        // As macOS tells that it was turned on.
         isVoiceOverOn = true
-        flow.needsLayout = true
-        window.layoutIfNeeded()
-        XCTAssertEqual(there.count, count)
+        NSWorkspace.shared.willChangeValue(for: \.isVoiceOverEnabled)
+        NSWorkspace.shared.didChangeValue(for: \.isVoiceOverEnabled)
+        wait(for: "all of the views") {
+            window.layoutIfNeeded()
+            return there.count == count
+        }
     }
 
     func testItWrapsAgainAtAnotherWidth() throws {
