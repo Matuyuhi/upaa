@@ -133,20 +133,19 @@ extension TabbedWindow {
     }
 
     /// Puts view where old was: in old's split view, at old's size and with the dividers where they were, or as the tab's
-    /// top view. A new split view has no size of its own yet, and AppKit would leave it without one (#466).
+    /// top view. A new split view has no size of its own yet, and AppKit would leave it without one (#466). view can be in
+    /// old, so it goes to its place before old leaves the window: with old, it would lose the keyboard.
     func replace(_ old: NSView, with view: NSView, in tab: Tab) {
         if let split = old.superview as? NSSplitView {
             let index = split.arrangedSubviews.firstIndex(of: old)!
             let ends = split.arrangedSubviews.dropLast().map { split.isVertical ? $0.frame.maxX : $0.frame.maxY }
             view.frame = old.frame
-            old.removeFromSuperview()
             split.insertArrangedSubview(view, at: index)
+            old.removeFromSuperview()
             for (index, end) in ends.enumerated() { split.setPosition(end, ofDividerAt: index) }
         } else {
-            let shown = old.superview != nil
-            old.removeFromSuperview()
             tab.top = view
-            if shown { show(tab) }
+            if old.superview != nil { show(tab) } else { view.removeFromSuperview() }
         }
     }
 

@@ -2,7 +2,8 @@ import AppKit
 import XCTest
 @testable import UpaaKit
 
-/// Where what is typed goes while another tab or pane closes, which it does by itself once its shell ends.
+/// Where what is typed goes, with a find bar open and while another tab or pane closes, which it does by itself once its
+/// shell ends.
 @MainActor
 final class TabbedWindowKeyboardTests: XCTestCase {
     /// Types into the text field with the keyboard. In a pane it goes nowhere.
@@ -11,7 +12,7 @@ final class TabbedWindowKeyboardTests: XCTestCase {
             .insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
     }
 
-    func testWhatIsTypedToFindGoesOnAsAnotherTabOrPaneCloses() throws {
+    func testWhatIsTypedToFindGoesOnAsAnotherTabOrPaneCloses() throws { // #782
         for (name, open) in [
             ("a tab", { $0.newTab(nil) }), ("the only other pane", { $0.splitRight(nil) }),
             ("one of two other panes", {
@@ -46,5 +47,18 @@ final class TabbedWindowKeyboardTests: XCTestCase {
         window.tabs.close(window[2])
         XCTAssertEqual(window.order, "1*")
         XCTAssertEqual(times, 0, "it got the keyboard back")
+    }
+
+    /// The selected pane is the one that Cmd-W closes and that the header names.
+    func testThePaneIsSelectedWhoseFindBarGetsTheKeyboard() throws { // #783
+        let window = try WindowOfNumberedPanes()
+        window.tabs.splitRight(nil)
+        window[2].showFindBar(nil)
+        window.window.makeFirstResponder(window[1])
+        XCTAssertEqual(window.order, "1*+2")
+        window.window.makeFirstResponder(window[2].findBar?.field)
+        XCTAssertTrue(window.tabs.tabs[0].focus === window[2])
+        XCTAssertEqual(window[1].alphaValue, Chrome.inactivePaneAlpha)
+        XCTAssertEqual(window[2].alphaValue, 1)
     }
 }

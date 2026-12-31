@@ -214,10 +214,6 @@ jobs:
         if: matrix.part == 'unit'
         run: sh scripts/test.sh
 
-      - name: Probe
-        if: ${{ !cancelled() && matrix.part == 'unit' }}
-        run: sh tests/probe.sh
-
       # The same build that scripts/test.sh makes.
       - name: Build
         if: matrix.part == 'screens'

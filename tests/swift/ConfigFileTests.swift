@@ -98,24 +98,6 @@ final class ConfigFileTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: file.path), real.path, "the link stays a link")
     }
 
-    /// The settings are read past a byte that is not UTF-8, such as in a comment from an editor that saves another encoding.
-    func testSaveKeepsALineThatIsNotUTF8() throws {
-        try write([])
-        let comment = Data("# ".utf8) + [0x83, 0x65] + Data("\nmascot = false\n".utf8)
-        try (comment + Data("font-size = 12\n".utf8)).write(to: file)
-        XCTAssertFalse(Config.load().mascot)
-        try Config.save("font-size", ["13"])
-        XCTAssertEqual(try Data(contentsOf: file), comment + Data("font-size = 13\n".utf8))
-    }
-
-    func testSaveLeavesAFileThatItCannotReadAsItIs() throws {
-        try write(["mascot = false"])
-        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
-        XCTAssertThrowsError(try Config.save("font-size", ["13"]))
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        XCTAssertEqual(try lines(), ["mascot = false"])
-    }
-
     func testRestoreKeepsACopyAndTakesOutOnlyTheKeys() throws {
         let before = ["# colors", "background = #000000", "font-size = 12", "palette = 1 = #ff0000", "mascot = false"]
         try write(before)

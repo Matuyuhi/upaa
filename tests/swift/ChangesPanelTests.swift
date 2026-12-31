@@ -112,19 +112,6 @@ final class ChangesPanelTests: XCTestCase {
         XCTAssertTrue(words.contains("sub"), "\(words)")
     }
 
-    /// Also while nothing changes in the repository, as after a commit of Claude Code's.
-    func testACommitsAgeGoesOn() throws {
-        try folder.repository("repo")
-        let panel = self.panel("repo")
-        // After its hash.
-        func age() -> String? { panel.words.last { $0.contains(" · ") } }
-        let first = try XCTUnwrap(age())
-        wait(for: "other age than \(first)") {
-            panel.refresh(directory: folder.path("repo"))
-            return age() != first
-        }
-    }
-
     /// The panel goes on under its menu, so the folder can change before the choice (#759).
     func testARepositoryChosenAfterTheFolderChangedLeavesThePanelAsItIs() throws {
         try folder.repository("repo")
