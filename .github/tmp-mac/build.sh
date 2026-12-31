@@ -2,6 +2,7 @@
 # TEMPORARY: /tmp/apps/old.app as on main, /tmp/apps/new.app with this change (#687).
 set -euo pipefail
 mkdir -p /tmp/apps /tmp/bin
+swiftc -o /tmp/bin/probe .github/tmp-mac/probe.swift && /tmp/bin/probe
 for one in forget:.github/tmp-mac/forget.swift input:tests/screens/input-source.swift frames:tests/screens/window-frames.swift; do swiftc -o "/tmp/bin/${one%%:*}" "${one#*:}" & done; wait
 CONFIG=release sh scripts/build-app.sh; ditto build/upaa.app /tmp/apps/new.app
 for f in .github/tmp-mac/old/*.txt; do cp "$f" "Sources/UpaaKit/Terminal/$(basename "$f" .txt).swift"; done
