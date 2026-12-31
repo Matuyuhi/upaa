@@ -31,12 +31,14 @@ else
 fi
 press 'key code 104'
 reached in_japanese || stop 'Japanese input did not come on'
-compose
-echo "EV $(perl -MTime::HiRes=time -MPOSIX -e '$t = time; printf "%s.%03d", strftime("%H:%M:%S", localtime $t), ($t - int $t) * 1000') TEST the candidates show"
-case "${PRESS:-press}" in
-  press) press 'key code 38 using {control down}' ;;
-  events) events 'key code 38 using {control down}' > /dev/null ;;
-esac
+# compose, with the clause in hiragana (Control-J) at once instead of once the candidates are seen: that takes from 0.4 to 5
+# seconds. $2: "new" for a command of its own, which comes 0.3 seconds or so later and puts the app in front again, or the
+# seconds that the same command waits.
+keys=()
+for key in 46 31 2 31 15 0 45 0 34 3 32 5 32 0 34 13 31 45 0 31 1 4 34 17 14 49 49; do keys+=("key code $key"); done
+if [ "$2" = new ]; then press "${keys[@]}"; press 'key code 38 using {control down}'
+else press "${keys[@]}" "delay $2" 'key code 38 using {control down}'; fi
 sleep 1
+echo "EV - the candidates: $(candidates | tr '\n' ';')"
 reached entered || stop LOST
 echo "ok: $(tr '\n' '/' < "$work/entered")"

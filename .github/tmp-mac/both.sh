@@ -23,19 +23,28 @@ anew() {
 }
 n=0
 one() {
-  n=$((n + 1)); local target="$1" began=$SECONDS out="logs/$n.out" log="logs/$n.log" from result; from="$(date '+%Y-%m-%d %H:%M:%S')"
+  n=$((n + 1)); local target="$1" how="$2" began=$SECONDS out="logs/$n.out" log="logs/$n.log" from result; from="$(date '+%Y-%m-%d %H:%M:%S')"
   anew
-  bash .github/tmp-mac/round.sh "$target" > "$out" 2>&1
+  bash .github/tmp-mac/round.sh "$target" "$how" > "$out" 2>&1
   sudo log show --start "$from" --style compact --predicate 'process BEGINSWITH "JapaneseIM" AND sender == "InputMethodKit"' 2> /dev/null | grep -vE '\) Get ' | awk '/^20[0-9][0-9]-/ { print "IM", $2, substr($0, index($0, "(InputMethodKit)") + 17); next } NF { print "IM", "-", $0 }' | cut -c1-200 > "$log"
   # In the order of time. Every line of an exception stays under its first.
   { grep '^EV ' "$out"; awk '{ if ($2 == "-") $2 = last; last = $2; print }' "$log"; } | sort -s -k2,2 > "logs/$n.all"
   result="$(grep -E '^ok|^LOST|^the |^a |^Japanese' "$out" | head -1 | cut -c1-60)"
-  # What went on between the candidates and the first Return after them.
-  echo "RND $n $target $((SECONDS - began))s ${result:-?} exceptions=$(grep -c 'exception in' "$log") late=$(grep -o 'with time [0-9.]*' "$log" | cut -c11- | sort -n | tail -1) $(awk '/TEST the candidates/ { on = 1 } on && / key 36 / { exit } on && /Deactivate/ { d++ } on && /context deactivate/ { c++ } on && /app resigns/ { r++ } on && /app active/ { a++ } on && /^EV .* marked/ { m++ } END { print "after the candidates: Deactivate", d + 0, "context", c + 0, "app off", r + 0, "on", a + 0, "marked", m + 0 }' "logs/$n.all")"
-  if [ "$result" = LOST ] || [ "$(cat "/tmp/shown-$target" 2> /dev/null | wc -l)" -lt 2 ]; then
-    [ "$result" = LOST ] || echo >> "/tmp/shown-$target"
-    awk '/key 49 / && !on { on = 1 } { line[NR] = $0 } on && !from { from = NR - 14 } END { for (i = from < 1 ? 1 : from; i <= NR && i < from + 90; i++) print line[i] }' "logs/$n.all" | cut -c1-900 | sed "s/^/ALL $n $target /"
+  # Seconds from the second Space to Control-J, and what macOS did from then to the first Return.
+  awk -v head="RND $n $target $how $((SECONDS - began))s ${result:-?} exceptions=$(grep -c 'exception in' "$log") late=$(grep -o 'with time [0-9.]*' "$log" | cut -c11- | sort -n | tail -1)" '
+    function at(t,  p) { split(t, p, ":"); return p[1] * 3600 + p[2] * 60 + p[3] }
+    / key 14 flags/ { spaces = 0; last = 0 } / key 49 flags/ { spaces++; if (spaces <= 2) { last = at($2); split($0, q, " in "); took = took " " q[2] } }
+    last && / down 38 / && !j { j = at($2) } last && / key 38 flags/ { split($0, q, " in "); took = took " J" q[2] }
+    last && !done && / key 36 / { done = 1 }
+    last && !done && /Deactivate/ { d++ } last && !done && /context deactivate/ { c++ } last && !done && /app resigns/ { r++ }
+    last && !done && /^EV .* marked ""/ { e++ }
+    END { printf "%s J+%.2f took%s Deactivate %d context %d off %d emptied %d\n", head, j - last, took, d, c, r, e }' "logs/$n.all"
+  if [ "$result" = LOST ] || [ "$(cat "/tmp/shown-$target$how" 2> /dev/null | wc -l)" -lt 1 ]; then
+    [ "$result" = LOST ] || echo >> "/tmp/shown-$target$how"
+    awk '{ line[NR] = $0 } / key 14 flags/ { from = NR - 3 } END { for (i = from < 1 ? 1 : from; i <= NR && i < from + 60; i++) print line[i] }' "logs/$n.all" | cut -c1-1200 | sed "s/^/ALL $n $target /"
   fi
 }
-while [ "$SECONDS" -lt "$1" ]; do for target in upaa field field upaa; do one "$target"; done; done
+while [ "$SECONDS" -lt "$1" ]; do
+  for how in new 0.35; do for target in upaa field field upaa; do one "$target" "$how"; done; done
+done
 echo 'RND end'

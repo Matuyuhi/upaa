@@ -3,6 +3,10 @@ import AppKit
 /// TEMPORARY: a window with nothing but AppKit's own text view, to compare with upaa (#687). $FIELD_TEXT gets the text once
 /// nothing is composed.
 final class Field: NSTextView {
+    override func keyDown(with event: NSEvent) {
+        Note.say("down \(event.keyCode) marked \(hasMarkedText())")
+        super.keyDown(with: event)
+    }
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         Note.say("marked \(((string as? NSAttributedString)?.string ?? String(describing: string)).debugDescription)")
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)

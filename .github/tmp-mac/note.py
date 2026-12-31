@@ -13,3 +13,4 @@ put(t + "TerminalView+TextInput.swift", "func setMarkedText(_ string: Any, selec
 put(t + "TerminalView+TextInput.swift", "    func unmarkText() {\n", '        Note.say("unmark, had \\(hasMarkedText())")\n')
 put(t + "TerminalSession.swift", "    func write(_ text: String) {\n", '        Note.say("write \\(text.debugDescription)")\n')
 put("Sources/UpaaKit/App/AppDelegate.swift", "    func applicationDidFinishLaunching(_ notification: Notification) {\n", "        Note.watch()\n")
+put(t + "TerminalView.swift", "    override func keyDown(with event: NSEvent) {\n", '        Note.say("down \\(event.keyCode) marked \\(hasMarkedText())")\n')
