@@ -20,13 +20,13 @@ struct ClaudeCode {
     /// with a large tool result can be hundreds of KB, and its folder comes after the result.
     private static let transcriptTail = (first: 64 << 10, most: 4 << 20)
     /// The folder in a transcript's entry, as Claude Code writes it (JSON with no spaces).
-    private static let folderField = try! NSRegularExpression(pattern: #""cwd":("(?:[^"\\]|\\.)*")"#)
+    private static let folderField = JSONField("cwd")
     /// The name given with /rename, written again now and then as the session goes on.
-    private static let customTitleField = try! NSRegularExpression(pattern: #""customTitle":("(?:[^"\\]|\\.)*")"#)
+    private static let customTitleField = JSONField("customTitle")
     /// The title Claude Code gives a session after its first reply, written again now and then as the session goes on.
-    private static let titleField = try! NSRegularExpression(pattern: #""aiTitle":("(?:[^"\\]|\\.)*")"#)
+    private static let titleField = JSONField("aiTitle")
     /// The last message sent, which stands for the title of a session that has none (a short one).
-    private static let promptField = try! NSRegularExpression(pattern: #""lastPrompt":("(?:[^"\\]|\\.)*")"#)
+    private static let promptField = JSONField("lastPrompt")
 
     /// The file Claude Code keeps the name given with /rename in, beside the transcript, so the name is found when it is
     /// in neither end of a long one.
@@ -117,18 +117,18 @@ struct ClaudeCode {
         let size = (try? handle.seekToEnd()) ?? 0
         let length = UInt64(transcriptTail.first)
         try? handle.seek(toOffset: size > length ? size - length : 0)
-        let tail = String(decoding: (try? handle.readToEnd()) ?? Data(), as: UTF8.self)
+        let tail = (try? handle.readToEnd()) ?? Data()
         try? handle.seek(toOffset: 0)
-        let head = String(decoding: (try? handle.read(upToCount: transcriptTail.first)) ?? Data(), as: UTF8.self)
+        let head = (try? handle.read(upToCount: transcriptTail.first)) ?? Data()
         // As Claude Code picks it: the newest name near the end, or else the file beside the transcript, or else near
         // the start. One taken back (empty) leaves the title.
         let beside = transcript.deletingPathExtension().appendingPathComponent("custom-title.json")
-        let renamed = value(of: customTitleField, in: tail, last: true)
+        let renamed = customTitleField.last(in: tail)
             ?? (try? Data(contentsOf: beside)).flatMap { try? JSONDecoder().decode(Renamed.self, from: $0).customTitle }
-            ?? value(of: customTitleField, in: head, last: true)
+            ?? customTitleField.last(in: head)
         if let renamed, !renamed.isEmpty { return renamed }
         for field in [titleField, promptField] {
-            if let title = value(of: field, in: tail, last: true) ?? value(of: field, in: head, last: true) { return title }
+            if let title = field.last(in: tail) ?? field.last(in: head) { return title }
         }
         return ""
     }
@@ -149,7 +149,7 @@ struct ClaudeCode {
         guard let handle = try? FileHandle(forReadingFrom: transcript) else { return nil }
         defer { try? handle.close() }
         let data = (try? handle.read(upToCount: transcriptTail.first)) ?? Data()
-        return value(of: folderField, in: String(decoding: data, as: UTF8.self), last: false)
+        return folderField.first(in: data)
     }
 
     /// The folder Claude Code named a project after: the folder or one above it, such as the repository of a worktree a
@@ -167,14 +167,6 @@ struct ClaudeCode {
     /// digit made "-".
     private static func projectName(of folder: String) -> String {
         String(folder.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
-    }
-
-    /// The string in the first or the last entry of text that has the field.
-    private static func value(of field: NSRegularExpression, in text: String, last: Bool) -> String? {
-        let matches = field.matches(in: text, range: NSRange(text.startIndex..., in: text))
-        guard let match = last ? matches.last : matches.first, let range = Range(match.range(at: 1), in: text)
-        else { return nil }
-        return try? JSONSerialization.jsonObject(with: Data(text[range].utf8), options: .fragmentsAllowed) as? String
     }
 
     /// Claude Code moves into a worktree, or to another folder with cd, for its tools only: neither its process's folder
@@ -196,8 +188,7 @@ struct ClaudeCode {
             else { return nil }
             // A line Claude Code is still writing is read again next time, whole, so its folder is not cut in two.
             read = data.lastIndex(of: UInt8(ascii: "\n")).map { start + UInt64($0 - data.startIndex) + 1 } ?? from
-            let text = String(decoding: data, as: UTF8.self)
-            if let folder = value(of: folderField, in: text, last: true) { return (folder, read) }
+            if let folder = folderField.last(in: data) { return (folder, read) }
             guard start > from, length < UInt64(transcriptTail.most) else { break }
             length *= 2
         }
