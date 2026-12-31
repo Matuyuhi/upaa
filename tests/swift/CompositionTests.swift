@@ -102,4 +102,45 @@ final class CompositionTests: XCTestCase {
         XCTAssertEqual(press("\r", [.inserts("か")]), .program("か"))
         XCTAssertEqual(press("\n", hasControl: true), .program(""))
     }
+
+    func testReturnEntersTheTextThatShowsOnceTheInputMethodForgotIt() { // #687
+        for told in [Told.inserts("\r"), .leaves] {
+            compose()
+            // Its text may still come after a Space that it did not take, so that enters nothing.
+            XCTAssertEqual(press(" ", [.inserts(" ")], marked: (true, true)), .inputMethod(enters: ""))
+            XCTAssertEqual(press("\r", [told], marked: (true, true)), .shownText)
+            XCTAssertEqual(press("\r", [.leaves]), .program(""))
+        }
+    }
+
+    func testReturnDoesNotEnterTheTextThatShowsWhileTheInputMethodMayHaveIt() { // #687
+        // It closes its candidates, or it does not answer in time.
+        let waiting: [([Told], TimeInterval)] = [([], 0), ([.leaves], Self.late), ([.inserts("\r")], Self.late)]
+        for (told, seconds) in waiting {
+            compose()
+            XCTAssertNotEqual(press("\r", told, marked: (true, true), after: seconds), .shownText)
+            XCTAssertEqual(press("\r", [.inserts("か")], marked: (true, false)), .inputMethod(enters: "か"))
+        }
+        // Other keys do not enter it.
+        for own in ["\u{1B}", "\u{7F}", "\u{F702}", "k"] {
+            compose()
+            XCTAssertNotEqual(press(own, [.inserts(own)], marked: (true, true)), .shownText)
+        }
+    }
+
+    func testOnlyAKeysOwnSpaceOrReturnLeavesTheMarkedText() { // #687
+        let inserted: [(own: String, text: String, isMarked: Bool, isUntaken: Bool)] = [
+            (" ", " ", true, true), ("\r", "\r", true, true),
+            // Nothing composed; entered by the input method, also a letter as it is; an accent; and keys that end it.
+            (" ", " ", false, false), ("\r", "か", true, false), ("ㅋ", "ㅋ", true, false), (" ", "´", true, false),
+            ("\u{1B}", "\u{1B}", true, false),
+        ]
+        for key in inserted {
+            composition.begin(CompositionKey(own: key.own, isLetter: key.own >= " ", asked: 0, wasMarked: key.isMarked))
+            XCTAssertEqual(composition.isUntaken(key.text), key.isUntaken, "\(key)")
+        }
+        // Korean enters what it composed before the Space.
+        XCTAssertNil(composition.insert("한"))
+        XCTAssertFalse(composition.isUntaken(" "))
+    }
 }

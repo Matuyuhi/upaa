@@ -9,6 +9,8 @@ struct Composition {
     /// Control-J, K and L, with which macOS's Japanese input converts to hiragana, katakana and letters. The program would
     /// start a new line, delete the rest of the line and clear the screen (#676).
     private static let converting: [String?] = ["\n", "\u{0B}", "\u{0C}"]
+    /// Return, which every IME takes while it composes, to enter its text.
+    private static let entering = "\r"
 
     /// Whether IME may be composing, until it enters or leaves out its text or macOS leaves a key to the view. It also is
     /// while there is no marked text: macOS takes that away when IME is slow, and gives it late when IME just started.
@@ -34,6 +36,12 @@ struct Composition {
         return nil
     }
 
+    /// Whether the text that macOS inserts is only the Space or Return that IME did not take, in place of an answer. It is
+    /// none of IME's, so the marked text stays until the key's end, or until IME changes it.
+    func isUntaken(_ text: String) -> Bool {
+        key?.wasMarked == true && inserted.isEmpty && text == key?.own && [" ", Self.entering].contains(text)
+    }
+
     /// macOS leaves the key to the view (doCommand).
     mutating func leave() {
         isLeft = true
@@ -49,7 +57,12 @@ struct Composition {
         let isOwn = inserted == key.own
         if isAnswered && isLeft { mayCompose = false }
 
-        // Keys during composition belong to IME, also a Space after macOS took the composed text away.
+        // IME forgot its text, which still shows: macOS's own Japanese input can, in any app, while it starts (#687).
+        if key.wasMarked, isMarked, isAnswered, key.own == Self.entering, isOwn || isLeft {
+            mayCompose = false
+            return .shownText
+        }
+        // Keys during composition belong to IME, also a Space before macOS gives its marked text.
         if key.wasMarked || isMarked || !isAnswered && mayCompose && inserted == " " {
             mayCompose = isMarked || isOwn || !isAnswered
             // Not a Space alone: macOS puts it in place of the composed text when IME is slow, and IME still converts. Any
