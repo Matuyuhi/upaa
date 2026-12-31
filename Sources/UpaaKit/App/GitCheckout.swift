@@ -33,8 +33,13 @@ struct GitCheckout: Equatable {
         branch = named == Self.elsewhere ? GitChanges.branch(in: folder) : named
     }
 
-    /// The path without links, so that two paths to one repository are the same project.
-    private static func resolved(_ path: String) -> String { (path as NSString).resolvingSymlinksInPath }
+    /// The path without links, so that two paths to one repository are the same project. As Swift's own text: that of an
+    /// NSString is slow to compare, and each new title of a program compares the projects of all tabs (#795).
+    private static func resolved(_ path: String) -> String {
+        var path = (path as NSString).resolvingSymlinksInPath
+        path.makeContiguousUTF8()
+        return path
+    }
 
     private static func path(_ path: String, in folder: String) -> String {
         path.hasPrefix("/") ? path : (folder as NSString).appendingPathComponent(path)

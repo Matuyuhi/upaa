@@ -10,7 +10,7 @@ struct TabGroups {
     /// projects are the tabs', in their order; folded are those the user put away.
     init(_ projects: [Project?], folded: Set<Project?>) {
         var groups: [TabGroup] = []
-        for (index, project) in projects.enumerated() where Self.areGrouped(projects) {
+        for (index, project) in (Self.areGrouped(projects) ? projects : []).enumerated() {
             if let last = groups.last, last.project == project {
                 groups[groups.count - 1] = TabGroup(project: project, tabs: last.tabs.lowerBound..<index + 1, folded: last.folded)
             } else {
