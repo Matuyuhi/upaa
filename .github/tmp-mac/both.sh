@@ -33,18 +33,19 @@ one() {
   # Seconds from the second Space to Control-J, and what macOS did from then to the first Return.
   awk -v head="RND $n $target $how $((SECONDS - began))s ${result:-?} exceptions=$(grep -c 'exception in' "$log") late=$(grep -o 'with time [0-9.]*' "$log" | cut -c11- | sort -n | tail -1)" '
     function at(t,  p) { split(t, p, ":"); return p[1] * 3600 + p[2] * 60 + p[3] }
-    / key 14 flags/ { spaces = 0; last = 0 } / key 49 flags/ { spaces++; if (spaces <= 2) { last = at($2); split($0, q, " in "); took = took " " q[2] } }
-    last && / down 38 / && !j { j = at($2) } last && / key 38 flags/ { split($0, q, " in "); took = took " J" q[2] }
+    / down 34 / { spaces = 0; last = 0 } / key 49 flags/ { spaces++; if (spaces <= 2) { last = at($2); split($0, q, " in "); took = took " " q[2] } }
+    last && !done && /Overriding/ && !j { j = at($2) } last && / key 38 flags/ { split($0, q, " in "); took = took " J" q[2] }
     last && !done && / key 36 / { done = 1 }
     last && !done && /Deactivate/ { d++ } last && !done && /context deactivate/ { c++ } last && !done && /app resigns/ { r++ }
     last && !done && /^EV .* marked ""/ { e++ }
     END { printf "%s J+%.2f took%s Deactivate %d context %d off %d emptied %d\n", head, j - last, took, d, c, r, e }' "logs/$n.all"
   if [ "$result" = LOST ] || [ "$(cat "/tmp/shown-$target$how" 2> /dev/null | wc -l)" -lt 1 ]; then
     [ "$result" = LOST ] || echo >> "/tmp/shown-$target$how"
-    awk '{ line[NR] = $0 } / key 14 flags/ { from = NR - 3 } END { for (i = from < 1 ? 1 : from; i <= NR && i < from + 60; i++) print line[i] }' "logs/$n.all" | cut -c1-1200 | sed "s/^/ALL $n $target /"
+    awk '{ line[NR] = $0 } / down 3 / { from = NR - 3 } END { for (i = from < 1 ? 1 : from; i <= NR && i < from + 75; i++) print line[i] }' "logs/$n.all" | cut -c1-1200 | sed "s/^/ALL $n $target /"
   fi
 }
+export TEXT=short
 while [ "$SECONDS" -lt "$1" ]; do
-  for how in new 0.35; do for target in upaa field field upaa; do one "$target" "$how"; done; done
+  for target in upaa field plain bare bare plain field upaa; do one "$target" new; done
 done
 echo 'RND end'

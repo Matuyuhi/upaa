@@ -22,12 +22,12 @@ if [ "$target" = upaa ]; then
   entered() { events 'key code 36' > /dev/null && [ -s "$work/entered" ]; }
 else
   : > "$work/entered"
-  FIELD_TEXT="$work/entered" build/field.app/Contents/MacOS/field &
+  FIELD_KIND="$target" FIELD_TEXT="$work/entered" build/field.app/Contents/MacOS/field &
   pid=$!
   process="(first process whose unix id is $pid)"
   reached has_window || stop 'the field showed no window'
   reached in_front || stop 'the field is not in front'
-  entered() { events 'key code 36' > /dev/null && grep -qE 'も|戻|不' "$work/entered"; }
+  entered() { events 'key code 36' > /dev/null && grep -qE 'も|戻|不|ふ|フ' "$work/entered"; }
 fi
 press 'key code 104'
 reached in_japanese || stop 'Japanese input did not come on'
@@ -35,7 +35,10 @@ reached in_japanese || stop 'Japanese input did not come on'
 # seconds. $2: "new" for a command of its own, which comes 0.3 seconds or so later and puts the app in front again, or the
 # seconds that the same command waits.
 keys=()
-for key in 46 31 2 31 15 0 45 0 34 3 32 5 32 0 34 13 31 45 0 31 1 4 34 17 14 49 49; do keys+=("key code $key"); done
+# TEXT=short: "fuguai" alone, so that the first Space comes while the input method still starts.
+letters='46 31 2 31 15 0 45 0 34 3 32 5 32 0 34 13 31 45 0 31 1 4 34 17 14'
+[ "${TEXT:-}" != short ] || letters='3 32 5 32 0 34'
+for key in $letters 49 49; do keys+=("key code $key"); done
 if [ "$2" = new ]; then press "${keys[@]}"; press 'key code 38 using {control down}'
 else press "${keys[@]}" "delay $2" 'key code 38 using {control down}'; fi
 sleep 1
