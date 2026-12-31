@@ -27,6 +27,8 @@ else
   process="(first process whose unix id is $pid)"
   reached has_window || stop 'the field showed no window'
   reached in_front || stop 'the field is not in front'
+  # As in upaa, so that as much time passes and as much is read from the disk before the Japanese input comes on.
+  type_line "sh $work/claude"; sleep "${WAIT:-1}"
   entered() { events 'key code 36' > /dev/null && grep -qE 'も|戻|不|ふ|フ' "$work/entered"; }
 fi
 press 'key code 104'

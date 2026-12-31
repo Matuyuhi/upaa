@@ -46,6 +46,6 @@ one() {
 }
 export TEXT=short
 while [ "$SECONDS" -lt "$1" ]; do
-  for target in upaa field plain bare bare plain field upaa; do one "$target" new; done
+  for target in upaa field plain bare; do one "$target" new; done
 done
 echo 'RND end'
