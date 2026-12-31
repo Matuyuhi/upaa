@@ -96,9 +96,9 @@ final class LinksPanelTests: XCTestCase {
             return try XCTUnwrap(around.compactMap { $0 as? Clickable }.first?.menu).items.map(\.title)
         }
         panel.show([link])
-        XCTAssertFalse(try menu().contains("Stop Trusting This Domain"))
+        XCTAssertEqual(try menu(), ["Open Link", "Copy Link"])
         config = Config(text: "link-trusted-domain = a.example")
         panel.show([link])
-        XCTAssertTrue(try menu().contains("Stop Trusting This Domain"), "\(try menu())")
+        XCTAssertEqual(try menu(), ["Open Link", "Copy Link", "Stop Trusting This Domain"])
     }
 }

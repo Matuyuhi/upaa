@@ -9,6 +9,7 @@ final class FlowView: NSView {
     /// Makes the view at an index of sizes.
     private let make: (Int) -> NSView
     private let isVoiceOverOn: () -> Bool
+    private var voiceOverChange: NSKeyValueObservation?
     /// Where each view goes at the width now.
     private var places: [NSRect] = []
     private var made: [Int: NSView] = [:]
@@ -19,6 +20,9 @@ final class FlowView: NSView {
         self.make = make
         super.init(frame: .zero)
         arrange()
+        voiceOverChange = NSWorkspace.shared.observe(\.isVoiceOverEnabled) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.needsLayout = true }
+        }
     }
 
     @available(*, unavailable)
@@ -41,27 +45,22 @@ final class FlowView: NSView {
         needsLayout = true
     }
 
-    /// Rows over it can go, which brings others in sight.
-    override func setFrameOrigin(_ origin: NSPoint) {
-        if origin != frame.origin { needsLayout = true }
-        super.setFrameOrigin(origin)
-    }
-
-    override func layout() {
-        super.layout()
-        showInSight()
-    }
-
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self)
-        guard let clip = enclosingScrollView?.contentView else { return }
+        guard let clip = enclosingScrollView?.contentView, let document = clip.documentView else { return }
         clip.postsBoundsChangedNotifications = true
-        clip.postsFrameChangedNotifications = true
-        for name in [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(showInSight), name: name, object: clip)
+        NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification,
+                                               object: clip)
+        // Rows over it that come or go move it too.
+        for view in [clip, document, self] {
+            view.postsFrameChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.frameDidChangeNotification,
+                                                   object: view)
         }
     }
+
+    @objc private func moved() { needsLayout = true }
 
     private func arrange() {
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
@@ -80,7 +79,8 @@ final class FlowView: NSView {
     }
 
     /// Goes by the scroll view's part and not by visibleRect, which is empty while the panel is closed.
-    @objc private func showInSight() {
+    override func layout() {
+        super.layout()
         let scroll = isVoiceOverOn() ? nil : enclosingScrollView
         let part = scroll.map { convert($0.contentView.bounds, from: $0.contentView) } ?? bounds
         let near = part.insetBy(dx: 0, dy: -part.height)

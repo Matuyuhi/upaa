@@ -107,6 +107,9 @@ final class DiffRowsTests: XCTestCase {
             button.performClick(nil)
         }
         XCTAssertEqual(asked, Array(new[2...6]))
+        // The same diff, as when only the other files change, leaves the button.
+        rows.show(new)
+        XCTAssertNotNil(button)
         rows.show([])
         XCTAssertNil(button)
     }

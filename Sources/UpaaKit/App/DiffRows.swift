@@ -52,6 +52,7 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
 
     /// Making every row again held the window for half a second at each edit of a long diff (#779).
     func show(_ new: [DiffLine]) {
+        guard new != lines else { return }
         hovered = nil
         for change in new.difference(from: lines, by: { $0.text == $1.text && ($0.line == nil) == ($1.line == nil) }) {
             switch change {
@@ -66,6 +67,8 @@ final class DiffRows: NSStackView, NSGestureRecognizerDelegate {
             addSubview(view)
         }
         setActions()
+        // For the row now under a pointer that stays.
+        needsLayout = true
     }
 
     @available(*, unavailable)

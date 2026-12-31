@@ -48,21 +48,35 @@ final class FlowViewTests: XCTestCase {
         let clip = scroll.contentView
         let end = NSPoint(x: 0, y: flow.frame.height - clip.bounds.height)
         clip.scroll(to: end)
+        window.layoutIfNeeded()
         XCTAssertTrue(inSight.isSuperset(of: (count - 32)..<count), "\(inSight.sorted())")
         XCTAssertFalse(there.contains(0))
         XCTAssertLessThan(there.count, 200)
 
         clip.scroll(to: .zero)
+        window.layoutIfNeeded()
         XCTAssertTrue(inSight.isSuperset(of: 0..<32), "\(inSight.sorted())")
     }
 
-    func testTheViewsThatComeInSightAsARowOverThemGoesAreThere() {
-        let over = NSView()
-        over.heightAnchor.constraint(equalToConstant: 5000).isActive = true
+    func testItFollowsRowsThatComeAndGoOverIt() {
+        func row() -> NSView {
+            let view = NSView()
+            view.heightAnchor.constraint(equalToConstant: 5000).isActive = true
+            return view
+        }
+        let over = row()
         rows.addFullWidth(over, at: 0)
         window.layoutIfNeeded()
         XCTAssertEqual(there, [])
         over.removeFromSuperview()
+        window.layoutIfNeeded()
+        XCTAssertTrue(inSight.isSuperset(of: 0..<32), "\(inSight.sorted())")
+
+        // The rows are as high as before when the one over it goes under it.
+        rows.addFullWidth(over, at: 0)
+        window.layoutIfNeeded()
+        over.removeFromSuperview()
+        rows.addFullWidth(row())
         window.layoutIfNeeded()
         XCTAssertTrue(inSight.isSuperset(of: 0..<32), "\(inSight.sorted())")
     }
