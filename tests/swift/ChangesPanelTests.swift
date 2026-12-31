@@ -134,12 +134,12 @@ final class ChangesPanelTests: XCTestCase {
         // After its hash.
         func age() -> String? { panel.words.last { $0.contains(" · ") } }
         let first = try XCTUnwrap(age())
-        let label = try panel.label(first)
+        let row = try button(first, in: panel)
         wait(for: "other age than \(first)") {
             panel.refresh(directory: folder.path("repo"))
             return age() != first
         }
-        XCTAssertEqual(label.stringValue, age(), "in a new row, which loses a click")
+        XCTAssertTrue(try button(XCTUnwrap(age()), in: panel) === row, "in a new row, which loses a click")
     }
 
     /// The panel goes on under its menu, so the folder can change before the choice (#759).
