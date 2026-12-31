@@ -2,6 +2,8 @@ import AppKit
 
 /// What the ssh's that run in a pane ask (#540): the first one in a box over the pane, and the others after it. The
 /// keyboard stays where it is until the user clicks the box's field, so what is typed into Claude Code never ends up there.
+/// What is typed in the box is for nothing else either: once a question goes by itself, the keys go nowhere until the user
+/// clicks a pane.
 final class PaneQuestions {
     private struct Asked {
         let id = UUID()
@@ -15,6 +17,9 @@ final class PaneQuestions {
     private(set) var box: QuestionBox?
     /// The last password question that got an answer. ssh asks the same once more when it was wrong.
     private var answered: (ssh: pid_t, title: String)?
+    /// Whether that answer was given with the keyboard in the box, and the terminal was not used since. The keyboard then goes
+    /// on in the box that asks once more.
+    private var goesOnInBox = false
     /// The box's place: under the pane's top, or over its bottom while the cursor is at the top (place).
     private var places: (top: NSLayoutConstraint, bottom: NSLayoutConstraint)?
     /// The question that shows changed.
@@ -40,23 +45,30 @@ final class PaneQuestions {
         let new = Asked(question: question, asker: asker, answer: answer)
         asked.append(new)
         if asked.count == 1 { show() }
-        return { [weak self] in self?.end(new.id, with: nil) }
+        return { [weak self] in self?.end(new.id, with: nil, byItself: true) }
     }
 
-    private func end(_ id: UUID, with answer: String?) {
+    /// A key, a click or a paste went to the terminal.
+    func terminalWasUsed() { goesOnInBox = false }
+
+    private func end(_ id: UUID, with answer: String?, byItself: Bool = false) {
         guard let index = asked.firstIndex(where: { $0.id == id }) else { return }
         let ended = asked.remove(at: index)
-        if answer != nil, case .secret = ended.question.kind { answered = (ended.asker.pid, ended.question.title) }
+        if answer != nil, case .secret = ended.question.kind {
+            answered = (ended.asker.pid, ended.question.title)
+            goesOnInBox = box?.hasKeyboard == true
+        }
         ended.answer(answer)
-        if index == 0 { show() }
+        if index == 0 { show(afterOneThatWentByItself: byItself) }
     }
 
     /// Shows the first question, or takes the box away when there is none.
-    private func show() {
+    private func show(afterOneThatWentByItself: Bool = false) {
         if let box {
             let hadKeyboard = box.hasKeyboard
             box.leave()
-            if hadKeyboard { pane.window?.makeFirstResponder(pane) }
+            // With nil the window itself has it, and a key types nothing.
+            if hadKeyboard { pane.window?.makeFirstResponder(afterOneThatWentByItself ? nil : pane) }
         }
         box = nil
         places = nil
@@ -76,6 +88,7 @@ final class PaneQuestions {
         pane.layoutSubtreeIfNeeded()
         place(animated: false)
         box.come()
+        if again, goesOnInBox, pane.window?.firstResponder === pane { pane.window?.makeFirstResponder(box.field) }
     }
 
     /// Moves the box off the rows around the cursor, where Claude Code's input is: at the top of a pane it has just started in.

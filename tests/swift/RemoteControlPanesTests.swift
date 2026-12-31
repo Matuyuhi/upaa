@@ -23,6 +23,19 @@ final class RemoteControlPanesTests: RemoteControlTestCase {
         XCTAssertEqual(window.order, "1 3*")
     }
 
+    /// As when its shell ends (PaneQuestionsTests).
+    func testAPaneThatItClosesUnderAnSshsQuestionLeavesTheKeysToNoOther() throws {
+        window = try WindowOfNumberedPanes(config: "")
+        window.tabs.splitRight(nil)
+        try choose(.allow, tab: 0)
+        let asker = SSHAsker(pid: 1, shell: window[1].session.pid, words: "ssh", command: "ssh a@b")
+        _ = window[1].questions.ask(SSHQuestion("a@b's password: ", hint: ""), by: asker) { _ in }
+        XCTAssertTrue(window.window.makeFirstResponder(try XCTUnwrap(window[1].questions.box?.field)))
+        XCTAssertEqual(try upaa("close", "--pane", id(1)).code, 0)
+        XCTAssertEqual(window.order, "2")
+        XCTAssertTrue(window.window.firstResponder === window.window)
+    }
+
     func testWithNoSuchPaneItDoesNothing() throws {
         window = try WindowOfNumberedPanes()
         try choose(.allow, tab: 0)

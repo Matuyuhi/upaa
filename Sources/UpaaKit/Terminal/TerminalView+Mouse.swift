@@ -38,6 +38,7 @@ extension TerminalView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        questions.terminalWasUsed()
         // Before a program that asks for the mouse, which cannot be told of Cmd and so would take it as a plain click.
         if event.modifierFlags.contains(.command),
            let link = session.link(at: pointer(UPAA_POINTER_PRESS, event), folders: { linkFolders }) {

@@ -74,6 +74,14 @@ extension TabbedWindow {
         refresh()
     }
 
+    /// Closes a pane that the user does not close here: its shell ended, or for `upaa close`. The keyboard goes to no other pane
+    /// while it is in the box of a question of ssh's (PaneQuestions), or after one that went by itself.
+    func closeByItself(_ terminal: TerminalView) {
+        let staysAway = window.firstResponder === window || terminal.questions.box?.hasKeyboard == true
+        close(terminal)
+        if staysAway { window.makeFirstResponder(nil) }
+    }
+
     private func closeTab(at index: Int) {
         unzoom(tabs[index])
         keep(tabs[index], at: index)
