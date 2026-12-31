@@ -18,7 +18,10 @@ final class ChangesPanelAskTests: XCTestCase {
     /// Does the action, and waits until the panel shows the text, or no longer does.
     private func read(_ text: String, shows: Bool, _ action: () throws -> Void) rethrows {
         try action()
-        wait(for: "change of \(text)") { panel.words.contains(text) == shows }
+        wait(for: "change of \(text)") {
+            panel.layoutSubtreeIfNeeded()
+            return panel.words.contains(text) == shows
+        }
     }
 
     /// The label with the text, and the views it is in, from the inside out.
