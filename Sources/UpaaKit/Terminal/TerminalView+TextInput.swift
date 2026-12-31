@@ -6,8 +6,17 @@ extension TerminalView: NSTextInputClient {
         let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
         // Plain typing also arrives here, so this draws only when a composition ends. An extra frame before the
         // shell echoes the character would push the echo to a later display refresh.
-        unmarkText()
+        if !composition.isUntaken(text) { unmarkText() }
         if let text = composition.insert(text) { session.write(text) }
+    }
+
+    /// Takes the marked text away, also from the input method, and enters it as it shows or leaves it out. Left out also
+    /// while a program asks for a password, which would get it unseen, as when the question comes (SecureInput).
+    func endMarkedText(isEntered: Bool) {
+        let text = markedText.text
+        inputContext?.discardMarkedText()
+        unmarkText()
+        if isEntered, !session.hidesInput { session.write(text) }
     }
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {

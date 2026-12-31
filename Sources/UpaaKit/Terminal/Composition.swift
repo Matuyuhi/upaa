@@ -34,6 +34,13 @@ struct Composition {
         return nil
     }
 
+    /// Whether the text that macOS inserts is only the Space, Return or Enter that IME did not take, in place of an answer.
+    /// It is none of IME's, so the marked text stays until the key's end, or until IME changes it.
+    func isUntaken(_ text: String) -> Bool {
+        guard let key, key.wasMarked, inserted.isEmpty, text == key.own else { return false }
+        return text == " " || key.isEntering
+    }
+
     /// macOS leaves the key to the view (doCommand).
     mutating func leave() {
         isLeft = true
@@ -49,7 +56,12 @@ struct Composition {
         let isOwn = inserted == key.own
         if isAnswered && isLeft { mayCompose = false }
 
-        // Keys during composition belong to IME, also a Space after macOS took the composed text away.
+        // IME forgot its text, which still shows: macOS's own Japanese input can, in any app, while it starts (#687).
+        if key.wasMarked, isMarked, isAnswered, isOwn || isLeft, key.isEntering || key.isCancelling {
+            mayCompose = false
+            return .shownText(isEntered: key.isEntering)
+        }
+        // Keys during composition belong to IME, also a Space before macOS gives its marked text.
         if key.wasMarked || isMarked || !isAnswered && mayCompose && inserted == " " {
             mayCompose = isMarked || isOwn || !isAnswered
             // Not a Space alone: macOS puts it in place of the composed text when IME is slow, and IME still converts. Any
