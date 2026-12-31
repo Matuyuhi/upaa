@@ -324,6 +324,7 @@ final class TabList: NSViewController, NSTableViewDataSource, NSTableViewDelegat
 
     /// The buttons' tips name the keys that the config binds.
     func showKeys(_ config: Config) {
+        claudeButton.toolTip = config.tip(String(localized: "New Claude Tab"), for: "new_claude_tab")
         newTabButton.toolTip = config.tip(String(localized: "New Tab"), for: "new_tab")
         gauge.toolTip = config.tip(String(localized: "Usage"), for: "toggle_usage_panel")
         settingsButton.toolTip = config.tip(String(localized: "Settings"), for: "open_config")
