@@ -5,7 +5,9 @@ import AppKit
 /// The text sits on the glass itself, with no capsule of its own, since glass is not layered on glass.
 /// Return and Shift-Return go to the next and the previous match, and Escape closes it.
 final class FindBar: OverPane, NSTextFieldDelegate {
-    let field = NSTextField()
+    let field: NSTextField
+    /// The field took the keyboard.
+    var onFocus: (() -> Void)?
     private let count = Chrome.label("", size: Chrome.smallText, color: .secondaryLabelColor)
     /// The text changed.
     var onChange: ((String) -> Void)?
@@ -26,8 +28,22 @@ final class FindBar: OverPane, NSTextFieldDelegate {
     /// The buttons, by their tags.
     private enum Action: Int { case previous, next, close }
 
+    /// Tells when it takes the keyboard, as the one of QuestionBox does.
+    private final class Field: NSTextField {
+        var onFocus: (() -> Void)?
+
+        override func becomeFirstResponder() -> Bool {
+            guard super.becomeFirstResponder() else { return false }
+            onFocus?()
+            return true
+        }
+    }
+
     init() {
+        let field = Field()
+        self.field = field
         super.init(frame: .zero)
+        field.onFocus = { [weak self] in self?.onFocus?() }
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none

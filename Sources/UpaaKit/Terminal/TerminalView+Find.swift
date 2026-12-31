@@ -75,6 +75,8 @@ extension TerminalView {
         }
         bar.onMove = { [weak self] back in self?.moveMatch(back: back) }
         bar.onClose = { [weak self] in self?.closeFindBar() }
+        // The pane is then the one that Cmd-W closes and the header names.
+        bar.onFocus = { [weak self] in self?.onFocus?() }
         bar.alphaValue = 0
         bar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(bar)
