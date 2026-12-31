@@ -49,4 +49,56 @@ final class LinksPanelTests: XCTestCase {
         panel.show([])
         XCTAssertTrue(panel.words.contains("No links yet"), "\(panel.words)")
     }
+    /// The rows' state does not outlast the test.
+    override func tearDown() async throws { PullRequestReads.shared = PullRequestReads() }
+
+    private func pullRequest(_ repository: String, _ number: Int) -> Link {
+        Link(address: "https://github.com/a/\(repository)/pull/\(number)", seen: Date(timeIntervalSince1970: Double(number)))
+    }
+
+    /// Has GitHub answer that the pull request has the title.
+    private func answer(_ link: Link, title: String) throws {
+        let answer = #"{"data":{"p0":{"pullRequest":{"title":"\#(title)","state":"MERGED"}}}}"#
+        PullRequestReads.shared.take(answer, to: [try XCTUnwrap(PullRequest(link.address))], now: Date())
+    }
+
+    func testAPullRequestsRowStaysAndStillFollowsHowItStands() throws {
+        let panel = LinksPanel(frame: NSRect(x: 0, y: 0, width: 300, height: 300)), config = Config()
+        panel.config = { config }
+        let first = pullRequest("one", 1), second = pullRequest("one", 2)
+        try answer(first, title: "First")
+        panel.show([first])
+        let row = try panel.label("First")
+        panel.show([second, first])
+        XCTAssertTrue(try panel.label("First") === row)
+        XCTAssertTrue(panel.words.contains { $0.hasPrefix("#1") }, "\(panel.words)")
+
+        // One of another repository: each says its own.
+        panel.show([pullRequest("two", 3), second, first])
+        XCTAssertTrue(panel.words.contains { $0.hasPrefix("one#1") }, "\(panel.words)")
+
+        // The list stays, and one of them stands otherwise.
+        try answer(second, title: "Second")
+        panel.show([pullRequest("two", 3), second, first])
+        XCTAssertTrue(panel.words.contains("Second") && panel.words.contains("First"), "\(panel.words)")
+        panel.show([second])
+        XCTAssertFalse(panel.words.contains("First"), "\(panel.words)")
+        XCTAssertTrue(panel.words.contains { $0.hasPrefix("#2") }, "\(panel.words)")
+    }
+
+    func testAChangedConfigMakesTheRowsAgain() throws {
+        let panel = LinksPanel(frame: NSRect(x: 0, y: 0, width: 300, height: 300))
+        var config = Config(text: "")
+        panel.config = { config }
+        let link = Link(address: "https://a.example/1", seen: Date(timeIntervalSince1970: 1))
+        func menu() throws -> [String] {
+            let around = sequence(first: try panel.label("/1") as NSView) { $0.superview }
+            return try XCTUnwrap(around.compactMap { $0 as? Clickable }.first?.menu).items.map(\.title)
+        }
+        panel.show([link])
+        XCTAssertFalse(try menu().contains("Stop Trusting This Domain"))
+        config = Config(text: "link-trusted-domain = a.example")
+        panel.show([link])
+        XCTAssertTrue(try menu().contains("Stop Trusting This Domain"), "\(try menu())")
+    }
 }

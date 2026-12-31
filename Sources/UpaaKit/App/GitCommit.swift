@@ -1,7 +1,7 @@
 import Foundation
 
 /// A commit the Changes panel lists.
-struct GitCommit: Equatable {
+struct GitCommit: Hashable {
     /// The short hash, which also picks the commit.
     var hash: String
     var subject: String

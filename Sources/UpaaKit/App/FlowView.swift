@@ -1,40 +1,100 @@
 import AppKit
 
-/// Lays its subviews out left to right in rows, wrapping at its own width, and is as high as its rows.
+/// Lays views out left to right in rows, wrapping at its own width, and is as high as its rows. In a scroll view it has
+/// only the views in sight and as far again above and below, and makes others as they come near: a commit or a folder can
+/// have thousands, which held the window for seconds (#779). VoiceOver has them all.
 final class FlowView: NSView {
     private let spacing: CGFloat = 4
+    private let sizes: [NSSize]
+    /// Makes the view at an index of sizes.
+    private let make: (Int) -> NSView
+    private let isVoiceOverOn: () -> Bool
+    /// Where each view goes at the width now.
+    private var places: [NSRect] = []
+    private var made: [Int: NSView] = [:]
+
+    init(sizes: [NSSize], isVoiceOverOn: @escaping () -> Bool, make: @escaping (Int) -> NSView) {
+        self.sizes = sizes
+        self.isVoiceOverOn = isVoiceOverOn
+        self.make = make
+        super.init(frame: .zero)
+        arrange()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
 
     override var isFlipped: Bool { true }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: arrange(apply: false))
+        NSSize(width: NSView.noIntrinsicMetric, height: places.map(\.maxY).max() ?? 0)
     }
 
     override func setFrameSize(_ size: NSSize) {
         let widthChanged = size.width != frame.width
         super.setFrameSize(size)
-        if widthChanged { invalidateIntrinsicContentSize() }
+        guard widthChanged else { return }
+        arrange()
+        invalidateIntrinsicContentSize()
+        needsLayout = true
+    }
+
+    /// Rows over it can go, which brings others in sight.
+    override func setFrameOrigin(_ origin: NSPoint) {
+        if origin != frame.origin { needsLayout = true }
+        super.setFrameOrigin(origin)
     }
 
     override func layout() {
         super.layout()
-        arrange(apply: true)
+        showInSight()
     }
 
-    /// Places the subviews when apply, and returns the height of their rows.
-    @discardableResult private func arrange(apply: Bool) -> CGFloat {
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self)
+        guard let clip = enclosingScrollView?.contentView else { return }
+        clip.postsBoundsChangedNotifications = true
+        clip.postsFrameChangedNotifications = true
+        for name in [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(showInSight), name: name, object: clip)
+        }
+    }
+
+    private func arrange() {
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
-        for view in subviews {
-            let size = view.fittingSize
+        places = sizes.map { size in
             if x > 0, x + size.width > bounds.width {
                 x = 0
                 y += rowHeight + spacing
                 rowHeight = 0
             }
-            if apply { view.frame = NSRect(x: x, y: y, width: min(size.width, bounds.width), height: size.height) }
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
+            defer {
+                x += size.width + spacing
+                rowHeight = max(rowHeight, size.height)
+            }
+            return NSRect(x: x, y: y, width: min(size.width, bounds.width), height: size.height)
         }
-        return y + rowHeight
+    }
+
+    /// Goes by the scroll view's part and not by visibleRect, which is empty while the panel is closed.
+    @objc private func showInSight() {
+        let scroll = isVoiceOverOn() ? nil : enclosingScrollView
+        let part = scroll.map { convert($0.contentView.bounds, from: $0.contentView) } ?? bounds
+        let near = part.insetBy(dx: 0, dy: -part.height)
+        for (index, place) in places.enumerated() {
+            guard place.intersects(near) else {
+                made.removeValue(forKey: index)?.removeFromSuperview()
+                continue
+            }
+            if made[index] == nil {
+                let view = make(index)
+                made[index] = view
+                addSubview(view)
+            }
+            made[index]?.frame = place
+        }
     }
 }

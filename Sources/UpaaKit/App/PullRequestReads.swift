@@ -5,7 +5,7 @@ import Foundation
 /// pull requests go in one question, which costs one point, and the last part of the limit is left to them.
 struct PullRequestReads {
     /// What every window's panel last read, so that one pull request in two windows is asked about once.
-    private(set) static var shared = PullRequestReads()
+    static var shared = PullRequestReads()
     private static var reading = false
 
     /// How often the pull requests shown are read, how long to wait after a read that failed (gh is missing or not
