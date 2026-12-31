@@ -39,8 +39,12 @@ final class PaneQuestionsTests: XCTestCase {
         XCTAssertTrue(window.window.makeFirstResponder(window[1].questions.box?.field))
         XCTAssertEqual(window[2].alphaValue, Chrome.inactivePaneAlpha, "Cmd-W closes the pane that asks, not this one")
         takeBack()
-        XCTAssertTrue(window.window.firstResponder === window.window, "nothing gets the keys once it goes by itself")
         XCTAssertTrue(window.tabs.tabs[0].focus === window[1])
+        // Nothing gets the keys once it goes by itself, not with Tab either.
+        for key in ["", "a", "\t"] {
+            if !key.isEmpty { window.window.sendEvent(try .key(key)) }
+            XCTAssertTrue(window.window.firstResponder === window.window, "\(key): \(String(describing: window.window.firstResponder))")
+        }
     }
 
     func testAPaneThatClosesUnderItsQuestionLeavesTheKeysToNoOther() throws {
@@ -57,20 +61,37 @@ final class PaneQuestionsTests: XCTestCase {
         }
     }
 
-    /// With the keyboard in the field for the answer or not, and a key pressed in the terminal since or not.
-    func testTheKeyboardIsInTheFieldAgainOnceSshAsksAgainUnlessItWasUsedElsewhere() throws {
-        for (isTyped, isUsedSince, next, goesOn) in [
-            (true, false, "a@b's password: ", true), (true, true, "a@b's password: ", false),
-            (false, false, "a@b's password: ", false), (true, false, "a@c's password: ", false),
+    /// Answers with the keyboard in the field, or left in the terminal.
+    private func answer(typed: Bool, in window: WindowOfNumberedPanes) throws {
+        let box = try XCTUnwrap(window[1].questions.box)
+        if typed { window.window.makeFirstResponder(box.field) }
+        try box.button("Continue").performClick(nil)
+    }
+
+    func testTheKeyboardIsInTheFieldAgainWhenSshAsksTheSameAgain() throws {
+        for (typed, next, goesOn) in [
+            (true, "a@b's password: ", true), (false, "a@b's password: ", false), (true, "a@c's password: ", false),
         ] {
             let window = try WindowOfNumberedPanes(config: "")
             _ = ask("a@b's password: ", in: window[1])
-            let first = try XCTUnwrap(window[1].questions.box)
-            if isTyped { window.window.makeFirstResponder(first.field) }
-            try first.button("Continue").performClick(nil)
-            if isUsedSince { window[1].onKey?() }
+            try answer(typed: typed, in: window)
             _ = ask(next, in: window[1])
-            XCTAssertEqual(window[1].questions.box?.hasKeyboard, goesOn, "\(isTyped) \(isUsedSince) \(next)")
+            XCTAssertEqual(window[1].questions.box?.hasKeyboard, goesOn, "\(typed) \(next)")
+        }
+    }
+
+    func testOnceTheTerminalIsUsedItKeepsTheKeyboardWhenSshAsksAgain() throws {
+        TerminalView.lastSelection = "x"
+        for (name, use) in [
+            ("a key", { $0.keyDown(with: try .key("x")) }), ("a paste", { $0.pasteSelection(nil) }),
+            ("a click", { $0.mouseDown(with: PointerEvent(at: .zero)) }),
+        ] as [(String, (TerminalView) throws -> Void)] {
+            let window = try WindowOfNumberedPanes(config: "")
+            _ = ask("a@b's password: ", in: window[1])
+            try answer(typed: true, in: window)
+            try use(window[1])
+            _ = ask("a@b's password: ", in: window[1])
+            XCTAssertTrue(window.window.firstResponder === window[1], name)
         }
     }
 

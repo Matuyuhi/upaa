@@ -17,8 +17,8 @@ final class PaneQuestions {
     private(set) var box: QuestionBox?
     /// The last password question that got an answer. ssh asks the same once more when it was wrong.
     private var answered: (ssh: pid_t, title: String)?
-    /// Whether that answer was given with the keyboard in the box, and no key went to the terminal since. The keyboard then
-    /// goes on in the box that asks once more.
+    /// Whether that answer was given with the keyboard in the box, and the terminal was not used since. The keyboard then goes
+    /// on in the box that asks once more.
     private var goesOnInBox = false
     /// The box's place: under the pane's top, or over its bottom while the cursor is at the top (place).
     private var places: (top: NSLayoutConstraint, bottom: NSLayoutConstraint)?
@@ -48,8 +48,8 @@ final class PaneQuestions {
         return { [weak self] in self?.end(new.id, with: nil, byItself: true) }
     }
 
-    /// A key was pressed in the terminal.
-    func keyWentToTerminal() { goesOnInBox = false }
+    /// A key, a click or a paste went to the terminal.
+    func terminalWasUsed() { goesOnInBox = false }
 
     private func end(_ id: UUID, with answer: String?, byItself: Bool = false) {
         guard let index = asked.firstIndex(where: { $0.id == id }) else { return }
