@@ -64,13 +64,13 @@ extension TabbedWindow {
         terminal.removeFromSuperview()
         tab.resuming[ObjectIdentifier(terminal)] = nil
         if split.arrangedSubviews.count == 1, let only = split.arrangedSubviews.first {
-            only.removeFromSuperview()
             replace(split, with: only, in: tab)
         } else {
             equalize(split)
         }
         if tab.focus === terminal { tab.focus = tab.panes[0] }
-        if index == selected { window.makeFirstResponder(tab.focus) }
+        // The window has the keyboard itself once the view that had it is gone. In another pane, or its find bar, it stays.
+        if index == selected, window.firstResponder === window { window.makeFirstResponder(tab.focus) }
         refresh()
     }
 
@@ -82,9 +82,15 @@ extension TabbedWindow {
         tabs[index].top.removeFromSuperview()
         let current = tabs[selected]
         tabs.remove(at: index)
+        // The tab that shows stays as it is when another one closes: what has the keyboard in it, and its mark, since the
+        // user may not be looking.
+        if let place = tabs.firstIndex(where: { $0 === current }) {
+            selected = place
+            return refresh()
+        }
         // The one after a selected tab that closed, passing over those put away.
         let shown = groupsShown.shown
-        select(tabs.firstIndex { $0 === current } ?? shown.first { $0 >= index } ?? shown.last ?? min(index, tabs.count - 1))
+        select(shown.first { $0 >= index } ?? shown.last ?? min(index, tabs.count - 1))
     }
 
     /// Remembers a menu that opened on this window, from a click or a key in it, or on the main window from elsewhere, such as

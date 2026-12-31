@@ -47,4 +47,16 @@ final class TabbedWindowWaitingTests: XCTestCase {
         window.tabs.showTab(window.item(3))
         XCTAssertEqual(window.tabs.finishedPanes, [])
     }
+
+    /// The window can be behind another then: a tab closes by itself once its shell ends.
+    func testAnotherTabClosingLeavesTheMarkOfTheOneThatShows() throws {
+        let window = try WindowOfNumberedPanes(config: "")
+        window.tabs.newTab(nil)
+        window.tabs.showTab(window.item(1))
+        say(UPAA_STATUS_WORKING, in: window[1])
+        say(UPAA_STATUS_DONE, in: window[1])
+        window.tabs.close(window[2])
+        XCTAssertEqual(window.order, "1*")
+        XCTAssertEqual(window.tabs.finishedPanes, [window[1].session.pid])
+    }
 }

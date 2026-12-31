@@ -453,15 +453,16 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
     /// Puts the tab in the host, in place of the one shown. A pane that was in a split view keeps what the split view
     /// set on it, so the host sizes its view directly rather than through autoresizing or constraints.
     func show(_ tab: Tab) {
-        host.subviews.forEach { $0.removeFromSuperview() }
         // A zoomed pane goes over the others, which stay laid out under it, hidden.
         tab.top.isHidden = tab.zoom != nil
-        let views: [NSView?] = [tab.top, tab.zoom?.pane]
-        for view in views.compactMap({ $0 }) {
+        let views = [tab.top, tab.zoom?.pane].compactMap { $0 }
+        for view in views {
             view.translatesAutoresizingMaskIntoConstraints = true
             view.autoresizingMask = []
             host.addSubview(view)
         }
+        // After those, as one can be in the view it takes the place of (replace).
+        for view in host.subviews where !views.contains(view) { view.removeFromSuperview() }
         // A new tab is laid out and fitted now rather than at the window's next layout, so it never shows without its
         // grid, and its shell, started at the config's size, is resized at once (#166).
         host.needsLayout = true
