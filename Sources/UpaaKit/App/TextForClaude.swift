@@ -1,10 +1,10 @@
 import Foundation
 
-/// What a pane printed as it goes into the input of a Claude Code (#702): the last command's output under a heading that says
-/// which command it was, or the selected text alone.
+/// What a pane printed as it goes into the input of a Claude Code (#702): a command's output under a heading that says which
+/// command it was, or the selected text alone.
 struct TextForClaude {
-    /// The command line that printed it, and its exit code; nil for a selection.
-    let command: (line: String, code: Int)?
+    /// The command line that printed it, and its exit code, nil while it still runs; nil for a selection.
+    let command: (line: String, code: Int?)?
     let lines: TypedLines
     /// Whether the terminal no longer has its start.
     let lostStart: Bool
@@ -12,7 +12,7 @@ struct TextForClaude {
     private static let menuLength = 60
 
     /// nil for an output of blank lines.
-    init?(output: String, of line: String, code: Int, lostStart: Bool = false) {
+    init?(output: String, of line: String, code: Int?, lostStart: Bool = false) {
         self.init(output, command: (line, code), lostStart: lostStart)
     }
 
@@ -20,7 +20,7 @@ struct TextForClaude {
         self.init(selection, command: nil, lostStart: false)
     }
 
-    private init?(_ text: String, command: (line: String, code: Int)?, lostStart: Bool) {
+    private init?(_ text: String, command: (line: String, code: Int?)?, lostStart: Bool) {
         lines = TypedLines(endOf: text)
         guard !lines.shown.isEmpty else { return nil }
         self.command = command
@@ -37,9 +37,9 @@ struct TextForClaude {
         lostStart ? String(localized: "Lines: \(count) or more") : String(localized: "Lines: \(count)")
     }
 
-    /// The command line and its exit code, with what would not be seen written out; nil for a selection.
+    /// The command line and its exit code, or that it still runs, with what would not be seen written out; nil for a selection.
     var heading: String? {
-        command.map { TypedText.visible("`\($0.line)` (exit \($0.code))") }
+        command.map { TypedText.visible("`\($0.line)` (\($0.code.map { "exit \($0)" } ?? "still running"))") }
     }
 
     /// The command line for a menu, with … after the start of a long one; nil for a selection.

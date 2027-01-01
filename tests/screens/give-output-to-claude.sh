@@ -1,10 +1,10 @@
 #!/bin/bash
 # The button on the last command's output puts it into the input of the Claude Code in the pane above, and the keyboard with
 # it (#702); a long output shows in a box first, from Shift-Cmd-E, where Return gives it, and from Claude Code's pane Escape
-# goes back there. Of two shells, which one's goes is picked in a menu with a small map of the panes. In zsh, which reports
-# its commands.
+# goes back there. What a command that still runs has printed so far goes too. Of two shells, which one's goes is picked in a
+# menu with a small map of the panes. In zsh, which reports its commands.
 # Claude Code is a stand-in that keeps what is typed into it, and zig one that prints an error. The long one is then read with
-# upaa read --last (#728), once the sheet allows it. Also takes the pictures of the button, the box, the sheet and the menu.
+# upaa read --last (#728), once the sheet allows it. Also takes the pictures of the button, the boxes, the sheet and the menu.
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build, with the folder for its
 # pictures.
 set -euo pipefail
@@ -130,11 +130,26 @@ wait "$reading" || stop 'upaa read --last failed'
 [ "$(cat "$work/last")" = "$(echo '`zig build 1840` (exit 1), last 200 of 1840 lines:'; seq -f 'line %g' 1641 1840)" ] || stop "upaa read --last gave $(head -n 3 "$work/last")"
 echo 'ok: upaa read --last gave the end of the output'
 
+# While a command still runs (#809): what it had printed when the box opened, and not what came since.
+press 'key code 125 using {command down, option down}'
+type_line "zig build 1840; touch ran; $(gate on); zig build 3"
+reached test -e "$work/app/ran" || stop 'zig did not print while its line goes on'
+events 'keystroke "e" using {command down, shift down}'
+reached give || stop 'no box while the command runs'
+picture output-running
+go on
+reached prompted 5 || stop 'the line did not end'
+events 'key code 36'
+reached typed $'line 1839\nline 1840\n\e[201~' || stop 'not what was printed so far came'
+grep -q '(still running): ' "$work/typed" || stop 'the heading does not say that it runs'
+reached absent give || stop 'the box stayed after the command'
+echo 'ok: what a running command had printed went into Claude Code'
+
 # A second shell beside the first, with the same command.
 press 'key code 125 using {command down, option down}' 'keystroke "d" using command down'
-reached prompted 5 || stop 'the second shell showed no prompt'
+reached prompted 6 || stop 'the second shell showed no prompt'
 type_line 'zig build 1840'
-reached prompted 6 || stop 'zig did not end in the second shell'
+reached prompted 7 || stop 'zig did not end in the second shell'
 press 'key code 126 using {command down, option down}' 'keystroke "e" using {command down, shift down}'
 # System Events does not say when a menu is open. It is a window of its own, so the picture is of the screen.
 shoot "$pictures/output-menu.png" 2 -x -R "$(swift tests/screens/bounds.swift "$pid")"

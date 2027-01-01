@@ -471,5 +471,6 @@
 "Give this output to Claude?" = "この出力を Claude に渡しますか？";
 "succeeded" = "成功";
 "failed (%lld)" = "失敗 (%lld)";
+"still running" = "実行中";
 "Give" = "渡す";
 "Don't Give" = "やめる";

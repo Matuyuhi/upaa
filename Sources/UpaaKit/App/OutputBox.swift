@@ -3,7 +3,8 @@ import AppKit
 /// The box over a pane that shows what would go to a Claude Code (#702), when it is not all in view or only its end goes. It
 /// has the keyboard: Return gives it, Escape does not, and the arrow keys scroll it.
 final class OutputBox: PaneBox {
-    /// The output it shows (UpaaOutput), nil for a selection.
+    /// The output it shows (UpaaOutput), with which the box goes. nil for a selection, and for what a running command has printed
+    /// so far: the box stays as it was asked for, whatever comes after.
     let id: UInt64?
     let width: CGFloat
     /// The size of the pane that it was made for, below what floats over its top.
@@ -26,7 +27,11 @@ final class OutputBox: PaneBox {
         let words = addHeading(String(localized: "Give this output to Claude?"), symbol: "bubble.left", tint: .controlAccentColor)
         var details = [Chrome.label(text.size, size: Chrome.smallText, color: .secondaryLabelColor)]
         if let command = text.command {
-            let end = command.code == 0 ? String(localized: "succeeded") : String(localized: "failed (\(command.code))")
+            let end = switch command.code {
+            case nil: String(localized: "still running")
+            case 0: String(localized: "succeeded")
+            case let code?: String(localized: "failed (\(code))")
+            }
             details[0].stringValue = "· \(end) · \(text.size)"
             details.insert(Chrome.label(TypedText.visible(command.line), size: Chrome.smallText, mono: true,
                                         color: .secondaryLabelColor, expands: true), at: 0)
