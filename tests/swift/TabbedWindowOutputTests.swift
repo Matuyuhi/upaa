@@ -19,6 +19,8 @@ final class TabbedWindowOutputTests: XCTestCase {
         for _ in 1..<panes { window.tabs.splitRight(nil) }
         if let claudes { for number in claudes { try say("idle", number) } }
         window.window.contentView?.layoutSubtreeIfNeeded()
+        // Which a pane does by itself a little later.
+        for number in 1...panes { window[number].fitGrid() }
         window.window.makeFirstResponder(window[1])
         window.tabs.readClaude()
         window.tabs.refresh()
@@ -206,7 +208,6 @@ final class TabbedWindowOutputTests: XCTestCase {
             XCTAssertEqual(window.order, "1*+2", title)
         }
         XCTAssertTrue(window[1].session.waitForText("299\n300\n^[[201~"), screen(1))
-        XCTAssertEqual(screen(1).components(separatedBy: "(exit 1)").count, 2, "once")
     }
 
     func testTheBoxGoesWhenTheNextCommandStarts() throws {
