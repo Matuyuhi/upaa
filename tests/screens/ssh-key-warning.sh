@@ -112,6 +112,10 @@ prompts=$((prompts + 1)) # Its `clear` was a command of its own, with a prompt a
 reached shows '⚠ ed25519 と P-256 の鍵を使う設定です。P-384 がおすすめです' || stop 'no line about two kinds of old keys'
 [ "$(grep -c '⚠' "$work/screen")" = 1 ] || stop 'the line is there twice'
 defaults delete "$domain" ssh-key-warned
+# The line also comes after `clear &&`, which the ones below without a line are typed after.
+next prod ' && '
+reached shows "$line" || stop 'no line after another command on the same line'
+defaults delete "$domain" ssh-key-warned
 next mixed ' && '
 no_line || stop 'a line though a P-384 key may be used'
 # The ssh that got the line first, which nothing is kept of now, once the setting is turned off in the open upaa. Remote control
