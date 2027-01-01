@@ -61,20 +61,16 @@ no_line() { reached shows 'deploy@prod:~$' || stop 'the pane could not be read';
 shows() { screen > "$work/screen"; grep -qF "$1" "$work/screen"; }
 far_prompted() { [ -e "$work/far-prompts" ] && [ "$(wc -l < "$work/far-prompts")" -ge "$1" ]; }
 
-launch() {
-  follow_shells
-  # No agent, and the Japanese words, as the design has them.
-  SSH_AUTH_SOCK= UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" ZDOTDIR="$work/zsh" \
-    build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(ja)' -ApplePersistenceIgnoreState YES 2> "$work/app.log" &
-  pid=$!
-  process="(first process whose unix id is $pid)"
-  reached has_window || stop 'upaa showed no window'
-  reached prompted 1 || stop 'the shell showed no prompt'
-}
-
 sudo dscl . -create "/Users/$USER" UserShell /bin/zsh
 defaults delete "$domain" 2>/dev/null || true
-launch
+follow_shells
+# No agent, and the Japanese words, as the design has them.
+SSH_AUTH_SOCK= UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" ZDOTDIR="$work/zsh" \
+  build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(ja)' -ApplePersistenceIgnoreState YES 2> "$work/app.log" &
+pid=$!
+process="(first process whose unix id is $pid)"
+reached has_window || stop 'upaa showed no window'
+reached prompted 1 || stop 'the shell showed no prompt'
 
 line='⚠ ed25519 の鍵を使う設定です。P-384 がおすすめです'
 type_line 'ssh prod'
@@ -118,14 +114,10 @@ reached shows '⚠ ed25519 と P-256 の鍵を使う設定です。P-384 がお�
 defaults delete "$domain" ssh-key-warned
 next mixed ' && '
 no_line || stop 'a line though a P-384 key may be used'
-# The ssh that got the line first, with the setting off and nothing kept of today.
-kill "$pid"
-wait "$pid" || true
-defaults delete "$domain" 2>/dev/null || true
-rm "$work/far-prompts"
-echo 'ssh-key-warning = false' >> "$work/config/upaa/config"
-launch
-type_line 'ssh prod'
-reached far_prompted 1 || stop 'ssh did not log in with the setting off'
+# The ssh that got the line first, which nothing is kept of now, once the setting is turned off in the open upaa. Remote control
+# is turned on with it, as its socket shows that upaa has read the file.
+printf '%s\n' 'ssh-key-warning = false' 'remote-control = true' >> "$work/config/upaa/config"
+reached test -S "${TMPDIR%/}/upaa-$pid.sock" || stop 'upaa did not read the changed config'
+next prod ' && '
 no_line || stop 'a line with the setting off'
 echo 'ok: the line came under ssh once, only for old keys, and not with the setting off'
