@@ -1,8 +1,8 @@
 #!/bin/bash
 # An ssh that is set up to log in with an old key gets a line under its command, before it prints anything (#806): with the
-# keys' names, once a day for each destination, and not when a key of another kind could be used too. What runs on the far
-# side then, such as a long line changed at its start and vim, draws as it would without the line. ssh is macOS's own, with
-# keys and a server made for this. Also takes the picture of the line.
+# keys' names, once a day for each destination, and not when a key of another kind could be used too or the setting is off. What
+# runs on the far side then, such as a long line changed at its start and vim, draws as it would without the line. ssh is
+# macOS's own, with keys and a server made for this. Also takes the picture of the line.
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
@@ -61,16 +61,20 @@ no_line() { reached shows 'deploy@prod:~$' || stop 'the pane could not be read';
 shows() { screen > "$work/screen"; grep -qF "$1" "$work/screen"; }
 far_prompted() { [ -e "$work/far-prompts" ] && [ "$(wc -l < "$work/far-prompts")" -ge "$1" ]; }
 
+launch() {
+  follow_shells
+  # No agent, and the Japanese words, as the design has them.
+  SSH_AUTH_SOCK= UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" ZDOTDIR="$work/zsh" \
+    build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(ja)' -ApplePersistenceIgnoreState YES 2> "$work/app.log" &
+  pid=$!
+  process="(first process whose unix id is $pid)"
+  reached has_window || stop 'upaa showed no window'
+  reached prompted 1 || stop 'the shell showed no prompt'
+}
+
 sudo dscl . -create "/Users/$USER" UserShell /bin/zsh
 defaults delete "$domain" 2>/dev/null || true
-follow_shells
-# No agent, and the Japanese words, as the design has them.
-SSH_AUTH_SOCK= UPAA_NO_UPDATE_CHECK=1 XDG_CONFIG_HOME="$work/config" ZDOTDIR="$work/zsh" \
-  build/upaa.app/Contents/MacOS/upaa -AppleLanguages '(ja)' -ApplePersistenceIgnoreState YES 2> "$work/app.log" &
-pid=$!
-process="(first process whose unix id is $pid)"
-reached has_window || stop 'upaa showed no window'
-reached prompted 1 || stop 'the shell showed no prompt'
+launch
 
 line='⚠ ed25519 の鍵を使う設定です。P-384 がおすすめです'
 type_line 'ssh prod'
@@ -114,4 +118,14 @@ reached shows '⚠ ed25519 と P-256 の鍵を使う設定です。P-384 がお�
 defaults delete "$domain" ssh-key-warned
 next mixed ' && '
 no_line || stop 'a line though a P-384 key may be used'
-echo 'ok: the line came under ssh once, and only for old keys'
+# The ssh that got the line first, with the setting off and nothing kept of today.
+kill "$pid"
+wait "$pid" || true
+defaults delete "$domain" 2>/dev/null || true
+rm "$work/far-prompts"
+echo 'ssh-key-warning = false' >> "$work/config/upaa/config"
+launch
+type_line 'ssh prod'
+reached far_prompted 1 || stop 'ssh did not log in with the setting off'
+no_line || stop 'a line with the setting off'
+echo 'ok: the line came under ssh once, only for old keys, and not with the setting off'
