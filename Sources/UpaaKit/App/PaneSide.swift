@@ -25,4 +25,32 @@ enum PaneSide {
         case .below: String(localized: "Below: \(title)")
         }
     }
+
+    /// The panes of a menu as VoiceOver says them, which does not see the map (PaneMap): two on the same side by their
+    /// corners, and otherwise those on the same side by their numbers, in the order of the menu.
+    static func spoken(_ panes: [(title: String, frame: NSRect)], from pane: NSRect) -> [String] {
+        let sides = panes.map { PaneSide(of: $0.frame, from: pane) }
+        return panes.indices.map { index in
+            let side = sides[index], title = panes[index].title
+            let number = sides[...index].filter { $0 == side }.count
+            guard sides.filter({ $0 == side }).count > 1 else { return side.naming(title) }
+            if panes.count == 2, let name = side.naming(title, inCornerOf: panes[index].frame, beside: panes[1 - index].frame) {
+                return name
+            }
+            return side.naming(String(localized: "number \(number), \(title)"))
+        }
+    }
+
+    /// nil when the two on this side are not one above the other beside the pane, or beside each other above or below it.
+    private func naming(_ title: String, inCornerOf frame: NSRect, beside other: NSRect) -> String? {
+        let isHigher = frame.minY >= other.maxY, isLower = frame.maxY <= other.minY
+        let isLeft = frame.maxX <= other.minX, isRight = frame.minX >= other.maxX
+        switch self {
+        case .left where isHigher, .above where isLeft: return String(localized: "Top left: \(title)")
+        case .right where isHigher, .above where isRight: return String(localized: "Top right: \(title)")
+        case .left where isLower, .below where isLeft: return String(localized: "Bottom left: \(title)")
+        case .right where isLower, .below where isRight: return String(localized: "Bottom right: \(title)")
+        default: return nil
+        }
+    }
 }

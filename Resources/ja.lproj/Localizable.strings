@@ -456,6 +456,11 @@
 "Lines: %lld or more" = "%lld 行以上";
 "Left: %@" = "左: %@";
 "Right: %@" = "右: %@";
+"Top left: %@" = "左上: %@";
+"Top right: %@" = "右上: %@";
+"Bottom left: %@" = "左下: %@";
+"Bottom right: %@" = "右下: %@";
+"number %lld, %@" = "%1$lld番目、%2$@";
 "Above: %@" = "上: %@";
 "Below: %@" = "下: %@";
 "Give this output to Claude?" = "この出力を Claude に渡しますか？";
