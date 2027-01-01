@@ -57,7 +57,7 @@ screen() {
   press 'keystroke "a" using command down' 'keystroke "c" using command down' > /dev/null && sleep 0.3 && pbpaste | sed -e 's/ *$//'
 }
 shows() { screen > "$work/screen"; grep -qF "$1" "$work/screen"; }
-far_prompted() { [ "$(wc -l < "$work/far-prompts" 2>/dev/null || echo 0)" -ge "$1" ]; }
+far_prompted() { [ -e "$work/far-prompts" ] && [ "$(wc -l < "$work/far-prompts")" -ge "$1" ]; }
 
 sudo dscl . -create "/Users/$USER" UserShell /bin/zsh
 defaults delete "$domain" 2>/dev/null || true
