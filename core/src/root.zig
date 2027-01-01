@@ -243,6 +243,16 @@ export fn upaa_session_cwd(session: *Session, out: [*]u8, cap: usize) usize {
     return session.cwd(out[0..cap]);
 }
 
+/// The agent that the shell's ssh asks for keys (#806). Returns its length, 0 without one.
+export fn upaa_session_ssh_agent(session: *Session, out: [*]u8, cap: usize) usize {
+    return session.sshAgent(out[0..cap]);
+}
+
+/// Writes a line of upaa's own under the line of the command that runs (#806). Returns whether it could.
+export fn upaa_session_warn(session: *Session, line: [*]const u8, len: usize) bool {
+    return session.warn(line[0..len]);
+}
+
 /// The shell's process ID, which the upaa command names a pane by (#65).
 export fn upaa_session_pid(session: *Session) i32 {
     return session.pty.child;

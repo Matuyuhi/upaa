@@ -46,6 +46,8 @@ _upaa_preexec() {
   # pid), and the shell after it may not report. -1 has upaa look at the terminal's processes until the next prompt
   # (#94).
   builtin print -n "\e]7385;jobs=$_upaa_key;-1\a"
+  # The agent that an ssh started here asks for keys, for the warning about a key on a short curve (#806).
+  builtin print -rn -- $'\e]7385;agent='"$_upaa_key;${SSH_AUTH_SOCK//[[:cntrl:]]/ }"$'\a'
   # On one line, and only its start, as much as upaa keeps (typed_max there). $1 is empty while zsh keeps no
   # history.
   local typed=${${1:-$2}[1,256]}

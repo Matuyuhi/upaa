@@ -43,6 +43,17 @@ pub fn onUnknownSequence(_: vt.GhosttyTerminal, userdata: ?*anyopaque, sequence:
     }
 }
 
+/// The agent that the shell's ssh asks for keys, as the startup files reported it before the last command (#806), copied into
+/// out. Returns its length, 0 without one or when it does not fit.
+pub fn sshAgent(self: *Session, out: []u8) usize {
+    self.lock();
+    defer self.unlock();
+    const agent = self.command.agent[0..self.command.agent_len];
+    if (agent.len > out.len) return 0;
+    @memcpy(out[0..agent.len], agent);
+    return agent.len;
+}
+
 /// Writes the process IDs in a list separated by commas into pids, leaving out 0, which fish gives a job's functions
 /// and builtins. Returns how many, or -1 for "-1", which the startup files send while a command runs, and for a list
 /// that does not parse or fit.

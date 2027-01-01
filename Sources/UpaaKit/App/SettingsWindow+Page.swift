@@ -30,7 +30,7 @@ extension SettingsWindow {
             switch self {
             case .general:
                 return ["language", "appearance", "mascot", "mascot-chime", "notifications", "notify-on-command-finish",
-                        "macos-auto-secure-input",
+                        "macos-auto-secure-input", "ssh-key-warning",
                         "changes-panel", "links-panel", "usage-panel", "claude", "claude-keep-awake", "claude-output-button",
                         "auto-update", "closed-tab-retention", "editor"]
             case .font: return ["font-family", "font-size"]

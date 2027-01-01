@@ -33,7 +33,10 @@ end
 function __upaa_output --on-event fish_preexec
     # What was typed goes too: on one line, and only its start, as much as upaa keeps (typed_max in ShellCommand.zig).
     set -l typed (string replace -ar '[[:cntrl:]]' ' ' -- (string sub -l 256 -- "$argv[1]"))
-    printf '\e]7385;jobs=%s;-1\a\e]7385;run=%s;%s\a\e]133;C\a' "$__upaa_key" "$__upaa_key" "$typed"
+    # And the agent that an ssh started here asks for keys, for the warning about a key on a short curve (#806).
+    set -l agent (string replace -ar '[[:cntrl:]]' ' ' -- "$SSH_AUTH_SOCK")
+    printf '\e]7385;jobs=%s;-1\a\e]7385;agent=%s;%s\a\e]7385;run=%s;%s\a\e]133;C\a' "$__upaa_key" "$__upaa_key" "$agent" \
+        "$__upaa_key" "$typed"
 end
 
 # And the command's exit code as it ends. One that leaves a new job, stopped or in the background, has not ended, and

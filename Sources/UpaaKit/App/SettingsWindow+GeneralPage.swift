@@ -64,6 +64,11 @@ extension SettingsWindow {
                          detail: String(localized: "On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work, and input switches to plain letters."),
                          [featureSwitch("macos-auto-secure-input")]),
             ]),
+            Self.group(String(localized: "ssh"), [
+                Self.row(String(localized: "Tell of old ssh keys"),
+                         detail: String(localized: "A line under the ssh command, once a day for each destination, when the keys it can log in with are ed25519 or P-256. In zsh and fish."),
+                         [featureSwitch("ssh-key-warning")]),
+            ]),
             Self.group(String(localized: "Panels"), zip([String(localized: "Changes"), String(localized: "Links"), String(localized: "Usage")],
                                                          featureSwitches).map { Self.row($0, [$1.control]) },
                        note: String(localized: "A panel turned off is taken out of the window, with its button, its menu item and its shortcut.")),

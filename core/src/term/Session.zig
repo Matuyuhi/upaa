@@ -126,6 +126,7 @@ pub const outputText = @import("session/output.zig").outputText;
 pub const outputCommand = @import("session/output.zig").outputCommand;
 const writeOutput = @import("session/output.zig").writeOutput;
 const outputResized = @import("session/output.zig").outputResized;
+pub const warn = @import("session/warning.zig").warn;
 pub const linkAt = @import("session/links.zig").linkAt;
 pub const underlineLink = @import("session/links.zig").underlineLink;
 pub const paste = @import("session/clipboard.zig").paste;
@@ -145,6 +146,7 @@ const onXtversion = @import("session/reports.zig").onXtversion;
 const onColorScheme = @import("session/reports.zig").onColorScheme;
 const onSize = @import("session/reports.zig").onSize;
 pub const parseJobs = @import("session/commands.zig").parseJobs;
+pub const sshAgent = @import("session/commands.zig").sshAgent;
 const max_job_pids = @import("session/commands.zig").max_job_pids;
 const jobs_sequence_max = @import("session/commands.zig").jobs_sequence_max;
 const onUnknownSequence = @import("session/commands.zig").onUnknownSequence;
@@ -604,7 +606,7 @@ pub fn feed(self: *Session, bytes: []const u8) void {
 }
 
 /// Signals that the screen changed.
-fn changed(self: *Session) void {
+pub fn changed(self: *Session) void {
     self.printed.store(true, .release);
 
     if (!self.dirty.swap(true, .acq_rel)) {

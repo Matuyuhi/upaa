@@ -273,6 +273,26 @@ test "zsh and fish with upaa's startup files report each command's end, and keep
     try expectCommandsHeard("XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i", "started\n127 \n");
 }
 
+/// Runs a command in a shell whose ssh agent is another than upaa's own, and checks that upaa hears which.
+fn expectAgentHeard(command: [*:0]const u8) !void {
+    var heard: HeardCommands = .{};
+    const self = try Session.create(.{ .size = .{ .cols = 80, .rows = 24 }, .command = command, .callbacks = heard.callbacks() });
+    defer self.destroy();
+    var out: [8192]u8 = undefined;
+    try waitForPrompt(self, 80, &out);
+    self.write("export SSH_AUTH_SOCK='/tmp/an agent'\n");
+    try heard.waitFor(self, "started\n0 export SSH_AUTH_SOCK='/tmp/an agent'\n");
+    self.write("true\n");
+    try heard.waitFor(self, "started\n0 export SSH_AUTH_SOCK='/tmp/an agent'\nstarted\n0 true\n");
+    try std.testing.expectEqualStrings("/tmp/an agent", out[0..self.sshAgent(&out)]);
+}
+
+test "zsh and fish with upaa's startup files report the agent that an ssh asks for keys (#806)" {
+    try expectAgentHeard("UPAA_ZDOTDIR=\"$PWD/tests/zsh\" ZDOTDIR=\"$PWD/Resources/shell-integration/zsh\" exec zsh -i");
+    try skipUnless("command -v fish >/dev/null");
+    try expectAgentHeard("XDG_CONFIG_HOME=\"$PWD/tests\" XDG_DATA_DIRS=\"$PWD/Resources/shell-integration\" exec fish -i");
+}
+
 /// A program that asks for the mouse's movements and the focus, says so, and goes on with rest. Its line has %s where what it
 /// says has 1, so that the echo of the line does not pass for it.
 fn asking(comptime rest: []const u8) []const u8 {
