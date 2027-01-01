@@ -4,10 +4,10 @@ import Foundation
 /// to replace by the end of 2027. It comes before ssh prints anything, so it tells what the settings say, not which key the
 /// server takes.
 enum SSHKeyWarning {
-    /// How often, and how many times, an ssh is looked for after a command started: long enough for one after another short
-    /// command too, as in "clear && ssh prod".
+    /// How often, and how many times, an ssh is looked for after a command started: for half a second, which is enough on a busy
+    /// machine, and for one after another short command, as in "clear && ssh prod".
     private static let pause = Duration.milliseconds(5)
-    private static let tries = 20
+    private static let tries = 100
 
     /// Warns in the session if the command that just started there is an ssh, and its destination was not told of today.
     static func check(_ session: TerminalSession, warned: WarnedHosts) {
