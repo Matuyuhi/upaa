@@ -138,8 +138,6 @@ reached prompted 6 || stop 'zig did not end in the second shell'
 press 'key code 126 using {command down, option down}' 'keystroke "e" using {command down, shift down}'
 # System Events does not say when a menu is open. It is a window of its own, so the picture is of the screen.
 shoot "$pictures/output-menu.png" 2 -x -R "$(swift tests/screens/bounds.swift "$pid")"
-sips -s format jpeg -s formatOptions 80 "$pictures/output-menu.png" --out "$work/menu.jpg" > /dev/null
-echo PICTURE-START; base64 -b 180 -i "$work/menu.jpg"; echo PICTURE-END
 events 'key code 125'
 events 'key code 36'
 reached give || stop 'the menu gave no output'
