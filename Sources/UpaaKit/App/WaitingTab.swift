@@ -10,6 +10,8 @@ struct WaitingTab {
     /// How wide its row in the list is, up to the time at its end, and the space between the title and the time.
     static let rowWidth: CGFloat = 320
     private static let rowGap: CGFloat = 12
+    /// How its title looks in a menu.
+    private static let name: [NSAttributedString.Key: Any] = [.font: NSFont.menuFont(ofSize: 0)]
 
     /// The tabs in the order the user goes through them: the longest wait first.
     static func order(_ tabs: [WaitingTab]) -> [WaitingTab] {
@@ -29,7 +31,6 @@ struct WaitingTab {
     func row(now: Date) -> NSAttributedString {
         let lines = NSMutableParagraphStyle()
         lines.tabStops = [NSTextTab(textAlignment: .right, location: Self.rowWidth)]
-        let name: [NSAttributedString.Key: Any] = [.font: NSFont.menuFont(ofSize: 0)]
         let detail: [NSAttributedString.Key: Any] = [.font: NSFont.menuFont(ofSize: Chrome.smallText),
                                                      .foregroundColor: NSColor.secondaryLabelColor]
         let waited = Duration.seconds(max(0, now.timeIntervalSince(wait.since))).formatted(
@@ -37,14 +38,21 @@ struct WaitingTab {
                    fractionalPart: .hide(rounded: .down)))
         let time = NSAttributedString(string: waited, attributes: detail)
         let row = NSMutableAttributedString()
-        row.append(Self.cut(title, name, to: Self.rowWidth - Self.rowGap - time.size().width))
-        row.append(NSAttributedString(string: "\t", attributes: name))
+        row.append(Self.cut(title, Self.name, to: Self.rowWidth - Self.rowGap - time.size().width))
+        row.append(NSAttributedString(string: "\t", attributes: Self.name))
         row.append(time)
         row.append(NSAttributedString(string: "\n", attributes: detail))
         row.append(Self.cut([wait.need.words, wait.message].filter { !$0.isEmpty }.joined(separator: "  "), detail,
                             to: Self.rowWidth))
         row.addAttribute(.paragraphStyle, value: lines, range: NSRange(location: 0, length: row.length))
         return row
+    }
+
+    /// In one line, for the Dock's menu: the title, cut to fit, and what it waits for.
+    var line: String {
+        let need = " · " + wait.need.words
+        let room = Self.rowWidth - NSAttributedString(string: need, attributes: Self.name).size().width
+        return Self.cut(title, Self.name, to: room).string + need
     }
 
     /// The text no wider than width, with … at its end where it was cut. A menu takes its items' whole width. No

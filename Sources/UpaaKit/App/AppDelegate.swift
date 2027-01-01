@@ -191,8 +191,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.orderedWindows.lazy.compactMap { $0.delegate as? TabbedWindow }.first ?? windows.first
     }
 
-    /// Cmd-N. Opens a window slightly below and to the right of the current one.
+    /// Cmd-N, and the Dock's menu, which leaves another app in front. Opens a window slightly below and to the right of the
+    /// current one.
     @objc func newWindow(_ sender: Any?) {
+        NSApp.activate(ignoringOtherApps: true)
         do { show(try makeWindow()) } catch { say(StartFailure.newWindow, because: error, on: front?.window) }
     }
 

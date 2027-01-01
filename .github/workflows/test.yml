@@ -269,6 +269,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/hide-pointer.sh
 
+      # A waiting tab and a new window come to the front from the menu of the icon in the Dock (#808).
+      - name: The Dock's menu
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/dock-menu.sh build/screenshots
+
       - name: Open a folder
         if: matrix.part == 'screens'
         run: bash tests/screens/open-folder.sh build/screenshots
@@ -560,6 +565,7 @@ jobs:
           output-box|Shift-Cmd-E after an output longer than the pane: its end in a box, before it goes
           output-asked|The same from Claude Code's pane
           output-menu|Shift-Cmd-E in Claude Code's pane with two outputs beside it: the menu, with a small map of the panes
+          dock-menu|The menu of the icon in the Dock, with a tab where Claude Code waits
           output-read|upaa read --last: the command and how much of its output goes, in the sheet that asks|0.3
           links|Links panel with addresses printed, wrapped and hyperlinked, and how the pull requests stand (Shift-Cmd-J)|0.35
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
