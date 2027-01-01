@@ -12,6 +12,9 @@ typed: [typed_max]u8 = undefined,
 typed_len: usize = 0,
 /// When it started, on the clock that take is given. null while none runs.
 started_ms: ?u64 = null,
+/// The agent that the shell's ssh asks for keys (SSH_AUTH_SOCK): agent[0..agent_len].
+agent: [agent_max]u8 = undefined,
+agent_len: usize = 0,
 /// The exit code reported last. null before the first report, which zsh sends with its first prompt.
 code: ?i32 = null,
 
@@ -20,9 +23,12 @@ pub const Key = [key_bytes * 2]u8;
 const key_bytes = 16;
 /// The most of what was typed that is kept: the program's name is at its start.
 pub const typed_max = 256;
+/// The most of the agent's path that is kept: as much as the address of a Unix socket has room for.
+const agent_max = @sizeOf(@FieldType(c.struct_sockaddr_un, "sun_path"));
 
 const run_prefix = "7385;run=";
 const end_prefix = "7385;end=";
+const agent_prefix = "7385;agent=";
 /// What a shell adds to a signal's number for the exit code of what it ended or stopped.
 const signal_base = 128;
 /// The code of a command that Ctrl-Z stopped. It has not ended. upaa's fish startup file sends this number too.
@@ -53,6 +59,11 @@ pub const Ended = struct { typed: []const u8, code: i32, ran_ms: u64 };
 /// line that zsh could not read, which ended without running. The same code is of an empty line, or of a line like that
 /// after a command that failed, whose code zsh leaves.
 pub fn take(self: *ShellCommand, sequence: []const u8, now_ms: u64) ?Report {
+    if (self.value(sequence, agent_prefix)) |agent| {
+        self.agent_len = @min(agent.len, agent_max);
+        @memcpy(self.agent[0..self.agent_len], agent[0..self.agent_len]);
+        return null;
+    }
     if (self.value(sequence, run_prefix)) |typed| {
         self.typed_len = @min(typed.len, typed_max);
         @memcpy(self.typed[0..self.typed_len], typed[0..self.typed_len]);

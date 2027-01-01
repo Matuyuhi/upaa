@@ -37,6 +37,7 @@ extension TabbedWindow {
         // from before, and with upaa behind other apps it goes to the app as well, as a notification does.
         terminal.session.onCommand = { [weak self, weak terminal] end in
             guard let self, let terminal, let tab = self.tab(of: terminal) else { return }
+            if end == nil, self.config().sshKeyWarning { SSHKeyWarning.check(terminal.session) }
             let pane = ObjectIdentifier(terminal)
             if tab.ended?.pane == pane {
                 tab.ended = nil

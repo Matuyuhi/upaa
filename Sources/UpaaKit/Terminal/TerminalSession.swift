@@ -433,6 +433,20 @@ final class TerminalSession {
     var changes: UInt64 { received + clears }
     private var clears: UInt64 = 0
 
+    /// The agent that an ssh started in the shell asks for keys (its SSH_AUTH_SOCK); "" without one, and in a shell that does not
+    /// report its commands.
+    var sshAgent: String {
+        var out = [UInt8](repeating: 0, count: Room.path)
+        return String(decoding: out.prefix(upaa_session_ssh_agent(handle, &out, out.count)), as: UTF8.self)
+    }
+
+    /// Writes a line of upaa's own under the line of the command that runs, and returns whether it did: only while the command has
+    /// printed nothing.
+    func warn(_ line: String) -> Bool {
+        let bytes = Array(line.utf8)
+        return upaa_session_warn(handle, bytes, bytes.count)
+    }
+
     /// The shell's process ID, which the upaa command names the pane by.
     var pid: Int32 { upaa_session_pid(handle) }
 

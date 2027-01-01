@@ -86,6 +86,20 @@ test "of a long line, the start is kept" {
     try testing.expect(std.mem.startsWith(u8, line, typed) and std.mem.startsWith(u8, typed, "make x"));
 }
 
+test "the ssh agent of the shell is the one reported last, and no longer than a socket's address" {
+    var command: ShellCommand = .{ .key = key.* };
+    const longest: [104]u8 = @splat('a');
+    for ([_][]const u8{ "/tmp/one", "/Library/Group Containers/a;b/agent.sock", "", &longest }) |agent| {
+        var buf: [256]u8 = undefined;
+        try testing.expectEqual(null, command.take(try std.fmt.bufPrint(&buf, "7385;agent={s};{s}", .{ key, agent }), 0));
+        try testing.expectEqualStrings(agent, command.agent[0..command.agent_len]);
+    }
+    _ = command.take("7385;agent=" ++ key ++ ";" ++ longest ++ "b", 0);
+    try testing.expectEqualStrings(&longest, command.agent[0..command.agent_len]);
+    _ = command.take("7385;agent=" ++ "f" ** key.len ++ ";/tmp/other", 0);
+    try testing.expectEqualStrings(&longest, command.agent[0..command.agent_len]);
+}
+
 test "each session's key is its own" {
     try testing.expect(!std.mem.eql(u8, &ShellCommand.newKey(), &ShellCommand.newKey()));
 }

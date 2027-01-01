@@ -30,6 +30,8 @@ final class Config {
     let notifyCommandFinish: Bool
     /// Whether Secure Keyboard Entry turns on by itself while a program asks for a password (SecureInput).
     let autoSecureInput: Bool
+    /// Whether a line under an ssh command says that it is set up to log in with a key on a short curve (SSHKeyWarning).
+    let sshKeyWarning: Bool
     /// The lines that could not be read, each with its key (empty when the line has none) and in the user's language.
     let problems: [(key: String, text: String)]
     /// Whether the app opens the socket that the upaa command reaches it through from a pane (RemoteControl).
@@ -91,6 +93,7 @@ final class Config {
         notifications = values.notifications
         notifyCommandFinish = values.notify_command_finish
         autoSecureInput = values.auto_secure_input
+        sshKeyWarning = values.ssh_key_warning
         remoteControl = values.remote_control
         claudePlugin = values.claude_plugin
         changesPanel = values.changes_panel

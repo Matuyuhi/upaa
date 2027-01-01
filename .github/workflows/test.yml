@@ -344,6 +344,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/ssh-question.sh build/screenshots
 
+      # A line under an ssh that is set up to log in with an old key, which breaks nothing that runs there (#806).
+      - name: Tell of an old ssh key
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/ssh-key-warning.sh build/screenshots
+
       # What a command printed goes into the input of the Claude Code beside its pane (#702).
       - name: Give an output to Claude Code
         if: matrix.part == 'unit' && needs.changes.outputs.app

@@ -245,6 +245,11 @@
 "%@ succeeded after %@" = "%1$@ が成功しました · %2$@";
 "%@ failed (%lld) after %@" = "%1$@ が失敗しました (%2$lld) · %3$@";
 "Passwords" = "パスワード";
+"ssh" = "ssh";
+"Tell of old ssh keys" = "ssh の古い鍵を知らせる";
+"A line under the ssh command, once a day for each destination, when the keys it can log in with are ed25519 or P-256. In zsh and fish." = "ログインに使える鍵が ed25519 か P-256 だけのとき、ssh の行の下に出します。同じ接続先では1日に1回だけです。zsh と fish で使えます。";
+"Set up to use %@ keys. P-384 is recommended." = "%@ の鍵を使う設定です。P-384 がおすすめです";
+"ed25519 and P-256" = "ed25519 と P-256";
 "Secure Keyboard Entry for passwords" = "パスワードの入力を自動で保護する";
 "On while a program asks for one. Other apps cannot read the keys then, so text expanders do not work, and input switches to plain letters." = "プログラムに聞かれている間だけ、セキュリティ保護されたキーボード入力にします。その間はほかのアプリがキー入力を読めないので、スニペット展開も効きません。日本語入力も英字に切り替わります。";
 "It's %@." = "%@だよ";
