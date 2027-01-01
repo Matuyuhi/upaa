@@ -42,6 +42,8 @@ notify_command_finish: bool = false,
 /// Whether Secure Keyboard Entry turns on by itself while a program asks for a password (#374). Ghostty's key,
 /// macos-auto-secure-input.
 auto_secure_input: bool = true,
+/// Whether a line under an ssh command says that it is set up to log in with a key on a short curve (#806).
+ssh_key_warning: bool = true,
 /// Whether the app opens the socket that the upaa command reaches it through from a pane (#65).
 remote_control: bool = false,
 /// Whether claude started in a pane loads upaa's Claude Code plugin, which tells it about the upaa command (#255).
@@ -149,6 +151,7 @@ pub const Values = extern struct {
     notify_command_finish: bool,
     tabs_by_project: bool,
     claude_output_button: bool,
+    ssh_key_warning: bool,
 };
 
 /// The colors applyColors gives a terminal, as 0xRRGGBB. Same layout as UpaaConfigColors in Sources/CUpaaCore.
@@ -215,6 +218,7 @@ pub fn values(config: *const Config) Values {
         .notify_command_finish = config.notify_command_finish,
         .tabs_by_project = config.tabs_by_project,
         .claude_output_button = config.claude_output_button,
+        .ssh_key_warning = config.ssh_key_warning,
     };
 }
 
@@ -302,6 +306,8 @@ fn set(config: *Config, key: []const u8, value: []const u8) error{ UnknownKey, I
         config.notify_command_finish = if (std.mem.eql(u8, value, "unfocused")) true else if (std.mem.eql(u8, value, "never")) false else return error.InvalidValue;
     } else if (std.mem.eql(u8, key, "macos-auto-secure-input")) {
         config.auto_secure_input = try boolean(value);
+    } else if (std.mem.eql(u8, key, "ssh-key-warning")) {
+        config.ssh_key_warning = try boolean(value);
     } else if (std.mem.eql(u8, key, "remote-control")) {
         config.remote_control = try boolean(value);
     } else if (std.mem.eql(u8, key, "claude-plugin")) {

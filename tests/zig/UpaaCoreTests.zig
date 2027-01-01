@@ -3,7 +3,9 @@
 const std = @import("std");
 const core = @import("core");
 const header = @import("upaa_core");
+const c = @import("posix");
 const testing = std.testing;
+const wait = @import("waitForText.zig");
 
 /// Each struct of the header, and the core's.
 const structs = .{
@@ -143,6 +145,27 @@ test "text longer than the room for it is cut, and its whole length returned" {
     try testing.expectEqual(5, header.upaa_session_plain_text(session, &out, 2));
     try testing.expectEqualStrings("he---", &out);
     try testing.expectEqual(5, header.upaa_session_plain_text(session, &out, 0));
+}
+
+test "the shell's agent comes whole or not at all, and a line goes only under a command that runs" {
+    const agent = "/tmp/agent";
+    // Reports what upaa's startup files do, once a line is typed.
+    const shell = "read _; printf '\\033]7385;agent=%s;" ++ agent ++ "\\007\\033]7385;run=%s;ssh\\007' \"$UPAA_REPORT_KEY\" \"$UPAA_REPORT_KEY\"; read _";
+    const session = header.upaa_session_new(20, 3, shell, null, null, null, 0, null, null) orelse return error.NoSession;
+    defer header.upaa_session_free(session);
+    var out: [agent.len]u8 = undefined;
+    try testing.expectEqual(0, header.upaa_session_ssh_agent(session, &out, out.len));
+    for ([_][]const u8{ "old", "" }) |line| try testing.expect(!header.upaa_session_warn(session, line.ptr, line.len));
+
+    header.upaa_session_write(session, "\n", 1);
+    for (0..wait.limit_us / wait.step_us) |_| {
+        if (header.upaa_session_warn(session, "old", 3)) break;
+        _ = c.usleep(wait.step_us);
+    } else return error.Timeout;
+    try testing.expectEqual(agent.len, header.upaa_session_ssh_agent(session, &out, out.len));
+    try testing.expectEqualStrings(agent, &out);
+    try testing.expectEqual(0, header.upaa_session_ssh_agent(session, &out, out.len - 1));
+    try testing.expectEqual(0, header.upaa_session_ssh_agent(session, &out, 0));
 }
 
 fn expectSamePlace(comptime C: type, comptime name: []const u8, offset: usize, comptime Field: type) !void {

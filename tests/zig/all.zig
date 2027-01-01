@@ -28,6 +28,7 @@ comptime {
     _ = @import("SessionSearchTests.zig");
     _ = @import("SessionShellIntegrationTests.zig");
     _ = @import("SessionTests.zig");
+    _ = @import("SessionWarningTests.zig");
     _ = @import("ShellCommandTests.zig");
     _ = @import("StartFailureTests.zig");
     _ = @import("TypedEchoTests.zig");

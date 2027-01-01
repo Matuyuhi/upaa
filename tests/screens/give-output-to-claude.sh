@@ -1,9 +1,10 @@
 #!/bin/bash
 # The button on the last command's output puts it into the input of the Claude Code in the pane above, and the keyboard with
 # it (#702); a long output shows in a box first, from Shift-Cmd-E, where Return gives it, and from Claude Code's pane Escape
-# goes back there. In zsh, which reports its commands.
+# goes back there. Of two shells, which one's goes is picked in a menu with a small map of the panes. In zsh, which reports
+# its commands.
 # Claude Code is a stand-in that keeps what is typed into it, and zig one that prints an error. The long one is then read with
-# upaa read --last (#728), once the sheet allows it. Also takes the pictures of the button, the box and the sheet.
+# upaa read --last (#728), once the sheet allows it. Also takes the pictures of the button, the box, the sheet and the menu.
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build, with the folder for its
 # pictures.
 set -euo pipefail
@@ -128,3 +129,16 @@ events "click button \"Allow\" of sheet 1 of window 1 of $process"
 wait "$reading" || stop 'upaa read --last failed'
 [ "$(cat "$work/last")" = "$(echo '`zig build 1840` (exit 1), last 200 of 1840 lines:'; seq -f 'line %g' 1641 1840)" ] || stop "upaa read --last gave $(head -n 3 "$work/last")"
 echo 'ok: upaa read --last gave the end of the output'
+
+# A second shell beside the first, with the same command.
+press 'key code 125 using {command down, option down}' 'keystroke "d" using command down'
+reached prompted 5 || stop 'the second shell showed no prompt'
+type_line 'zig build 1840'
+reached prompted 6 || stop 'zig did not end in the second shell'
+press 'key code 126 using {command down, option down}' 'keystroke "e" using {command down, shift down}'
+# System Events does not say when a menu is open. It is a window of its own, so the picture is of the screen.
+shoot "$pictures/output-menu.png" 2 -x -R "$(swift tests/screens/bounds.swift "$pid")"
+events 'key code 125'
+events 'key code 36'
+reached give || stop 'the menu gave no output'
+echo 'ok: the output was picked in the menu'

@@ -96,21 +96,31 @@ extension TabbedWindow {
         }
     }
 
-    /// The panes by where they are and what is in them: a Claude Code's title, or the command that printed the output. One that
-    /// waits for the user is off.
+    /// The panes by where they are, with a small map, and what is in them: a Claude Code's title, or the command that printed
+    /// the output. One that waits for the user is off.
     func menu(of panes: [TerminalView], beside pane: TerminalView, onPick: @escaping (TerminalView) -> Void) -> NSMenu {
         let tab = tab(of: pane)
         func place(_ pane: TerminalView) -> NSRect {
             let view = tab?.place(of: pane) ?? pane
             return view.convert(view.bounds, to: nil)
         }
-        let menu = ClosureMenu(panes.map { other -> (title: String, action: () -> Void) in
+        let named = panes.map { other -> (title: String, frame: NSRect) in
             let command = tab?.running(in: other) == nil ? other.output.last?.text.shortCommand : nil
-            let name = command ?? other.session.title ?? "Claude Code"
-            return (PaneSide(of: place(other), from: place(pane)).naming(name), { onPick(other) })
+            return (command ?? other.session.title ?? "Claude Code", place(other))
+        }
+        let menu = ClosureMenu(zip(panes, named).map { other, name in
+            (PaneSide(of: name.frame, from: place(pane)).naming(name.title), { onPick(other) })
         })
         menu.autoenablesItems = false
-        for (item, other) in zip(menu.items, panes) { item.isEnabled = tab?.state(of: other) != .asking }
+        let frames = tab?.panes.map(place) ?? [], spoken = PaneSide.spoken(named, from: place(pane))
+        for (index, item) in menu.items.enumerated() {
+            item.isEnabled = tab?.state(of: panes[index]) != .asking
+            item.image = PaneMap.image(of: frames, marking: named[index].frame)
+            // macOS 27 hides the images of menu items by itself.
+            if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
+            // VoiceOver reads this, and not a label, in place of the title (tried on macOS 27.0.1).
+            item.setAccessibilityTitle(spoken[index])
+        }
         return menu
     }
 

@@ -131,6 +131,9 @@ final class TabbedWindowOutputTests: XCTestCase {
         let menu = window.tabs.menu(of: window.tabs.outputs(beside: window[1]), beside: window[1]) { picked.append($0) }
         XCTAssertEqual(menu.items.map(\.title), Array(repeating: String(localized: "Right: \("zig build")"), count: 2))
         XCTAssertEqual(menu.items.map(\.isEnabled), [true, true])
+        XCTAssertEqual(menu.items.compactMap(\.image).count, 2)
+        if #available(macOS 27, *) { XCTAssertTrue(menu.items.allSatisfy { $0.preferredImageVisibility == .visible }) }
+        XCTAssertEqual(Set(menu.items.map { $0.accessibilityTitle() }).count, 2, "said the same")
         menu.performActionForItem(at: 1)
         XCTAssertEqual(picked, [window[3]])
 
@@ -171,6 +174,7 @@ final class TabbedWindowOutputTests: XCTestCase {
             let menu = window.tabs.menu(of: window.tabs.claudes(beside: window[2]), beside: window[2]) { picked.append($0) }
             XCTAssertEqual(menu.items.map(\.title), [String(localized: "Left: \(title)"), String(localized: "Right: \(title)")], "\(isZoomed)")
             XCTAssertEqual(menu.items.map(\.isEnabled), [true, false])
+            XCTAssertEqual(menu.items.compactMap(\.image).count, 2)
             menu.performActionForItem(at: 0)
         }
         XCTAssertEqual(picked, [window[1], window[1]])

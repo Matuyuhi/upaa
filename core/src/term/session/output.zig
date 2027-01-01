@@ -21,6 +21,21 @@ pub fn outputStarted(self: *Session) void {
     output.has_prompt = isTyped(self, over) and mark(self, &output.prompt, over);
 }
 
+/// Whether the command that runs has printed nothing yet, and nothing was typed for it: the cursor is still where it started.
+/// The caller holds the lock.
+pub fn outputIsEmpty(self: *Session) bool {
+    if (!self.output.started or !onPrimaryScreen(self)) return false;
+    const start = (placeOnScreen(self.output.start) orelse return false).value.coordinate;
+    const at = cursor(self);
+    return at.x == 0 and start.x == 0 and start.y == at.y;
+}
+
+/// The output starts at the cursor after all, under a line of upaa's own. The caller holds the lock.
+pub fn moveOutputStart(self: *Session) void {
+    const at = cursor(self);
+    _ = mark(self, &self.output.start, text.activePoint(at.x, at.y));
+}
+
 /// Every sequence that erases a part of the screen (ED) ends with this.
 const erase_final = 'J';
 

@@ -38,6 +38,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Copies and pastes from programs that cannot reach the Mac's clipboard, such as tmux and Neovim on the far side of ssh (OSC 52): a copy goes onto the clipboard without asking, and the axolotl says "Copied." in a bubble. When such a program asks to read the clipboard, upaa asks each time, showing the text in a box that scrolls when it is long (each copied file's escaped path on a line of its own, though the program gets them in one line with spaces between, as with Cmd-V): only Let It Read gives it the text, while Return and Escape give it an empty clipboard. The question closes by itself after 8 seconds with an empty clipboard for an answer, since a program stops waiting and a later answer would be typed into whatever runs in the pane by then; while it shows, its tab has the bell's mark and counts in the Dock. Neovim 0.10 or later copies this way with `"+y` by itself when the host has no clipboard tool and `clipboard` is not set (`:help clipboard-osc52`), and `"*y` reaches the same clipboard; when it pastes this way (`"+p`), it stops waiting for the answer after about 10 seconds
 - Notifications from programs (OSC 9 and OSC 777): the axolotl says one that comes from the tab you are looking at, another tab shows it with the bell's mark until you look at it, and while upaa is behind other apps it is also one of macOS's notifications, which opens its tab. A program's progress (OSC 9;4) is a line along the bottom of its tab
 - How a long command ended, once you turn it on in Settings: when a command that ran for more than 10 seconds ends in a tab you are not looking at, the tab list says whether it succeeded, with its exit code when not, and how long it took, until you look at it (`zig failed (1) · 48s`); a tab along the top has only its dot. While upaa is behind other apps it is also one of macOS's notifications. In zsh and fish, not in bash or over ssh, and not in a tab with Claude Code, which shows its own state
+- A line under an `ssh` you type that is set up to log in with an ed25519 or P-256 key, once a day for each destination, since [NIST asks to move off both](https://csrc.nist.gov/News/2026/accelerating-cryptographic-algorithm-transition) by the end of 2027 (see [Old ssh keys](#old-ssh-keys))
 - The cursor's shape and color as the program sets them (a bar in Neovim's insert mode), hollow in a pane or window that is not the focused one; a scroll bar at a pane's right edge while you scroll
 - Light and dark mode for programs that follow it: upaa answers which one it shows, and tells a program that asked to hear of a switch (DEC mode 2031, as Neovim 0.11 or later sets), so its colors can change with the app's. A program that asks which terminal it runs in (XTVERSION) learns `upaa` and the version
 - Find through the screen and the scrollback (Cmd-F, Cmd-G, Cmd-Shift-G), with 10 MB of scrollback
@@ -88,6 +89,14 @@ When an ssh that Claude Code runs (a `git fetch`, a tool of a plugin) asks for a
 This is for `claude` started in a zsh or fish pane; an ssh you type yourself asks in the terminal as before. upaa sets `SSH_ASKPASS`, `SSH_ASKPASS_REQUIRE` and `GIT_TERMINAL_PROMPT` for Claude Code only. If you have set one of the first two, or have a `claude` function or alias of your own, it changes nothing.
 
 To be asked less often, keep the passphrase in the keychain: `ssh-add --apple-use-keychain ~/.ssh/id_ed25519`, and `UseKeychain yes` under the host in `~/.ssh/config`.
+
+### Old ssh keys
+
+When you type `ssh` in a zsh or fish pane and every key it can log in with is ed25519 or P-256, upaa writes a line under the command, before ssh prints anything: `⚠ Set up to use ed25519 keys. P-384 is recommended.` No attack on these keys is known, but NIST asks to replace them by the end of 2027. It comes once a day for each destination, and Settings > General, or `ssh-key-warning = false`, turns it off.
+
+`ssh-keygen -t ecdsa -b 384` makes a P-384 key, whose `.pub` goes into `~/.ssh/authorized_keys` on the server. NIST plans to deprecate P-384 in turn after 2028. With OpenSSH 10.6 or later on both sides, `ssh-keygen -t mldsa44-ed25519` makes a post-quantum key that lasts longer; upaa says nothing about one.
+
+To know the keys, upaa reads what your ssh would use (`ssh -G`, `ssh-add -l` and `ssh-keygen -l`, which connect to no server), and changes nothing about your ssh. It knows which keys can be used, not which one the server took, so the line also shows when you then log in with a password, and not at all when a key of another kind could be used too. It says nothing about an ssh that prints before upaa knows the keys, the server's own key, an ssh that git or Claude Code runs, or one whose settings it cannot tell for sure, such as with `Match exec`, a certificate or a PKCS#11 module.
 
 ### From a pane
 
@@ -156,6 +165,9 @@ notify-on-command-finish = unfocused
 # other apps cannot read the keys, and input is in plain letters, so that an input method such as Japanese does not show what
 # it composes (default true); not for a password asked for inside ssh, tmux or another full-screen program
 macos-auto-secure-input = false
+# whether a line under an ssh command says, once a day for each destination, that the keys it can log in with are all ed25519 or
+# P-256 (default true), which NIST asks to replace by the end of 2027; in zsh and fish
+ssh-key-warning = false
 # the right panel's changes and links, and the AI tools' usage, each with its button, menu item and shortcut (default true);
 # without the usage, the tab list has no row of tools, and Settings opens from the menu or with Cmd-,
 changes-panel = true

@@ -108,6 +108,8 @@ typedef struct {
     bool tabs_by_project;
     // Whether the last command's output has a button that puts it into a Claude Code beside it (claude-output-button = true).
     bool claude_output_button;
+    // Whether a line under an ssh command says that it is set up to log in with a key on a short curve (ssh-key-warning = true).
+    bool ssh_key_warning;
 } UpaaConfigValues;
 
 // The colors a terminal gets, as 0xRRGGBB.
@@ -379,6 +381,13 @@ bool upaa_session_take_dirty(UpaaSession *session);
 uint64_t upaa_session_received(UpaaSession *session);
 // The shell's current directory, read from the kernel. Returns its length; 0 if unknown or longer than cap.
 size_t upaa_session_cwd(UpaaSession *session, uint8_t *out, size_t cap);
+// The agent that the shell's ssh asks for keys (its SSH_AUTH_SOCK), as upaa's zsh and fish startup files report it before each
+// command. Returns its length; 0 without one, or longer than cap.
+size_t upaa_session_ssh_agent(UpaaSession *session, uint8_t *out, size_t cap);
+// Writes a line of upaa's own, in the color of a warning, under the line of the command that runs. Only while the command has
+// printed nothing and nothing was typed for it: a line written later would break the screen of what runs there. Returns
+// whether it did. The line has no control characters.
+bool upaa_session_warn(UpaaSession *session, const uint8_t *line, size_t len);
 // The shell's process ID, which the upaa command names a pane by.
 int32_t upaa_session_pid(UpaaSession *session);
 // The process ID of the program in the terminal's foreground when it is not the shell, -1 while the shell has the
