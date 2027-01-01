@@ -118,7 +118,8 @@ extension TabbedWindow {
             item.image = PaneMap.image(of: frames, marking: named[index].frame)
             // macOS 27 hides the images of menu items by itself.
             if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
-            item.setAccessibilityLabel(spoken[index])
+            // VoiceOver reads this, and not a label, in place of the title (tried on macOS 27.0.1).
+            item.setAccessibilityTitle(spoken[index])
         }
         return menu
     }

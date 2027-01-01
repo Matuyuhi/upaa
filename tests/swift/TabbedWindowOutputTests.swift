@@ -133,7 +133,7 @@ final class TabbedWindowOutputTests: XCTestCase {
         XCTAssertEqual(menu.items.map(\.isEnabled), [true, true])
         XCTAssertEqual(menu.items.compactMap(\.image).count, 2)
         if #available(macOS 27, *) { XCTAssertTrue(menu.items.allSatisfy { $0.preferredImageVisibility == .visible }) }
-        XCTAssertEqual(Set(menu.items.map { $0.accessibilityLabel() }).count, 2, "said the same")
+        XCTAssertEqual(Set(menu.items.map { $0.accessibilityTitle() }).count, 2, "said the same")
         menu.performActionForItem(at: 1)
         XCTAssertEqual(picked, [window[3]])
 
