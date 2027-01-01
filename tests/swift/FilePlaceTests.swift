@@ -1,7 +1,7 @@
 import XCTest
 @testable import UpaaKit
 
-/// The paths with a line that programs print, and the files they are for (#682).
+/// The paths that programs print, with a line (#682) or alone (#811), and the files they are for.
 final class FilePlaceTests: XCTestCase {
     private var folder: URL!
 
@@ -18,12 +18,15 @@ final class FilePlaceTests: XCTestCase {
         try FileManager.default.removeItem(at: folder)
     }
 
-    /// The first place in the word with a file, as the part of the word it takes, the file from the folder, and the line.
-    private func found(_ word: String, in folders: [URL]? = nil) -> String? {
+    /// The first place in the word with a file, as the part of the word it takes, the file from the folder, and the line, if
+    /// any; with the pointer on the part if one is given.
+    private func found(_ word: String, on part: String? = nil, in folders: [URL]? = nil) -> String? {
         let folders = (folders ?? [folder]).map(\.path)
         let root = folder.standardizedFileURL.path + "/"
-        return FilePlace.written(in: word, at: nil).lazy.compactMap { place in
-            place.file(in: folders).map { "\(place.text) \($0.path.replacingOccurrences(of: root, with: "")) \(place.line)" }
+        return FilePlace.written(in: word, at: part.map { word.range(of: $0)!.lowerBound }).lazy.compactMap { place in
+            place.file(in: folders).map {
+                "\(place.text) \($0.path.replacingOccurrences(of: root, with: ""))" + (place.line.map { " \($0)" } ?? "")
+            }
         }.first
     }
 
@@ -64,13 +67,53 @@ final class FilePlaceTests: XCTestCase {
         for word in words { XCTAssertNil(found(word), word) }
     }
 
+    func testAPathAloneIsFoundUnderThePointer() {
+        let link = folder.appendingPathComponent("main.swift").absoluteString
+        let words = [
+            "main.swift": "main.swift main.swift",
+            "./Makefile": "./Makefile Makefile",
+            "\(folder.path)/main.swift": "\(folder.path)/main.swift main.swift",
+            "\(link).": "\(link) main.swift",
+            "main.swift.": "main.swift main.swift",
+            "main.swift...": "main.swift main.swift",
+            "main.swift's": "main.swift main.swift",
+            "**main.swift**:": "main.swift main.swift",
+            "(gone.swift,main.swift)": "main.swift main.swift",
+            "Update(main.swift)": "main.swift main.swift",
+            "main.swift(3,5):": "main.swift main.swift",
+            "main.swiftです。": "main.swift main.swift",
+            "これはmain.swift、あれはgone.swift": "main.swift main.swift",
+            "「日本語.md」": "日本語.md 日本語.md",
+            "app/[id]/page.tsx": "app/[id]/page.tsx app/[id]/page.tsx",
+            "(app/(auth)/page.tsx)": "app/(auth)/page.tsx app/(auth)/page.tsx",
+            // With a line, that comes first; what is no line is left out.
+            "main.swift:3": "main.swift:3 main.swift 3",
+            "main.swift:0": "main.swift main.swift",
+            "main.swift:3px": "main.swift main.swift",
+        ]
+        for (word, expected) in words {
+            let name = ["main", "Make", "page", "本"].first(where: word.contains)!
+            XCTAssertEqual(found(word, on: name), expected, word)
+        }
+    }
+
+    func testWhatIsNoFileOrHasNeitherFolderNorExtensionIsNoPathAlone() {
+        // The names of files and of a folder that are there, as words.
+        for word in ["Makefile", "makefile", "(Makefile)", "package", "package/", "Makefile.", "main.swift2", "old/main.swift"] {
+            XCTAssertNil(found(word, on: String(word.first { $0.isLetter }!)), word)
+        }
+        XCTAssertNil(found("Update(main.swift)", on: "Update"))
+        XCTAssertNil(found("main.swift,", on: ","))
+        XCTAssertNil(found("me@example.com:\(folder.path)/main.swift", on: "main"))
+    }
+
     func testAPointerTakesThePlaceThatItIsOn() {
         let word = "package/index.js:3,main.swift:3:5:"
         for (part, expected) in [("index", "package/index.js"), ("js:3", "package/index.js"), ("main", "main.swift"), ("5", "main.swift")] {
             let places = FilePlace.written(in: word, at: word.range(of: part)!.lowerBound)
             XCTAssertEqual(places.lazy.compactMap { $0.file(in: [self.folder.path]) == nil ? nil : $0.path }.first, expected, part)
         }
-        XCTAssertEqual(FilePlace.written(in: word, at: word.index(before: word.endIndex)), [])
+        XCTAssertTrue(FilePlace.written(in: word, at: word.index(before: word.endIndex)).allSatisfy { $0.file(in: [folder.path]) == nil })
     }
 
     func testAPathFromTheHomeFolderStartsThere() {
@@ -96,6 +139,11 @@ final class FilePlaceTests: XCTestCase {
         let word = String(repeating: ":1", count: 100_000)
         let start = Date()
         XCTAssertEqual(FilePlace.written(in: word, at: word.index(word.startIndex, offsetBy: 10_000)), [])
+        // Where a path alone could start and end anywhere, and where nothing ends one.
+        for part in ["(a.b,", "."] {
+            let word = String(repeating: part, count: 100_000)
+            XCTAssertLessThan(FilePlace.written(in: word, at: word.index(word.startIndex, offsetBy: 10_000)).count, 1_000)
+        }
         XCTAssertLessThan(Date().timeIntervalSince(start), 2)
     }
 }

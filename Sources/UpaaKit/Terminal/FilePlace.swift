@@ -1,25 +1,33 @@
 import Foundation
 
-/// A line of a file as programs write it (#682): <path>:<line>, also with a column after it (:<column>), or with the last
-/// line of several (-<line>).
+/// A file as programs write it: with a line (#682), <path>:<line>, also with a column after it (:<column>) or with the last
+/// line of several (-<line>), or its path alone (#811).
 struct FilePlace: Equatable {
     /// All of it as printed.
     let text: String
     /// The file as printed: from /, from the home folder (~/), as a file link (file:///), or relative to a folder.
     let path: String
-    let line: Int
+    /// Nil for a path alone.
+    let line: Int?
 
     /// Where a line's number stands, with what may follow it. Not a longer number, nor one that goes on as a word (:8px).
     private static let number = try! NSRegularExpression(pattern: ":([0-9]{1,9})(?:[:-][0-9]{1,9})?(?![0-9A-Za-z_])")
     /// What a path often comes right after.
     private static let openers: Set<Character> = ["(", "[", "{", "=", ",", ";", "'", "*", "「", "『", "（", "【"]
-    /// How many characters before a number are looked at for its path.
+    /// Where a path alone may end: before what closes or goes on after it in a sentence, full stops that no name goes on
+    /// after, the word's end, or where other text follows ASCII text (main.swiftです).
+    private static let end = try! NSRegularExpression(
+        pattern: "[()\\]\\},;:'*!?」』）】、。]|(?<!\\.)\\.+(?![0-9A-Za-z_./])|$|(?<=[\\x00-\\x7F])[^\\x00-\\x7F]")
+    /// How many starts and ends of a path alone are tried, those nearest to the pointer.
+    private static let mostEdges = 8
+    /// How many characters before a number, or on each side of the pointer, are looked at for a path.
     private static let longestPath = Int(PATH_MAX)
     /// How many places are given at most, since each is looked for on the disk as the pointer moves.
     private static let most = 64
     private static let home = "~/", fileLink = "file://"
 
-    /// The places that word may have been printed for, in the order to look for their files; with a pointer, those it is on.
+    /// The places that word may have been printed for, in the order to look for their files; with a pointer, those it is on,
+    /// and after them the paths alone there. Without one, word is a hyperlink's target, which no path alone is looked for in.
     /// What stands before a path may be a part of its name or not (app/[id]/page.tsx:3, Update(main.swift:3)), so for each
     /// number the longest path comes first, then those that start after an opening mark, or where ASCII text follows other
     /// text (エラーはmain.swift:3).
@@ -41,8 +49,24 @@ struct FilePlace: Equatable {
             }
             if places.count >= most { stop.pointee = true }
         }
+        if let pointer { places += paths(in: word, at: pointer) }
         return Array(places.prefix(most))
     }
+
+    /// The paths alone that the pointer is on, the longest first.
+    private static func paths(in word: String, at pointer: String.Index) -> [FilePlace] {
+        let starts = word[...pointer].suffix(longestPath).indices.reversed().lazy.filter { isStart($0, of: word) }.prefix(mostEdges)
+        let after = word[word.index(after: pointer)...].prefix(longestPath)
+        let ends = end.matches(in: word, options: .withTransparentBounds, range: NSRange(after.startIndex..<after.endIndex, in: word))
+            .prefix(mostEdges).compactMap { Range($0.range, in: word)?.lowerBound }
+        return starts.reversed().flatMap { start in
+            ends.reversed().map { String(word[start..<$0]) }.filter(isNamedAsFile).map { FilePlace(text: $0, path: $0, line: nil) }
+        }
+    }
+
+    /// Whether a path alone has a folder or an extension. Without either, a word of a sentence would be a file too:
+    /// "license" is the file LICENSE to macOS.
+    private static func isNamedAsFile(_ path: String) -> Bool { path.contains("/") || path.dropLast().contains(".") }
 
     private static func isStart(_ index: String.Index, of word: String) -> Bool {
         guard index > word.startIndex else { return true }
