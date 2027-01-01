@@ -64,7 +64,12 @@ extension TabbedWindow {
             return refresh()
         }
         pick(from: panes, beside: claude) { [weak self, weak claude] pane in
-            guard let self, let claude, let last = pane.output.last else { return }
+            guard let self, let claude else { return }
+            // The pane's next command may have started while a menu was open.
+            guard let last = pane.output.last else {
+                NSSound.beep()
+                return refresh()
+            }
             // What goes is seen, also from a Claude Code that fills the tab.
             unzoom(tab)
             window.makeFirstResponder(claude)

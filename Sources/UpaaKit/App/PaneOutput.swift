@@ -149,7 +149,11 @@ final class PaneOutput {
         self.box = nil
         let hadKeyboard = box.hasKeyboard
         box.leave()
-        if hadKeyboard { pane.window?.makeFirstResponder(asker?.window == nil ? pane : asker) }
+        if hadKeyboard {
+            // Not to one that has closed, or that this pane, zoomed, is over.
+            let isGone = asker.map { $0.window == nil || $0.isHiddenOrHasHiddenAncestor } != false
+            pane.window?.makeFirstResponder(isGone ? pane : asker)
+        }
         pane.showLink()
     }
 

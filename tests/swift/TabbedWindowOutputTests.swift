@@ -210,6 +210,17 @@ final class TabbedWindowOutputTests: XCTestCase {
         XCTAssertTrue(window[1].session.waitForText("299\n300\n^[[201~"), screen(1))
     }
 
+    func testTheKeyboardDoesNotGoToAClaudeCodeThatIsHiddenSinceTheBoxOpened() throws {
+        try open(panes: 2, claudes: 1...1, printing: "seq 1 300")
+        defer { window.window.orderOut(nil) }
+        window.tabs.askClaudeAboutOutput(nil)
+        window.tabs.toggleZoom(nil)
+        let box = try XCTUnwrap(window[2].output.box)
+        window.window.makeFirstResponder(box)
+        try box.button(String(localized: "Don't Give")).performClick(nil)
+        XCTAssertEqual(window.order, "1+2*")
+    }
+
     func testTheBoxGoesWhenTheNextCommandStarts() throws {
         try open(panes: 2, printing: "seq 1 300")
         defer { window.window.orderOut(nil) }
