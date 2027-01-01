@@ -58,7 +58,7 @@ enum Chrome {
     /// How long a row's change of color takes, and a progress line's fade.
     static let animation: TimeInterval = 0.2
     /// The design's orange: something in the config that could not be used, and a Claude Code waiting for the user
-    /// (#233).
+    /// (#233). core/src/term/session/warning.zig has the same for a line in the terminal.
     static let warning = NSColor(name: nil) {
         $0.isDark ? NSColor(srgbRed: 1, green: 0x9f / 255, blue: 0x0a / 255, alpha: 1)
             : NSColor(srgbRed: 0xc4 / 255, green: 0x55 / 255, blue: 0, alpha: 1)

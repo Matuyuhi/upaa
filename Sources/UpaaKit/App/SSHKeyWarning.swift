@@ -4,13 +4,13 @@ import Foundation
 /// to replace by the end of 2027. It comes before ssh prints anything, so it tells what the settings say, not which key the
 /// server takes.
 enum SSHKeyWarning {
-    /// How often, and how many times, the program of a command that just started is looked for. Until it runs, the shell's own
-    /// file does; for a builtin nothing else ever does.
+    /// How often, and how many times, an ssh is looked for after a command started: long enough for one after another short
+    /// command too, as in "clear && ssh prod".
     private static let pause = Duration.milliseconds(5)
     private static let tries = 20
 
     /// Warns in the session if the command that just started there is an ssh, and its destination was not told of today.
-    static func check(_ session: TerminalSession, warned: WarnedHosts = WarnedHosts()) {
+    static func check(_ session: TerminalSession, warned: WarnedHosts) {
         Task { @MainActor [weak session] in
             guard let (pid, login) = await startedLogin(in: { session }) else { return }
             let found = await Task.detached { () -> (destination: String, keys: Set<SSHKeyKind>)? in
@@ -37,13 +37,13 @@ enum SSHKeyWarning {
         return "⚠ " + String(localized: "Set up to use \(names) keys. P-384 is recommended.")
     }
 
-    /// The ssh that runs in the session's foreground; nil when something else was started.
+    /// The ssh that the command runs in the session's foreground; nil when none comes.
     @MainActor
     private static func startedLogin(in session: () -> TerminalSession?) async -> (pid: pid_t, login: SSHLogin)? {
         for _ in 0..<tries {
             guard let session = session() else { return nil }
-            if let pid = session.foreground, let program = Processes.path(of: pid), program != Processes.path(of: session.pid) {
-                guard SSHAsker.isSSH(program), let folder = session.cwd else { return nil }
+            if let pid = session.foreground, let program = Processes.path(of: pid), SSHAsker.isSSH(program) {
+                guard let folder = session.cwd else { return nil }
                 return (pid, SSHLogin(program: program, arguments: Array(Processes.arguments(of: pid).dropFirst()), folder: folder,
                                       agent: session.sshAgent))
             }

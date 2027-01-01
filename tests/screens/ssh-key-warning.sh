@@ -56,6 +56,8 @@ stop() { echo "wrong: $1"; screen || true; cat "$work/server.log"; screencapture
 screen() {
   press 'keystroke "a" using command down' 'keystroke "c" using command down' > /dev/null && sleep 0.3 && pbpaste | sed -e 's/ *$//'
 }
+# Whether there is no line, on a pane that could be read.
+no_line() { reached shows 'deploy@prod:~$' || stop 'the pane could not be read'; ! grep -qF '⚠' "$work/screen"; }
 shows() { screen > "$work/screen"; grep -qF "$1" "$work/screen"; }
 far_prompted() { [ -e "$work/far-prompts" ] && [ "$(wc -l < "$work/far-prompts")" -ge "$1" ]; }
 
@@ -83,7 +85,7 @@ press "keystroke \"echo $long\"" 'keystroke "a" using control down' 'keystroke "
 events 'key code 36'
 reached far_prompted 2 || stop 'the far side did not take a long line'
 type_line "vim -u NONE -N $work/note"
-sleep 1
+reached test -e "$work/.note.swp" || stop 'vim did not open the file'
 press 'keystroke "ione"' 'key code 53' 'keystroke ":wq"'
 events 'key code 36'
 reached far_prompted 3 || stop 'vim did not end'
@@ -93,22 +95,20 @@ shows "deploy@prod:~\$ X=1 echo $long" || stop 'the long line is broken'
 # Ends that ssh, and starts the next on a clear screen.
 prompts=1
 next() {
-  for typed in exit clear; do
-    type_line "$typed"
-    prompts=$((prompts + 1))
-    reached prompted "$prompts" || stop "no prompt after $typed"
-  done
+  type_line exit
+  prompts=$((prompts + 1))
+  reached prompted "$prompts" || stop 'ssh did not end'
   rm "$work/far-prompts"
-  type_line "ssh $1"
+  type_line "clear && ssh $1"
   reached far_prompted 1 || stop "ssh $1 did not log in"
 }
 next prod
-if shows '⚠'; then stop 'the line came twice on one day'; fi
+no_line || stop 'the line came twice on one day'
 # The others are the same destination to upaa, so what it keeps of today is taken away.
 defaults delete "$domain" ssh-key-warned
 next two
 reached shows '⚠ ed25519 と P-256 の鍵を使う設定です。P-384 がおすすめです' || stop 'no line about two kinds of old keys'
 defaults delete "$domain" ssh-key-warned
 next mixed
-if shows '⚠'; then stop 'a line though a P-384 key may be used'; fi
+no_line || stop 'a line though a P-384 key may be used'
 echo 'ok: the line came under ssh once, and only for old keys'

@@ -96,7 +96,7 @@ When you type `ssh` in a zsh or fish pane and every key it can log in with is ed
 
 `ssh-keygen -t ecdsa -b 384` makes a P-384 key, whose `.pub` goes into `~/.ssh/authorized_keys` on the server. NIST plans to deprecate P-384 in turn after 2028. With OpenSSH 10.6 or later on both sides, `ssh-keygen -t mldsa44-ed25519` makes a post-quantum key that lasts longer; upaa says nothing about one.
 
-To know the keys, upaa reads what your ssh would use (`ssh -G`, `ssh-add -l` and `ssh-keygen -l`, which connect to no server), and changes nothing about your ssh. It knows which keys can be used, not which one the server took, so the line also shows when you then log in with a password, and not at all when a key of another kind could be used too. It says nothing about the server's own key, an ssh that git or Claude Code runs, or one whose settings it cannot tell for sure, such as with `Match exec`, a certificate or a PKCS#11 module.
+To know the keys, upaa reads what your ssh would use (`ssh -G`, `ssh-add -l` and `ssh-keygen -l`, which connect to no server), and changes nothing about your ssh. It knows which keys can be used, not which one the server took, so the line also shows when you then log in with a password, and not at all when a key of another kind could be used too. It says nothing about an ssh that prints before upaa knows the keys (a tenth of a second or less), the server's own key, an ssh that git or Claude Code runs, or one whose settings it cannot tell for sure, such as with `Match exec`, a certificate or a PKCS#11 module.
 
 ### From a pane
 

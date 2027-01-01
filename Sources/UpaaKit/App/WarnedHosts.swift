@@ -6,7 +6,7 @@ struct WarnedHosts {
     private let defaults: UserDefaults
     private static let key = "ssh-key-warned"
 
-    init(in defaults: UserDefaults = .standard) {
+    init(in defaults: UserDefaults) {
         self.defaults = defaults
     }
 
