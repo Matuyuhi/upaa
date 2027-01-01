@@ -23,6 +23,20 @@ final class WindowToolbarTests: XCTestCase {
         }
     }
 
+    func testAWindowKeepsItsButtonsWhenAnotherWindowsChange() throws {
+        for isOnScreen in [false, true] {
+            let one = try WindowOfNumberedPanes(), other = try WindowOfNumberedPanes()
+            defer { for window in [one, other] { window.window.orderOut(nil) } }
+            if isOnScreen { for window in [one, other] { window.window.orderFront(nil) } }
+            let before = items(of: other)
+            one.config = Config(text: "claude = false\nchanges-panel = false\nlinks-panel = false")
+            one.tabs.refresh()
+            XCTAssertEqual(items(of: other), before, "after the config, on screen: \(isOnScreen)")
+            one.tabs.toolbar.lastTabs = 2
+            XCTAssertEqual(items(of: other), before, "after the tabs from last time, on screen: \(isOnScreen)")
+        }
+    }
+
     func testTheButtonsForAnUpdateAndTheLastTabsAreAfterTheHeaderWhileThereAreAny() throws {
         let window = try WindowOfNumberedPanes(), toolbar = window.tabs.toolbar
         let steps: [(change: () -> Void, expected: [NSToolbarItem.Identifier])] = [
