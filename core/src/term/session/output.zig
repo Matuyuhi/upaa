@@ -1,5 +1,5 @@
-//! What the shell's last command printed, for a Claude Code beside it (#702). Only with zsh and fish, whose startup files
-//! report where each command starts and ends (commands.zig).
+//! What the shell's last command printed, or the one that runs so far, for a Claude Code beside it (#702). Only with zsh and
+//! fish, whose startup files report where each command starts and ends (commands.zig).
 const std = @import("std");
 const vt = @import("ghostty");
 const Session = @import("../Session.zig");
@@ -109,11 +109,24 @@ pub fn outputEnded(self: *Session, code: i32) void {
 pub fn lastOutput(self: *Session) ?Output {
     self.lock();
     defer self.unlock();
-    const range = outputRange(self) orelse return null;
+    return describe(self, self.output.id);
+}
+
+/// What the command that runs has printed so far (#809), null without one and while it has printed nothing or shows a
+/// full-screen program. It has the id that the output will have when the command ends, with more in it by then.
+pub fn outputSoFar(self: *Session) ?Output {
+    self.lock();
+    defer self.unlock();
+    return describe(self, self.output.id + 1);
+}
+
+/// The output with this id. The caller holds the lock.
+fn describe(self: *Session, id: u64) ?Output {
+    const range = outputRange(self, id) orelse return null;
     const view = self.get(vt.GhosttyTerminalScrollbar, vt.GHOSTTY_TERMINAL_DATA_SCROLLBAR);
     const rows = range.last.y - range.first.y + 1;
     return .{
-        .id = self.output.id,
+        .id = id,
         .top = @as(i64, range.first.y) - @as(i64, @intCast(view.offset)),
         .rows = rows,
         .code = self.output.code,
@@ -123,14 +136,14 @@ pub fn lastOutput(self: *Session) ?Output {
 }
 
 /// The text of the output with this id, with wrapped lines joined, written to out: of a long one, the last history_rows
-/// rows. Returns the full length, 0 when the last output is another by now.
+/// rows. Returns the full length, 0 when it is neither the last output nor
+/// that of the command that runs.
 pub fn outputText(self: *Session, id: u64, out: []u8) usize {
     // Reading the scrollback undoes its compression.
     defer self.wake(Session.wake_read);
     self.lock();
     defer self.unlock();
-    if (self.output.id != id) return 0;
-    const range = outputRange(self) orelse return 0;
+    const range = outputRange(self, id) orelse return 0;
     var first = range.first;
     if (range.last.y - first.y >= text.history_rows) first = .{ .x = 0, .y = range.last.y + 1 - text.history_rows };
     var selection = std.mem.zeroes(vt.GhosttySelection);
@@ -143,7 +156,7 @@ pub fn outputText(self: *Session, id: u64, out: []u8) usize {
 pub fn outputCommand(self: *Session, id: u64, out: []u8) usize {
     self.lock();
     defer self.unlock();
-    if (self.output.id != id or !self.output.ended) return 0;
+    if (!(id == self.output.id and self.output.ended) and !(id == self.output.id + 1 and isRunning(self))) return 0;
     const typed = self.output.typed[0..self.output.typed_len];
     const n = @min(typed.len, out.len);
     @memcpy(out[0..n], typed[0..n]);
@@ -152,9 +165,35 @@ pub fn outputCommand(self: *Session, id: u64, out: []u8) usize {
 
 const Range = struct { first: vt.GhosttyPointCoordinate, last: vt.GhosttyPointCoordinate, cut: bool };
 
-/// From the first cell of the last output to its last one, counted from the top of the scrollback. null without one. The
-/// caller holds the lock.
-fn outputRange(self: *Session) ?Range {
+/// Whether a command runs whose start is known. One that was stopped (Ctrl-Z) has not ended, but does not run.
+fn isRunning(self: *Session) bool {
+    return self.output.started and self.command.started_ms != null;
+}
+
+/// From the first cell of the output with this id to its last one, counted from the top of the scrollback. null without one.
+/// The caller holds the lock.
+fn outputRange(self: *Session, id: u64) ?Range {
+    if (id == self.output.id) return endedRange(self);
+    return if (id == self.output.id + 1) rangeSoFar(self) else null;
+}
+
+/// Of the command that runs, to the last row of the screen with text: the cursor may be over it, in a display of several
+/// lines that is drawn again and again.
+fn rangeSoFar(self: *Session) ?Range {
+    if (!isRunning(self) or !onPrimaryScreen(self)) return null;
+    const rows = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_ROWS);
+    var blank: u16 = 0;
+    while (blank < rows and isBlank(self, rows - 1 - blank)) blank += 1;
+    const end = std.math.lossyCast(u32, self.get(usize, vt.GHOSTTY_TERMINAL_DATA_TOTAL_ROWS) -| blank);
+    const start = place(self.output.start);
+    const first: vt.GhosttyPointCoordinate = start orelse .{ .x = 0, .y = 0 };
+    if (end <= first.y) return null;
+    const last_column = self.get(u16, vt.GHOSTTY_TERMINAL_DATA_COLS) - 1;
+    return .{ .first = first, .last = .{ .x = last_column, .y = end - 1 }, .cut = start == null };
+}
+
+/// Of the last command that ended.
+fn endedRange(self: *Session) ?Range {
     const output = &self.output;
     if (!output.ended or !onPrimaryScreen(self)) return null;
     const end = place(output.end) orelse return null;

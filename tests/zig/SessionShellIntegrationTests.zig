@@ -458,6 +458,13 @@ fn expectOutputFound(command: [*:0]const u8, comptime mark: []const u8) !void {
         try std.testing.expectStringStartsWith(out[0..self.outputText(output.id, &out)], case.printed);
     }
     try std.testing.expectEqual(40, (self.lastOutput() orelse return error.NoOutput).rows);
+    // While it runs (#809).
+    const typed = "sh -c 'echo runs-$((1)); read _'";
+    self.write(typed ++ "\n");
+    try waitForText(self, "\nruns-1", &out);
+    const output = self.outputSoFar() orelse return error.NoOutput;
+    try std.testing.expectEqualStrings(typed, out[0..self.outputCommand(output.id, &out)]);
+    try std.testing.expectEqualStrings("runs-1", std.mem.trim(u8, out[0..self.outputText(output.id, &out)], "\n"));
 }
 
 test "what the last command printed in zsh and fish is found, without the prompt around it (#702)" {
