@@ -19,6 +19,8 @@ final class TabbedWindowOutputTests: XCTestCase {
         for _ in 1..<panes { window.tabs.splitRight(nil) }
         if let claudes { for number in claudes { try say("idle", number) } }
         window.window.contentView?.layoutSubtreeIfNeeded()
+        // Which a pane does by itself a little later.
+        for number in 1...panes { window[number].fitGrid() }
         window.window.makeFirstResponder(window[1])
         window.tabs.readClaude()
         window.tabs.refresh()
@@ -75,8 +77,10 @@ final class TabbedWindowOutputTests: XCTestCase {
 
     func testTheMenuItemIsOnWithAnOutputAndAClaudeCodeInAnotherPane() throws {
         let cases: [(panes: Int, claudes: ClosedRange<Int>?, command: String, config: String, isOn: Bool)] = [
-            (2, 2...2, "echo one", "", true), (2, nil, "echo one", "", false), (2, 1...1, "echo one", "", false),
+            (2, 2...2, "echo one", "", true), (2, nil, "echo one", "", false),
             (1, 1...1, "echo one", "", false), (2, 2...2, ":", "", false), (2, 2...2, "echo one", "claude = false", false),
+            // From the Claude Code's own pane.
+            (2, 1...1, "echo one", "", true), (2, 1...1, ":", "", false), (2, 1...1, "echo one", "claude = false", false),
             // The setting takes only the button away.
             (2, 2...2, "echo one", "claude-output-button = false", true),
         ]
@@ -84,6 +88,64 @@ final class TabbedWindowOutputTests: XCTestCase {
             try open(panes: entry.panes, claudes: entry.claudes, printing: entry.command, config: entry.config)
             XCTAssertEqual(window.tabs.askItem.isOn, entry.isOn, "\(entry)")
         }
+    }
+
+    func testAClaudeCodeWithTheKeyboardGetsTheOutputBesideIt() throws {
+        // One that fills the tab hides the other pane, which shows again with what went marked.
+        for isZoomed in [false, true] {
+            try open(panes: 2, claudes: 1...1)
+            if isZoomed { window.tabs.toggleZoom(nil) }
+            window.tabs.askClaudeAboutOutput(nil)
+            XCTAssertEqual(window.order, "1*+2")
+            XCTAssertTrue(window[1].session.waitForText("^[[200~`zig build` (exit 1): ^[[201~^[[200~one\n^[[201~"), screen(1))
+            XCTAssertFalse(screen(2).contains("(exit 1)"))
+            XCTAssertNil(window.tabs.tabs[0].zoom)
+            XCTAssertEqual(window[2].output.mark.superview != nil && !window[2].output.mark.isHidden, true, "\(isZoomed)")
+        }
+    }
+
+    func testAClaudeCodeWithTheKeyboardThatWaitsForTheUserGetsNothing() throws {
+        try open(panes: 2, claudes: 1...1)
+        // After the window read what Claude Code does last.
+        try say("waiting", 1)
+        window.tabs.askClaudeAboutOutput(nil)
+        XCTAssertFalse(window.tabs.askItem.isOn)
+        try say("idle", 1)
+        window.tabs.askClaudeAboutOutput(nil)
+        XCTAssertTrue(window[1].session.waitForText("(exit 1)"))
+        XCTAssertEqual(screen(1).components(separatedBy: "(exit 1)").count, 2, "once")
+    }
+
+    func testTextSelectedInAClaudeCodeDoesNotGoIntoItself() throws {
+        try open(panes: 2, claudes: 1...1)
+        window[1].selectAll(nil)
+        XCTAssertFalse(window.tabs.askItem.isOn)
+        window.tabs.askClaudeAboutOutput(nil)
+        XCTAssertEqual(window.order, "1*+2")
+        XCTAssertNil(window[2].output.mark.superview, "the output went in its place")
+    }
+
+    func testOneOfSeveralOutputsIsPickedByItsPlaceAndCommand() throws {
+        try open(panes: 3, claudes: 1...1)
+        var picked: [TerminalView] = []
+        let menu = window.tabs.menu(of: window.tabs.outputs(beside: window[1]), beside: window[1]) { picked.append($0) }
+        XCTAssertEqual(menu.items.map(\.title), Array(repeating: String(localized: "Right: \("zig build")"), count: 2))
+        XCTAssertEqual(menu.items.map(\.isEnabled), [true, true])
+        menu.performActionForItem(at: 1)
+        XCTAssertEqual(picked, [window[3]])
+
+        // A pane that runs a command has none, so the other's goes without a menu.
+        func run(_ number: Int) {
+            wait(for: "program") { window[number].session.foreground != nil }
+            ReportedCommand.startNext(in: window[number])
+            wait(for: "no output") { window[number].output.last == nil }
+        }
+        run(3)
+        window.tabs.askClaudeAboutOutput(nil)
+        XCTAssertTrue(window[1].session.waitForText("(exit 1)"))
+        XCTAssertNotNil(window[2].output.mark.superview)
+        run(2)
+        XCTAssertFalse(window.tabs.askItem.isOn)
     }
 
     func testTheSettingTurnsTheButtonOffAndOnInAnOpenWindow() throws {
@@ -132,6 +194,31 @@ final class TabbedWindowOutputTests: XCTestCase {
         XCTAssertNil(window[1].output.box)
         XCTAssertEqual(window.order, "1+2*")
         XCTAssertTrue(window[2].session.waitForText("299\n300\n^[[201~"), screen(2))
+    }
+
+    func testTheKeyboardGoesBackToTheClaudeCodeThatTheBoxWasOpenedFrom() throws {
+        try open(panes: 2, claudes: 1...1, printing: "seq 1 300")
+        defer { window.window.orderOut(nil) }
+        for title in [String(localized: "Don't Give"), String(localized: "Give")] {
+            window.tabs.askClaudeAboutOutput(nil)
+            let box = try XCTUnwrap(window[2].output.box)
+            XCTAssertTrue(window.window.firstResponder === box)
+            try box.button(title).performClick(nil)
+            XCTAssertNil(window[2].output.box)
+            XCTAssertEqual(window.order, "1*+2", title)
+        }
+        XCTAssertTrue(window[1].session.waitForText("299\n300\n^[[201~"), screen(1))
+    }
+
+    func testTheKeyboardDoesNotGoToAClaudeCodeThatIsHiddenSinceTheBoxOpened() throws {
+        try open(panes: 2, claudes: 1...1, printing: "seq 1 300")
+        defer { window.window.orderOut(nil) }
+        window.tabs.askClaudeAboutOutput(nil)
+        window.tabs.toggleZoom(nil)
+        let box = try XCTUnwrap(window[2].output.box)
+        window.window.makeFirstResponder(box)
+        try box.button(String(localized: "Don't Give")).performClick(nil)
+        XCTAssertEqual(window.order, "1+2*")
     }
 
     func testTheBoxGoesWhenTheNextCommandStarts() throws {

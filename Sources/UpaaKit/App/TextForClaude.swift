@@ -8,6 +8,8 @@ struct TextForClaude {
     let lines: TypedLines
     /// Whether the terminal no longer has its start.
     let lostStart: Bool
+    /// The characters of a command line that a menu shows.
+    private static let menuLength = 60
 
     /// nil for an output of blank lines.
     init?(output: String, of line: String, code: Int, lostStart: Bool = false) {
@@ -38,6 +40,11 @@ struct TextForClaude {
     /// The command line and its exit code, with what would not be seen written out; nil for a selection.
     var heading: String? {
         command.map { TypedText.visible("`\($0.line)` (exit \($0.code))") }
+    }
+
+    /// The command line for a menu, with … after the start of a long one; nil for a selection.
+    var shortCommand: String? {
+        command.map { TypedText.visible(String($0.line.prefix(Self.menuLength))) + ($0.line.count > Self.menuLength ? "…" : "") }
     }
 
     /// How much of the output its end is, as upaa read --last prints it; nil for a whole one. In English for a user of any
