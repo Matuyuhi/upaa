@@ -96,7 +96,7 @@ test "the ssh agent of the shell is the one reported last, and no longer than a 
     }
     _ = command.take("7385;agent=" ++ key ++ ";" ++ longest ++ "b", 0);
     try testing.expectEqualStrings(&longest, command.agent[0..command.agent_len]);
-    _ = command.take("7385;agent=" ++ "f" ** key.len ++ ";/tmp/other", 0);
+    _ = command.take("7385;agent=ffffffffffffffffffffffffffffffff;/tmp/other", 0);
     try testing.expectEqualStrings(&longest, command.agent[0..command.agent_len]);
 }
 
