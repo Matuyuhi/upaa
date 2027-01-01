@@ -2,7 +2,6 @@ import XCTest
 @testable import UpaaKit
 
 /// What upaa says of the keys that an ssh can log in with (#806).
-@MainActor
 final class SSHKeyWarningTests: XCTestCase {
     func testItNamesTheOldKeysOnlyWhenAllAreOld() {
         for (keys, named) in [

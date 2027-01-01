@@ -3,7 +3,6 @@ import Foundation
 /// The line under an ssh command that is set up to log in with a key on a short curve (#806): ed25519 or P-256, which NIST asks
 /// to replace by the end of 2027. It comes before ssh prints anything, so it tells what the settings say, not which key the
 /// server takes.
-@MainActor
 enum SSHKeyWarning {
     /// How often, and how many times, the program of a command that just started is looked for. Until it runs, the shell's own
     /// file does; for a builtin nothing else ever does.
@@ -12,7 +11,7 @@ enum SSHKeyWarning {
 
     /// Warns in the session if the command that just started there is an ssh, and its destination was not told of today.
     static func check(_ session: TerminalSession, warned: WarnedHosts = WarnedHosts()) {
-        Task { [weak session] in
+        Task { @MainActor [weak session] in
             guard let (pid, login) = await startedLogin(in: { session }) else { return }
             let found = await Task.detached { () -> (destination: String, keys: Set<SSHKeyKind>)? in
                 guard let settings = login.settings(), !warned.contains(settings.destination, now: Date()),
@@ -39,6 +38,7 @@ enum SSHKeyWarning {
     }
 
     /// The ssh that runs in the session's foreground; nil when something else was started.
+    @MainActor
     private static func startedLogin(in session: () -> TerminalSession?) async -> (pid: pid_t, login: SSHLogin)? {
         for _ in 0..<tries {
             guard let session = session() else { return nil }
