@@ -29,7 +29,7 @@ struct SSHLogin {
         var kinds: Set<SSHKeyKind> = []
         if let agent = settings.agent {
             // It fails without keys, and when nothing answers there, which is the same to ssh.
-            guard let listed = run("ssh-add", ["-l"], agent: agent, mayFail: true) else { return nil }
+            guard let listed = run("ssh-add", ["-l"], agent: agent, failed: "") else { return nil }
             kinds.formUnion(listed.split(separator: "\n").map(SSHKeyKind.init(listed:)))
         }
         for file in settings.files {
@@ -41,8 +41,8 @@ struct SSHLogin {
         return kinds
     }
 
-    /// What the program that came with the ssh prints; nil when it takes too long, or fails and may not.
-    private func run(_ name: String, _ arguments: [String], agent: String? = nil, mayFail: Bool = false) -> String? {
+    /// What the program that came with the ssh prints, failed when it fails, and nil when it takes too long.
+    private func run(_ name: String, _ arguments: [String], agent: String? = nil, failed: String? = nil) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: program).deletingLastPathComponent().appendingPathComponent(name)
         process.arguments = arguments
@@ -53,8 +53,7 @@ struct SSHLogin {
         let stop = DispatchWorkItem { if process.isRunning { process.terminate() } }
         DispatchQueue.global().asyncAfter(deadline: .now() + Self.limit, execute: stop)
         defer { stop.cancel() }
-        guard let data = try? process.output(), process.terminationReason == .exit,
-              mayFail || process.terminationStatus == 0 else { return nil }
-        return String(decoding: data, as: UTF8.self)
+        guard let data = try? process.output(), process.terminationReason == .exit else { return nil }
+        return process.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : failed
     }
 }
