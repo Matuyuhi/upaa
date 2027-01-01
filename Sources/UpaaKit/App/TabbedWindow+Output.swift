@@ -116,6 +116,8 @@ extension TabbedWindow {
         for (index, item) in menu.items.enumerated() {
             item.isEnabled = tab?.state(of: panes[index]) != .asking
             item.image = PaneMap.image(of: frames, marking: named[index].frame)
+            // macOS 27 hides the images of menu items by itself.
+            if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
             item.setAccessibilityLabel(spoken[index])
         }
         return menu
