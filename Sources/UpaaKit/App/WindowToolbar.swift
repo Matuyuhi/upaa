@@ -90,7 +90,9 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     /// Puts it in the window.
     func install(for target: TabbedWindow) {
         self.target = target
-        let toolbar = NSToolbar(identifier: "upaa")
+        // AppKit puts the items that come and go in one toolbar into the others with its identifier too, at the same places,
+        // where other windows have other buttons (#803).
+        let toolbar = NSToolbar(identifier: UUID().uuidString)
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         window.toolbar = toolbar
