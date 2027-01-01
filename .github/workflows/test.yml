@@ -553,6 +553,7 @@ jobs:
           output-button|The pointer on the button of the last command's output, whose rows are marked, below the tab's Claude Code
           output-given|The same once it was pressed: the output in Claude Code's input, still marked in the pane it came from
           output-box|Shift-Cmd-E after an output longer than the pane: its end in a box, before it goes
+          output-asked|The same from Claude Code's pane
           output-read|upaa read --last: the command and how much of its output goes, in the sheet that asks|0.3
           links|Links panel with addresses printed, wrapped and hyperlinked, and how the pull requests stand (Shift-Cmd-J)|0.35
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in

@@ -11,6 +11,14 @@ final class TextForClaudeTests: XCTestCase {
         XCTAssertFalse(text.isCut)
     }
 
+    func testAMenuShowsTheStartOfALongCommand() {
+        let longest = String(repeating: "x", count: 60)
+        for (line, shown) in [("make", "make"), ("a\nb", "a^Jb"), (longest, longest), (longest + "x", longest + "…")] {
+            XCTAssertEqual(TextForClaude(output: "one", of: line, code: 0)?.shortCommand, shown)
+        }
+        XCTAssertNil(TextForClaude(selection: "one")?.shortCommand)
+    }
+
     func testOnlyTheLast200LinesGo() throws {
         let output = (1...1840).map { "line \($0)" }.joined(separator: "\n")
         let text = try XCTUnwrap(TextForClaude(output: output, of: "make", code: 0))

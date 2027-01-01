@@ -20,6 +20,8 @@ final class PaneOutput {
     private(set) lazy var button = OutputButton { [weak self] in self?.onAsk?() }
     let mark = Fill(PaneOutput.markColor)
     private(set) var box: OutputBox?
+    /// The pane of the Claude Code that the box was opened from, which gets the keyboard back; nil for this one.
+    private weak var asker: TerminalView?
     /// The output that went to a Claude Code. It stays marked until the next command, or a click on the pane.
     private var given: UInt64?
     /// The text of the output read last, by its id: the pointer moves over it many times.
@@ -123,9 +125,10 @@ final class PaneOutput {
     // MARK: The box
 
     /// Shows the text in a box over the pane, with the keyboard in it, and calls onGive when the user lets it go. id is the
-    /// output's, nil for a selection.
-    func show(_ text: TextForClaude, id: UInt64?, onGive: @escaping () -> Void) {
+    /// output's, nil for a selection. The asker, or else this pane, gets the keyboard back.
+    func show(_ text: TextForClaude, id: UInt64?, returningTo asker: TerminalView?, onGive: @escaping () -> Void) {
         closeBox()
+        self.asker = asker
         let box = OutputBox(text, id: id, in: NSSize(width: pane.bounds.width, height: height)) { [weak self] gives in
             self?.closeBox()
             if gives { onGive() }
@@ -146,7 +149,7 @@ final class PaneOutput {
         self.box = nil
         let hadKeyboard = box.hasKeyboard
         box.leave()
-        if hadKeyboard { pane.window?.makeFirstResponder(pane) }
+        if hadKeyboard { pane.window?.makeFirstResponder(asker?.window == nil ? pane : asker) }
         pane.showLink()
     }
 

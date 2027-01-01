@@ -1,6 +1,7 @@
 #!/bin/bash
 # The button on the last command's output puts it into the input of the Claude Code in the pane above, and the keyboard with
-# it (#702); a long output shows in a box first, from Shift-Cmd-E, where Return gives it. In zsh, which reports its commands.
+# it (#702); a long output shows in a box first, from Shift-Cmd-E, where Return gives it, and from Claude Code's pane Escape
+# goes back there. In zsh, which reports its commands.
 # Claude Code is a stand-in that keeps what is typed into it, and zig one that prints an error. The long one is then read with
 # upaa read --last (#728), once the sheet allows it. Also takes the pictures of the button, the box and the sheet.
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build, with the folder for its
@@ -106,6 +107,14 @@ events 'key code 36'
 reached typed $'line 1839\nline 1840\n\e[201~' || stop 'the long output did not come'
 [ "$(grep -c '^line' "$work/typed")" = 199 ] || stop "not the last 200 lines came"
 reached absent give || stop 'the box stayed'
+# From Claude Code, which has the keyboard now.
+events 'keystroke "e" using {command down, shift down}'
+reached give || stop "no box from Claude Code's pane"
+picture output-asked
+events 'key code 53'
+reached absent give || stop 'the box stayed after Escape'
+events 'keystroke "again"'
+reached typed $'\e[201~again' || stop 'the keyboard is not back in Claude Code'
 echo 'ok: the output went into Claude Code'
 
 # The pane whose shell runs nothing.
