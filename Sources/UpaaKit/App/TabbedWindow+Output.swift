@@ -1,4 +1,5 @@
 import AppKit
+import CUpaaCore
 
 /// Giving what a pane printed to a Claude Code in another pane of its tab (#702).
 extension TabbedWindow {
@@ -66,6 +67,7 @@ extension TabbedWindow {
             guard let self, let claude, let last = pane.output.last else { return }
             // What goes is seen, also from a Claude Code that fills the tab.
             unzoom(tab)
+            window.makeFirstResponder(claude)
             give(last.text, of: last.output, from: pane, to: claude, returningTo: claude)
         }
     }
