@@ -18,8 +18,9 @@ enum SSHKeyWarning {
                       let keys = login.keys(with: settings) else { return nil }
                 return (settings.destination, keys)
             }.value
+            // Looked at again, as the check of a command right before this one may have found the same ssh.
             guard let found, let line = line(for: found.keys), let session, session.foreground == pid,
-                  session.warn(line) else { return }
+                  !warned.contains(found.destination, now: Date()), session.warn(line) else { return }
             warned.add(found.destination, now: Date())
         }
     }

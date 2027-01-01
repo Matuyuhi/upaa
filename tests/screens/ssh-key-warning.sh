@@ -92,23 +92,26 @@ reached far_prompted 3 || stop 'vim did not end'
 [ "$(cat "$work/note")" = one ] || stop 'vim did not get what was typed'
 shows "deploy@prod:~\$ X=1 echo $long" || stop 'the long line is broken'
 [ "$(grep -cF "$line" "$work/screen")" = 1 ] || stop 'the line is not there once'
-# Ends that ssh, and starts the next on a clear screen.
+# Ends that ssh, and starts the next on a clear screen, right after another command.
 prompts=1
 next() {
   type_line exit
   prompts=$((prompts + 1))
   reached prompted "$prompts" || stop 'ssh did not end'
   rm "$work/far-prompts"
-  type_line "clear && ssh $1"
+  press "keystroke \"clear$2\"" "keystroke \"ssh $1\"" 'key code 36'
   reached far_prompted 1 || stop "ssh $1 did not log in"
 }
-next prod
+next prod ' && '
 no_line || stop 'the line came twice on one day'
 # The others are the same destination to upaa, so what it keeps of today is taken away.
 defaults delete "$domain" ssh-key-warned
-next two
+# As two commands, which are both looked at while the ssh starts.
+next two '" & return & "'
+prompts=$((prompts + 1)) # Its `clear` was a command of its own, with a prompt after it.
 reached shows '⚠ ed25519 と P-256 の鍵を使う設定です。P-384 がおすすめです' || stop 'no line about two kinds of old keys'
+[ "$(grep -c '⚠' "$work/screen")" = 1 ] || stop 'the line is there twice'
 defaults delete "$domain" ssh-key-warned
-next mixed
+next mixed ' && '
 no_line || stop 'a line though a P-384 key may be used'
 echo 'ok: the line came under ssh once, and only for old keys'
