@@ -26,11 +26,15 @@ final class PrintedLinkTests: XCTestCase {
         XCTAssertEqual(link("(main.swift:3:5)"),
                        .place(FilePlace(text: "main.swift:3:5", path: "main.swift", line: 3), file: file))
         XCTAssertNil(link("gone.swift:3"))
+        // As a hyperlink's target has a line (#816).
+        XCTAssertEqual(link("main.swift#L3-L5"),
+                       .place(FilePlace(text: "main.swift#L3-L5", path: "main.swift", line: 3), file: file))
     }
 
     func testThePathOfAFileThatIsThereIsALinkUnderThePointer() {
         let place = PrintedLink.place(FilePlace(text: "main.swift", path: "main.swift", line: nil), file: file)
         XCTAssertEqual(link("main.swift.", on: "main"), place)
+        XCTAssertEqual(link("@main.swift.", on: "main"), place)
         XCTAssertNil(link("gone.swift", on: "gone"))
         // A hyperlink's target, which is an address.
         XCTAssertNil(link("main.swift"))
@@ -40,7 +44,8 @@ final class PrintedLinkTests: XCTestCase {
     }
 
     func testAWebAddressComesBeforeAPlaceInIt() {
-        for address in ["https://example.com:8080/main.swift:3", "http://localhost:3000", "https://example.com/(main.swift:3)"] {
+        for address in ["https://example.com:8080/main.swift:3", "http://localhost:3000", "https://example.com/(main.swift:3)",
+                        "https://example.com/main.swift#L3"] {
             XCTAssertEqual(link(address), .address(address))
         }
     }

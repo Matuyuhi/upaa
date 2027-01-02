@@ -1,11 +1,18 @@
 import CUpaaCore
 
-/// What the shell's last command printed, in zsh and fish (#702).
+/// What the shell's last command printed, or the one that runs so far, in zsh and fish (#702).
 extension TerminalSession {
     /// Where it is, nil while a command runs, after one that printed nothing, and once the screen was cleared.
     var output: UpaaOutput? {
         var output = UpaaOutput()
         return upaa_session_output(handle, &output) ? output : nil
+    }
+
+    /// What the command that runs has printed so far (#809), nil without one, and while it has printed nothing or shows a
+    /// full-screen program.
+    var outputSoFar: UpaaOutput? {
+        var output = UpaaOutput()
+        return upaa_session_output_so_far(handle, &output) ? output : nil
     }
 
     /// Room for most outputs; a longer one is read again with room for all of it.

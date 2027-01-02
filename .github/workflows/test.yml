@@ -565,6 +565,7 @@ jobs:
           output-given|The same once it was pressed: the output in Claude Code's input, still marked in the pane it came from
           output-box|Shift-Cmd-E after an output longer than the pane: its end in a box, before it goes
           output-asked|The same from Claude Code's pane
+          output-running|The same for a command that still runs, whose output goes up to where it was when asked
           output-menu|Shift-Cmd-E in Claude Code's pane with two outputs beside it: the menu, with a small map of the panes
           dock-menu|The menu of the icon in the Dock, with a tab where Claude Code waits
           output-read|upaa read --last: the command and how much of its output goes, in the sheet that asks|0.3

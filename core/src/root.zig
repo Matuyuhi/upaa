@@ -314,8 +314,14 @@ export fn upaa_session_output(session: *Session, out: *Session.Output) bool {
     return true;
 }
 
-/// The text of the output with this id. Returns the full length (0 when it is no longer the last one); anything beyond cap
-/// is truncated.
+/// What the command that runs has printed so far, into out. false without one (Session.outputSoFar).
+export fn upaa_session_output_so_far(session: *Session, out: *Session.Output) bool {
+    out.* = session.outputSoFar() orelse return false;
+    return true;
+}
+
+/// The text of the output with this id. Returns the full length (0 when there is no longer one); anything beyond cap is
+/// truncated.
 export fn upaa_session_output_text(session: *Session, id: u64, out: [*]u8, cap: usize) usize {
     return session.outputText(id, out[0..cap]);
 }
