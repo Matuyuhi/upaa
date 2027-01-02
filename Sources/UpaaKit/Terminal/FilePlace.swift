@@ -2,7 +2,8 @@ import Foundation
 
 /// A file as programs write it: with a line (#682), <path>:<line>, also with a column after it (:<column>) or with the last
 /// line of several (-<line>), or its path alone (#811). The line also as a code host's address has it, <path>#L<line>, and
-/// the path also after the mark of a mention, @<path> (#816), or before a heading, <path>#<heading> (#820).
+/// the path also after the mark of a mention, @<path> (#816), or before a heading, <path>#<heading> (#820), which is a
+/// part of what was printed for the file (#826).
 struct FilePlace: Equatable {
     /// All of it as printed.
     let text: String
@@ -19,6 +20,8 @@ struct FilePlace: Equatable {
     private static let openers: Set<Character> = ["(", "[", "{", "=", ",", ";", "'", "*", "「", "『", "（", "【"]
     /// What Claude Code writes before a file that it names (@docs/testing.md).
     private static let mention: Character = "@"
+    /// What a heading in a file comes after (README.md#install). One of the marks in end.
+    private static let heading: Character = "#"
     /// Where a path alone may end: before what closes or goes on after it in a sentence, before a heading in the file
     /// (README.md#install), full stops that no name goes on after, the word's end, or where other text follows ASCII text
     /// (main.swiftです).
@@ -60,15 +63,36 @@ struct FilePlace: Equatable {
         return Array(places.prefix(most))
     }
 
-    /// The paths alone that the pointer is on, the longest first.
+    /// The paths alone that the pointer is on, the longest first, then those whose heading it is on (#826).
     private static func paths(in word: String, at pointer: String.Index) -> [FilePlace] {
-        let starts = word[...pointer].suffix(longestPath).indices.reversed().lazy.filter { isStart($0, of: word) }.prefix(mostEdges)
+        let before = word[...pointer].suffix(longestPath)
+        let starts = before.indices.reversed().lazy.filter { isStart($0, of: word) }.prefix(mostEdges)
         let after = word[word.index(after: pointer)...].prefix(longestPath)
         let ends = end.matches(in: word, options: .withTransparentBounds, range: NSRange(after.startIndex..<after.endIndex, in: word))
             .prefix(mostEdges).compactMap { Range($0.range, in: word)?.lowerBound }
-        return starts.reversed().flatMap { start in
-            ends.reversed().map { String(word[start..<$0]) }.filter(isNamedAsFile).map { FilePlace(text: $0, path: $0, line: nil) }
+        // The marks of the headings that the pointer is on, the nearest first.
+        let marks = Array(before.indices.reversed().lazy.filter { word[$0] == heading }.prefix(mostEdges))
+            .filter { pointer < headingEnd(after: $0, in: word) }
+        let named: [FilePlace] = starts.reversed().flatMap { start in ends.reversed().map { place(from: start, to: $0, in: word) } }
+        let headed: [FilePlace] = starts.reversed().flatMap { start in
+            marks.filter { start < $0 }.map { place(from: start, to: $0, in: word) }
         }
+        return (named + headed).filter { isNamedAsFile($0.path) }
+    }
+
+    /// The path alone from start to end, printed with the heading after it when end is the mark of one.
+    private static func place(from start: String.Index, to end: String.Index, in word: String) -> FilePlace {
+        let path = String(word[start..<end])
+        guard end < word.endIndex, word[end] == heading else { return FilePlace(text: path, path: path, line: nil) }
+        return FilePlace(text: String(word[start..<headingEnd(after: end, in: word)]), path: path, line: nil)
+    }
+
+    /// Where the heading after mark ends: where a path alone would, though other text may follow the mark at once
+    /// (README.md#見出し), which the bounds keep the pattern from seeing.
+    private static func headingEnd(after mark: String.Index, in word: String) -> String.Index {
+        let rest = word[word.index(after: mark)...].prefix(longestPath)
+        let found = end.firstMatch(in: word, range: NSRange(rest.startIndex..<rest.endIndex, in: word))
+        return found.flatMap { Range($0.range, in: word)?.lowerBound } ?? rest.endIndex
     }
 
     /// Whether a path alone has a folder or an extension. Without either, a word of a sentence would be a file too:

@@ -115,12 +115,14 @@ final class FilePlaceTests: XCTestCase {
             "(@main.swift)": "main.swift main.swift",
             "詳しくは@main.swiftに": "main.swift main.swift",
             "@\(folder.path)/main.swift.": "\(folder.path)/main.swift main.swift",
-            // Before a heading in the file, or what is no line after #. A name with # in it comes first.
-            "main.swift#install": "main.swift main.swift",
-            "(@main.swift#how-to-test).": "main.swift main.swift",
-            "main.swift#L0": "main.swift main.swift",
-            "「日本語.md#見出し」": "日本語.md 日本語.md",
-            "main#1.swift#install": "main#1.swift main#1.swift",
+            // With a heading in the file after it, or what is no line after #. A name with # in it comes first.
+            "main.swift#install": "main.swift#install main.swift",
+            "main.swift#": "main.swift# main.swift",
+            "(@main.swift#how-to-test).": "main.swift#how-to-test main.swift",
+            "main.swift#L0": "main.swift#L0 main.swift",
+            "main.swift#v1.2#more": "main.swift#v1.2 main.swift",
+            "「日本語.md#見出し」": "日本語.md#見出し 日本語.md",
+            "main#1.swift#install": "main#1.swift#install main#1.swift",
         ]
         for (word, expected) in words {
             let name = ["main", "Make", "page", "本"].first(where: word.contains)!
@@ -144,9 +146,24 @@ final class FilePlaceTests: XCTestCase {
         // The mark of a mention inside a word, or after another, starts no path.
         for word in ["me@main.swift", "@@main.swift"] { XCTAssertNil(found(word, on: "main"), word) }
         XCTAssertNil(found("main.swift,", on: ","))
-        // On the heading, not on the path.
-        XCTAssertNil(found("main.swift#install", on: "install"))
+        // After a heading that has ended.
+        XCTAssertNil(found("main.swift#install,next", on: "next"))
         XCTAssertNil(found("me@example.com:\(folder.path)/main.swift", on: "main"))
+    }
+
+    func testAPathIsFoundUnderAPointerOnItsHeading() {
+        let words = [
+            "main.swift#install.": "main.swift#install main.swift",
+            "(@package/index.js#install)": "package/index.js#install package/index.js",
+            "「日本語.md#install」": "日本語.md#install 日本語.md",
+            "main#1.swift#install": "main#1.swift#install main#1.swift",
+            // A heading ends where a path alone would, and at the mark of the next one.
+            "main.swift#install:3": "main.swift#install main.swift",
+            "main.swift#install#L3px": "main.swift#install main.swift",
+        ]
+        for (word, expected) in words { XCTAssertEqual(found(word, on: "install"), expected, word) }
+        XCTAssertEqual(found("main.swift#install", on: "#"), "main.swift#install main.swift")
+        XCTAssertEqual(found("「日本語.md#見出し」", on: "出"), "日本語.md#見出し 日本語.md")
     }
 
     func testAPointerTakesThePlaceThatItIsOn() {
