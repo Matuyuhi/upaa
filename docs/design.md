@@ -32,6 +32,7 @@ A3, section 7, and M5 use the same tokens. The values are the mockups'.
 | `spec` | rgba(255,255,255,0.95) | rgba(255,255,255,0.35) | `TabList.spec` | The light along a card's top edge |
 | `pill` | black 7% (#188; the mockups' white 85% is lost on the light card) | rgba(255,255,255,0.14) | `Chrome.pill` | The selected tab, file and row |
 | `line` | rgba(0,0,0,0.12) | rgba(255,255,255,0.14) | `Chrome.line`, `Chrome.lineWidth` (0.5) | Lines between parts, and the card's rim (#192) |
+| `sub` | rgba(60,60,67,0.72) | rgba(235,235,245,0.6) | | Notes and labels |
 | `accent` | #0a64d6 | #0a84ff | `Chrome.running` | CI that is running |
 | `orange` | #c45500 | #ff9f0a | `Chrome.warning` | Claude Code waiting for the user, a bell, a problem in the config |
 | `green`, `red` | #1a7f1a, #b31d28 | #7ccf7c, #ff7b72 | `Chrome.added`, `Chrome.removed` | The + and - of a diff line (#74) |
@@ -44,7 +45,7 @@ Text outside the terminal is 11 (labels and notes), 12 (buttons and file names) 
 
 ## M5
 
-The mockup's own values, in points. Like A3's, they were drawn before the app and are adjusted by the records below.
+The mockup's own values, in points. Like A3's, they were drawn before the app and are adjusted by the records below. A row marked "not decided" differs from A3 with no record of which to follow: it decides nothing, and #818 has it.
 
 | Part | Values |
 |---|---|
@@ -54,10 +55,10 @@ The mockup's own values, in points. Like A3's, they were drawn before the app an
 | Its row of tools | A 0.5 `line` above, padding 8, buttons 32 square with radius 9 and symbols 16; the open one on `pill` |
 | Header | 44 high: the name 13 / 600, "›", the path in mono 12 `sub`, the branch in a capsule (mono 11, padding 1 and 8) |
 | Toolbar | One glass capsule, padding 3, buttons 2 apart: symbol buttons 30 square; the one that is on has `pill` |
-| Terminal | Padding 6 and 12 |
-| Split | A line 1 wide in `line`, 6 short of the top and bottom. The pane not typed into is faded |
+| Terminal | Padding 6 and 12 (not decided: A3 has 6 and 10, and the app keeps more room at the window's round corners) |
+| Split | A line 1 wide in `line`, 6 short of the top and bottom. The pane not typed into is faded (how much is not decided) |
 | Find bar | A glass capsule at the bottom center, 14 from the bottom, padding 5: a field 220 by 30 on `pill` with text 13 and the count in 11 `sub`, then previous, next and close, 30 square each. A hit has a yellow ground (rgba(255,214,10,0.45), dark 0.35), the current one #ffd60a with black text; both radius 3 |
-| Right panel | A card 340 wide, radius 16: a heading in 11 / 600 / `sub` with a close button 22 square, the files as capsule chips (mono 11, padding 3 and 10), and the diff in a box (radius 10, mono 11.5 on lines 17 high) |
+| Right panel | A card 340 wide (not decided: A3 has 316 beside the terminal), radius 16: a heading in 11 / 600 / `sub` with a close button 22 square, the files as capsule chips (mono 11, padding 3 and 10), and the diff in a box (radius 10, mono 11.5 on lines 17 high) |
 | Footer | 26 high, padding 0 and 12, text 11 `sub`, parts 14 apart |
 
 ## What replaced A3
@@ -71,6 +72,7 @@ The mockup's own values, in points. Like A3's, they were drawn before the app an
 | Section 5: files as rows with +N and −N | Files as chips that wrap, with no counts, and a close button in the heading | #120, #87 |
 | Section 5: the heading "Claude が変えたファイル" | "Changes · <branch>", with the count | #83, #92 |
 | Section 5: links grouped by service, "repository · time" on the second line | Grouped by host, with a sheet before a host is first opened; a pull request's second line is its number, CI and review | #254, #490, #532 |
+| Section 7: the cursor in `cursor` (#7f7f7f, dark #a0a0a8) | The cursor follows the program's shape and color, and is drawn in the text's color otherwise | #313 |
 | Section 9: whether the choice between tabs at the side and along the top becomes a setting | ⌘B switches, and the layout is remembered with no setting; the header is one line, "name › place" and the branch | #13 (option 1), #183 (option A), #213 |
 
 ## Choices
@@ -84,15 +86,16 @@ Tab panel and tabs
 - Tabs along the top narrow to about four letters, then scroll with faded ends and the selected one in view (#293, #322). Through a resize they follow the selected tab only if it was in view (#330).
 - A dragged row lifts as an opaque pill with a shadow and follows the pointer (#46, #322).
 - A bell: an orange bell where the dot goes, not on the tab in view (#270, #285).
-- A program's notification: the mascot says it for the tab in view; other tabs get the mark and its words. Progress is a thin line along the tab's bottom, red when it failed (#314, #338).
+- A program's notification: the mascot says it for the tab in view; other tabs get the mark and its words. With the mascot off, the tab in view keeps the mark and the words until a key is pressed. Progress is a thin line along the tab's bottom, red when it failed (#314, #338).
 - A session being opened again: its tab is listed at once, faded, with a spinner (#382, #385).
+- While Claude Code waits for the user: an orange dot beside the tab's name, on the selected tab too, told from the blue dot of output not seen by its color; along the top as well (#233, option 3; newer than #154, which had taken the state dots away).
 - The number of tabs waiting for the user beside the list's heading, hidden at 0 (#488, #494).
 - A blue dot for a Claude Code that finished, also on the selected tab of a window behind (#514).
 - Tabs in two or more repositories get a heading for each, and a thin line between them along the top (#489, #499).
 - A tab shows its program's name as it was typed (#443, #503).
 
 Header
-- Why Claude Code waits, and its one line in gray, in the header's capsule; no button on the glass (#350, #358).
+- While Claude Code waits, the header says so beside the branch, with the orange dot (#233). Why it waits, and its one line in gray, are in that capsule; no button on the glass (#350, #358).
 - When it is short of room: the tab's name ends in "…" and the path keeps a few letters; while Claude waits, the path goes first, then the name, then Claude's line. The branch and the reason always show whole (#543, #552).
 - Text that is cut shows whole in place under the pointer (#444, #531).
 
@@ -103,11 +106,12 @@ Right panel
 
 Settings, sheets and questions
 - Settings: a list on the left, with the selected page on the gray pill (#119 option A, #186). The font menus have a search field on top (#257).
-- The update notice is an opaque sheet, opened from its toolbar button only, with its buttons stacked (#187, #189). "Later" takes the button away until the next launch (#584).
+- The update notice is an opaque sheet, opened from its toolbar button only, with its buttons stacked (#187, #189). "Later" takes the button away until the next launch (#584). An update started from the menu brings the button back and says "Updating…" in the bottom row; the notice does not open by itself (#550).
 - A text to be sent or pasted is shown in a box, line by line with numbers, up to 10 rows before it scrolls (#525, #556, #561, #690).
 - A question from ssh is a box over the pane (#540, #544; chosen in chat on 2026-12-23), and the Dock icon bounces when upaa is behind (#563).
 - The list of past Claude Code sessions: the selected row is blue (#580); a sentence that matched shows on one line under its row (#701); a session that is open says so (#734).
 - "Cannot open a terminal" is a macOS sheet (#586).
+- Choosing from the closed tabs is a sheet like the past sessions': a row has the kind of tab, its name, its panes, folder and when it was closed, and the button says how many are chosen (#512).
 
 Terminal
 - The cursor is a block that does not blink, follows the program's shape and color, and is a hollow box where typing does not go (#313).
@@ -116,4 +120,3 @@ Terminal
 - Japanese being composed goes on to the next row, with a thick line under the clause being converted and a dotted one under the rest (#626, #643).
 - A warning about an old ssh key is one orange line under the command (#806).
 - The ⇧⌘E menu has a small map of the panes before each item (#804).
-- A folded pane is a chip at the right of the bottom row, with a map of the panes, a mark for its state and the command's name (#815).
