@@ -359,6 +359,11 @@ jobs:
         if: matrix.part == 'unit' && needs.changes.outputs.app
         run: bash tests/screens/give-output-to-claude.sh build/screenshots
 
+      # A pane goes into a chip at the bottom of the window and comes back (#815).
+      - name: Fold a pane
+        if: matrix.part == 'unit' && needs.changes.outputs.app
+        run: bash tests/screens/fold-pane.sh build/screenshots
+
       # A clip that could not be made fails nothing, and a hang only loses the clips.
       - name: Motion clips
         if: matrix.part == 'unit' && needs.changes.outputs.app

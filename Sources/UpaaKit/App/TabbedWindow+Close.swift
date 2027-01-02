@@ -56,19 +56,26 @@ extension TabbedWindow {
     func close(_ terminal: TerminalView) {
         guard let index = tabs.firstIndex(where: { $0.panes.contains(terminal) }) else { return }
         let tab = tabs[index]
+        let left = tab.open.filter { $0 !== terminal }
         // Another pane closing leaves the zoomed one as it is, unless it would be the last.
-        if terminal === tab.zoom?.pane || tab.panes.count == 2 { unzoom(tab) }
-        guard terminal !== tab.top, let split = terminal.superview as? NSSplitView else {
-            return closeTab(at: index)
-        }
-        terminal.removeFromSuperview()
+        if terminal === tab.zoom?.pane || left.count == 1 { unzoom(tab) }
+        guard let split = tab.split(with: terminal) else { return closeTab(at: index) }
+        // With only folded ones left, the last of them shows in its place.
+        if left.isEmpty, let last = tab.folded.last { unfold(last) }
+        measure(tab)
+        let wasFolded = tab.isFolded(terminal)
+        tab.folded.removeAll { $0 === terminal }
+        tab.endedFolded.remove(ObjectIdentifier(terminal))
         tab.resuming[ObjectIdentifier(terminal)] = nil
-        if split.arrangedSubviews.count == 1, let only = split.arrangedSubviews.first {
-            replace(split, with: only, in: tab)
-        } else {
-            equalize(split)
+        split.remove(terminal)
+        if split.parts.count == 1 {
+            replace(split, with: split.parts[0], in: tab)
+        } else if !wasFolded {
+            split.equalize()
         }
-        if tab.focus === terminal { tab.focus = tab.panes[0] }
+        // The only one left of two has the split's place already.
+        if split.parts.count > 1 || !tab.folded.isEmpty { arrange(tab) }
+        if tab.focus === terminal { tab.focus = tab.open[0] }
         // The window has the keyboard itself once the view that had it is gone. In another pane, or its find bar, it stays.
         if index == selected, window.firstResponder === window { window.makeFirstResponder(tab.focus) }
         refresh()

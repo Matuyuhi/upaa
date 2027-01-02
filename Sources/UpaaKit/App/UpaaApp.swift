@@ -279,6 +279,7 @@ public enum UpaaApp {
             add(windowMenu, direction.show, #selector(TabbedWindow.showPane(_:)), "goto_split:\(direction.name)").tag = Int(direction.edge.rawValue)
         }
         add(windowMenu, String(localized: "Zoom Pane"), #selector(TabbedWindow.toggleZoom(_:)), "toggle_split_zoom")
+        add(windowMenu, String(localized: "Fold Pane"), #selector(TabbedWindow.toggleFold(_:)), "toggle_split_fold")
         let resizeMenu = NSMenu(title: String(localized: "Resize Pane"))
         add(resizeMenu, String(localized: "Make Panes Equal"), #selector(TabbedWindow.equalizePanes(_:)), "equalize_splits")
         for direction in directions {

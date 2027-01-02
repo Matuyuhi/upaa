@@ -28,6 +28,7 @@ The UI and rendering are written in Swift (AppKit, Metal), the core in Zig, and 
 - Tabs in two git repositories or more are grouped by repository, worktrees with it: a heading for each in the left panel, which a click folds and a drag moves with its tabs, and the branch under each tab's name; at the top, a line between them. Cmd-1 to Cmd-9 count the tabs that are not folded
 - From another app, the menu of upaa's icon in the Dock has New Window and the tabs, in every window, where Claude Code waits for you, each with what it waits for; picking one goes to it
 - Split panes (Cmd-D to the right, Cmd-Shift-D below, Cmd-[ and Cmd-] to move, Cmd-W to close); a new pane or tab starts in the current shell's directory
+- Folding a split pane to have its room back while what runs in it goes on (Shift-Cmd-M, Fold Pane in the Window and right-click menus, or its divider pulled to the edge): a chip at the bottom right has a small map of its place, whether it runs, succeeded or failed, and its command. Shift-Cmd-M again, or a click on the chip, opens it. When its command ends meanwhile, the chip turns green or red and says how, with the exit code, until the pane opens or runs another. The program is not told of a new size, except on the way while a divider is dragged. Of two panes, one of them Claude Code's, Shift-Cmd-M folds the other, whichever has the keyboard; a tab's only open pane does not fold, and a question of ssh's opens its pane. How a command ended is known in zsh and fish only
 - A changes panel with the changed files of the current shell's git repository and their diffs (Cmd-J); a button on a line of a diff puts the line into the input of the tab's Claude Code, for you to say what to do with it
 - What a command printed, for a Claude Code in another pane of the tab: a button at the top right of the last command's output, while the pointer is over it, puts the output into Claude Code's input under the command's line and exit code, for you to say what to do with it and send. The rows that go are marked while the pointer is on the button. Shift-Cmd-E and the right-click menu do the same, or give the selected text when there is one; in Claude Code's own pane, they bring it the output of the pane beside it. A command that still runs, such as a dev server, gives what it has printed so far with Shift-Cmd-E and the menu, and is not stopped. Output that is not all in view shows in a box first, and of a long one only the last 200 lines go (at most 20,000 characters). In zsh and fish: in bash and over ssh, upaa cannot tell where a command's output starts, so there only selected text can go, or all of an ssh session so far
 - The Claude Code sessions used before (Open Past Claude Session in the File menu), the newest 200, to go on with one in a new tab. Words typed there are looked for in the titles and folders, and in what you and Claude said, where the line they are in shows under the title. A session still open in a tab is found too, and picking it goes to its tab. What a command printed and the files Claude read are not looked through, nor sessions whose transcript Claude Code has deleted. What looks like a key in such a line is hidden, though not every key can be told
@@ -110,6 +111,8 @@ upaa focus --pane 4321             # a pane's ID is its shell's process ID
 upaa focus --waiting               # the pane where Claude Code has waited for you longest
 upaa new-tab --in ~/src/app        # in that folder, or else this pane's; prints the new pane's ID
 upaa split --down --run "npm run dev"  # and runs that in the new shell
+upaa split --folded --run "npm run dev"  # the same in a folded pane, which takes no room
+upaa fold --pane 4321              # folds the pane (prints folded), or opens it when it is folded (prints open)
 upaa new-tab --claude              # and starts Claude Code
 upaa color --background blue       # the tab's background; --text for its name, none to take a color off
 upaa notify "The build is done"    # shown as a program's notification (see Features), from the tab it runs in
@@ -259,6 +262,7 @@ The commands `keybind` takes, by Ghostty's names where Ghostty has the same comm
 - `goto_split:next`
 - `goto_split:up` (`down`, `left`, `right`)
 - `toggle_split_zoom`
+- `toggle_split_fold`
 - `equalize_splits`
 - `resize_split:up,10` (`down`, `left`, `right`)
 - `previous_tab`
@@ -282,7 +286,7 @@ Colors are `#rrggbb`, `#rgb` or an X11 name. Without `foreground`, `background` 
 From 1.0, these change only in a new major version:
 
 - The config file: where it is, its `key = value` lines, and the keys and values this README describes. New keys and values may be added.
-- The `upaa` command: the commands and options that `upaa --help` lists, exit code 0 when they are done (another code when they are not), and `upaa list`'s tab-separated columns in their order, with `-` for what is not known. `upaa new-tab` and `upaa split` print the new pane's ID, and `upaa --version` prints the version number alone. New commands, options and columns (at the end of a line) may be added.
+- The `upaa` command: the commands and options that `upaa --help` lists, exit code 0 when they are done (another code when they are not), and `upaa list`'s tab-separated columns in their order, with `-` for what is not known. `upaa new-tab` and `upaa split` print the new pane's ID, `upaa fold` prints `folded` or `open`, and `upaa --version` prints the version number alone. New commands, options and columns (at the end of a line) may be added.
 - Where the installer puts upaa, `~/Applications/upaa.app` and `~/.local/bin/upaa`, and its variables `UPAA_VERSION`, `UPAA_APP_DIR` and `UPAA_BIN_DIR`.
 - The environment: `TERM=xterm-256color`, `TERM_PROGRAM=upaa` with `TERM_PROGRAM_VERSION`, `COLORTERM=truecolor` and `UPAA_SOCKET` (which the `upaa` command uses) in a pane's shell, and `UPAA_NO_UPDATE_CHECK`, which turns the update check off.
 

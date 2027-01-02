@@ -62,6 +62,7 @@ pub const Keybind = extern struct {
         "cmd+alt+left=goto_split:left",
         "cmd+alt+right=goto_split:right",
         "cmd+shift+enter=toggle_split_zoom",
+        "cmd+shift+m=toggle_split_fold",
         "cmd+ctrl+equal=equalize_splits",
         "cmd+ctrl+up=resize_split:up,10",
         "cmd+ctrl+down=resize_split:down,10",

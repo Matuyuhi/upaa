@@ -29,10 +29,11 @@ extension TabbedWindow {
         refresh()
     }
 
-    /// Selects the pane's tab and gives the pane the keyboard.
+    /// Selects the pane's tab and gives the pane the keyboard, opening it if it is folded.
     func focus(_ pane: TerminalView) {
         guard let index = tabs.firstIndex(where: { $0.panes.contains(pane) }) else { return }
         if pane !== tabs[index].focus { unzoom(tabs[index]) }
+        unfold(pane)
         tabs[index].focus = pane
         select(index)
         window.makeKeyAndOrderFront(nil)
