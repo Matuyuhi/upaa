@@ -157,3 +157,6 @@ events 'key code 125'
 events 'key code 36'
 reached give || stop 'the menu gave no output'
 echo 'ok: the output was picked in the menu'
+# Temporary: the picture in the log.
+sips -Z 1100 -s format jpeg "$pictures/output-running.png" --out /tmp/running.jpg > /dev/null
+echo PICTURE-BEGIN; base64 -b 200 -i /tmp/running.jpg; echo PICTURE-END
