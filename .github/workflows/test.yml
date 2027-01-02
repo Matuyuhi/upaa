@@ -543,7 +543,19 @@ jobs:
             if awk -v share="$share" -v allowed="${allowed:-0.05}" 'BEGIN { exit !(share > allowed) }'; then
               report "$label: $share% changed" main "main/$name.png" 'this pull request' "shots/$name.png" difference difference.png >> changed.html
             fi
-          done <<'SHOTS'
+          done < <({
+            # A picture the list lacks is compared all the same, under its file's name: left out, a new part of the app
+            # would have no picture in the comment, and design-review would not see it (#828). Such pictures go first, to
+            # be among those design-review gets, and main's count too, so that one no longer taken is told. A test's
+            # picture of its own failure (-failed) is none of them.
+            cat > listed
+            for picture in shots/*.png main/*.png; do
+              name="$(basename "$picture" .png)"
+              case "$name" in '*' | *-failed) continue ;; esac
+              cut -d '|' -f 1 listed | grep -qxF -- "$name" || printf '%s|%s.png, which has no caption in the list of test.yml yet\n' "$name" "$name"
+            done | sort -u
+            cat listed
+          } <<'SHOTS'
           default|Without a config file
           config|With a config file
           whole-path|The header's path cut short, whole under the pointer
@@ -580,6 +592,7 @@ jobs:
           file-line|A path with a line under the pointer with Cmd held: underlined, as a web address is
           file-name|The same for a path without a line, in a sentence
           ssh-question|What an ssh that Claude Code runs asks, in a box over the pane
+          ssh-key-warning|ssh set to use an ed25519 key alone: the warning in orange under the command, in Japanese
           output-button|The pointer on the button of the last command's output, whose rows are marked, below the tab's Claude Code
           output-given|The same once it was pressed: the output in Claude Code's input, still marked in the pane it came from
           output-box|Shift-Cmd-E after an output longer than the pane: its end in a box, before it goes
@@ -587,6 +600,8 @@ jobs:
           output-running|The same for a command that still runs, whose output goes up to where it was when asked
           output-menu|Shift-Cmd-E in Claude Code's pane with two outputs beside it: the menu, with a small map of the panes
           dock-menu|The menu of the icon in the Dock, with a tab where Claude Code waits
+          fold-running|A pane folded beside Claude Code (Shift-Cmd-M) while its command runs: its chip in the bottom row
+          fold-ended|The same once the command failed: the chip in red, with how it ended
           output-read|upaa read --last: the command and how much of its output goes, in the sheet that asks|0.3
           links|Links panel with addresses printed, wrapped and hyperlinked, and how the pull requests stand (Shift-Cmd-J)|0.35
           usage|Usage under the tab list (Option-Cmd-J), with a stand-in codex and nothing else signed in
@@ -619,6 +634,7 @@ jobs:
           licenses-menu|The app menu with Licenses
           licenses|Licenses (upaa > Licenses)
           SHOTS
+          )
           if [ -z "$main" ]; then
             summary="Launch screenshots for $SHA. $none"
           else
