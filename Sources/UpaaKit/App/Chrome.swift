@@ -2,7 +2,7 @@ import AppKit
 
 /// Sizes and colors of upaa's own views, from the design's mockup (M5: tabs, splits and search).
 enum Chrome {
-    static let footerHeight: CGFloat = 34
+    static let footerHeight: CGFloat = 26
     /// The tab list's width when the window opens: the design's card (M5, 224) and its margin from the window's edge.
     static let tabPanelWidth: CGFloat = 232
     /// The right panel's narrowest width.
