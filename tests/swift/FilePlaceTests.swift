@@ -1,14 +1,15 @@
 import XCTest
 @testable import UpaaKit
 
-/// The paths that programs print, with a line (#682) or alone (#811), also after @ and with #L<line> (#816), and the files
-/// they are for.
+/// The paths that programs print, with a line (#682) or alone (#811), also after @ and with #L<line> (#816) or a heading
+/// (#820), and the files they are for.
 final class FilePlaceTests: XCTestCase {
     private var folder: URL!
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("upaa places \(UUID().uuidString)")
-        for name in ["main.swift", "Makefile", "app/[id]/page.tsx", "app/(auth)/page.tsx", "日本語.md", "package/index.js", "other/only.js"] {
+        for name in ["main.swift", "Makefile", "app/[id]/page.tsx", "app/(auth)/page.tsx", "日本語.md", "package/index.js", "other/only.js",
+                     "main#1.swift"] {
             let file = folder.appendingPathComponent(name)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try "text".write(to: file, atomically: true, encoding: .utf8)
@@ -114,6 +115,12 @@ final class FilePlaceTests: XCTestCase {
             "(@main.swift)": "main.swift main.swift",
             "詳しくは@main.swiftに": "main.swift main.swift",
             "@\(folder.path)/main.swift.": "\(folder.path)/main.swift main.swift",
+            // Before a heading in the file, or what is no line after #. A name with # in it comes first.
+            "main.swift#install": "main.swift main.swift",
+            "(@main.swift#how-to-test).": "main.swift main.swift",
+            "main.swift#L0": "main.swift main.swift",
+            "「日本語.md#見出し」": "日本語.md 日本語.md",
+            "main#1.swift#install": "main#1.swift main#1.swift",
         ]
         for (word, expected) in words {
             let name = ["main", "Make", "page", "本"].first(where: word.contains)!
@@ -127,6 +134,8 @@ final class FilePlaceTests: XCTestCase {
             "Makefile", "makefile", "(Makefile)", "package", "package/", "Makefile.", "main.swift2", "old/main.swift",
             // The mark of a mention does not make a name a file's.
             "@Makefile", "@package/",
+            // Nor does a heading after it, and a heading has no file before it that is not there.
+            "Makefile#build", "gone.swift#install",
         ]
         for word in words {
             XCTAssertNil(found(word, on: String(word.first { $0.isLetter }!)), word)
@@ -135,6 +144,8 @@ final class FilePlaceTests: XCTestCase {
         // The mark of a mention inside a word, or after another, starts no path.
         for word in ["me@main.swift", "@@main.swift"] { XCTAssertNil(found(word, on: "main"), word) }
         XCTAssertNil(found("main.swift,", on: ","))
+        // On the heading, not on the path.
+        XCTAssertNil(found("main.swift#install", on: "install"))
         XCTAssertNil(found("me@example.com:\(folder.path)/main.swift", on: "main"))
     }
 

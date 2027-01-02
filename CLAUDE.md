@@ -2,7 +2,7 @@
 
 A homemade terminal emulator for macOS only. Written in Swift (AppKit) and Zig. Terminal emulation itself is left to libghostty-vt (stable C ABI). The goal is to be usable for daily work.
 
-Progress, remaining work, and unconfirmed items are tracked in GitHub Issues (labels `feature`, `bug`, `investigation`, `needs-mac`, `design`, and `M5` / `M6` for the design stage; the release an item goes into is its GitHub milestone, see "Version and release"). Read the related issue before starting, link a PR to it with `Closes #N`, and open an issue for new remaining work or unconfirmed items instead of writing them in a file. Before one asks for a check on the Mac (`needs-mac`), look for another way, in the order `docs/testing.md` gives. The approved screen design (A3) is #22. The design notes up to 2026-11-27 are `docs/handoff.md` at commit e9c7a16 in the history.
+Progress, remaining work, and unconfirmed items are tracked in GitHub Issues (labels `feature`, `bug`, `investigation`, `needs-mac`, `design`, and `M5` / `M6` for the design stage; the release an item goes into is its GitHub milestone, see "Version and release"). Read the related issue before starting, link a PR to it with `Closes #N`, and open an issue for new remaining work or unconfirmed items instead of writing them in a file. Before one asks for a check on the Mac (`needs-mac`), look for another way, in the order `docs/testing.md` gives. What is decided about the look is in `docs/design.md`, over the approved A3 spec, #22. The design notes up to 2026-11-27 are `docs/handoff.md` at commit e9c7a16 in the history.
 
 ## Decided
 
@@ -57,6 +57,7 @@ Do not proceed by just piling on code. Avoid increasing the amount of code itsel
 ## Pull requests and merging
 
 - The title is in Japanese, and the description is short, plain English.
+- A pull request that adds a part people see, or changes a look decided in `docs/design.md`, changes that file in the same pull request and names the record of the owner's choice, as that file says. Where the app and that file differ with no record, fix the app or ask; do not change the file to match the app.
 - A pull request that adds something people do in the app (a feature, a menu item) says in one line whether the `upaa` command needs it too, for Claude Code or a script in a pane, and why. If it does, ask the user about its name and how it works before adding it, since 1.0 promises to keep both; then `--help`, the README and the skill (`Resources/claude-plugin/`) change in the same pull request.
 - Keep a pull request a draft while more pushes to it are coming, since the CI Macs are few. When the review finds something to fix, make it a draft again, which stops its tests, and mark it ready once the fix is pushed. Mark it ready for a push whose `screens` result is needed: a failing test there to show first, or pictures to look at.
 - Every push to a pull request that is not a draft gets a Claude review (`.github/workflows/review.yml`, guidelines in `.github/review.md`). It ends with a verdict and puts the label `ready-to-merge` or `needs-human` on the pull request. The label is the review's view; Claude decides the merge as below.
