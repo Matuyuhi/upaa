@@ -694,13 +694,16 @@ jobs:
         run: |
           gh run download "$GITHUB_RUN_ID" --name changed-screens --dir screens
           gh api "repos/$GH_REPO/pulls/$PR" --jq '"# \(.title)\n\n\(.body)"' > screens/pull-request.md
-          # The earlier reviews of the pictures and the comments people wrote since, so that a finding that was
-          # answered is not posted again.
+          # The earlier reviews of the pictures and the comments written since, so that a finding that was answered
+          # is not posted again: only this job's own reviews, and the comments of those who can write to the
+          # repository, since anyone can comment on a pull request here.
           {
             gh api "repos/$GH_REPO/pulls/$PR/reviews?per_page=100" --paginate \
-              --jq '.[] | select(.body | startswith("## 絵のレビュー")) | "<!-- review of \(.commit_id) -->\n\(.body)\n"'
+              --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## 絵のレビュー")))
+                | "<!-- review of \(.commit_id) -->\n\(.body)\n"'
             gh api "repos/$GH_REPO/issues/$PR/comments?per_page=100" --paginate \
-              --jq '.[] | select(.user.type != "Bot") | "<!-- comment of \(.created_at) -->\n\(.body)\n"'
+              --jq '.[] | select(.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"))
+                | "<!-- comment of \(.created_at) -->\n\(.body)\n"'
           } > screens/earlier.md
           cat screens/screens.txt
 
@@ -730,11 +733,16 @@ jobs:
         with: *design-review
 
       # A line that starts with 判定 would be read as the code review's verdict by review.yml, so none is posted.
+      # When Claude wrote nothing in both tries, the review says so as a finding and the job fails, so that pictures
+      # nobody looked at do not pass for reviewed. The test check does not read this job.
       - name: Post the review
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }
-          [ -s design-review.md ] || printf '## 絵のレビュー\n\n変わった画面を見られませんでした（Claude が結果を書かずに終わりました）。\n' > design-review.md
+          seen=true
+          [ -s design-review.md ] || seen=false
+          "$seen" || printf '## 絵のレビュー\n\n- **要修正** 変わった画面を見られませんでした（Claude が結果を書かずに終わりました）。このジョブをもう一度動かすか、人が絵を見てください。\n' > design-review.md
           sed -i 's/^\([[:space:]*]*\)判定/\1（判定）/' design-review.md
           gh pr review "$PR" --comment --body-file design-review.md
+          "$seen"
