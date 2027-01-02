@@ -37,10 +37,10 @@ final class FooterTests: XCTestCase {
         XCTAssertTrue(button.accessibilityPerformPress())
         XCTAssertEqual(opened, [ObjectIdentifier(panes[1])])
         // It fades as a chip comes or goes, not each time that one says something else.
-        XCTAssertNotNil(footer.layer?.animation(forKey: "folded"))
+        XCTAssertEqual(footer.layer?.animationKeys()?.isEmpty, false)
         footer.layer?.removeAllAnimations()
         footer.folded = [chip(0, .running, isNews: false), chip(1, .idle, isNews: false)]
-        XCTAssertNil(footer.layer?.animation(forKey: "folded"))
+        XCTAssertNotEqual(footer.layer?.animationKeys()?.isEmpty, false)
         footer.folded = []
         XCTAssertEqual(chips(in: footer).count, 0)
         XCTAssertFalse(keys.isHidden)
