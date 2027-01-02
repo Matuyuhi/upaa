@@ -666,8 +666,8 @@ jobs:
   # Claude looks at the screens that changed and holds them against docs/design.md, as .github/design-review.md says,
   # and posts what it found as a review on the pull request: the code's review (review.yml) cannot see a picture.
   # Only when a screen changed from main's, on Linux, after the Mac jobs: it takes no Mac and the test check does not
-  # wait for it. Claude reads the pictures and writes one file, with no command and no token of GitHub's; the last step
-  # posts the file.
+  # wait for it. Claude has two tools, to read a file and to write one (--tools), and any other is refused
+  # (--permission-mode dontAsk), so it runs no command and reaches nothing outside; the last step posts the file.
   # Dependabot's pull requests are skipped: their workflows cannot read CLAUDE_CODE_OAUTH_TOKEN.
   design-review:
     needs: screenshots-comment
@@ -694,6 +694,14 @@ jobs:
         run: |
           gh run download "$GITHUB_RUN_ID" --name changed-screens --dir screens
           gh api "repos/$GH_REPO/pulls/$PR" --jq '"# \(.title)\n\n\(.body)"' > screens/pull-request.md
+          # The earlier reviews of the pictures and the comments people wrote since, so that a finding that was
+          # answered is not posted again.
+          {
+            gh api "repos/$GH_REPO/pulls/$PR/reviews?per_page=100" --paginate \
+              --jq '.[] | select(.body | startswith("## 絵のレビュー")) | "<!-- review of \(.commit_id) -->\n\(.body)\n"'
+            gh api "repos/$GH_REPO/issues/$PR/comments?per_page=100" --paginate \
+              --jq '.[] | select(.user.type != "Bot") | "<!-- comment of \(.created_at) -->\n\(.body)\n"'
+          } > screens/earlier.md
           cat screens/screens.txt
 
       # The model, the effort and the two tries are review.yml's, for its reasons.
@@ -707,7 +715,9 @@ jobs:
           claude_args: >-
             --model claude-opus-5-6
             --effort medium
+            --tools "Read,Write"
             --allowedTools "Read,Write"
+            --permission-mode dontAsk
           prompt: |
             Review the changed screens of this pull request as .github/design-review.md says.
             The pictures are in screens/. Write the result to design-review.md.
