@@ -122,6 +122,7 @@ pub const lookUpAt = @import("session/selection.zig").lookUpAt;
 pub const wordAt = @import("session/selection.zig").wordAt;
 pub const select = @import("session/selection.zig").select;
 pub const lastOutput = @import("session/output.zig").lastOutput;
+pub const outputSoFar = @import("session/output.zig").outputSoFar;
 pub const outputText = @import("session/output.zig").outputText;
 pub const outputCommand = @import("session/output.zig").outputCommand;
 const writeOutput = @import("session/output.zig").writeOutput;

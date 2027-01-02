@@ -10,7 +10,8 @@ final class PaneHost: NSView {
         for view in subviews {
             view.frame = bounds
             view.layoutSubtreeIfNeeded()
-            for pane in view.terminals {
+            // Not the folded ones, which are in no window.
+            for pane in view.terminals where pane.isDescendant(of: view) {
                 let touchesTop = abs(pane.convert(pane.bounds, to: self).maxY - bounds.maxY) < 1
                 pane.topInset = touchesTop ? covered : 0
             }

@@ -1,7 +1,8 @@
 import XCTest
 @testable import UpaaKit
 
-/// upaa read --last (#728): what the last command that ended in a pane printed, and only that, and only when its tab lets it go.
+/// upaa read --last (#728): what the last command in a pane printed, or has printed so far (#809), and only that, and only when
+/// its tab lets it go.
 @MainActor
 final class RemoteControlLastOutputTests: RemoteControlTestCase {
     /// More lines than the pane shows, and one more than go.
@@ -61,10 +62,8 @@ final class RemoteControlLastOutputTests: RemoteControlTestCase {
         let prompt = "stty -icanon; printf ready; "
         func report(_ report: String, _ rest: String) -> String { "printf '\\033]7385;\(report)=%s;\(rest)\\007' \"$UPAA_REPORT_KEY\"; " }
         let cases: [(name: String, script: String, isBusy: Bool)] = [
-            ("a command that runs", report("run", "make") + "printf 'one\\nready'; ", true),
-            // Whose shell has a key of its own, or none.
-            ("a command that ended over ssh", report("run", "ssh host")
-                + "printf '\\033]7385;run=other;ls\\007one\\n\\033]7385;end=other;0\\007ready'; ", true),
+            ("a command that has printed nothing yet", "printf ready; " + report("run", "make"), true),
+            ("a full-screen program", report("run", "vim") + "printf 'one\\n\\033[?1049hready'; ", true),
             ("a shell that does not report", "printf 'one\\n'; " + prompt, false),
             ("a shell where nothing has run", report("end", "0") + prompt, false),
             ("a command that printed nothing", report("run", "true") + report("end", "0") + prompt, false),
@@ -74,9 +73,51 @@ final class RemoteControlLastOutputTests: RemoteControlTestCase {
             window = try WindowOfNumberedPanes(script: script + "read _")
             let read = try upaa("read", "--last", "--pane", id(1))
             XCTAssertEqual(read.code, 1, name)
-            XCTAssertEqual(read.text.contains(String(localized: "The pane is still busy.")), isBusy, "\(name): \(read.text)")
+            XCTAssertEqual(read.text.contains(Self.busy), isBusy, "\(name): \(read.text)")
             XCTAssertFalse(read.text.contains("one\n"), "\(name): \(read.text)")
             XCTAssertNil(window.window.attachedSheet, name)
+        }
+    }
+
+    private static let busy = String(localized: "The pane is still busy, with no output to read: nothing was printed yet, a full-screen program or a Claude Code runs, or the shell does not report its commands (zsh and fish do).")
+
+    func testOfACommandThatRunsItPrintsWhatCameSoFarAndThatItRuns() throws {
+        let run = #"printf '\033]7385;run=%s;%s\007' "$UPAA_REPORT_KEY" "#
+        let cases = [
+            (script: run + "make; printf 'one\\nready'; ", text: "`make` (still running):\none\nready\n"),
+            // Over ssh, whose shell has a key of its own, or none: all of the session.
+            (run + "'ssh host'; printf '$ ls\\n\\033]7385;run=other;ls\\007one\\n\\033]7385;end=other;0\\007ready'; ",
+             "`ssh host` (still running):\n$ ls\none\nready\n"),
+            (run + "make; seq 201; printf ready; ", "`make` (still running), last 200 of 202 lines:\n"
+                + (3...201).map { "\($0)\n" }.joined() + "ready\n"),
+        ]
+        for (script, text) in cases {
+            window = try WindowOfNumberedPanes(script: script + "read _")
+            try choose(.allow, tab: 0)
+            let read = try upaa("read", "--last", "--pane", id(1))
+            XCTAssertEqual(read.code, 0, text)
+            XCTAssertEqual(read.text, text)
+        }
+    }
+
+    /// Its conversation is what the command that runs there has printed. Also with claude = false, where its tab does not show it.
+    func testItGivesNothingOfAClaudeCodeThatRuns() throws {
+        try ClaudeConfigFolder.empty()
+        defer { try? ClaudeConfigFolder.remove() }
+        for config in ["", "claude = false"] {
+            window = try WindowOfNumberedPanes(config: config,
+                                               script: ReportedCommand.script(printing: "echo ended", thenPrinting: "echo conversation; cat"))
+            try choose(.allow, tab: 0)
+            let pane = window[1]
+            wait(for: "program") { pane.session.foreground != nil }
+            ReportedCommand.startNext(in: pane)
+            wait(for: "conversation") { pane.output.soFar != nil && pane.session.foreground != nil }
+            XCTAssertTrue(try upaa("read", "--last", "--pane", id(1)).text.contains("conversation"), "before it is one")
+            try ClaudeConfigFolder.write(#"{"status":"idle"}"#, for: XCTUnwrap(pane.session.foreground))
+            let read = try upaa("read", "--last", "--pane", id(1))
+            XCTAssertEqual(read.code, 1, config)
+            XCTAssertTrue(read.text.contains(Self.busy), read.text)
+            XCTAssertFalse(read.text.contains("conversation"), read.text)
         }
     }
 

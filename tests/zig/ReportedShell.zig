@@ -39,8 +39,18 @@ pub fn run(self: *Session, printed: []const u8) void {
     self.feed("$ ");
 }
 
+/// Expects this text of the last output.
 pub fn expectText(self: *Session, expected: []const u8) !void {
-    const output = self.lastOutput() orelse return error.NoOutput;
+    try expectTextOf(self, self.lastOutput(), expected);
+}
+
+/// Expects this text of what the command that runs has printed.
+pub fn expectTextSoFar(self: *Session, expected: []const u8) !void {
+    try expectTextOf(self, self.outputSoFar(), expected);
+}
+
+fn expectTextOf(self: *Session, found: ?Session.Output, expected: []const u8) !void {
+    const output = found orelse return error.NoOutput;
     var out: [1024]u8 = undefined;
     const n = self.outputText(output.id, &out);
     try testing.expectEqualStrings(expected, std.mem.trim(u8, out[0..@min(n, out.len)], "\n"));

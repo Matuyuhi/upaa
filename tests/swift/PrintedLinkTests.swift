@@ -1,7 +1,7 @@
 import XCTest
 @testable import UpaaKit
 
-/// Which link Cmd-click takes from a hyperlink's target or a word: a web address, a line of a file (#682) or a file link.
+/// Which link Cmd-click takes from a hyperlink's target or a word: a web address, a file, at a line (#682) or not (#811), or a file link.
 final class PrintedLinkTests: XCTestCase {
     private var folder: URL!
     private var file: URL { folder.appendingPathComponent("main.swift").standardizedFileURL }
@@ -26,11 +26,29 @@ final class PrintedLinkTests: XCTestCase {
         XCTAssertEqual(link("(main.swift:3:5)"),
                        .place(FilePlace(text: "main.swift:3:5", path: "main.swift", line: 3), file: file))
         XCTAssertNil(link("gone.swift:3"))
+        // As a hyperlink's target has a line (#816).
+        XCTAssertEqual(link("main.swift#L3-L5"),
+                       .place(FilePlace(text: "main.swift#L3-L5", path: "main.swift", line: 3), file: file))
+    }
+
+    func testThePathOfAFileThatIsThereIsALinkUnderThePointer() {
+        let place = PrintedLink.place(FilePlace(text: "main.swift", path: "main.swift", line: nil), file: file)
+        XCTAssertEqual(link("main.swift.", on: "main"), place)
+        XCTAssertEqual(link("@main.swift.", on: "main"), place)
+        // With its heading, on the name or on the heading (#826).
+        let headed = PrintedLink.place(FilePlace(text: "main.swift#install", path: "main.swift", line: nil), file: file)
+        for part in ["main", "install"] { XCTAssertEqual(link("main.swift#install.", on: part), headed, part) }
+        XCTAssertNil(link("gone.swift", on: "gone"))
+        // A hyperlink's target, which is an address.
         XCTAssertNil(link("main.swift"))
+        let word = "https://example.com/main.swift](main.swift)"
+        XCTAssertEqual(link(word, on: "example"), .address("https://example.com/main.swift"))
+        XCTAssertEqual(link(word, on: "main.swift)"), place)
     }
 
     func testAWebAddressComesBeforeAPlaceInIt() {
-        for address in ["https://example.com:8080/main.swift:3", "http://localhost:3000", "https://example.com/(main.swift:3)"] {
+        for address in ["https://example.com:8080/main.swift:3", "http://localhost:3000", "https://example.com/(main.swift:3)",
+                        "https://example.com/main.swift#L3"] {
             XCTAssertEqual(link(address), .address(address))
         }
     }

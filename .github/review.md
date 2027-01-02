@@ -22,7 +22,7 @@ Be strict. Most pull requests here are written by Claude and merged by Claude wi
   - A new type in a file that is not named after it, a new test beside the code it tests, or a file split together with a change of behavior (see "Implementation approach" in `CLAUDE.md`). Existing files not split yet are not a finding; #412 lists them.
   - Remaining work written as a TODO in code or in a file instead of a GitHub Issue.
   - A bare number outside tests where the "Implementation approach" rule in `CLAUDE.md` asks for a name, or a value written again where a named constant for it exists. Lines added to name numbers are not a finding.
-- Design. The approved screen design is issue #22 (`gh issue view 22`); where the M5 design was chosen over it, the pull request or its issue says so. Report a size, color, radius, spacing, font, or wording that differs from it without a reason in the description. Liquid Glass goes on the control layer only (buttons, tab panel, toolbars, bars floating over the terminal); glass inside glass is a finding.
+- Design. What is decided about the look is in `docs/design.md`, over the A3 spec of issue #22 (`gh issue view 22`). Report a size, color, radius, spacing, font, or wording that differs from them without a record the description names. A new part people see, or a change to a look decided there, that leaves `docs/design.md` as it was is tagged 要修正, and so is a line added there that names no issue or pull request where the owner chose it. Liquid Glass goes on the control layer only (buttons, toolbars, bars floating over the terminal); glass inside glass is a finding.
 - macOS behavior. Compare with what Terminal.app, Xcode, and other standard Mac apps do: keyboard shortcuts, menu items (and whether they are disabled when they do nothing), close and quit confirmations, drag and drop, focus, Escape and Return. Report a difference the description does not explain.
 - Animation. Something that appears, disappears, moves, or is reordered on screen (tabs, panels, bars, sheets) should animate the way macOS does. A missing animation is a finding.
 - Tests (`docs/testing.md`) and CI pictures:
@@ -50,7 +50,7 @@ Tag each finding with one of these:
 
 ## Reviews after a push
 
-When the pull request has earlier reviews from this workflow (`gh pr view --comments` shows them), review the whole pull request at its latest commit, but do not post a finding again that is already posted and not fixed. Say in the summary which earlier findings are fixed and which are still open. When a 要修正 finding was answered with evidence that it is wrong, check that evidence yourself: if it holds, the finding is closed; if not, say why and leave it open. `git log` and `git diff` show what changed since the commit of the last review.
+A review headed 絵のレビュー is the `design-review` job's look at CI's pictures (`.github/design-review.md`), not an earlier review of this workflow: leave its findings to it. When the pull request has earlier reviews from this workflow (`gh pr view --comments` shows them), review the whole pull request at its latest commit, but do not post a finding again that is already posted and not fixed. Say in the summary which earlier findings are fixed and which are still open. When a 要修正 finding was answered with evidence that it is wrong, check that evidence yourself: if it holds, the finding is closed; if not, say why and leave it open. `git log` and `git diff` show what changed since the commit of the last review.
 
 ## The verdict
 
@@ -59,7 +59,7 @@ End the summary with exactly one line that starts with `判定:`, as the last li
 - `判定: マージ可` when nothing below applies.
 - `判定: 人の判断が必要（<reasons, separated by 、>）` when any of these applies:
   - Something only a person on the Mac can confirm: how it looks beyond what the CI pictures show, animation, drag, hover, scrolling, typing with an input method, or how it feels to use.
-  - A choice of design or behavior: two reasonable ways to do it, a difference from issue #22 or M5, or a new setting, shortcut, or default.
+  - A choice of design or behavior: two reasonable ways to do it, a difference from `docs/design.md` or issue #22, or a new setting, shortcut, or default.
   - Repository settings, workflows under `.github/`, `CLAUDE.md`, releases, versions, install scripts, secrets, or tokens.
   - Deleting the user's files or settings, or a change that can lose data.
   - A finding tagged 重大, or a 要修正 finding still open.

@@ -11,6 +11,11 @@ final class TextForClaudeTests: XCTestCase {
         XCTAssertFalse(text.isCut)
     }
 
+    func testTheOutputOfACommandThatRunsSaysSoInPlaceOfTheExitCode() throws {
+        let text = try XCTUnwrap(TextForClaude(output: "one\n", of: "npm run dev", code: nil))
+        XCTAssertEqual(text.pastes, ["`npm run dev` (still running): ", "one\n"])
+    }
+
     func testAMenuShowsTheStartOfALongCommand() {
         let longest = String(repeating: "x", count: 60)
         for (line, shown) in [("make", "make"), ("a\nb", "a^Jb"), (longest, longest), (longest + "x", longest + "…")] {

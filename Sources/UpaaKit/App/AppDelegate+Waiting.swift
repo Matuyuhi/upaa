@@ -26,12 +26,19 @@ extension AppDelegate {
         let menu = NSMenu()
         let now = Date()
         for tab in waitingTabs {
-            let item = menu.addItem(withTitle: tab.title, action: #selector(showWaitingTab(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = tab.pane
+            let item = item(for: tab, title: tab.title)
             item.attributedTitle = tab.row(now: now)
+            menu.addItem(item)
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -Self.listGap), in: sender)
+    }
+
+    /// A menu item that shows the tab.
+    func item(for tab: WaitingTab, title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(showWaitingTab(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = tab.pane
+        return item
     }
 
     @objc private func showWaitingTab(_ item: NSMenuItem) {

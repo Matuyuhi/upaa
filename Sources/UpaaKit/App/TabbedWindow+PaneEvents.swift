@@ -39,6 +39,10 @@ extension TabbedWindow {
             guard let self, let terminal, let tab = self.tab(of: terminal) else { return }
             if end == nil, self.config().sshKeyWarning { SSHKeyWarning.check(terminal.session, warned: WarnedHosts(in: .standard)) }
             let pane = ObjectIdentifier(terminal)
+            if tab.isFolded(terminal) {
+                if end == nil { tab.endedFolded.remove(pane) } else { tab.endedFolded.insert(pane) }
+                self.refresh()
+            }
             if tab.ended?.pane == pane {
                 tab.ended = nil
                 self.refresh()
@@ -56,8 +60,9 @@ extension TabbedWindow {
         terminal.output.onAsk = { [weak self, weak terminal] in
             if let self, let terminal { self.give(from: terminal) }
         }
-        // An ssh gives up after a while, so a question of its bounces the Dock's icon too (#563).
+        // An ssh gives up after a while, so a question of its bounces the Dock's icon too (#563), and opens a folded pane.
         terminal.questions.onChange = { [weak self, weak terminal] in
+            if let self, let terminal, terminal.questions.current != nil { self.unfold(terminal) }
             self?.refresh()
             if terminal?.questions.current != nil { self?.onBells?(.question) }
         }
