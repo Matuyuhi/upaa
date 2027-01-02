@@ -2,7 +2,7 @@ import AppKit
 
 /// The upaa command's way into the app from a pane (#65). With remote-control = true in the config, the app listens on
 /// a Unix socket of its own (UPAA_SOCKET, which every pane's shell gets); `upaa list`, `focus`, `new-tab`, `split`,
-/// `color`, `notify`, `wait`, `read`, `close` and `send` send their arguments there and print what comes back. The
+/// `fold`, `color`, `notify`, `wait`, `read`, `close` and `send` send their arguments there and print what comes back. The
 /// arguments are read here, on the app's side, only. A pane is named by its shell's process ID. Reading, typing into and
 /// closing a pane follow what its tab is set to in the tab's menu, which asks in a sheet until it is set otherwise. So
 /// does running a command in a new pane, by the tab that it is asked from.
@@ -68,7 +68,7 @@ final class RemoteControl {
     }
 
     /// The commands that go to the app.
-    private static let commands = ["list", "focus", "new-tab", "split", "color", "notify", "wait", "read", "close", "send"]
+    private static let commands = ["list", "focus", "new-tab", "split", "fold", "color", "notify", "wait", "read", "close", "send"]
     /// Those that take a text, and those that open a pane.
     private static let withText = ["notify", "send"]
     private static let opening = ["new-tab", "split"]
@@ -84,7 +84,8 @@ final class RemoteControl {
                upaa list
                upaa focus [--pane ID | --waiting]
                upaa new-tab [--in DIR] [--run COMMAND | --claude] [--pane ID]
-               upaa split [--down] [--in DIR] [--run COMMAND | --claude] [--pane ID]
+               upaa split [--down] [--folded] [--in DIR] [--run COMMAND | --claude] [--pane ID]
+               upaa fold [--pane ID]
                upaa color [--pane ID] [--text COLOR] [--background COLOR]
                upaa notify TEXT
                upaa wait --pane ID [--result] [--timeout SECONDS]
@@ -101,6 +102,7 @@ final class RemoteControl {
         let colors = (TabColor.allCases.map(\.rawValue) + [noColor]).joined(separator: ", ")
         return usage + String(localized: "A pane's ID is its shell's process ID, as upaa list shows. Without --pane, the command acts on the pane it runs in.") + "\n"
             + String(localized: "new-tab and split start a shell in DIR, or else in the pane's directory, and run COMMAND or Claude Code in it.") + "\n"
+            + String(localized: "split --folded opens the pane folded, as a chip at the bottom of the window. fold folds a pane, or opens a folded one again, and prints folded or open.") + "\n"
             + String(localized: "wait goes on until the pane's command ends, or its Claude Code finishes or needs you, and prints done, idle, asking or closed.") + "\n"
             + String(localized: "wait --result prints succeeded, or failed and the exit code, in place of done, in a shell that reports it (zsh and fish).") + "\n"
             + String(localized: "read prints the text on the pane's screen, without the scrollback. A line that the screen wrapped comes as one line.") + "\n"
@@ -115,6 +117,7 @@ final class RemoteControl {
         var id: String?
         var waiting = false
         var down = false
+        var folded = false
         var new = PaneStart()
         var enter = false
         var timeout: TimeInterval?
@@ -133,6 +136,8 @@ final class RemoteControl {
                 waiting = true
             } else if word == "--down" {
                 down = true
+            } else if command == "split", word == "--folded" {
+                folded = true
             } else if Self.opening.contains(command), word == "--in" || word == "--run" {
                 guard let value = rest.popFirst(), !value.isEmpty else { return usage() }
                 if word == "--in" { new.folder = value } else { new.run = value }
@@ -199,7 +204,7 @@ final class RemoteControl {
             if let problem = new.problem { return connection.answer(1, "upaa: \(problem)\n") }
             do {
                 let opened = try command == "new-tab" ? window.openTab(after: pane, in: new.folder)
-                    : window.split(pane, vertical: !down, in: new.folder)
+                    : window.split(pane, vertical: !down, in: new.folder, folded: folded)
                 if let line = new.line { opened.session.write(line + TabbedWindow.enter) }
                 connection.answer(0, "\(opened.session.pid)\n")
             } catch {
@@ -212,6 +217,15 @@ final class RemoteControl {
         case "focus":
             window.focus(pane)
             connection.answer(0, "")
+        case "fold":
+            if window.tab(of: pane)?.isFolded(pane) == true {
+                window.unfold(pane)
+                connection.answer(0, "open\n")
+            } else if window.fold([pane]) {
+                connection.answer(0, "folded\n")
+            } else {
+                connection.answer(1, "upaa: " + String(localized: "This is the tab’s only open pane.") + "\n")
+            }
         case "new-tab" where new.run == nil, "split" where new.run == nil:
             start()
         case "color":

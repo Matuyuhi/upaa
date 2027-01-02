@@ -165,6 +165,10 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
             self.arrange(self.groups.order(moving: project, by: by))
             self.refresh()
         }
+        footer.onOpen = { [weak self] id in
+            guard let self, let pane = self.tabs[self.selected].folded.first(where: { ObjectIdentifier($0) == id }) else { return }
+            self.show(pane)
+        }
         checkouts.onChange = { [weak self] in self?.refresh() }
         NotificationCenter.default.addObserver(self, selector: #selector(placeTabs(_:)),
                                                name: NSSplitView.didResizeSubviewsNotification, object: columns.splitView)
@@ -459,7 +463,8 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = true
             view.autoresizingMask = []
-            host.addSubview(view)
+            // One that is there stays as it is, with the keyboard (replace).
+            if view.superview !== host { host.addSubview(view) }
         }
         // After those, as one can be in the view it takes the place of (replace).
         for view in host.subviews where !views.contains(view) { view.removeFromSuperview() }
@@ -467,7 +472,21 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
         // grid, and its shell, started at the config's size, is resized at once (#166).
         host.needsLayout = true
         host.layoutSubtreeIfNeeded()
-        for pane in tab.top.terminals where pane.gridSize == (0, 0) { pane.fitGrid() }
+        for pane in tab.open where pane.gridSize == (0, 0) { pane.fitGrid() }
+    }
+
+    /// Lays the tab out now and does then. A tab that does not show is put under the one that does for that long, hidden, since
+    /// its panes get their sizes, and their screen's scale, in the window only.
+    func layOut(_ tab: Tab, _ then: () -> Void) {
+        let isShown = tab.top.superview != nil
+        if !isShown {
+            tab.top.isHidden = true
+            host.addSubview(tab.top, positioned: .below, relativeTo: nil)
+        }
+        host.needsLayout = true
+        host.layoutSubtreeIfNeeded()
+        then()
+        if !isShown { tab.top.removeFromSuperview() }
     }
 
     /// Reads the repository and branch of every pane's folder, for the tabs and the header; the git state of the focused
@@ -537,7 +556,7 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
 
         // A split or a closed pane can change which panes are along the top.
         host.needsLayout = true
-        let panes = tab.panes
+        let panes = tab.open
         for pane in panes {
             // One that asks is not faded, or its question would look as if it could not be answered.
             let stands = panes.count == 1 || pane === tab.focus || pane.questions.current != nil
@@ -545,13 +564,13 @@ final class TabbedWindow: NSObject, NSWindowDelegate {
             pane.output.hasButton = config().claudeOutputButton
             pane.output.claude = claudeState(beside: pane)
         }
-        // One mascot in the window, whatever its tabs and splits (#144): in each tab's last pane, or its zoomed one, at
+        footer.folded = folded(in: tab)
+        // One mascot in the window, whatever its tabs and splits (#144): in each tab's last open pane, or its zoomed one, at
         // the window's bottom-right corner, where a single pane has it. The hidden tabs keep theirs, so a switch does
         // not greet.
         for other in tabs {
-            let tabPanes = other.panes
-            let corner = other.zoom?.pane ?? tabPanes.last
-            for pane in tabPanes { pane.setMascot(pane.session.config?.mascot == true && pane === corner) }
+            let corner = other.zoom?.pane ?? other.open.last
+            for pane in other.panes { pane.setMascot(pane.session.config?.mascot == true && pane === corner) }
         }
         applyPanels()
         showSize()

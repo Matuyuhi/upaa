@@ -1,9 +1,10 @@
 import AppKit
 
 extension NSSplitView {
-    /// Sizes the parts by their shares of the length, which need not add up to 1.
+    /// Sizes the parts by their shares of the length, which need not add up to 1. A single one gets all of it.
     func setShares(_ shares: [Double]) {
         (window?.contentView ?? self).layoutSubtreeIfNeeded()
+        guard shares.count > 1 else { return adjustSubviews() }
         let total = CGFloat(shares.reduce(0, +))
         guard total > 0 else { return }
         let length = (isVertical ? bounds.width : bounds.height) - CGFloat(shares.count - 1) * dividerThickness

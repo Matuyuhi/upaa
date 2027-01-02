@@ -1,7 +1,7 @@
 import AppKit
 
 /// The line under the terminal (A3, 2): the shell, the focused pane's size, and at the end what in the config could not be
-/// used, Updating… while an update is being installed, and the main keys.
+/// used, Updating… while an update is being installed, and the main keys, or the chips of the folded panes in their place (#815).
 final class Footer: NSView {
     /// The shell the panes start, as the footer and the tab list name it.
     static let shell =
@@ -9,6 +9,7 @@ final class Footer: NSView {
 
     /// The space between its parts, and the problem button's symbol.
     private static let gap: CGFloat = 14
+    private static let chipGap: CGFloat = 6
     private static let problemSymbolSize: CGFloat = 10
 
     private let size = Chrome.label("", size: Chrome.smallText, mono: true, color: .secondaryLabelColor)
@@ -17,7 +18,27 @@ final class Footer: NSView {
                                                              accessibilityDescription: nil)!,
                                    target: nil, action: #selector(AppDelegate.showSettings(_:)))
     private let updating = UpdatingNote()
+    private let chips = NSStackView()
     private let keys = Chrome.label("", size: Chrome.smallText, color: .secondaryLabelColor)
+
+    /// The folded panes of the tab that shows.
+    var folded: [FoldedPane] = [] {
+        didSet {
+            guard folded != oldValue else { return }
+            if folded.map(\.id) != oldValue.map(\.id) {
+                // In the footer, since the chips and the keys give way to each other, and hidden they draw nothing themselves.
+                let fade = CATransition()
+                fade.duration = Chrome.animation
+                layer?.add(fade, forKey: "folded")
+            }
+            chips.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            for pane in folded { chips.addArrangedSubview(PaneChip(pane) { [weak self] in self?.onOpen?(pane.id) }) }
+            chips.isHidden = folded.isEmpty
+            keys.isHidden = !folded.isEmpty
+        }
+    }
+    /// The chip of a folded pane was clicked.
+    var onOpen: ((ObjectIdentifier) -> Void)?
 
     /// What in the config could not be used, shown until a reload of the config finds none.
     var problems: [String] = [] {
@@ -35,6 +56,7 @@ final class Footer: NSView {
 
     init() {
         super.init(frame: .zero)
+        wantsLayer = true
         // The keys are a reminder, so where the footer is narrow they give way first, then the problem, then Updating….
         keys.lineBreakMode = .byTruncatingTail
         keys.setContentCompressionResistancePriority(.init(1), for: .horizontal)
@@ -46,10 +68,12 @@ final class Footer: NSView {
         problem.lineBreakMode = .byTruncatingTail
         problem.setContentCompressionResistancePriority(.init(2), for: .horizontal)
         problem.isHidden = true
+        chips.spacing = Self.chipGap
+        chips.isHidden = true
         let parts = NSStackView(views: [
             Chrome.label(Self.shell, size: Chrome.smallText, color: .secondaryLabelColor), size,
             Chrome.label("UTF-8", size: Chrome.smallText, color: .secondaryLabelColor), Chrome.spacer(), problem, updating,
-            keys,
+            chips, keys,
         ])
         parts.spacing = Self.gap
         addSubview(parts)

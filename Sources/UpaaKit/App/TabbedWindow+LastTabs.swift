@@ -29,7 +29,10 @@ extension TabbedWindow {
                     failure = error
                     return nil
                 }
-            }), let focus = (panes.first { $0.kept.focused } ?? panes.first { $0.kept.session != nil } ?? panes.first)?.terminal
+            }) else { break }
+            // One of the folded ones (#815) opens when the others are gone.
+            let open = panes.contains { !$0.kept.folded } ? panes.filter { !$0.kept.folded } : panes
+            guard let focus = (open.first { $0.kept.focused } ?? open.first { $0.kept.session != nil } ?? open.first)?.terminal
             else { break }
             for pane in panes { watch(pane.terminal) }
             let tab = Tab(focus)
@@ -45,7 +48,8 @@ extension TabbedWindow {
             opened.append(tab)
             if let id = tabPanes[0].tab.flatMap(UUID.init(uuidString:)) { closed.take(id) }
             select(tab)
-            tree.size(top)
+            (top as? PaneSplit)?.size()
+            fold(panes.filter { $0.kept.folded && $0.terminal !== focus }.map { $0.terminal })
             for (terminal, pane) in panes {
                 if claude, let session = pane.session { waiting.append((tab, ObjectIdentifier(terminal), (session, pane.cwd))) }
             }
@@ -102,9 +106,11 @@ extension TabbedWindow {
             let id = ObjectIdentifier(pane)
             if waitingOnly, tab.running(in: pane)?.session != nil { return nil }
             guard let cwd = tab.resuming[id]?.cwd ?? pane.session.cwd else { return nil }
-            return LastPane(session: tab.session(in: pane), cwd: cwd, colors: tab.colors,
-                            window: number, tab: tab.id.uuidString, index: index,
-                            places: PanePlace.way(to: tab.place(of: pane), in: tab.top), project: tab.project)
+            var kept = LastPane(session: tab.session(in: pane), cwd: cwd, colors: tab.colors,
+                                window: number, tab: tab.id.uuidString, index: index,
+                                places: PanePlace.way(to: tab.place(of: pane), in: tab.top), project: tab.project)
+            kept.folded = tab.isFolded(pane)
+            return kept
         }
     }
 

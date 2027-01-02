@@ -41,7 +41,7 @@ final class LastPaneTests: XCTestCase {
             return view
         })
         top.frame.size = size
-        tree.size(top)
+        (top as? PaneSplit)?.size()
         return (top, panes)
     }
 
@@ -50,6 +50,7 @@ final class LastPaneTests: XCTestCase {
     func testAnEntryComesBackAsItWasKept() throws {
         var kept = session("a", window: 1, index: 2, [place(true, 1, 0.25), place(false, 0, 0.5)])
         kept.focused = true
+        kept.folded = true
         kept.frame = NSRect(x: -1200.5, y: 40, width: 900, height: 600)
         let back = try XCTUnwrap(LastPane(entries: kept.entries))
         XCTAssertEqual(back.session, "a")
@@ -60,6 +61,7 @@ final class LastPaneTests: XCTestCase {
         XCTAssertEqual(back.index, 2)
         XCTAssertEqual(back.places, kept.places)
         XCTAssertTrue(back.focused)
+        XCTAssertTrue(back.folded)
         XCTAssertEqual(back.frame, kept.frame)
         XCTAssertEqual(back.entries, kept.entries)
     }
