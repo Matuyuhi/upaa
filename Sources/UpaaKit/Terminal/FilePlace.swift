@@ -1,7 +1,8 @@
 import Foundation
 
 /// A file as programs write it: with a line (#682), <path>:<line>, also with a column after it (:<column>) or with the last
-/// line of several (-<line>), or its path alone (#811).
+/// line of several (-<line>), or its path alone (#811). The line also as a code host's address has it, <path>#L<line>, and
+/// the path also after the mark of a mention, @<path> (#816).
 struct FilePlace: Equatable {
     /// All of it as printed.
     let text: String
@@ -10,10 +11,14 @@ struct FilePlace: Equatable {
     /// Nil for a path alone.
     let line: Int?
 
-    /// Where a line's number stands, with what may follow it. Not a longer number, nor one that goes on as a word (:8px).
-    private static let number = try! NSRegularExpression(pattern: ":([0-9]{1,9})(?:[:-][0-9]{1,9})?(?![0-9A-Za-z_])")
+    /// Where a line's number stands, with what may follow it: after a colon, or as GitHub and GitLab write it in an address
+    /// (#L12, #L12C5, #L12-L20, #L12-20). Not a longer number, nor one that goes on as a word (:8px).
+    private static let number = try! NSRegularExpression(
+        pattern: "(?::([0-9]{1,9})(?:[:-][0-9]{1,9})?|#L([0-9]{1,9})(?:C[0-9]{1,9})?(?:-L?[0-9]{1,9}(?:C[0-9]{1,9})?)?)(?![0-9A-Za-z_])")
     /// What a path often comes right after.
     private static let openers: Set<Character> = ["(", "[", "{", "=", ",", ";", "'", "*", "「", "『", "（", "【"]
+    /// What Claude Code writes before a file that it names (@docs/testing.md).
+    private static let mention: Character = "@"
     /// Where a path alone may end: before what closes or goes on after it in a sentence, full stops that no name goes on
     /// after, the word's end, or where other text follows ASCII text (main.swiftです).
     private static let end = try! NSRegularExpression(
@@ -29,8 +34,8 @@ struct FilePlace: Equatable {
     /// The places that word may have been printed for, in the order to look for their files; with a pointer, those it is on,
     /// and after them the paths alone there. Without one, word is a hyperlink's target, which no path alone is looked for in.
     /// What stands before a path may be a part of its name or not (app/[id]/page.tsx:3, Update(main.swift:3)), so for each
-    /// number the longest path comes first, then those that start after an opening mark, or where ASCII text follows other
-    /// text (エラーはmain.swift:3).
+    /// number the longest path comes first, then those that start after an opening mark, where ASCII text follows other
+    /// text (エラーはmain.swift:3), or after the mark of a mention.
     static func written(in word: String, at pointer: String.Index?) -> [FilePlace] {
         var places: [FilePlace] = []
         let offset = pointer?.utf16Offset(in: word)
@@ -40,7 +45,8 @@ struct FilePlace: Equatable {
                 stop.pointee = true
                 return
             }
-            guard let match, let all = Range(match.range, in: word), let digits = Range(match.range(at: 1), in: word),
+            guard let match, let all = Range(match.range, in: word),
+                  let digits = Range(match.range(at: 1), in: word) ?? Range(match.range(at: 2), in: word),
                   let line = Int(word[digits]), line > 0 else { return }
             let place = pointer ?? all.lowerBound
             guard place < all.upperBound else { return }
@@ -68,8 +74,16 @@ struct FilePlace: Equatable {
     /// "license" is the file LICENSE to macOS.
     private static func isNamedAsFile(_ path: String) -> Bool { path.contains("/") || path.dropLast().contains(".") }
 
+    /// Whether a path may start at index: at the word's start, where follows(_:in:) says so, or after the mark of a mention
+    /// that stands at one of those. Not after a mark inside a word (me@example.com).
     private static func isStart(_ index: String.Index, of word: String) -> Bool {
         guard index > word.startIndex else { return true }
+        let before = word.index(before: index)
+        return follows(index, in: word) || word[before] == mention && (before == word.startIndex || follows(before, in: word))
+    }
+
+    /// Whether what is at index, which is not the word's start, comes after an opening mark, or is ASCII text after other text.
+    private static func follows(_ index: String.Index, in word: String) -> Bool {
         let before = word[word.index(before: index)]
         return openers.contains(before) || !before.isASCII && word[index].isASCII
     }

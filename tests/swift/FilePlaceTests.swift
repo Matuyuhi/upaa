@@ -1,7 +1,8 @@
 import XCTest
 @testable import UpaaKit
 
-/// The paths that programs print, with a line (#682) or alone (#811), and the files they are for.
+/// The paths that programs print, with a line (#682) or alone (#811), also after @ and with #L<line> (#816), and the files
+/// they are for.
 final class FilePlaceTests: XCTestCase {
     private var folder: URL!
 
@@ -51,6 +52,19 @@ final class FilePlaceTests: XCTestCase {
             "\(link):3:5": "\(link):3:5 main.swift 3",
             "file://localhost\(link.dropFirst("file://".count)):3": "file://localhost\(link.dropFirst("file://".count)):3 main.swift 3",
             "gone.swift:1,main.swift:3": "main.swift:3 main.swift 3",
+            // As GitHub writes a line in an address, with a column and the last line of several, and as GitLab does.
+            "main.swift#L3": "main.swift#L3 main.swift 3",
+            "main.swift#L3C5": "main.swift#L3C5 main.swift 3",
+            "main.swift#L3-L12": "main.swift#L3-L12 main.swift 3",
+            "main.swift#L3C5-L12C8.": "main.swift#L3C5-L12C8 main.swift 3",
+            "main.swift#L3-12": "main.swift#L3-12 main.swift 3",
+            "(package/index.js#L3)": "package/index.js#L3 package/index.js 3",
+            "gone.swift#L1,main.swift#L3": "main.swift#L3 main.swift 3",
+            // After the mark of a mention, which is no part of the name.
+            "@main.swift:3": "main.swift:3 main.swift 3",
+            "@main.swift#L3": "main.swift#L3 main.swift 3",
+            "(@package/index.js:3)": "package/index.js:3 package/index.js 3",
+            "読むのは@main.swift#L3です": "main.swift#L3 main.swift 3",
         ]
         for (word, expected) in words { XCTAssertEqual(found(word), expected, word) }
     }
@@ -63,6 +77,9 @@ final class FilePlaceTests: XCTestCase {
             "package:3", "/dev/zero:3",
             // Other computers', by names that this Mac does not have.
             "file://example.com\(folder.path)/main.swift:3", "me@example.com:\(folder.path)/main.swift:3",
+            // No line after #, and a mark of a mention inside a word or after another.
+            "#L3", "main.swift#L", "main.swift#3", "main.swift#l3", "main.swift#L0", "main.swift#L3px", "main.swift#L3C",
+            "main.swift#LC3", "main.swift#L99999999999999999999", "gone.swift#L3", "me@main.swift:3", "@@main.swift#L3",
         ]
         for word in words { XCTAssertNil(found(word), word) }
     }
@@ -90,6 +107,13 @@ final class FilePlaceTests: XCTestCase {
             "main.swift:3": "main.swift:3 main.swift 3",
             "main.swift:0": "main.swift main.swift",
             "main.swift:3px": "main.swift main.swift",
+            "main.swift#L3": "main.swift#L3 main.swift 3",
+            // After the mark of a mention.
+            "@main.swift": "main.swift main.swift",
+            "@./Makefile": "./Makefile Makefile",
+            "(@main.swift)": "main.swift main.swift",
+            "詳しくは@main.swiftに": "main.swift main.swift",
+            "@\(folder.path)/main.swift.": "\(folder.path)/main.swift main.swift",
         ]
         for (word, expected) in words {
             let name = ["main", "Make", "page", "本"].first(where: word.contains)!
@@ -99,10 +123,17 @@ final class FilePlaceTests: XCTestCase {
 
     func testWhatIsNoFileOrHasNeitherFolderNorExtensionIsNoPathAlone() {
         // The names of files and of a folder that are there, as words.
-        for word in ["Makefile", "makefile", "(Makefile)", "package", "package/", "Makefile.", "main.swift2", "old/main.swift"] {
+        let words = [
+            "Makefile", "makefile", "(Makefile)", "package", "package/", "Makefile.", "main.swift2", "old/main.swift",
+            // The mark of a mention does not make a name a file's.
+            "@Makefile", "@package/",
+        ]
+        for word in words {
             XCTAssertNil(found(word, on: String(word.first { $0.isLetter }!)), word)
         }
         XCTAssertNil(found("Update(main.swift)", on: "Update"))
+        // The mark of a mention inside a word, or after another, starts no path.
+        for word in ["me@main.swift", "@@main.swift"] { XCTAssertNil(found(word, on: "main"), word) }
         XCTAssertNil(found("main.swift,", on: ","))
         XCTAssertNil(found("me@example.com:\(folder.path)/main.swift", on: "main"))
     }
