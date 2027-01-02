@@ -50,7 +50,7 @@ Tag each finding with one of these:
 
 ## Reviews after a push
 
-When the pull request has earlier reviews from this workflow (`gh pr view --comments` shows them), review the whole pull request at its latest commit, but do not post a finding again that is already posted and not fixed. Say in the summary which earlier findings are fixed and which are still open. When a 要修正 finding was answered with evidence that it is wrong, check that evidence yourself: if it holds, the finding is closed; if not, say why and leave it open. `git log` and `git diff` show what changed since the commit of the last review.
+A review headed 絵のレビュー is the `design-review` job's look at CI's pictures (`.github/design-review.md`), not an earlier review of this workflow: leave its findings to it. When the pull request has earlier reviews from this workflow (`gh pr view --comments` shows them), review the whole pull request at its latest commit, but do not post a finding again that is already posted and not fixed. Say in the summary which earlier findings are fixed and which are still open. When a 要修正 finding was answered with evidence that it is wrong, check that evidence yourself: if it holds, the finding is closed; if not, say why and leave it open. `git log` and `git diff` show what changed since the commit of the last review.
 
 ## The verdict
 

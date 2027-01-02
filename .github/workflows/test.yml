@@ -427,6 +427,11 @@ jobs:
       BASE: ${{ github.event.pull_request.base.sha }}
       # The page with the pictures. An artifact that is not zipped has the name of its file.
       PAGE: launch-screenshots.html
+      # How many of the changed screens design-review gets the pictures of. A change to a part every screen has
+      # changes them all, and the first of the list show it.
+      REVIEWED: 12
+    outputs:
+      changed: ${{ steps.changed.outcome == 'success' }}
     steps:
       - name: Compare the launch screenshots
         id: compare
@@ -482,12 +487,21 @@ jobs:
           CLIPS
           # A screen that changed: a line of the comment, and the same line on the page over its pictures, which are
           # given as a caption and a file each.
+          # design-review gets the same line in review/screens.txt after the screen's name, and the pictures of the
+          # first REVIEWED screens, each named after the screen and its caption.
           changed=
+          mkdir review
           report() {
             changed="$changed- $1"$'\n'
+            printf '%s|%s\n' "$name" "$1" >> review/screens.txt
             printf '<h3>%s</h3>\n<table><tr>\n' "$(esc "$1")"
             shift
-            while [ $# -gt 0 ]; do printf '<td>%s<br>\n' "$1"; picture "$2"; shift 2; done
+            while [ $# -gt 0 ]; do
+              printf '<td>%s<br>\n' "$1"
+              picture "$2"
+              [ "$(wc -l < review/screens.txt)" -gt "$REVIEWED" ] || cp "$2" "review/$name-${1// /-}.png"
+              shift 2
+            done
             printf '</tr></table>\n'
           }
           # A pixel counts as changed when its color moves by more than 20%, which leaves out anti-aliasing,
@@ -631,6 +645,15 @@ jobs:
           # A run of this job alone again puts its page in place of the one its last try left.
           overwrite: true
 
+      - name: Keep the changed screens for design-review
+        id: changed
+        if: hashFiles('review/screens.txt') != ''
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: changed-screens
+          path: review
+          overwrite: true
+
       - name: Post the comment
         if: steps.compare.outputs.made
         env:
@@ -639,3 +662,87 @@ jobs:
           [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }
           printf '[The pictures and the motion clips](%s) are one page, which a browser signed in to GitHub opens.\n' "$URL" >> comment.md
           gh pr comment "$PR" --edit-last --create-if-none --body-file comment.md
+
+  # Claude looks at the screens that changed and holds them against docs/design.md, as .github/design-review.md says,
+  # and posts what it found as a review on the pull request: the code's review (review.yml) cannot see a picture.
+  # Only when a screen changed from main's, on Linux, after the Mac jobs: it takes no Mac and the test check does not
+  # wait for it. Claude has two tools, to read a file and to write one (--tools), and any other is refused
+  # (--permission-mode dontAsk), so it runs no command and reaches nothing outside; the last step posts the file.
+  # Dependabot's pull requests are skipped: their workflows cannot read CLAUDE_CODE_OAUTH_TOKEN.
+  design-review:
+    needs: screenshots-comment
+    if: ${{ !cancelled() && needs.screenshots-comment.outputs.changed == 'true' && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # For docs/design.md and .github/design-review.md as this pull request has them.
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the changed screens
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name changed-screens --dir screens
+          gh api "repos/$GH_REPO/pulls/$PR" --jq '"# \(.title)\n\n\(.body)"' > screens/pull-request.md
+          # The earlier reviews of the pictures and the comments written since, so that a finding that was answered
+          # is not posted again: only this job's own reviews, and the comments of those who can write to the
+          # repository, since anyone can comment on a pull request here.
+          {
+            gh api "repos/$GH_REPO/pulls/$PR/reviews?per_page=100" --paginate \
+              --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## 絵のレビュー")))
+                | "<!-- review of \(.commit_id) -->\n\(.body)\n"'
+            gh api "repos/$GH_REPO/issues/$PR/comments?per_page=100" --paginate \
+              --jq '.[] | select(.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"))
+                | "<!-- comment of \(.created_at) -->\n\(.body)\n"'
+          } > screens/earlier.md
+          cat screens/screens.txt
+
+      # The model, the effort and the two tries are review.yml's, for its reasons.
+      - id: claude
+        uses: anthropics/claude-code-action@v1.0.298
+        timeout-minutes: 5
+        continue-on-error: true
+        with: &design-review
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          claude_args: >-
+            --model claude-opus-5-6
+            --effort medium
+            --tools "Read,Write"
+            --allowedTools "Read,Write"
+            --permission-mode dontAsk
+          prompt: |
+            Review the changed screens of this pull request as .github/design-review.md says.
+            The pictures are in screens/. Write the result to design-review.md.
+
+      - id: again
+        if: steps.claude.outcome == 'failure'
+        uses: anthropics/claude-code-action@v1.0.298
+        timeout-minutes: 10
+        continue-on-error: true
+        with: *design-review
+
+      # A line that starts with 判定 would be read as the code review's verdict by review.yml, so none is posted.
+      # When Claude wrote nothing in both tries, the review says so as a finding and the job fails, so that pictures
+      # nobody looked at do not pass for reviewed. The test check does not read this job.
+      - name: Post the review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$SHA" ] || { echo "#$PR is no longer at $SHA"; exit 0; }
+          seen=true
+          [ -s design-review.md ] || seen=false
+          "$seen" || printf '## 絵のレビュー\n\n- **要修正** 変わった画面を見られませんでした（Claude が結果を書かずに終わりました）。このジョブをもう一度動かすか、人が絵を見てください。\n' > design-review.md
+          sed -i 's/^\([[:space:]*]*\)判定/\1（判定）/' design-review.md
+          gh pr review "$PR" --comment --body-file design-review.md
+          "$seen"
