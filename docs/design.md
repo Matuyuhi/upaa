@@ -10,6 +10,7 @@ What upaa looks like, and where each choice is recorded. The owner decides the l
 - The two mockups were drawn before the app, and #22 says its numbers are to be adjusted on the real Mac. A new part takes its sizes from them. Where they differ from each other, or the app differs from them, and no record says why, nothing is decided: it goes to #818 for the owner, and neither the app nor this file is changed to match.
 - A pull request that adds a part people see, or changes a look decided here (a size, color, place, wording or how a state shows), changes this file in the same pull request, and names the record. A fix that brings the app back to this file changes nothing here. A look this file does not cover follows "Principles", and is built after the owner chose from pictures (PNG).
 - A difference between the app and "Principles", "Colors", "What replaced A3" or "Choices" with no record is drift. Fix the app or ask the owner. Do not change this file to match the app.
+- When a pull request changes a screen on CI's Mac, Claude holds the changed pictures against this file (`.github/design-review.md`).
 - The values are named constants in the code (`Chrome` for shared ones). This file gives a constant's name where there is one; the number is written in one place, the code, except for the tables below that a mockup gave.
 - What is not settled is not written here: it is in #818.
 - The lists were made on 2027-01-02 from the issues and pull requests that record a choice. A choice found missing is added with its record.
@@ -112,13 +113,13 @@ Settings, sheets and questions
 - A text to be sent or pasted is shown in a box, line by line with numbers, up to 10 rows before it scrolls (#506, #525, #556, #561, #690).
 - A question from ssh is a box over the pane (#540, #544; chosen in chat on 2026-12-23), and the Dock icon bounces when upaa is behind (#563).
 - The list of past Claude Code sessions: the selected row is blue (#580); a sentence that matched shows on one line under its row (#701); a session that is open says so (#734).
-- "Cannot open a terminal" is a macOS sheet (#586).
+- "Cannot open a terminal" is a macOS sheet (#586, #592).
 - Choosing from the closed tabs is a sheet like the past sessions': a row has the kind of tab, its name, its panes, folder and when it was closed, and the button says how many are chosen (#512).
 
 Terminal
 - The cursor is a block that does not blink, follows the program's shape and color, and is a hollow box where typing does not go (#313).
 - The scroller is macOS's overlay one, shown while scrolling (#315, #338).
-- The mascot in light mode is drawn with its lightness inverted (#132). It says the hour in a bubble to its left (#262) and "Copied." for a program's copy (#320).
+- The mascot in light mode is drawn with its lightness inverted (#132). It says the hour in a bubble to its left (#262, #291) and "Copied." for a program's copy (#320).
 - Japanese being composed goes on to the next row, with a thick line under the clause being converted and a dotted one under the rest (#626, #643).
 - A warning about an old ssh key is one orange line under the command (#806).
 - The last command's output under the pointer shows its number of lines and a bubble button at its top right; over the button, the rows that would go to Claude turn blue. An output longer than the pane is shown in a box first, with "Give" and "Don't Give". A setting takes the button and the blue away (#702, option 1). A command that still runs has neither the button nor the blue; ⇧⌘E and the menu give what it printed so far, under "(still running)" (#809, #812).
