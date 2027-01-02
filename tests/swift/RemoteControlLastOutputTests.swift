@@ -100,22 +100,25 @@ final class RemoteControlLastOutputTests: RemoteControlTestCase {
         }
     }
 
-    /// Its conversation is what the command that runs there has printed.
+    /// Its conversation is what the command that runs there has printed. Also with claude = false, where its tab does not show it.
     func testItGivesNothingOfAClaudeCodeThatRuns() throws {
         try ClaudeConfigFolder.empty()
         defer { try? ClaudeConfigFolder.remove() }
-        window = try WindowOfNumberedPanes(config: "", script: ReportedCommand.script(printing: "echo ended", thenPrinting: "echo conversation; cat"))
-        try choose(.allow, tab: 0)
-        let pane = window[1]
-        wait(for: "program") { pane.session.foreground != nil }
-        ReportedCommand.startNext(in: pane)
-        wait(for: "conversation") { pane.output.soFar != nil && pane.session.foreground != nil }
-        XCTAssertTrue(try upaa("read", "--last", "--pane", id(1)).text.contains("conversation"), "before it is one")
-        try ClaudeConfigFolder.write(#"{"status":"idle"}"#, for: XCTUnwrap(pane.session.foreground))
-        let read = try upaa("read", "--last", "--pane", id(1))
-        XCTAssertEqual(read.code, 1)
-        XCTAssertTrue(read.text.contains(Self.busy), read.text)
-        XCTAssertFalse(read.text.contains("conversation"), read.text)
+        for config in ["", "claude = false"] {
+            window = try WindowOfNumberedPanes(config: config,
+                                               script: ReportedCommand.script(printing: "echo ended", thenPrinting: "echo conversation; cat"))
+            try choose(.allow, tab: 0)
+            let pane = window[1]
+            wait(for: "program") { pane.session.foreground != nil }
+            ReportedCommand.startNext(in: pane)
+            wait(for: "conversation") { pane.output.soFar != nil && pane.session.foreground != nil }
+            XCTAssertTrue(try upaa("read", "--last", "--pane", id(1)).text.contains("conversation"), "before it is one")
+            try ClaudeConfigFolder.write(#"{"status":"idle"}"#, for: XCTUnwrap(pane.session.foreground))
+            let read = try upaa("read", "--last", "--pane", id(1))
+            XCTAssertEqual(read.code, 1, config)
+            XCTAssertTrue(read.text.contains(Self.busy), read.text)
+            XCTAssertFalse(read.text.contains("conversation"), read.text)
+        }
     }
 
     /// The command that asks is itself the one that runs there.

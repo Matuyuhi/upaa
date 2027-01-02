@@ -9,8 +9,6 @@ struct LastOutput {
 
     /// nil without one, for the reason that problem says. A pane does not get what the command that asks has printed itself.
     init?(of pane: TerminalView, in window: TabbedWindow, for caller: TerminalView?) {
-        // The last read may be from before a Claude Code started there.
-        window.readClaude()
         guard let given = window.output(of: pane), given.id != nil || pane !== caller else { return nil }
         text = given.text
         isInView = given.isInView

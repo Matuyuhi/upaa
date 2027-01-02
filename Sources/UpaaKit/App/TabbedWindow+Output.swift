@@ -22,10 +22,12 @@ extension TabbedWindow {
     typealias Given = (text: TextForClaude, isInView: Bool, id: UInt64?)
 
     /// The pane's last output, or what the command that runs in it has printed so far (#809): not a Claude Code, whose text
-    /// is the conversation with it.
+    /// is the conversation with it. The tab does not know of one that has just started, nor of any with claude = false, so that
+    /// is looked up.
     func output(of pane: TerminalView) -> Given? {
         if let last = pane.output.last { return (last.text, pane.output.isInView(last.output), last.output.id) }
-        guard tab(of: pane)?.running(in: pane) == nil, let soFar = pane.output.soFar else { return nil }
+        guard tab(of: pane)?.running(in: pane) == nil, pane.session.foreground.flatMap({ ClaudeCode(pid: $0) }) == nil,
+              let soFar = pane.output.soFar else { return nil }
         return (soFar.text, pane.output.isInView(soFar.output), nil)
     }
 
