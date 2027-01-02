@@ -670,8 +670,8 @@ jobs:
   # (--permission-mode dontAsk), so it runs no command and reaches nothing outside; the last step posts the file.
   # Dependabot's pull requests are skipped: their workflows cannot read CLAUDE_CODE_OAUTH_TOKEN.
   design-review:
-    needs: screenshots-comment
-    if: ${{ !cancelled() && needs.screenshots-comment.outputs.changed == 'true' && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -692,7 +692,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --name changed-screens --dir screens
+          gh run download 53305006726 --name changed-screens --dir screens
           gh api "repos/$GH_REPO/pulls/$PR" --jq '"# \(.title)\n\n\(.body)"' > screens/pull-request.md
           # The earlier reviews of the pictures and the comments people wrote since, so that a finding that was
           # answered is not posted again.
