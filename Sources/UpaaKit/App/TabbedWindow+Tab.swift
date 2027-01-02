@@ -74,6 +74,10 @@ extension TabbedWindow {
         var colors = TabColors()
         /// While the focused pane fills the tab (Shift-Cmd-Return), what holds its place among the other panes.
         var zoom: ZoomSlot?
+        /// The panes folded into their chips in the footer (#815), the last one folded last. One is always open, and focus is.
+        var folded: [TerminalView] = []
+        /// Those whose last command ended since they were folded, until the next one starts.
+        var endedFolded: Set<ObjectIdentifier> = []
         /// What is in the pane's place among the others: the pane, or what holds it while it is zoomed.
         func place(of pane: TerminalView) -> NSView { zoom.flatMap { $0.pane === pane ? $0 : nil } ?? pane }
         /// The Claude Code session from last time that each of its panes opens again, and its folder, until its turn
@@ -98,7 +102,18 @@ extension TabbedWindow {
             focus = terminal
         }
 
-        /// Panes from left to right, top to bottom.
+        /// Panes from left to right, top to bottom, also the folded ones.
         var panes: [TerminalView] { top.terminals }
+        /// Those that are not folded.
+        var open: [TerminalView] { panes.filter { !isFolded($0) } }
+        /// Whether the pane, or every pane in the split, is folded.
+        func isFolded(_ view: NSView) -> Bool { view.isFolded(among: folded) }
+        /// The split that the view is a part of, folded or not; nil for the top one and a tab's only pane.
+        func split(with view: NSView) -> PaneSplit? { (top as? PaneSplit)?.split(with: view) }
+        /// Where each pane is with none folded or zoomed, in the tab's view, where up is larger.
+        var places: [(pane: TerminalView, frame: NSRect)] {
+            (top as? PaneSplit)?.places(in: top.bounds) ?? [(focus, top.bounds)]
+        }
+        func frame(of pane: TerminalView) -> NSRect { places.first { $0.pane === pane }?.frame ?? top.bounds }
     }
 }

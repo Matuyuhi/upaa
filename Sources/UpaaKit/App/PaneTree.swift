@@ -28,7 +28,8 @@ indirect enum PaneTree {
         })
     }
 
-    /// The view for a tab: what pane makes for its one, or split views with the panes; nil when one could not be made.
+    /// The view for a tab: what pane makes for its one, or split views with the panes, whose shares they have with
+    /// PaneSplit.size; nil when one could not be made.
     func view(_ pane: (LastPane) -> NSView?) -> NSView? {
         switch self {
         case .pane(let kept): return pane(kept)
@@ -36,17 +37,10 @@ indirect enum PaneTree {
             let split = PaneSplit(vertical: vertical)
             for part in parts {
                 guard let view = part.tree.view(pane) else { return nil }
-                split.addArrangedSubview(view)
+                split.add(view, share: part.share)
             }
+            split.arrange(without: [])
             return split
         }
-    }
-
-    /// Gives the split views in the view made of this tree the sizes they had, the outer first, since its sizes set the
-    /// inner ones'.
-    func size(_ view: NSView) {
-        guard case .split(_, let parts) = self, let split = view as? NSSplitView else { return }
-        split.setShares(parts.map(\.share))
-        for (view, part) in zip(split.arrangedSubviews, parts) { part.tree.size(view) }
     }
 }

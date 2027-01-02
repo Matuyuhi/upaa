@@ -423,6 +423,11 @@
 "Resize Pane" = "ペインの大きさ";
 "Make Panes Equal" = "ペインの大きさをそろえる";
 "Zoom Pane" = "ペインを拡大";
+"Fold Pane" = "ペインをたたむ";
+"Open Folded Pane" = "たたんだペインを開く";
+"Folded pane: %@" = "たたんだペイン: %@";
+"This is the tab’s only open pane." = "タブで開いているペインはこれだけなので、たためません。";
+"split --folded opens the pane folded, as a chip at the bottom of the window. fold folds a pane, or opens a folded one again, and prints folded or open." = "split --folded はペインをたたんで作り、ウインドウの下の行の札にします。fold はペインをたたみ、たたんであれば開いて、folded か open を出力します。";
 "Move Divider Up" = "境界線を上へ";
 "Move Divider Down" = "境界線を下へ";
 "Move Divider Left" = "境界線を左へ";

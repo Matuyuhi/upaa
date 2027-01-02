@@ -25,10 +25,12 @@ extension TabbedWindow {
     /// is the conversation with it. The tab does not know of one that has just started, nor of any with claude = false, so that
     /// is looked up.
     func output(of pane: TerminalView) -> Given? {
-        if let last = pane.output.last { return (last.text, pane.output.isInView(last.output), last.output.id) }
+        // Nothing of a folded pane (#815) is in view.
+        let shows = tab(of: pane)?.isFolded(pane) != true
+        if let last = pane.output.last { return (last.text, shows && pane.output.isInView(last.output), last.output.id) }
         guard tab(of: pane)?.running(in: pane) == nil, pane.session.foreground.flatMap({ ClaudeCode(pid: $0) }) == nil,
               let soFar = pane.output.soFar else { return nil }
-        return (soFar.text, pane.output.isInView(soFar.output), nil)
+        return (soFar.text, shows && pane.output.isInView(soFar.output), nil)
     }
 
     /// The other panes of its tab whose output can go into the pane's Claude Code.
@@ -100,10 +102,13 @@ extension TabbedWindow {
     }
 
     /// The text goes at once, but its end alone, or an output that is not all in view, is looked at first. The asker gets the
-    /// keyboard back when it does not go, the pane without one.
+    /// keyboard back when it does not go, the pane without one. A folded pane's shows over the Claude Code instead, whose own
+    /// output has nothing to do with the box.
     private func give(_ given: Given, from pane: TerminalView, to claude: TerminalView, returningTo asker: TerminalView? = nil) {
         guard given.text.isCut || !given.isInView else { return put(given, from: pane, into: claude) }
-        pane.output.show(given.text, id: given.id, returningTo: asker) { [weak self, weak pane, weak claude] in
+        let isFolded = tab(of: pane)?.isFolded(pane) == true
+        let output = (isFolded ? claude : pane).output
+        output.show(given.text, id: isFolded ? nil : given.id, returningTo: asker) { [weak self, weak pane, weak claude] in
             if let self, let pane, let claude { put(given, from: pane, into: claude) }
         }
     }
@@ -112,10 +117,7 @@ extension TabbedWindow {
     /// the output. One that waits for the user is off.
     func menu(of panes: [TerminalView], beside pane: TerminalView, onPick: @escaping (TerminalView) -> Void) -> NSMenu {
         let tab = tab(of: pane)
-        func place(_ pane: TerminalView) -> NSRect {
-            let view = tab?.place(of: pane) ?? pane
-            return view.convert(view.bounds, to: nil)
-        }
+        func place(_ pane: TerminalView) -> NSRect { tab?.frame(of: pane) ?? pane.bounds }
         let named = panes.map { other -> (title: String, frame: NSRect) in
             let command = tab?.running(in: other) == nil ? output(of: other)?.text.shortCommand : nil
             return (command ?? other.session.title ?? "Claude Code", place(other))
@@ -124,7 +126,7 @@ extension TabbedWindow {
             (PaneSide(of: name.frame, from: place(pane)).naming(name.title), { onPick(other) })
         })
         menu.autoenablesItems = false
-        let frames = tab?.panes.map(place) ?? [], spoken = PaneSide.spoken(named, from: place(pane))
+        let frames = tab?.places.map { $0.frame } ?? [], spoken = PaneSide.spoken(named, from: place(pane))
         for (index, item) in menu.items.enumerated() {
             item.isEnabled = tab?.state(of: panes[index]) != .asking
             item.image = PaneMap.image(of: frames, marking: named[index].frame)

@@ -23,8 +23,7 @@ extension TabbedWindow {
     /// Window > Show Pane Above, Below, Left and Right (Cmd-Option-arrows, #266), past the edge in the item's tag.
     @objc func showPane(_ sender: NSMenuItem) {
         guard let edge = NSRectEdge(rawValue: UInt(sender.tag)), let pane = pane(toward: edge) else { return NSSound.beep() }
-        unzoom(tabs[selected])
-        window.makeFirstResponder(pane)
+        show(pane)
     }
 
     /// Window > Zoom Pane (Shift-Cmd-Return, as in Ghostty): the focused pane fills the tab, or the tab shows its panes
@@ -33,7 +32,7 @@ extension TabbedWindow {
         let tab = tabs[selected]
         if tab.zoom != nil {
             unzoom(tab)
-        } else if tab.focus.superview is NSSplitView {
+        } else if tab.open.count > 1 {
             let slot = ZoomSlot(tab.focus)
             replace(tab.focus, with: slot, in: tab)
             tab.zoom = slot
@@ -83,8 +82,9 @@ extension TabbedWindow {
         let vertical = edge == .minX || edge == .maxX
         var view: NSView = tab.focus
         while view !== tab.top, let split = view.superview as? NSSplitView {
-            if split.isVertical == vertical, let index = split.arrangedSubviews.firstIndex(of: view) {
-                return (split, min(index, split.arrangedSubviews.count - 2))
+            let parts = split.arrangedSubviews
+            if split.isVertical == vertical, parts.count > 1, let index = parts.firstIndex(of: view) {
+                return (split, min(index, parts.count - 2))
             }
             view = split
         }
@@ -94,76 +94,74 @@ extension TabbedWindow {
     /// Window > Resize Pane > Make Panes Equal (Control-Cmd-=, as in Ghostty): gives the panes of every split view in the
     /// selected tab the same size.
     @objc func equalizePanes(_ sender: Any?) {
-        equalizeAll(tabs[selected].top)
-    }
-
-    /// Equalizes the split view and those in it, the outer first, since its sizes set the inner ones'.
-    private func equalizeAll(_ view: NSView) {
-        guard let split = view as? NSSplitView else { return }
-        equalize(split)
-        split.arrangedSubviews.forEach(equalizeAll)
+        let split = tabs[selected].top as? PaneSplit
+        split?.equalize(inner: true)
+        split?.size()
     }
 
     /// Puts a new pane to the right of the pane (or below it), in the given directory or else the pane's, selecting its tab
-    /// first, and returns the new pane. Throws a StartFailure.
-    func split(_ pane: TerminalView, vertical: Bool, in directory: String? = nil) throws -> TerminalView {
+    /// first, and returns the new pane. A folded one (#815) gets the size it has when opened, and leaves the tab, the keyboard
+    /// and the other panes as they are. Throws a StartFailure.
+    func split(_ pane: TerminalView, vertical: Bool, in directory: String? = nil, folded: Bool = false) throws -> TerminalView {
         guard let index = tabs.firstIndex(where: { $0.panes.contains(pane) }) else { throw StartFailure.other }
         let terminal = try makeTerminal(directory ?? tabs[index].directory(of: pane), [])
         let tab = tabs[index]
-        if index != selected { select(index) }
-        unzoom(tab)
+        if !folded {
+            if index != selected { select(index) }
+            unzoom(tab)
+        }
         watch(terminal)
-        let parent: NSSplitView
-        if let split = pane.superview as? NSSplitView, split.isVertical == vertical {
+        measure(tab)
+        let place = tab.place(of: pane)
+        let parent: PaneSplit
+        if let split = tab.split(with: place), split.isVertical == vertical {
             parent = split
-            parent.insertArrangedSubview(terminal, at: parent.arrangedSubviews.firstIndex(of: pane)! + 1)
+            parent.add(terminal, after: place)
         } else {
             parent = PaneSplit(vertical: vertical)
-            replace(pane, with: parent, in: tab)
-            parent.addArrangedSubview(pane)
-            parent.addArrangedSubview(terminal)
+            parent.add(place)
+            parent.add(terminal)
+            replace(place, with: parent, in: tab) { parent.arrange(without: tab.folded) }
         }
-        equalize(parent)
-        window.makeFirstResponder(terminal)
+        if !folded { parent.equalize() }
+        arrange(tab)
+        if folded {
+            layOut(tab) { fold([terminal]) }
+        } else {
+            window.makeFirstResponder(terminal)
+        }
         return terminal
     }
 
-    /// Gives every pane of the split view the same size.
-    func equalize(_ split: NSSplitView) {
-        split.setShares(split.arrangedSubviews.map { _ in 1 })
-    }
-
-    /// Puts view where old was: in old's split view, at old's size and with the dividers where they were, or as the tab's
-    /// top view. A new split view has no size of its own yet, and AppKit would leave it without one (#466). view can be in
-    /// old, so it goes to its place before old leaves the window: with old, it would lose the keyboard.
-    func replace(_ old: NSView, with view: NSView, in tab: Tab) {
-        if let split = old.superview as? NSSplitView {
-            let index = split.arrangedSubviews.firstIndex(of: old)!
-            let ends = split.arrangedSubviews.dropLast().map { split.isVertical ? $0.frame.maxX : $0.frame.maxY }
-            view.frame = old.frame
-            split.insertArrangedSubview(view, at: index)
-            old.removeFromSuperview()
-            for (index, end) in ends.enumerated() { split.setPosition(end, ofDividerAt: index) }
-        } else {
-            tab.top = view
-            if old.superview != nil { show(tab) } else { view.removeFromSuperview() }
+    /// Puts view where old was: in old's split view (PaneSplit.replace), or as the tab's top view. A new split view has no
+    /// size of its own yet, and AppKit would leave it without one (#466). moving puts old into view, if it goes there.
+    func replace(_ old: NSView, with view: NSView, in tab: Tab, moving: () -> Void = {}) {
+        if let split = tab.split(with: old) {
+            return split.replace(old, with: view, isFolded: tab.isFolded(view), moving: moving)
         }
+        tab.top = view
+        view.frame = old.frame
+        guard let host = old.superview else {
+            view.removeFromSuperview()
+            return moving()
+        }
+        host.addSubview(view)
+        moving()
+        show(tab)
     }
 
     private func movePane(by step: Int) {
         let tab = tabs[selected]
         let panes = tab.panes
         guard let index = panes.firstIndex(of: tab.focus), panes.count > 1 else { return }
-        unzoom(tab)
-        window.makeFirstResponder(panes[(index + step + panes.count) % panes.count])
+        show(panes[(index + step + panes.count) % panes.count])
     }
 
     /// The nearest pane past the focused one's edge (in window coordinates, where up is maxY) that lies beside it across
-    /// that edge. A zoomed pane is where it was among the others.
+    /// that edge. A zoomed or folded pane is where it was among the others.
     func pane(toward edge: NSRectEdge) -> TerminalView? {
         let tab = tabs[selected]
-        let place = tab.place(of: tab.focus)
-        let from = place.convert(place.bounds, to: nil)
+        let from = tab.frame(of: tab.focus)
         // How far past the edge a pane starts, or nil when it is not past the edge or not beside the focused pane.
         func distance(to frame: NSRect) -> CGFloat? {
             let acrossX = frame.minX < from.maxX && frame.maxX > from.minX
@@ -176,8 +174,8 @@ extension TabbedWindow {
             @unknown default: return nil
             }
         }
-        return tab.panes
-            .compactMap { pane in distance(to: pane.convert(pane.bounds, to: nil)).map { (pane, $0) } }
+        return tab.places
+            .compactMap { place in distance(to: place.frame).map { (place.pane, $0) } }
             .min { $0.1 < $1.1 }?.0
     }
 }

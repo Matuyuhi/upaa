@@ -225,6 +225,32 @@ final class TabbedWindowOutputTests: XCTestCase {
         XCTAssertEqual(window.order, "1+2*")
     }
 
+    /// Nothing of it is in view (#815).
+    func testTheOutputOfAFoldedPaneShowsInABoxOverTheClaudeCodeThatGetsIt() throws {
+        try open(panes: 2, claudes: 1...1)
+        defer { window.window.orderOut(nil) }
+        // With the keyboard in the Claude Code, the other pane folds.
+        window.tabs.toggleFold(nil)
+        XCTAssertEqual(window.order, "1*+2")
+        XCTAssertEqual(window.tabs.tabs[0].folded, [window[2]])
+        window.tabs.askClaudeAboutOutput(nil)
+        XCTAssertNil(window[2].output.box)
+        try XCTUnwrap(window[1].output.box).button(String(localized: "Give")).performClick(nil)
+        XCTAssertTrue(window[1].session.waitForText("^[[200~`zig build` (exit 1): ^[[201~^[[200~one\n^[[201~"), screen(1))
+        XCTAssertEqual(window.order, "1*+2")
+        XCTAssertEqual(window.tabs.tabs[0].folded, [window[2]], "it opened")
+    }
+
+    /// Where the output goes, the keyboard goes (#815).
+    func testAFoldedClaudeCodeOpensAsItGetsAnOutput() throws {
+        try open(panes: 2)
+        window.tabs.fold([window[2]])
+        window.tabs.askClaudeAboutOutput(nil)
+        XCTAssertEqual(window.order, "1+2*")
+        XCTAssertEqual(window.tabs.tabs[0].folded, [])
+        XCTAssertTrue(window[2].session.waitForText("(exit 1)"))
+    }
+
     func testTheBoxGoesWhenTheNextCommandStarts() throws {
         try open(panes: 2, printing: "seq 1 300")
         defer { window.window.orderOut(nil) }

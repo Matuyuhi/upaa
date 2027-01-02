@@ -50,6 +50,7 @@ pub const Action = enum {
     @"goto_split:left",
     @"goto_split:right",
     toggle_split_zoom,
+    toggle_split_fold,
     equalize_splits,
     @"resize_split:up,10",
     @"resize_split:down,10",

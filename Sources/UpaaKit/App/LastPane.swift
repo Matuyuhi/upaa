@@ -27,6 +27,8 @@ struct LastPane {
     /// Whether it gets the keyboard when its tab opens again. Of the panes from last time, only the one that had its
     /// window's does, in the tab that is selected again (#511); none in entries from before this was kept.
     var focused = false
+    /// Whether it is folded into its chip in the footer (#815).
+    var folded = false
 
     private static let sessionKey = "session"
     private static let cwdKey = "cwd"
@@ -36,6 +38,7 @@ struct LastPane {
     private static let placesKey = "places"
     private static let projectKey = "project"
     private static let focusedKey = "focused"
+    private static let foldedKey = "folded"
     private static let frameKey = "frame"
     /// The furthest from the main screen that the system puts a window, in points (NSWindow).
     private static let farthest: CGFloat = 16_000
@@ -61,6 +64,7 @@ struct LastPane {
                   index: entries[Self.indexKey].flatMap(Int.init) ?? 0, places: places ?? [],
                   project: entries[Self.projectKey].map(Project.init(path:)))
         focused = entries[Self.focusedKey] != nil
+        folded = entries[Self.foldedKey] != nil
         frame = entries[Self.frameKey].flatMap(Self.frame(from:))
     }
 
@@ -83,6 +87,7 @@ struct LastPane {
         if window > 0 { entries[Self.windowKey] = String(window) }
         if index > 0 { entries[Self.indexKey] = String(index) }
         if focused { entries[Self.focusedKey] = "yes" }
+        if folded { entries[Self.foldedKey] = "yes" }
         entries[Self.frameKey] = frame.map(NSStringFromRect)
         if !places.isEmpty {
             // Sorted, so that the same places are the same string each time and are not written again.

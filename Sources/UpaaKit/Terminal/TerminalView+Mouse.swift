@@ -124,6 +124,7 @@ extension TerminalView {
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Split Right"), action: #selector(TabbedWindow.splitRight(_:)), keyEquivalent: "")
         menu.addItem(withTitle: String(localized: "Split Down"), action: #selector(TabbedWindow.splitDown(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: String(localized: "Fold Pane"), action: #selector(TabbedWindow.foldPane(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Clear Screen"), action: #selector(clearScreen(_:)), keyEquivalent: "")
         return menu

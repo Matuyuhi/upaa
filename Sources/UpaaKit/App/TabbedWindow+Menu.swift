@@ -68,7 +68,7 @@ extension TabbedWindow: NSMenuItemValidation {
     }
 
     private func togglePanel(links: Bool) {
-        let switched = sidePanel.toggle(links: links, beside: tabs[selected].panes)
+        let switched = sidePanel.toggle(links: links, beside: tabs[selected].open)
         toolbar.showPanelSwitch()
         // A panel that opens reads in placeTabs, and one that closes needs nothing new.
         if switched { readPanels() }
@@ -84,8 +84,8 @@ extension TabbedWindow: NSMenuItemValidation {
     /// View > Changes Panel and Links Panel have a checkmark while their view shows, and Usage while it shows under the
     /// tabs, and Zoom Pane while a pane is zoomed; the three are off while the config turns their view off. Reopen Closed
     /// Tab is off with none, the items that show another pane with none there (#274), and those that size or zoom panes
-    /// without a divider to move. Close Tab is off with a panel in front, and Ask Claude About Last Output (or Selection) with
-    /// nothing to give or no Claude Code to take it.
+    /// without a divider to move. Fold Pane opens the last one while there is a folded one. Close Tab is off with a panel in
+    /// front, and Ask Claude About Last Output (or Selection) with nothing to give or no Claude Code to take it.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(closeTab(_:)) { return panelInFront == nil }
         if item.action == #selector(askClaudeAboutOutput(_:)) {
@@ -99,9 +99,13 @@ extension TabbedWindow: NSMenuItemValidation {
         }
         if item.action == #selector(showPane(_:)) { return NSRectEdge(rawValue: UInt(item.tag)).flatMap(pane(toward:)) != nil }
         if item.action == #selector(resizePane(_:)) { return NSRectEdge(rawValue: UInt(item.tag)).flatMap(divider(toward:)) != nil }
-        if item.action == #selector(equalizePanes(_:)) { return tabs[selected].panes.count > 1 }
+        if item.action == #selector(equalizePanes(_:)) || item.action == #selector(foldPane(_:)) { return tabs[selected].open.count > 1 }
         if item.action == #selector(toggleZoom(_:)) {
             item.state = tabs[selected].zoom != nil ? .on : .off
+            return tabs[selected].open.count > 1
+        }
+        if item.action == #selector(toggleFold(_:)) {
+            item.title = tabs[selected].folded.isEmpty ? String(localized: "Fold Pane") : String(localized: "Open Folded Pane")
             return tabs[selected].panes.count > 1
         }
         if item.action == #selector(toggleSidePanel(_:)) || item.action == #selector(toggleLinksPanel(_:)) {
