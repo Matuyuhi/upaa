@@ -17,12 +17,13 @@ extension TabbedWindow {
         return tab.panes.filter { $0 !== pane && tab.running(in: $0) != nil }
     }
 
-    /// What a pane printed that can go to a Claude Code. Without an id, it gets no mark, and its box stays as more is printed.
-    private typealias Given = (text: TextForClaude, isInView: Bool, id: UInt64?)
+    /// What a pane printed that can go to a Claude Code. That of a command that still runs has no id: it gets no mark, and its
+    /// box stays as more is printed. Nor has a selection.
+    typealias Given = (text: TextForClaude, isInView: Bool, id: UInt64?)
 
     /// The pane's last output, or what the command that runs in it has printed so far (#809): not a Claude Code, whose text
     /// is the conversation with it.
-    private func output(of pane: TerminalView) -> Given? {
+    func output(of pane: TerminalView) -> Given? {
         if let last = pane.output.last { return (last.text, pane.output.isInView(last.output), last.output.id) }
         guard tab(of: pane)?.running(in: pane) == nil, let soFar = pane.output.soFar else { return nil }
         return (soFar.text, pane.output.isInView(soFar.output), nil)
