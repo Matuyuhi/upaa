@@ -121,6 +121,6 @@ Terminal
 - The mascot in light mode is drawn with its lightness inverted (#132). It says the hour in a bubble to its left (#262) and "Copied." for a program's copy (#320).
 - Japanese being composed goes on to the next row, with a thick line under the clause being converted and a dotted one under the rest (#626, #643).
 - A warning about an old ssh key is one orange line under the command (#806).
-- The last command's output under the pointer shows its number of lines and a bubble button at its top right; over the button, the rows that would go to Claude turn blue. An output longer than the pane is shown in a box first, with "Give" and "Cancel". A setting takes the button and the blue away (#702, option 1).
+- The last command's output under the pointer shows its number of lines and a bubble button at its top right; over the button, the rows that would go to Claude turn blue. An output longer than the pane is shown in a box first, with "Give" and "Don't Give". A setting takes the button and the blue away (#702, option 1). A command that still runs has neither the button nor the blue; ⇧⌘E and the menu give what it printed so far, under "(still running)" (#809, #812).
 - The ⇧⌘E menu has a small map of the panes before each item (#804).
-- A path with a line number under the pointer with ⌘ held looks as a web address does there, underlined and with the hand, and only when the file exists (#682).
+- A path under the pointer with ⌘ held, with or without a line number, looks as a web address does there, underlined and with the hand, and only when the file exists. Without a line number, only a name with a `/` or an extension counts (#682, #811).
