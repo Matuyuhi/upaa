@@ -141,9 +141,9 @@ final class TabbedWindowFoldTests: XCTestCase {
         for isShown in [true, false] {
             let window = try WindowOfNumberedPanes()
             settle(window, 1)
+            let before = frame(window[1])
             if !isShown { window.tabs.newTab(nil) }
             let number = isShown ? 2 : 3
-            let before = frame(window[1])
             let pane = try window.tabs.split(window[1], vertical: true, folded: true)
             XCTAssertTrue(pane === window[number])
             XCTAssertEqual(window.order, isShown ? "1*+2" : "1+3 2*")
