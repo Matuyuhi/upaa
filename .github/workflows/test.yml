@@ -544,13 +544,17 @@ jobs:
               report "$label: $share% changed" main "main/$name.png" 'this pull request' "shots/$name.png" difference difference.png >> changed.html
             fi
           done < <({
-            # A picture the list lacks is compared all the same, under its file's name. Left out, a new part of the app
-            # would have no picture in the comment, and design-review would not see it (#828).
-            tee listed
-            for picture in shots/*.png; do
+            # A picture the list lacks is compared all the same, under its file's name: left out, a new part of the app
+            # would have no picture in the comment, and design-review would not see it (#828). Such pictures go first, to
+            # be among those design-review gets, and main's count too, so that one no longer taken is told. A test's
+            # picture of its own failure (-failed) is none of them.
+            cat > listed
+            for picture in shots/*.png main/*.png; do
               name="$(basename "$picture" .png)"
+              case "$name" in '*' | *-failed) continue ;; esac
               cut -d '|' -f 1 listed | grep -qxF -- "$name" || printf '%s|%s.png, which has no caption in the list of test.yml yet\n' "$name" "$name"
-            done
+            done | sort -u
+            cat listed
           } <<'SHOTS'
           default|Without a config file
           config|With a config file
