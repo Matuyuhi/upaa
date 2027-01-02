@@ -6,9 +6,10 @@ What upaa looks like, and where each choice is recorded. The owner decides the l
 
 - A look is decided when it has a record: an issue or pull request where the owner chose it, named here. The newest record wins.
 - The base is the A3 spec, issue #22 (`gh issue view 22`), approved on 2026-11-27. "What replaced A3" below lists the parts of it that no longer hold.
-- The M5 mockup (tabs, splits and search) is approved too (#188). It is not in the repository, so its values are under "M5" below. Where A3 and M5 differ and no record says which to follow, it is not decided: ask the owner.
+- The M5 mockup (tabs, splits and search) is approved too (#188). It is not in the repository, so its values are under "M5" below.
+- The two mockups were drawn before the app, and #22 says its numbers are to be adjusted on the real Mac. A new part takes its sizes from them. Where they differ from each other, or the app differs from them, and no record says why, nothing is decided: it goes to #818 for the owner, and neither the app nor this file is changed to match.
 - A pull request that adds a part people see, or changes a look decided here (a size, color, place, wording or how a state shows), changes this file in the same pull request, and names the record. A fix that brings the app back to this file changes nothing here. A look this file does not cover follows "Principles", and is built after the owner chose from pictures (PNG).
-- A difference between the app and this file with no record is drift. Fix the app or ask the owner. Do not change this file to match the app.
+- A difference between the app and "Principles", "Colors", "What replaced A3" or "Choices" with no record is drift. Fix the app or ask the owner. Do not change this file to match the app.
 - The values are named constants in the code (`Chrome` for shared ones). This file gives a constant's name where there is one; the number is written in one place, the code, except for the tables below that a mockup gave.
 - What is not settled is not written here: it is in #818.
 
@@ -51,7 +52,7 @@ The mockup's own values, in points. Like A3's, they were drawn before the app an
 |---|---|
 | Tab panel | A card 224 wide, radius 16, `glass`, with `spec` along its top, a 0.5 rim and a shadow (0 6 20, black 10%) |
 | Its heading | "Tabs" 11 / weight 600 / `sub`, padding 6 14 4, and a + button 22 square |
-| A tab's row | Padding 7 and 10, radius 10, rows 2 apart. The name 13 (600 when selected), under it a line in mono 11 `sub`. A dot 6 wide in `accent` for output not seen yet |
+| A tab's row | Padding 7 and 10, radius 10, rows 2 apart. The name 13 (600 when selected), under it a line in mono 11 `sub`. A dot 6 wide in `accent` for output not seen yet (its color is not decided: the app uses the Mac's accent color) |
 | Its row of tools | A 0.5 `line` above, padding 8, buttons 32 square with radius 9 and symbols 16; the open one on `pill` |
 | Header | 44 high: the name 13 / 600, "›", the path in mono 12 `sub`, the branch in a capsule (mono 11, padding 1 and 8) |
 | Toolbar | One glass capsule, padding 3, buttons 2 apart: symbol buttons 30 square; the one that is on has `pill` |
@@ -59,7 +60,7 @@ The mockup's own values, in points. Like A3's, they were drawn before the app an
 | Split | A line 1 wide in `line`, 6 short of the top and bottom. The pane not typed into is faded (how much is not decided) |
 | Find bar | A glass capsule at the bottom center, 14 from the bottom, padding 5: a field 220 by 30 on `pill` with text 13 and the count in 11 `sub`, then previous, next and close, 30 square each. A hit has a yellow ground (rgba(255,214,10,0.45), dark 0.35), the current one #ffd60a with black text; both radius 3 |
 | Right panel | A card 340 wide (not decided: A3 has 316 beside the terminal), radius 16: a heading in 11 / 600 / `sub` with a close button 22 square, the files as capsule chips (mono 11, padding 3 and 10), and the diff in a box (radius 10, mono 11.5 on lines 17 high) |
-| Footer | 26 high, padding 0 and 12, text 11 `sub`, parts 14 apart |
+| Footer | 26 high, padding 0 and 12 (not decided: A3 has 6, and the app lines it up with the terminal's text), text 11 `sub`, parts 14 apart |
 
 ## What replaced A3
 
