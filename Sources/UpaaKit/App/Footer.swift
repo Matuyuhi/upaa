@@ -25,12 +25,10 @@ final class Footer: NSView {
     var folded: [FoldedPane] = [] {
         didSet {
             guard folded != oldValue else { return }
-            if folded.count != oldValue.count {
-                // One comes, and the others move for it.
-                let fade = CATransition()
-                fade.duration = Chrome.animation
-                chips.layer?.add(fade, forKey: "fold")
-            }
+            // In the footer, since the chips and the keys give way to each other, and hidden they draw nothing themselves.
+            let fade = CATransition()
+            fade.duration = Chrome.animation
+            layer?.add(fade, forKey: "folded")
             chips.arrangedSubviews.forEach { $0.removeFromSuperview() }
             for pane in folded { chips.addArrangedSubview(PaneChip(pane) { [weak self] in self?.onOpen?(pane.id) }) }
             chips.isHidden = folded.isEmpty
@@ -56,6 +54,7 @@ final class Footer: NSView {
 
     init() {
         super.init(frame: .zero)
+        wantsLayer = true
         // The keys are a reminder, so where the footer is narrow they give way first, then the problem, then Updating….
         keys.lineBreakMode = .byTruncatingTail
         keys.setContentCompressionResistancePriority(.init(1), for: .horizontal)
@@ -68,7 +67,6 @@ final class Footer: NSView {
         problem.setContentCompressionResistancePriority(.init(2), for: .horizontal)
         problem.isHidden = true
         chips.spacing = Self.chipGap
-        chips.wantsLayer = true
         chips.isHidden = true
         let parts = NSStackView(views: [
             Chrome.label(Self.shell, size: Chrome.smallText, color: .secondaryLabelColor), size,

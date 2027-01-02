@@ -50,6 +50,22 @@ final class TabbedWindowFoldTests: XCTestCase {
         XCTAssertEqual(grid(window[3]), size)
     }
 
+    func testAPaneOpensWithItsShareOfAWindowThatHasChangedItsSize() throws {
+        let window = try threePanes()
+        let share = window[3].frame.height / window[2].frame.height, wide = window[1].frame.width / window[3].frame.width
+        let size = grid(window[3])
+        window.tabs.fold([window[3]])
+        window.window.setContentSize(NSSize(width: 1500, height: 900))
+        settle(window, 3)
+        XCTAssertEqual(grid(window[3]), size, "it was told of a size that it does not show at")
+        window.tabs.unfold(window[3])
+        settle(window, 3)
+        XCTAssertEqual(window[3].frame.height / window[2].frame.height, share, accuracy: 0.02)
+        XCTAssertEqual(window[1].frame.width / window[3].frame.width, wide, accuracy: 0.02)
+        XCTAssertGreaterThan(window[3].gridSize.cols, 0)
+        XCTAssertNotEqual(grid(window[3]), size)
+    }
+
     func testAllPanesOfASplitCanBeFoldedButNotTheLastOpenOne() throws {
         let window = try threePanes()
         let before = [1, 2, 3].map { frame(window[$0]) }
@@ -185,6 +201,10 @@ final class TabbedWindowFoldTests: XCTestCase {
         _ = window[2].questions.ask(SSHQuestion("a@b's password: ", hint: ""), by: asker) { _ in }
         XCTAssertEqual(window.tabs.tabs[0].folded, [])
         XCTAssertEqual(window.order, "1*+2")
+        // Folded again unanswered, its chip says so, and not that Claude Code is there.
+        window.tabs.fold([window[2]])
+        XCTAssertEqual(window.tabs.footer.folded.map(\.state), [.asking(.ssh)])
+        XCTAssertNotEqual(window.tabs.footer.folded.first?.name, "Claude Code")
     }
 
     func testAChipSaysHowACommandEndedThatEndedWhileItWasFolded() throws {

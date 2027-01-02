@@ -17,20 +17,21 @@ extension FoldedPane {
     /// The characters of a command line that are kept of it: more than a chip has room for.
     private static let nameLength = 60
 
-    /// claude is what the Claude Code in the pane does, nil without one.
-    init(_ pane: TerminalView, claude: ClaudeStatus?, hasEnded: Bool, frame: NSRect, tab: [NSRect]) {
+    init(_ pane: TerminalView, in tab: TabbedWindow.Tab) {
         let session = pane.session, running = session.running, last = session.lastCommand
         id = ObjectIdentifier(pane)
-        if claude != nil {
+        // An ssh may ask in a pane without one.
+        if tab.status(of: pane) != nil {
             name = session.title ?? "Claude Code"
         } else {
             // The whole line is only known with what it printed.
             let line = (session.output ?? session.outputSoFar).map(session.command(of:)) ?? running ?? last?.name ?? ""
             name = line.isEmpty ? Footer.shell : TypedText.visible(String(line.prefix(Self.nameLength)))
         }
-        state = PaneState(claude: claude, isRunning: running != nil, last: last)
-        isNews = hasEnded && claude == nil && running == nil && last != nil
-        self.frame = frame
-        self.tab = tab
+        let claude = tab.state(of: pane)
+        state = PaneState(claude: claude, need: tab.report(of: pane)?.need, isRunning: running != nil, last: last)
+        isNews = tab.endedFolded.contains(id) && claude == nil && running == nil && last != nil
+        frame = tab.frame(of: pane)
+        self.tab = tab.places.map { $0.frame }
     }
 }

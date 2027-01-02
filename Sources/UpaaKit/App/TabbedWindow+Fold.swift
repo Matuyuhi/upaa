@@ -74,11 +74,6 @@ extension TabbedWindow {
 
     /// What the footer's chips say of the tab's folded panes, in the panes' order.
     func folded(in tab: Tab) -> [FoldedPane] {
-        guard !tab.folded.isEmpty else { return [] }
-        let places = tab.places
-        return places.filter { tab.isFolded($0.pane) }.map { pane, frame in
-            FoldedPane(pane, claude: tab.state(of: pane), hasEnded: tab.endedFolded.contains(ObjectIdentifier(pane)),
-                       frame: frame, tab: places.map { $0.frame })
-        }
+        tab.panes.filter(tab.isFolded).map { FoldedPane($0, in: tab) }
     }
 }
