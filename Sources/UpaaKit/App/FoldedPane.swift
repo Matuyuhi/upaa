@@ -22,7 +22,7 @@ extension FoldedPane {
         id = ObjectIdentifier(pane)
         // An ssh may ask in a pane without one.
         if tab.status(of: pane) != nil {
-            name = session.title ?? "Claude Code"
+            name = Self.name(ofClaude: session.title)
         } else {
             // The whole line is only known with what it printed.
             let line = (session.output ?? session.outputSoFar).map(session.command(of:)) ?? running ?? last?.name ?? ""
@@ -33,5 +33,11 @@ extension FoldedPane {
         isNews = tab.endedFolded.contains(id) && claude == nil && running == nil && last != nil
         frame = tab.frame(of: pane)
         self.tab = tab.places.map { $0.frame }
+    }
+
+    /// A Claude Code's title without the mark that it starts with, which changes all the time while it works. The chip has its
+    /// own (PaneState).
+    static func name(ofClaude title: String?) -> String {
+        title.map { String($0.trimmingPrefix(#/[^\p{L}\p{N}]\s+/#)) } ?? "Claude Code"
     }
 }

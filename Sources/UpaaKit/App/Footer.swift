@@ -25,10 +25,12 @@ final class Footer: NSView {
     var folded: [FoldedPane] = [] {
         didSet {
             guard folded != oldValue else { return }
-            // In the footer, since the chips and the keys give way to each other, and hidden they draw nothing themselves.
-            let fade = CATransition()
-            fade.duration = Chrome.animation
-            layer?.add(fade, forKey: "folded")
+            if folded.map(\.id) != oldValue.map(\.id) {
+                // In the footer, since the chips and the keys give way to each other, and hidden they draw nothing themselves.
+                let fade = CATransition()
+                fade.duration = Chrome.animation
+                layer?.add(fade, forKey: "folded")
+            }
             chips.arrangedSubviews.forEach { $0.removeFromSuperview() }
             for pane in folded { chips.addArrangedSubview(PaneChip(pane) { [weak self] in self?.onOpen?(pane.id) }) }
             chips.isHidden = folded.isEmpty
