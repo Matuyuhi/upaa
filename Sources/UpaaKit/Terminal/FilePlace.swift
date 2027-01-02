@@ -2,7 +2,7 @@ import Foundation
 
 /// A file as programs write it: with a line (#682), <path>:<line>, also with a column after it (:<column>) or with the last
 /// line of several (-<line>), or its path alone (#811). The line also as a code host's address has it, <path>#L<line>, and
-/// the path also after the mark of a mention, @<path> (#816).
+/// the path also after the mark of a mention, @<path> (#816), or before a heading, <path>#<heading> (#820).
 struct FilePlace: Equatable {
     /// All of it as printed.
     let text: String
@@ -19,10 +19,11 @@ struct FilePlace: Equatable {
     private static let openers: Set<Character> = ["(", "[", "{", "=", ",", ";", "'", "*", "「", "『", "（", "【"]
     /// What Claude Code writes before a file that it names (@docs/testing.md).
     private static let mention: Character = "@"
-    /// Where a path alone may end: before what closes or goes on after it in a sentence, full stops that no name goes on
-    /// after, the word's end, or where other text follows ASCII text (main.swiftです).
+    /// Where a path alone may end: before what closes or goes on after it in a sentence, before a heading in the file
+    /// (README.md#install), full stops that no name goes on after, the word's end, or where other text follows ASCII text
+    /// (main.swiftです).
     private static let end = try! NSRegularExpression(
-        pattern: "[()\\]\\},;:'*!?」』）】、。]|(?<!\\.)\\.+(?![0-9A-Za-z_./])|$|(?<=[\\x00-\\x7F])[^\\x00-\\x7F]")
+        pattern: "[()\\]\\},;:#'*!?」』）】、。]|(?<!\\.)\\.+(?![0-9A-Za-z_./])|$|(?<=[\\x00-\\x7F])[^\\x00-\\x7F]")
     /// How many starts and ends of a path alone are tried, those nearest to the pointer.
     private static let mostEdges = 8
     /// How many characters before a number, or on each side of the pointer, are looked at for a path.

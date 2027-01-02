@@ -35,6 +35,7 @@ final class PrintedLinkTests: XCTestCase {
         let place = PrintedLink.place(FilePlace(text: "main.swift", path: "main.swift", line: nil), file: file)
         XCTAssertEqual(link("main.swift.", on: "main"), place)
         XCTAssertEqual(link("@main.swift.", on: "main"), place)
+        XCTAssertEqual(link("main.swift#install", on: "main"), place)
         XCTAssertNil(link("gone.swift", on: "gone"))
         // A hyperlink's target, which is an address.
         XCTAssertNil(link("main.swift"))
