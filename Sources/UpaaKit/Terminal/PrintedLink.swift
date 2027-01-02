@@ -4,7 +4,7 @@ import Foundation
 enum PrintedLink: Equatable {
     /// A web address, or a file link (file://).
     case address(String)
-    /// A line of a file that is there (#682).
+    /// A file that is there, at a line (#682) or not (#811).
     case place(FilePlace, file: URL)
 
     /// The link in text, a hyperlink's target or a word on the screen: with byte, that the pointer is on, the web address or

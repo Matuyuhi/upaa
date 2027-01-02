@@ -2,7 +2,7 @@ import AppKit
 
 /// Opens links in the browser (#254): a trusted domain's at once, after a question the first time for a domain, and
 /// after a warning when the address may not go where it seems to. Nothing is looked up on the network. The links panel
-/// and Cmd-click in a pane both open links here, and Cmd-click a file link (file://) and a line of a file (#682) too.
+/// and Cmd-click in a pane both open links here, and Cmd-click a file link (file://) and a file's path (#682, #811) too.
 enum LinkOpener {
     /// How wide the address under a question runs before it wraps, and how many lines of it show.
     private static let addressWidth: CGFloat = 300
