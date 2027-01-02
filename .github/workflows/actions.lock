@@ -25,6 +25,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'anthropics/claude-code-action@v1.0.298'
+    '.github/workflows/tmp-pictures.yml': []
     '.github/workflows/upstream-check.yml': []
 dependencies:
     'actions/attest-build-provenance@v4.2.2':
