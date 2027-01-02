@@ -1,5 +1,5 @@
-/// What the shell's last command printed (#702), or the one that runs so far: how it ended, and its rows. Same layout as UpaaOutput in
-/// Sources/CUpaaCore.
+/// What the shell's last command printed (#702), or the one that runs so far: how it ended, and its rows. Same layout as
+/// UpaaOutput in Sources/CUpaaCore.
 pub const Output = extern struct {
     /// Another number for each command.
     id: u64,

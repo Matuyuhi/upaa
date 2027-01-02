@@ -136,8 +136,7 @@ fn describe(self: *Session, id: u64) ?Output {
 }
 
 /// The text of the output with this id, with wrapped lines joined, written to out: of a long one, the last history_rows
-/// rows. Returns the full length, 0 when it is neither the last output nor
-/// that of the command that runs.
+/// rows. Returns the full length, 0 when it is neither the last output nor that of the command that runs.
 pub fn outputText(self: *Session, id: u64, out: []u8) usize {
     // Reading the scrollback undoes its compression.
     defer self.wake(Session.wake_read);

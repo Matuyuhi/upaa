@@ -132,7 +132,8 @@ final class PaneOutput {
     // MARK: The box
 
     /// Shows the text in a box over the pane, with the keyboard in it, and calls onGive when the user lets it go. id is the
-    /// output's, nil for a selection and for what a running command has printed so far. The asker, or else this pane, gets the keyboard back.
+    /// output's, nil for a selection and for what a running command has printed so far. The asker, or
+    /// else this pane, gets the keyboard back.
     func show(_ text: TextForClaude, id: UInt64?, returningTo asker: TerminalView?, onGive: @escaping () -> Void) {
         closeBox()
         self.asker = asker

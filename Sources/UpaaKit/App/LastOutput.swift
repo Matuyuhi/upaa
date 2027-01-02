@@ -24,8 +24,8 @@ struct LastOutput {
             : String(localized: "The pane is still busy, with no output to read: nothing was printed yet, a full-screen program or a Claude Code runs, or the shell does not report its commands (zsh and fish do).")
     }
 
-    /// The command's line and exit code, or that it still runs, as over what goes to a Claude Code (#702), and how much this is of a longer output,
-    /// then the lines.
+    /// The command's line and exit code, or that it still runs, as over what goes to a Claude Code (#702), and how much this is
+    /// of a longer output, then the lines.
     var printed: String {
         let first = [text.heading, text.share].compactMap { $0 }.joined(separator: ", ") + ":"
         return ([first] + text.lines.shown.map(\.text)).joined(separator: "\n") + "\n"
