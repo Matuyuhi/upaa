@@ -1,8 +1,8 @@
 #!/bin/bash
 # An ssh that is set up to log in with an old key gets a line under its command, before it prints anything (#806): with the
-# keys' names, once a day for each destination, and not when a key of another kind could be used too. What runs on the far
-# side then, such as a long line changed at its start and vim, draws as it would without the line. ssh is macOS's own, with
-# keys and a server made for this. Also takes the picture of the line.
+# keys' names, once a day for each destination, and not when a key of another kind could be used too or the setting is off. What
+# runs on the far side then, such as a long line changed at its start and vim, draws as it would without the line. ssh is
+# macOS's own, with keys and a server made for this. Also takes the picture of the line.
 # Run by the unit job of .github/workflows/test.yml from the repository's root, after the build, with the folder for
 # its pictures.
 set -euo pipefail
@@ -112,6 +112,16 @@ prompts=$((prompts + 1)) # Its `clear` was a command of its own, with a prompt a
 reached shows '⚠ ed25519 と P-256 の鍵を使う設定です。P-384 がおすすめです' || stop 'no line about two kinds of old keys'
 [ "$(grep -c '⚠' "$work/screen")" = 1 ] || stop 'the line is there twice'
 defaults delete "$domain" ssh-key-warned
+# The line also comes after `clear &&`, which the ones below without a line are typed after.
+next prod ' && '
+reached shows "$line" || stop 'no line after another command on the same line'
+defaults delete "$domain" ssh-key-warned
 next mixed ' && '
 no_line || stop 'a line though a P-384 key may be used'
-echo 'ok: the line came under ssh once, and only for old keys'
+# The ssh that got the line first, which nothing is kept of now, once the setting is turned off in the open upaa. Remote control
+# is turned on with it, as its socket shows that upaa has read the file.
+printf '%s\n' 'ssh-key-warning = false' 'remote-control = true' >> "$work/config/upaa/config"
+reached test -S "${TMPDIR%/}/upaa-$pid.sock" || stop 'upaa did not read the changed config'
+next prod ' && '
+no_line || stop 'a line with the setting off'
+echo 'ok: the line came under ssh once, only for old keys, and not with the setting off'

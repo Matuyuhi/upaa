@@ -47,6 +47,15 @@ final class WaitingTabTests: XCTestCase {
         XCTAssertEqual(try tab(1, waited: -10, need: UPAA_NEED_LOGIN).row(now: now).string, "API review\t0s\nWaiting for login")
     }
 
+    func testTheLineSaysWhatItWaitsForAlsoAfterALongTitle() throws {
+        XCTAssertEqual(try tab(1, waited: 299, line: "Run zig build test?").line, "API review · Waiting for permission")
+        XCTAssertEqual(try tab(1, waited: 5, need: UPAA_NEED_ANSWER).line, "API review · Question")
+        let long = try tab(1, waited: 5, title: String(repeating: "長い名前 long ", count: 1000)).line
+        XCTAssertTrue(long.hasPrefix("長い名前") && long.hasSuffix("… · Waiting for permission"), long)
+        XCTAssertLessThanOrEqual(NSAttributedString(string: long, attributes: [.font: NSFont.menuFont(ofSize: 0)]).size().width,
+                                 WaitingTab.rowWidth + 1)
+    }
+
     func testALongTitleAndLineAreCutToTheRow() throws {
         let long = String(repeating: "長い名前 long ", count: 1000)
         let lines = try tab(1, waited: 7200, title: long, line: long).row(now: now).string.components(separatedBy: "\n")
