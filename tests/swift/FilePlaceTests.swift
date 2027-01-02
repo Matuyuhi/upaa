@@ -123,6 +123,9 @@ final class FilePlaceTests: XCTestCase {
             "main.swift#v1.2#more": "main.swift#v1.2 main.swift",
             "「日本語.md#見出し」": "日本語.md#見出し 日本語.md",
             "main#1.swift#install": "main#1.swift#install main#1.swift",
+            // A heading with both ASCII and other text, which does not end it as it ends a name.
+            "main.swift#API仕様": "main.swift#API仕様 main.swift",
+            "main.swift#2-使い方、": "main.swift#2-使い方 main.swift",
         ]
         for (word, expected) in words {
             let name = ["main", "Make", "page", "本"].first(where: word.contains)!
@@ -164,6 +167,7 @@ final class FilePlaceTests: XCTestCase {
         for (word, expected) in words { XCTAssertEqual(found(word, on: "install"), expected, word) }
         XCTAssertEqual(found("main.swift#install", on: "#"), "main.swift#install main.swift")
         XCTAssertEqual(found("「日本語.md#見出し」", on: "出"), "日本語.md#見出し 日本語.md")
+        XCTAssertEqual(found("main.swift#macos-での確認。", on: "確認"), "main.swift#macos-での確認 main.swift")
     }
 
     func testAPointerTakesThePlaceThatItIsOn() {

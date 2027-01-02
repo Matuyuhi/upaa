@@ -22,11 +22,13 @@ struct FilePlace: Equatable {
     private static let mention: Character = "@"
     /// What a heading in a file comes after (README.md#install). One of the marks in end.
     private static let heading: Character = "#"
-    /// Where a path alone may end: before what closes or goes on after it in a sentence, before a heading in the file
-    /// (README.md#install), full stops that no name goes on after, the word's end, or where other text follows ASCII text
-    /// (main.swiftです).
-    private static let end = try! NSRegularExpression(
-        pattern: "[()\\]\\},;:#'*!?」』）】、。]|(?<!\\.)\\.+(?![0-9A-Za-z_./])|$|(?<=[\\x00-\\x7F])[^\\x00-\\x7F]")
+    /// Where a path alone or a heading after it ends: before what closes or goes on after it in a sentence, before a
+    /// heading in the file (README.md#install), full stops that no name goes on after, or the word's end.
+    private static let closing = "[()\\]\\},;:#'*!?」』）】、。]|(?<!\\.)\\.+(?![0-9A-Za-z_./])|$"
+    /// Where a path alone may end: as above, or where other text follows ASCII text (main.swiftです).
+    private static let end = try! NSRegularExpression(pattern: closing + "|(?<=[\\x00-\\x7F])[^\\x00-\\x7F]")
+    /// Where a heading ends. Other text does not end it, as a heading can have both (README.md#API仕様).
+    private static let headingClose = try! NSRegularExpression(pattern: closing)
     /// How many starts and ends of a path alone are tried, those nearest to the pointer.
     private static let mostEdges = 8
     /// How many characters before a number, or on each side of the pointer, are looked at for a path.
@@ -87,11 +89,10 @@ struct FilePlace: Equatable {
         return FilePlace(text: String(word[start..<headingEnd(after: end, in: word)]), path: path, line: nil)
     }
 
-    /// Where the heading after mark ends: where a path alone would, though other text may follow the mark at once
-    /// (README.md#見出し), which the bounds keep the pattern from seeing.
+    /// Where the heading after mark ends.
     private static func headingEnd(after mark: String.Index, in word: String) -> String.Index {
         let rest = word[word.index(after: mark)...].prefix(longestPath)
-        let found = end.firstMatch(in: word, range: NSRange(rest.startIndex..<rest.endIndex, in: word))
+        let found = headingClose.firstMatch(in: word, range: NSRange(rest.startIndex..<rest.endIndex, in: word))
         return found.flatMap { Range($0.range, in: word)?.lowerBound } ?? rest.endIndex
     }
 
