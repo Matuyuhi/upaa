@@ -49,6 +49,13 @@ final class PaneOutput {
         return read?.text.map { (output, $0) }
     }
 
+    /// What the command that runs has printed so far (#809), nil without one. Read each time, as there is more by then.
+    var soFar: (output: UpaaOutput, text: TextForClaude)? {
+        guard let output = pane.session.outputSoFar else { return nil }
+        return TextForClaude(output: pane.session.text(of: output), of: pane.session.command(of: output), code: nil,
+                             lostStart: output.cut).map { (output, $0) }
+    }
+
     /// Whether the user can see all of it, so that no box needs to show it first.
     func isInView(_ output: UpaaOutput) -> Bool {
         output.top >= 0 && Int(output.top) + Int(output.rows) <= pane.gridSize.rows
@@ -125,7 +132,8 @@ final class PaneOutput {
     // MARK: The box
 
     /// Shows the text in a box over the pane, with the keyboard in it, and calls onGive when the user lets it go. id is the
-    /// output's, nil for a selection. The asker, or else this pane, gets the keyboard back.
+    /// output's, nil for a selection and for what a running command has printed so far. The asker, or
+    /// else this pane, gets the keyboard back.
     func show(_ text: TextForClaude, id: UInt64?, returningTo asker: TerminalView?, onGive: @escaping () -> Void) {
         closeBox()
         self.asker = asker

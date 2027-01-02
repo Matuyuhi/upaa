@@ -419,14 +419,14 @@ size_t upaa_session_new_text(UpaaSession *session, uint8_t *out, size_t cap);
 // bottom, and of those the whole lines from the end that fit in cap. Returns how many bytes it wrote.
 size_t upaa_session_history(UpaaSession *session, uint8_t *out, size_t cap);
 
-// What the shell's last command printed, in zsh and fish.
+// What the shell's last command printed, or the one that runs so far, in zsh and fish.
 typedef struct {
     // Another number for each command.
     uint64_t id;
     // Its first row, counted from the view's top; negative above it.
     int64_t top;
     uint32_t rows;
-    // The command's exit code.
+    // The command's exit code; no meaning while it runs.
     int32_t code;
     // Its start is left out of upaa_session_output_text: the scrollback no longer has it, or it is too long.
     bool cut;
@@ -437,8 +437,11 @@ typedef struct {
 // Whether there is one, and which: none while a command runs, after one that printed nothing, and once the screen was
 // cleared.
 bool upaa_session_output(UpaaSession *session, UpaaOutput *out);
-// The text of the output with this id, with wrapped lines joined. Returns the full length, 0 when the last output is
-// another by now; anything beyond cap is truncated.
+// The same for the command that runs: none without one, and while it has printed nothing or shows a full-screen program.
+// The id is the one that the output will have when the command ends, with more in it by then.
+bool upaa_session_output_so_far(UpaaSession *session, UpaaOutput *out);
+// The text of the output with this id, with wrapped lines joined. Returns the full length, 0 when it is neither the last
+// one nor that of the command that runs; anything beyond cap is truncated.
 size_t upaa_session_output_text(UpaaSession *session, uint64_t id, uint8_t *out, size_t cap);
 // What was typed for the command that printed it, or its start (UTF-8). Returns the full length as above.
 size_t upaa_session_output_command(UpaaSession *session, uint64_t id, uint8_t *out, size_t cap);

@@ -104,7 +104,7 @@ final class RemoteControl {
             + String(localized: "wait goes on until the pane's command ends, or its Claude Code finishes or needs you, and prints done, idle, asking or closed.") + "\n"
             + String(localized: "wait --result prints succeeded, or failed and the exit code, in place of done, in a shell that reports it (zsh and fish).") + "\n"
             + String(localized: "read prints the text on the pane's screen, without the scrollback. A line that the screen wrapped comes as one line.") + "\n"
-            + String(localized: "read --last prints what the last command that ended in another pane printed, up to its last \(TypedLines.mostLines) lines, also out of view, after a line with the command and its exit code (zsh and fish, not over ssh).") + "\n"
+            + String(localized: "read --last prints what the last command in another pane printed, or has printed so far, up to its last \(TypedLines.mostLines) lines, also out of view, after a line with the command and its exit code or still running (zsh and fish).") + "\n"
             + String(localized: "color colors the pane's tab: its name with --text and its background with --background. COLOR is one of \(colors).")
             + "\n"
     }
@@ -228,7 +228,7 @@ final class RemoteControl {
         case "wait":
             wait(for: pane, timeout: timeout, result: result, connection)
         default:
-            let output = last ? LastOutput(of: pane) : nil
+            let output = last ? LastOutput(of: pane, in: window, for: caller) : nil
             if last, output == nil { return connection.answer(1, "upaa: \(LastOutput.problem(in: pane))\n") }
             let question = last ? String(localized: "Allow reading what this pane’s last command printed?")
                 : command == "read" ? String(localized: "Allow reading this pane’s screen?")
